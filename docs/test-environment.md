@@ -125,7 +125,8 @@ TALARIA_ROOM_FAILOVER_TEST=1 python3 -B scripts/test-env.py live --live-class Li
 | --- | --- |
 | 連線、登入、多 dashboard、proxy、App 鎖 | `auth/`、`net/`、`AppLockTest`，搭配 `LiveBrowserSignInTest`、`LiveDashboardsTest`、裝置上的實際登入，以及 Android Keystore 加解密與損壞偵測。API 36 會開啟 App 鎖、重啟程序、取消一次系統提示，再輸入裝置 PIN 解鎖。 |
 | 聊天、離線與串流 | `chat/`、`cache/`、`ViewModelTest` 測儲存與重播、草稿、搜尋、匯出及等待訊息。`LiveChatTest`、`LiveSendModesTest`、`LiveMessageActionsTest`、`LiveRestartTest` 經 API 驗證模型回覆、核准、分支、表情、委派與重新連線。 |
-| 聊天分類 | `ChatCategoriesTest` 驗證重新載入後的分類排序、移動、刪除、續接後的分類保留，以及 Dashboard、帳號、Profile 隔離。 |
+| 通知頻道 | `AndroidRuntimeTest` 確認三個通知頻道（回覆、需要你處理、等待回覆中）的重要性，以及一般回覆走回覆頻道、等待許可或回答的對話與群組通知走「需要你處理」頻道。 |
+| 聊天列表的專案 | `ChatProjectsViewModelTest` 驗證 chips 排序（預設專案在前，其餘依最近對話；Hermes 找到的專案與未指派只在有對話時出現）、新對話的資料夾（所選專案、預設專案、Hermes 預設）、選取後只列該專案未封存的對話、專案消失時回到全部、新專案以所選資料夾為主要資料夾、專案表單依資料夾帶入名稱與編輯時改名換資料夾，以及設定、取消預設專案與把 Hermes 找到的專案存成預設。`ProjectChipsTest` 在裝置上確認載入中的佔位 chip、預設專案的標示、＋點一下開始、右上 bot 頭像切換 bot、點選 chips 與右上選單的專案項目，自動找到的專案只能設為預設。裝置測試從選單開啟專案表單與資料夾選擇畫面，確認新對話點一下直接開始、空白對話的「開始於」選單與其他資料夾，分享直接開新對話，以及設定頁的預設專案。 |
 | 圖文、數學與 Mermaid | 分段、Markdown、數學、路徑與頁面規則在 JVM 驗證。固定對話從 gateway 建立，裝置測試開啟實際對話；API 36 的 Android WebView 以 App 隨附的 KaTeX、Mermaid 產生 MathML 和 SVG。API 28 原廠映像內的 WebView 66 無法解析這版 Mermaid，舊版裝置案例會檢查使用者能看到原圖表程式碼。 |
 | 檔案、附件與匯出 | `FilesTest`、`PathLinksTest`、`WholeChatTest`、`LiveFilesTest` 測上下載、續傳、衝突、搬移、附件與 Markdown 匯出。目的端檔案不完整時檢查來源仍在且暫存已清除。`AttachmentDropTest` 驗證 Android 原生拖放能把 Content URI 交給附件準備流程。`ChatConnectionTest` 驗證較大的 Webapp 附件走 multipart 並帶暫存憑據。裝置測試會用系統相機拍照，檢查照片回到聊天草稿後可以移除，並驗證取消系統照片與檔案選擇器後回到聊天。另透過 FileProvider 讀回 App 分享的檔案。 |
 | 終端及預覽 | `LiveDashboardTerminalTest` 對 Docker Dashboard 測 Console 確認、取消和 TUI 按鍵與 ANSI 輸出。`ChatConnectionTest` 核對請求只能由同一段對話處理，`PreviewPromptTest` 在 WebView 驗證開啟中的頁面可以列出和定位元素、捲動、標註、歷史翻頁，以及確認點擊、表單輸入、按鍵和送出提示。 |

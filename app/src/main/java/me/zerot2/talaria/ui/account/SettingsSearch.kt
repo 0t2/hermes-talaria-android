@@ -58,7 +58,7 @@ internal val settingsSearchRows = listOf(
     SettingsSearchRow(SettingsPage.Profile, R.string.profile_in_use, R.string.profile_change),
     SettingsSearchRow(SettingsPage.Profile, R.string.about_profile_title, R.string.about_profile_row),
     SettingsSearchRow(SettingsPage.Profile, R.string.bot_new),
-    SettingsSearchRow(SettingsPage.Profile, R.string.workspace_preference),
+    SettingsSearchRow(SettingsPage.Profile, R.string.project_default, R.string.project_default_hint),
     SettingsSearchRow(SettingsPage.Models, R.string.model_title_default, R.string.model_default_help),
     SettingsSearchRow(SettingsPage.Models, R.string.providers_title, R.string.providers_about),
     SettingsSearchRow(SettingsPage.Models, R.string.aux_title, R.string.aux_about_row),

@@ -71,8 +71,6 @@ internal class SettingsPageActions(
     val onNewBot: () -> Unit,
     /** Opens another page of settings on top of this one. */
     val onPage: (SettingsPage) -> Unit,
-    /** Opens the choice of the folder new chats start in. */
-    val onWorkFolder: () -> Unit,
     /** The app lock was turned on or off. */
     val onLockChanged: () -> Unit,
     /** Called after the choice was stored, to make what is outside the app follow it. */
@@ -91,8 +89,8 @@ internal fun SettingsPageScreen(
     account: SessionState.SignedIn,
     viewModel: AccountViewModel,
     preferences: Preferences,
-    /** The folder new chats of this profile start in, when one is fixed. */
-    workFolder: String?,
+    /** The profile's default project on Hermes, where new chats start; null leaves it out. */
+    defaultProject: (@Composable () -> Unit)? = null,
     actions: SettingsPageActions,
     modelSettings: SettingsApi,
     target: String? = null,
@@ -119,11 +117,7 @@ internal fun SettingsPageScreen(
                         SettingsPage.Account -> AccountRows(account, viewModel)
                         SettingsPage.Profile -> {
                             ProfileRows(account, viewModel, actions.onProfileInfo, actions.onNewBot)
-                            SettingsRow(
-                                title = stringResource(R.string.workspace_preference),
-                                summary = workFolder ?: stringResource(R.string.workspace_ask),
-                                onClick = actions.onWorkFolder,
-                            )
+                            defaultProject?.invoke()
                             hostUploads?.let { HostUploadRows(it, preferences) }
                         }
                         SettingsPage.Models -> {

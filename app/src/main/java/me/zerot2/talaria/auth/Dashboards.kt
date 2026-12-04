@@ -158,7 +158,6 @@ class Dashboards(
                     name = row?.name?.ifBlank { null } ?: hostOf(got.address),
                     profile = row?.profile.orEmpty(),
                     notify = row?.notify ?: true,
-                    chatWorkspaces = row?.chatWorkspaces.orEmpty(),
                 )
                 val others = file.dashboards.filter { it.id != record.id }
                 write(file.copy(activeId = record.id, dashboards = if (row == null) others + record else file.dashboards.map { if (it.id == record.id) record else it }))
@@ -186,12 +185,6 @@ class Dashboards(
     suspend fun rename(id: String, name: String) = change(id) { it.copy(name = name.trim().take(MAX_NAME).ifEmpty { hostOf(it.address) }) }
 
     suspend fun setNotify(id: String, notify: Boolean) = change(id) { it.copy(notify = notify) }
-
-    internal suspend fun setChatWorkspace(dashboard: Dashboard, profile: String, path: String?) =
-        change(dashboard.id) { record ->
-            if (active !== dashboard || record.tokens == null || record.profile != profile) record
-            else record.copy(chatWorkspaces = if (path == null) record.chatWorkspaces - profile else record.chatWorkspaces + (profile to path))
-        }
 
     /** Replaces the extra headers sent to dashboard [id]. Its connections are made anew, with them. */
     suspend fun setHeaders(id: String, headers: List<ExtraHeader>) = mutex.withLock {

@@ -33,6 +33,7 @@ import me.zerot2.talaria.integration.LaunchExtras
 import me.zerot2.talaria.integration.internalChatComponent
 import me.zerot2.talaria.integration.chatOfShortcut
 import me.zerot2.talaria.integration.parseLaunch
+import me.zerot2.talaria.chat.ApprovalRequest
 import me.zerot2.talaria.notify.ChatNotifications
 import me.zerot2.talaria.ui.transcript.SandboxClient
 import me.zerot2.talaria.ui.transcript.WebContent
@@ -119,10 +120,36 @@ class AndroidRuntimeTest {
     }
 
     @Test
-    fun androidCreatesBothNotificationChannels() {
+    fun androidCreatesEveryNotificationChannel() {
         val manager = instrumentation.targetContext.getSystemService(NotificationManager::class.java)
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, manager.getNotificationChannel(ChatNotifications.CHANNEL_REPLIES).importance)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, manager.getNotificationChannel(ChatNotifications.CHANNEL_REQUESTS).importance)
         assertEquals(NotificationManager.IMPORTANCE_LOW, manager.getNotificationChannel(ChatNotifications.CHANNEL_WATCHING).importance)
+    }
+
+    @Test
+    fun whatWaitsForTheUserGoesOnItsOwnChannelAndAReplyDoesNot() {
+        val context = instrumentation.targetContext
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        val dashboard = "qa-request-channel"
+        fun channelOf(chat: String, room: Boolean = false): String? {
+            repeat(50) {
+                manager.activeNotifications.firstOrNull { it.tag == ChatNotifications.notificationTag(dashboard, chat, "", room) }
+                    ?.let { return it.notification.channelId }
+                Thread.sleep(100)
+            }
+            return null
+        }
+        try {
+            ChatNotifications.post(context, dashboard, "reply", "Reply", "done", profile = "")
+            assertEquals(ChatNotifications.CHANNEL_REPLIES, channelOf("reply"))
+            ChatNotifications.postRequest(context, dashboard, "asks", "Asks", "",
+                ApprovalRequest("r1", "Q1", "command", "ls", "", listOf("once", "deny")))
+            assertEquals(ChatNotifications.CHANNEL_REQUESTS, channelOf("asks"))
+            ChatNotifications.post(context, dashboard, "room", "Room", "waits", room = true, needsAnswer = true)
+            assertEquals(ChatNotifications.CHANNEL_REQUESTS, channelOf("room", room = true))
+        } finally { ChatNotifications.cancelAll(context, dashboard) }
     }
 
     @Test

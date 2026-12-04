@@ -6,6 +6,29 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+### Changed
+
+- Hermes projects are now chips at the top of the chat list, the default project first and the rest by their latest chat. Tap one to see only its chats. The chips from last time show at once and update when Hermes answers; on first use, shimmering placeholders hold their place so the list does not jump.
+- Tapping + starts a new chat at once: in the chosen project's folder, else in the default project's, else in Hermes' default folder. Until you send the first message, tap "Start in" on the empty chat to pick another project or folder.
+- The chat list shows only the chats of the bot in use, without portraits. With several bots, the bot's portrait at the top right shows which one is in use; tap it to switch. A new chat no longer offers another bot.
+- Editing, archiving and setting the default project are in the chat list's menu while a project is chosen, or on a long press of its chip.
+
+### Added
+
+- A notification channel of its own, "Needs your answer", for when the agent waits for you to allow a command or answer a question. In Android's Do Not Disturb settings you can let only these through, and they pop up on screen.
+- New project, from the chat list's menu or the + after the chips: a name, a folder on the Hermes host, and whether it is the default project. The same sheet edits a project or deletes it.
+- Default project, Hermes' own active project for the profile. Set it from the project menu, the project sheet, or Settings › Profile; every device sees the same one.
+
+### Fixed
+
+- Chat list previews no longer show Markdown marks such as `#`, `**` or table pipes.
+- In tables of up to three columns, a column is kept wide enough for its longest word, so a time like 9:30–11:00 no longer breaks in the middle.
+
+### Removed
+
+- Chat categories, which were kept only on this phone. Use Hermes projects instead; they follow you to every device.
+- "Always use this folder for new chats", which was kept only on this phone. Use the default project instead.
+
 ## [0.1.0] - 2026-12-04
 
 The first public release.

@@ -91,7 +91,11 @@ internal fun rememberReplyNotificationsEnabled(): Boolean {
     fun readEnabled(): Boolean =
         NotificationManagerCompat.from(context).areNotificationsEnabled() &&
             context.getSystemService(NotificationManager::class.java)
-                .getNotificationChannel(ChatNotifications.CHANNEL_REPLIES)?.importance != NotificationManager.IMPORTANCE_NONE
+                .let { manager ->
+                    // Either channel on is enough: someone may want only what waits for them.
+                    listOf(ChatNotifications.CHANNEL_REPLIES, ChatNotifications.CHANNEL_REQUESTS)
+                        .any { manager.getNotificationChannel(it)?.importance != NotificationManager.IMPORTANCE_NONE }
+                }
 
     var enabled by remember(context) { mutableStateOf(readEnabled()) }
     LifecycleResumeEffect(context) {

@@ -2,6 +2,7 @@ package me.zerot2.talaria.ui.transcript
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -130,21 +131,31 @@ fun MessageMarkdown(text: String, modifier: Modifier = Modifier, streaming: Bool
 
 /** Fit common phone tables to the transcript. Wider tables retain the renderer's horizontal scroll. */
 @Composable
-private fun CompactTable(content: String, rows: List<List<ASTNode>>, columns: Int, style: TextStyle) {
+private fun CompactTable(content: String, rows: List<List<ASTNode>>, columns: Int, style: TextStyle) = BoxWithConstraints {
     val measurer = rememberTextMeasurer()
-    val weights = remember(content, rows, columns, style, measurer) {
+    val cellPadding = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.toPx() }
+    val total = constraints.maxWidth.toFloat()
+    val weights = remember(content, rows, columns, style, measurer, total) {
         // A small sample distinguishes a time or price column from several words of description.
         val preferred = FloatArray(columns) { 1f }
-        for (row in rows.take(8)) {
+        // The longest word of each column, which a line can only break by splitting it ("11:0" over "0").
+        val longestWord = FloatArray(columns)
+        for (row in rows.take(20)) {
             row.forEachIndexed { col, cell ->
-                val sample = content.substring(cell.startOffset, minOf(cell.endOffset, cell.startOffset + 32)).trim()
+                val text = content.substring(cell.startOffset, minOf(cell.endOffset, cell.startOffset + 200)).trim()
+                val sample = text.take(32)
                 val width = measurer.measure(sample, style, softWrap = false, maxLines = 1).size.width.toFloat()
                 preferred[col] = maxOf(preferred[col], width)
+                val word = text.split(WORD_GAP).maxByOrNull { it.length }.orEmpty().trim('*', '_', '`')
+                if (word.isNotEmpty()) {
+                    longestWord[col] = maxOf(longestWord[col], measurer.measure(word, style, softWrap = false, maxLines = 1).size.width.toFloat())
+                }
             }
         }
         val sum = preferred.sum()
         val base = if (columns == 3) 0.19f else 0.15f
-        preferred.map { base + (1f - base * columns) * it / sum }
+        val proportional = preferred.map { base + (1f - base * columns) * it / sum }
+        if (total <= 0f) proportional else fitColumns(proportional, longestWord.map { (it + cellPadding) / total })
     }
     Column(Modifier.fillMaxWidth().background(LocalMarkdownColors.current.tableBackground)
         .semantics { collectionInfo = CollectionInfo(rows.size, columns) }) {
@@ -169,6 +180,25 @@ private fun CompactTable(content: String, rows: List<List<ASTNode>>, columns: In
             }
         }
     }
+}
+
+private val WORD_GAP = Regex("""\s+""")
+
+/**
+ * Column shares that keep each column at least [minimum] wide (its longest word, at most 40% of the table), taking the
+ * room from columns that have more than they need. Both lists are fractions of the table's width.
+ */
+internal fun fitColumns(preferred: List<Float>, minimum: List<Float>): List<Float> {
+    var floors = minimum.map { it.coerceIn(0f, 0.4f) }
+    val floorSum = floors.sum()
+    if (floorSum > 1f) floors = floors.map { it / floorSum }
+    val raised = preferred.zip(floors) { share, floor -> maxOf(share, floor) }
+    val excess = raised.sum() - 1f
+    if (excess <= 0f) return raised.map { it / raised.sum() }
+    val spare = raised.zip(floors) { share, floor -> share - floor }
+    val spareSum = spare.sum()
+    if (spareSum <= 0f) return floors
+    return raised.mapIndexed { i, share -> share - excess * spare[i] / spareSum }
 }
 
 /** The renderer gives each cell in a row equal width and supplies the rule under the heading. */

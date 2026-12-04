@@ -44,7 +44,12 @@ object ChatNotifications {
     const val EXTRA_DASHBOARD = LaunchExtras.DASHBOARD
 
     const val CHANNEL_REPLIES = "replies"
+    /** The agent waits for the user: a command to allow, a question to answer. Apart from replies, so Do Not Disturb can let these through alone. */
+    const val CHANNEL_REQUESTS = "requests"
     const val CHANNEL_WATCHING = "watching"
+
+    /** The channels whose notifications speak of a chat, and so carry its words and its buttons. */
+    private val CHAT_CHANNELS = setOf(CHANNEL_REPLIES, CHANNEL_REQUESTS)
 
     /** Emphasis, heading and code marks, which a notification would show literally. */
     private val MARKDOWN_MARKS = Regex("""[*_`]+|^#+\s*""", RegexOption.MULTILINE)
@@ -54,6 +59,11 @@ object ChatNotifications {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_REPLIES, context.getString(R.string.notify_channel_replies), NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_REQUESTS, context.getString(R.string.notify_channel_requests), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.notify_channel_requests_about)
+            },
         )
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_WATCHING, context.getString(R.string.notify_channel_watching), NotificationManager.IMPORTANCE_LOW),
@@ -73,12 +83,15 @@ object ChatNotifications {
      *
      * @param dashboard the id of the saved dashboard the chat is on
      * @param room [chatId] names a group chat's room
+     * @param needsAnswer the agent waits for the user, so it goes on [CHANNEL_REQUESTS]
      */
-    fun post(context: Context, dashboard: String, chatId: String, title: String, text: String, profile: String? = null, room: Boolean = false, actionProfile: String? = profile) {
+    fun post(context: Context, dashboard: String, chatId: String, title: String, text: String, profile: String? = null, room: Boolean = false,
+        actionProfile: String? = profile, needsAnswer: Boolean = false) {
         val owner = (context.applicationContext as? TalariaApplication)?.container?.dashboards?.byId(dashboard)
         val boundProfile = if (room) "" else actionProfile ?: owner?.session?.profile.orEmpty()
         val tag = notificationTag(dashboard, chatId, boundProfile, room)
-        val builder = base(context, dashboard, chatId, title, text, boundProfile, room) ?: return
+        val builder = base(context, dashboard, chatId, title, text, boundProfile, room,
+            if (needsAnswer) CHANNEL_REQUESTS else CHANNEL_REPLIES) ?: return
         // With the app lock on, a notification opens the app, and so the lock: it has no button that acts past it.
         if (!room && !locks(context)) {
             val reply = ReplyWatchService.replyIntent(context, dashboard, chatId, title, boundProfile)
@@ -112,7 +125,7 @@ object ChatNotifications {
     fun postRequest(context: Context, dashboard: String, chatId: String, title: String, profile: String?, request: PendingRequest) {
         val offer = offerFor(request, canRequireUnlock = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         val text = listOf(context.getString(R.string.notify_needs_answer), offer.body).filter { it.isNotBlank() }.joinToString("\n")
-        val builder = base(context, dashboard, chatId, title, text, profile, room = false) ?: return
+        val builder = base(context, dashboard, chatId, title, text, profile, room = false, channel = CHANNEL_REQUESTS) ?: return
         fun answer(code: Int, mutable: Boolean, choice: String?) = PendingIntent.getForegroundService(
             context, code,
             ReplyWatchService.answerIntent(context, dashboard, chatId, title, profile, request.mark(), choice),
@@ -169,7 +182,7 @@ object ChatNotifications {
     fun privacyTightened(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         for (shown in manager.activeNotifications) {
-            if (shown.notification.channelId == CHANNEL_REPLIES) {
+            if (shown.notification.channelId in CHAT_CHANNELS) {
                 shown.notification.actions?.forEach { it.actionIntent?.cancel() }
                 manager.cancel(shown.tag, shown.id)
             }
@@ -181,7 +194,8 @@ object ChatNotifications {
     fun locks(context: Context): Boolean = (context.applicationContext as? TalariaApplication)?.container?.preferences?.appLock == true
 
     /** What every notification about a chat has; null when the app may not notify. */
-    private fun base(context: Context, dashboard: String, chatId: String, title: String, text: String, profile: String?, room: Boolean): NotificationCompat.Builder? {
+    private fun base(context: Context, dashboard: String, chatId: String, title: String, text: String, profile: String?, room: Boolean,
+        channel: String = CHANNEL_REPLIES): NotificationCompat.Builder? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -213,7 +227,7 @@ object ChatNotifications {
         val dashboards = (context.applicationContext as? TalariaApplication)?.container?.dashboards
         // Chat shortcuts exist for the dashboard on screen only.
         val scope = dashboards?.active?.takeIf { it.id == dashboard }?.session?.dataScope.orEmpty()
-        return NotificationCompat.Builder(context, CHANNEL_REPLIES)
+        return NotificationCompat.Builder(context, channel)
             // With several dashboards saved, a reply is never mistaken for another server's.
             .apply { if (dashboards?.several == true) setSubText(dashboards.record(dashboard)?.name) }
             .setSmallIcon(R.drawable.ic_notification)
@@ -225,7 +239,7 @@ object ChatNotifications {
             .apply { if (!hidden && !room && dashboards?.active?.session?.profile.orEmpty() == profile.orEmpty() && scope.isNotEmpty()) setShortcutId(shortcutId(scope, chatId)) }
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(
-                NotificationCompat.Builder(context, CHANNEL_REPLIES)
+                NotificationCompat.Builder(context, channel)
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(context.getString(R.string.app_name))
                     .setContentText(context.getString(R.string.notify_reply_done))

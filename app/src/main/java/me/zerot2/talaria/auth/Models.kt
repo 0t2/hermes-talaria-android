@@ -70,8 +70,6 @@ data class Saved(
     val headers: List<ExtraHeader> = emptyList(),
     /** Whether replies on this dashboard are announced while the app is closed. */
     val notify: Boolean = true,
-    /** Explicit new-chat directories by profile. A missing entry opens the workspace picker. */
-    val chatWorkspaces: Map<String, String> = emptyMap(),
     val environmentEditor: Boolean = false,
 ) {
     override fun toString(): String = "Saved(id=$id, name=$name, address=$address, username=$username, profile=$profile, signedIn=${tokens != null}, headers=${headers.map { it.name }})"

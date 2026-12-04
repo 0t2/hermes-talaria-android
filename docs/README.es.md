@@ -133,7 +133,7 @@ Talaria hace lo que se propuso hacer, así que está en modo de mantenimiento: l
 
 ## Agradecimientos
 
-Talaria es una adaptación de [hermes-conduit](https://github.com/kaishi00/hermes-conduit), el cliente para iOS de kaishi00, y debe su nombre a las sandalias aladas de Hermes. [Hermes Agent](https://github.com/NousResearch/hermes-agent) es obra de Nous Research.
+Talaria se inspira en [hermes-conduit](https://github.com/kaishi00/hermes-conduit), el cliente para iOS de kaishi00, y está escrito desde cero sobre la API nativa de Hermes. Debe su nombre a las sandalias aladas de Hermes. [Hermes Agent](https://github.com/NousResearch/hermes-agent) es obra de Nous Research.
 
 ## Licencia
 

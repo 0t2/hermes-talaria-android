@@ -1001,7 +1001,7 @@ private fun TranscriptContent(
                     Button(onClick = onLoadOlder) { Text(stringResource(R.string.action_retry)) }
                 }
                 state.items.isEmpty() && !state.running && state.commandOutputs.isEmpty() ->
-                    LocalNewChatBots.current?.let { NewChatBotChooser(it) } ?: EmptyState(stringResource(R.string.transcript_empty))
+                    LocalNewChatStart.current?.let { NewChatStartPanel(it) } ?: EmptyState(stringResource(R.string.transcript_empty))
                 else -> WithPictureViewer(state.items, threadId) {
                     val density = LocalDensity.current
                     // On top of the system's text size, never in place of it.

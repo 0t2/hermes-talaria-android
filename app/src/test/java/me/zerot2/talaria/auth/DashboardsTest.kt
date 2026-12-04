@@ -124,24 +124,6 @@ class DashboardsTest {
     }
 
     @Test
-    fun fixedWorkspacesBelongToOneDashboardAndProfileAcrossRestarts() = runBlocking {
-        val first = dashboards.signIn(a.address, a.username, a.password)
-        dashboards.setChatWorkspace(first, "", "/home")
-        first.session.setProfile("work")
-        dashboards.setChatWorkspace(first, "work", "/projects/work")
-        dashboards.setChatWorkspace(first, "", "/stale")
-        val second = dashboards.signIn(b.address, b.username, b.password)
-        dashboards.setChatWorkspace(first, "work", "/another-dashboard")
-        assertTrue(ready.records.getValue(second.id).chatWorkspaces.isEmpty())
-
-        val restored = registry().also { it.restore() }
-        val same = restored.signIn(a.address, a.username, a.password)
-        assertEquals(mapOf("" to "/home", "work" to "/projects/work"), restored.record(same.id)!!.chatWorkspaces)
-        restored.setChatWorkspace(same, "work", null)
-        assertEquals(mapOf("" to "/home"), restored.record(same.id)!!.chatWorkspaces)
-    }
-
-    @Test
     fun renamingAndMutingChangeTheRowAndNotTheConnection() = runBlocking {
         val first = dashboards.signIn(a.address, a.username, a.password)
         dashboards.rename(first.id, "  Home  ")

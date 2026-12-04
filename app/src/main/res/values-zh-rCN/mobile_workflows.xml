@@ -1,18 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="chat_categories">聊天分类</string>
-    <string name="chat_category_move">移至分类</string>
-    <string name="chat_category_none">未分类</string>
-    <string name="chat_category_new">新建分类</string>
-    <string name="chat_category_rename">重命名分类</string>
-    <string name="chat_category_name">分类名称</string>
-    <string name="chat_category_duplicate">已有同名分类。</string>
-    <string name="chat_category_delete">删除分类</string>
-    <string name="chat_category_delete_body">移除“%1$s”及其分类分配吗？聊天仍会保留在 Hermes 中。</string>
-    <string name="chat_category_up">上移</string>
-    <string name="chat_category_down">下移</string>
-    <string name="chat_category_empty">长按聊天即可加入此分类。</string>
-    <string name="chat_category_unavailable">此聊天暂时无法打开。</string>
     <string name="web_preview_click_review">要在这个预览中点击“%1$s”吗？</string>
     <string name="web_preview_click_confirm">点击元素</string>
     <string name="attach_files_preparing">正在准备附件…</string>
