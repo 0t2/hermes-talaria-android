@@ -1,0 +1,9 @@
+<resources>
+    <string name="notification_reply">Répondre</string>
+    <string name="notification_reply_unconfirmed">Réception non confirmée. Ouvrez la discussion pour vérifier.</string>
+    <string name="report_more">Afficher le rapport complet</string>
+    <string name="report_less">Réduire le rapport</string>
+    <string name="reports_expanded_by_default">Développer les rapports planifiés par défaut</string>
+    <string name="question_timeout">Délai de réponse (secondes)</string>
+    <string name="question_timeout_help">Saisissez 0 pour attendre indéfiniment.</string>
+</resources>

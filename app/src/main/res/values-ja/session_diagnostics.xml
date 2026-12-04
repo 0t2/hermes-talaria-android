@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_refresh">更新</string>
+    <string name="chat_context_details">コンテキストの内訳</string>
+    <string name="chat_processes">バックグラウンドプロセス</string>
+    <string name="chat_no_context">Hermes はまだコンテキストのソースを報告していません。</string>
+    <string name="chat_context_tokens">%1$s · トークン数：%2$d</string>
+    <string name="chat_context_source">%1$s · 推定トークン数：%2$d · %3$s</string>
+    <string name="chat_no_processes">このチャットのバックグラウンドプロセスはありません。</string>
+    <string name="chat_terminate">プロセスを終了</string>
+</resources>

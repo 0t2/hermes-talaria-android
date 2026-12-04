@@ -1,0 +1,498 @@
+#!/usr/bin/env python3
+"""Exercise Talaria's debug APK on a dedicated Android test emulator."""
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shlex
+import subprocess
+import sys
+import time
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+SERIAL, APK = sys.argv[1:3]
+PACKAGE = "me.zerot2.talaria.debug"
+MAIN = PACKAGE + "/me.zerot2.talaria.MainActivity"
+TEXT = {s.get("name"): (s.text or "").replace("\\'", "'")
+        for filename in ("strings.xml", "environment_settings.xml")
+        for s in ET.parse(ROOT / "app/src/main/res/values" / filename).getroot().findall("string")}
+
+
+def adb(*args, **kwargs):
+    return subprocess.run(["adb", "-s", SERIAL, *args], text=True,
+                          check=True, stdout=subprocess.PIPE, timeout=30, **kwargs).stdout.strip()
+
+
+def shell(*args):
+    return adb("shell", " ".join(shlex.quote(str(a)) for a in args))
+
+
+def tree():
+    s = adb("exec-out", "uiautomator", "dump", "/dev/tty")
+    end = s.rfind("</hierarchy>")
+    return [] if end < 0 else list(ET.fromstring(s[s.index("<?xml"):end + len("</hierarchy>")]).iter("node"))
+
+
+def node(value, timeout=18, *, text_contains=False):
+    matches = {value} if isinstance(value, str) else set(value)
+    deadline = time.monotonic() + timeout
+    visible = []
+    while time.monotonic() < deadline:
+        visible = tree()
+        for n in visible:
+            if text_contains and any(part in n.get("text", "") for part in matches):
+                return n
+            if any(n.get(attr) in matches for attr in ("text", "content-desc", "resource-id")):
+                return n
+    known = set(TEXT.values())
+    labels = [v for n in visible for v in (n.get("text"), n.get("content-desc")) if v in known and v]
+    raise AssertionError(f"Missing UI control {value!r}. Visible UI labels: {labels}")
+
+
+def tap(n):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+    shell("input", "tap", (x1+x2)//2, (y1+y2)//2)
+
+
+def scroll_to(value, *, text_contains=False):
+    """Scrolls down, then back up, until [value] is on screen: a page keeps where it was scrolled to,
+    so what is wanted can be above as well as below."""
+    # wm reports the physical size followed by any active override, in pixels.
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1])
+    def visible():
+        for n in tree():
+            if text_contains and value in n.get("text", "") or value in (n.get("text"), n.get("content-desc")):
+                return n
+    for low, high in ((height * 4 // 5, height // 3), (height // 3, height * 4 // 5)):
+        for _ in range(9):
+            if (found := visible()) is not None:
+                return found
+            shell("input", "swipe", width // 2, low, width // 2, high, 400)
+    return node(value, timeout=3, text_contains=text_contains)
+
+
+def click(key):
+    tap(node(TEXT[key]))
+
+
+def launch(*args):
+    return shell("am", "start", "-W", *args)
+
+
+class DeviceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.api = int(shell("getprop", "ro.build.version.sdk"))
+        if f"Talaria_Test_API_{cls.api}" not in adb("emu", "avd", "name").splitlines() or cls.api not in (28, 36):
+            raise RuntimeError("The UI suite requires the dedicated test AVD")
+        adb("install", "-r", APK)
+        shell("pm", "clear", PACKAGE)
+        if cls.api >= 33:
+            shell("pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
+            shell("cmd", "locale", "set-app-locales", PACKAGE, "--locales", "en-US")
+        shell("wm", "density", "320")
+        shell("input", "keyevent", "KEYCODE_WAKEUP")
+        shell("wm", "dismiss-keyguard")
+        login_path = Path(os.environ.get("TALARIA_QA_LOGIN_FILE", ROOT / ".dev/qa-login.json"))
+        login = json.loads(login_path.read_text())
+        launch("-a", "android.intent.action.VIEW", "-d",
+               "talaria://connect?url=http%3A%2F%2F127.0.0.1%3A9139&username=talaria", "-p", PACKAGE)
+        node("http://127.0.0.1:9139")
+        tap(scroll_to(TEXT["connect_continue"]))
+        node(TEXT["field_password"])
+        fields = [n for n in tree() if n.get("class") == "android.widget.EditText"]
+        if len(fields) != 3 or fields[1].get("text") != login["HERMES_DASHBOARD_BASIC_AUTH_USERNAME"]:
+            raise AssertionError("The connect link should prefill the endpoint and QA username")
+        tap(fields[-1])
+        # The fixture generates a hexadecimal password. Feed it over stdin so it never appears in argv or test logs.
+        password = login["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"]
+        if not re.fullmatch(r"[0-9a-f]{32}", password):
+            raise ValueError("Unexpected QA credential format")
+        adb("shell", input="input text " + password + "\ninput keyevent 66\n")
+        node(TEXT["action_more"], 35)
+
+        with (ROOT / "scripts/test-render-fixture.py").open() as fixture:
+            chat = subprocess.run(["docker", "exec", "-i", "-u", "hermes", "talaria-qa",
+                                   "/opt/hermes/.venv/bin/python", "-"],
+                                  stdin=fixture, check=True, text=True, capture_output=True).stdout.strip()
+        cls.fixture_chat = chat
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", chat):
+            raise ValueError("Invalid fixture chat ID")
+
+    def open_fixture(self):
+        launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + self.fixture_chat, "-p", PACKAGE)
+
+    def setUp(self):
+        self.restart_at_home()
+
+    def restart_at_home(self):
+        shell("am", "force-stop", PACKAGE)
+        launch("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", MAIN)
+        node(TEXT["action_more"])
+
+    def test_environment_editor_requires_https(self):
+        click("tab_settings")
+        tap(scroll_to(TEXT["environment_settings"]))
+        node(TEXT["environment_https"])
+        screen = tree()
+        toggle = next(n for n in screen if n.get("checkable") == "true")
+        self.assertEqual("false", toggle.get("checked"))
+        self.assertEqual("false", toggle.get("enabled"))
+        self.assertFalse(any(n.get("text") == TEXT["environment_add"] for n in screen))
+
+    def test_bots_home_survives_restart_and_can_return_to_chats(self):
+        def choose_home(key):
+            click("tab_settings")
+            tap(scroll_to(TEXT["settings_display"]))
+            scroll_to(TEXT["home_opens_on"])
+            # The segmented choice comes before the Chats card's text size row; no other "Chats" is on this page.
+            click(key)
+            node(TEXT["interface_pending"])
+            # The choice is put in place once Settings is left: back to the page, then back out of the tab.
+            shell("input", "keyevent", "KEYCODE_BACK")
+            node(TEXT["tab_settings"])
+            shell("input", "keyevent", "KEYCODE_BACK")
+
+        # Leaving Settings shows the chosen home. The tab's label is on every tab, so look for a row of the Bots tab.
+        choose_home("bots_title")
+        node(TEXT["group_new"])
+        shell("am", "force-stop", PACKAGE)
+        launch("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", MAIN)
+        node(TEXT["group_new"])
+        click("tab_chats")
+        node(TEXT["action_more"])
+        choose_home("tab_chats")
+        node(TEXT["action_more"])
+
+    def test_fixed_workspace_survives_restart_and_can_be_reset(self):
+        click("chat_new")
+        click("workspace_remember")
+        click("workspace_start_here")
+        node(TEXT["action_send"])
+        self.restart_at_home()
+        click("chat_new")
+        node(TEXT["action_send"])
+        self.restart_at_home()
+        click("tab_settings")
+        tap(scroll_to(TEXT["profile_title"]))
+        tap(scroll_to(TEXT["workspace_preference"]))
+        click("workspace_ask")
+        self.restart_at_home()
+        click("chat_new")
+        node(TEXT["workspace_choose"])
+
+    def test_title_and_menu_open_bot_details_and_editors(self):
+        self.open_fixture()
+        node(TEXT["web_diagram"])
+        # The chat's menu holds the way to the bot's details once, whatever else it offers.
+        click("action_more")
+        node(TEXT["bot_details"])
+        self.assertEqual(1, sum(n.get("text") == TEXT["bot_details"] for n in tree()))
+        click("bot_details")
+        node(TEXT["bot_change_avatar"])
+        shell("input", "keyevent", "KEYCODE_BACK")
+        # The chat's title, beside the back button, also leads there.
+        _, back_top, back_right, back_bottom = map(int, re.findall(r"-?\d+", node(TEXT["action_back"]).get("bounds")))
+        titles = [n for n in tree() if n.get("text") and int(re.findall(r"-?\d+", n.get("bounds"))[0]) >= back_right
+                  and back_top <= sum(map(int, re.findall(r"-?\d+", n.get("bounds"))[1::2])) // 2 <= back_bottom]
+        self.assertTrue(titles, "No chat title beside the back button")
+        tap(titles[0])
+        node(TEXT["bot_profile_id_value"].split("%1$s")[0], text_contains=True)
+        click("bot_personality")
+        node(TEXT["about_soul"])
+        click("action_cancel")
+        click("model_title_default")
+        node("Drag handle")
+        shell("input", "keyevent", "KEYCODE_BACK")
+        click("bot_change_avatar")
+        deadline = time.monotonic() + 18
+        while not any(n.get("package", "").endswith(".documentsui") for n in tree()):
+            self.assertLess(time.monotonic(), deadline, "the image picker did not open")
+        # DocumentsUI can reopen inside the folder of the previous selection.
+        for _ in range(8):
+            shell("input", "keyevent", "KEYCODE_BACK")
+            if not any(n.get("package", "").endswith(".documentsui") for n in tree()):
+                break
+        node(TEXT["bot_change_avatar"])
+        shell("input", "keyevent", "KEYCODE_BACK")
+        node(TEXT["action_send"])
+
+    def test_bots_and_room_creation(self):
+        click("bots_title")
+        # The Bots tab's floating button starts a group chat; new bots are made from Settings.
+        tap(node(TEXT["group_new"]))
+        node(TEXT["group_create"])
+        node("alice")
+        node("bob")
+
+    def test_account_and_dashboard(self):
+        click("tab_settings")
+        # The dashboard's card in Settings leads to the account page: who is signed in, where, and the connection.
+        node(TEXT["settings_dashboard_section"], 35)
+        tap(scroll_to(TEXT["connection_ready"], text_contains=True))
+        node(TEXT["home_signed_in_as"])
+        node("127.0.0.1", text_contains=True)
+        click("action_back")
+        # The saved dashboards are listed from the chats' menu.
+        click("tab_chats")
+        click("action_more")
+        click("dashboards_title")
+        node(TEXT["dashboards_title"])
+        node("127.0.0.1", text_contains=True)
+
+    def test_archived_chats(self):
+        click("action_more")
+        click("chats_archived")
+        node(TEXT["chats_archived_empty"])
+
+    def test_schedules_boards_files_and_capabilities(self):
+        for destination in ["cron_title", "board_title", "files_title", "caps_title"]:
+            with self.subTest(screen=destination):
+                # The board is a tab of its own; the others are rows of the Settings tab.
+                if destination == "board_title":
+                    click("board_title")
+                    node({"Default", TEXT["board_title"], TEXT["board_empty"], TEXT["status_ready"], TEXT["board_new_task"]})
+                    continue
+                home = "tab_settings"
+                click(home)
+                tap(scroll_to(TEXT[destination]))
+                node(TEXT["action_back"])
+                if destination == "caps_title":
+                    node(TEXT["caps_skills"])
+                elif destination == "files_title":
+                    node(TEXT["files_up"])
+                else:
+                    node(TEXT["cron_title"])
+                click("action_back")
+                node(TEXT[home])
+
+    def test_seeded_transcript_displays_code_and_diagram(self):
+        self.open_fixture()
+        webview = shell("dumpsys", "webviewupdate")
+        if re.search(r"Current WebView package .*?, 66\.", webview):
+            node(TEXT["web_diagram_failed"], 30)
+            node("mermaid")
+            # The original diagram can be read and copied when the old WebView cannot render it.
+            node("A[Alpha] --> B[Beta]", timeout=30, text_contains=True)
+        else:
+            node(TEXT["web_diagram"])
+            node(TEXT["web_copy_source"])
+        node("kotlin")
+
+    def test_secondary_chat_window_restores_its_task_after_process_death(self):
+        old_size = re.search(r"Override size: (\d+x\d+)", shell("wm", "size"))
+        try:
+            shell("wm", "size", "1520x2000")
+            deadline = time.monotonic() + 25
+            while True:
+                rows = [n for n in tree() if n.get("long-clickable") == "true" and n.get("clickable") == "true"
+                        and any(child.get("text") for child in n.iter("node"))]
+                if rows:
+                    break
+                self.assertLess(time.monotonic(), deadline, "No stored chat in the QA list")
+            row = rows[0]
+            title = next(child.get("text") for child in row.iter("node") if child.get("text"))
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", row.get("bounds")))
+            x, y = (x1 + x2) // 2, (y1 + y2) // 2
+            shell("input", "swipe", x, y, x, y, 800)
+            click("chat_new_window")
+            node(TEXT["action_send"])
+            activity = shell("dumpsys", "activity", "activities")
+            task = re.search(r"WindowActivity\s+t(\d+)", activity)
+            self.assertIsNotNone(task, "Chat must be in its own Android task")
+            node(title)
+            shell("input", "keyevent", "KEYCODE_HOME")
+            old_pid = shell("pidof", PACKAGE)
+            deadline = time.monotonic() + 15
+            while old_pid in shell("ps", "-A").split():
+                self.assertLess(time.monotonic(), deadline, "Android kept the test process alive")
+                shell("am", "kill", "--user", "current", PACKAGE)
+                time.sleep(.4)
+            shell("am", "task", "lock", task[1])
+            node(title)
+            node(TEXT["action_send"])
+            self.assertNotEqual(old_pid, shell("pidof", PACKAGE))
+            self.assertRegex(shell("dumpsys", "activity", "activities"), r"WindowActivity\s+t" + task[1] + r"\b")
+        finally:
+            shell("am", "task", "lock", "stop")
+            shell("wm", "size", old_size[1] if old_size else "reset")
+
+    def test_saved_chat_draft_survives_process_restart(self):
+        self.open_fixture()
+        node(TEXT["web_diagram"])
+        fields = [n for n in tree() if n.get("class") == "android.widget.EditText"]
+        self.assertEqual(1, len(fields))
+        tap(fields[0])
+        deadline = time.monotonic() + 10
+        while not any(n.get("class") == "android.widget.EditText" and n.get("focused") == "true" for n in tree()):
+            self.assertLess(time.monotonic(), deadline, "the composer did not take keyboard focus")
+        shell("input", "keycombination", "113", "29")  # Ctrl+A selects any restored draft.
+        shell("input", "keyevent", "KEYCODE_DEL")
+        shell("input", "text", "TalariaQADraft")
+        node("TalariaQADraft")
+        shell("input", "keyevent", "KEYCODE_BACK")
+        shell("input", "keyevent", "KEYCODE_HOME")
+        shell("am", "force-stop", PACKAGE)
+        self.open_fixture()
+        n = node("TalariaQADraft")
+        self.assertEqual("android.widget.EditText", n.get("class"))
+
+    def test_share_places_text_in_a_draft(self):
+        launch("-a", "android.intent.action.SEND", "-t", "text/plain",
+               "--es", "android.intent.extra.TEXT", "Talaria QA share", "-p", PACKAGE)
+        node(TEXT["share_title"])
+        click("chat_new")
+        click("workspace_default")
+        node("Talaria QA share")
+        node(TEXT["action_send"])
+
+    def test_cancel_picture_and_file_pickers_returns_to_chat(self):
+        self.open_fixture()
+        for action, packages in [
+            ("attach_pictures", {"com.google.android.providers.media.module", "com.android.providers.media.module",
+                                 "com.google.android.photopicker", "com.android.photopicker",
+                                 "com.google.android.documentsui", "com.android.documentsui"}),
+            ("attach_files", {"com.google.android.documentsui", "com.android.documentsui"}),
+        ]:
+            with self.subTest(action=action):
+                click("action_attach")
+                click(action)
+                deadline = time.monotonic() + 18
+                while not any(n.get("package") in packages for n in tree()):
+                    self.assertLess(time.monotonic(), deadline, "the system picker did not open")
+                shell("input", "keyevent", "KEYCODE_BACK")
+                node(TEXT["action_attach"])
+                remove_actions = {TEXT["action_remove_image"], TEXT["action_remove_file"]}
+                self.assertFalse(any(n.get("content-desc") in remove_actions for n in tree()))
+
+    def test_camera_photo_returns_to_the_chat(self):
+        def capture_from_chat():
+            self.open_fixture()
+            click("action_attach")
+            click("attach_camera")
+
+        def press_shutter():
+            # A fresh Google APIs AVD may ask for permission or show the camera's first-use tour.
+            shutter_ids = {"shutter_button", "shutter_button_photo"}
+            system_packages = {"com.android.camera2", "com.google.android.packageinstaller", "com.android.packageinstaller", "com.android.permissioncontroller",
+                               "com.google.android.permissioncontroller", "android"}
+            retried = False
+            deadline = time.monotonic() + 55
+            while time.monotonic() < deadline:
+                controls = tree()
+                button = next((n for n in controls if n.get("package") == "com.android.camera2"
+                               and n.get("resource-id", "").split("/")[-1] in shutter_ids), None)
+                if button is not None and button.get("enabled") == "true":
+                    # The API 28 camera's permission tour can relaunch its standalone activity,
+                    # losing the original capture intent. Enter the attachment flow again after setup.
+                    if self.api == 28 and not retried and re.search(
+                        r"mResumedActivity: .*com\.android\.camera2/com\.android\.camera\.CameraActivity",
+                        shell("dumpsys", "activity", "activities")):
+                        retried = True
+                        shell("input", "keyevent", "KEYCODE_BACK")
+                        capture_from_chat()
+                        continue
+                    tap(button)
+                    break
+                for n in controls:
+                    if n.get("package") in system_packages and n.get("text", "").casefold() in (
+                        "next", "got it", "while using the app", "only this time", "allow", "no thanks", "continue"):
+                        tap(n)
+                        break
+            else:
+                packages = {n.get("package") for n in controls}
+                labels = [(n.get("text"), n.get("content-desc"), n.get("resource-id")) for n in controls
+                          if n.get("package") in system_packages and any(n.get(key) for key in ("text", "content-desc", "resource-id"))]
+                self.fail(f"Camera shutter unavailable. Packages: {packages}, system controls: {labels}")
+
+        if self.api == 28:
+            shell("am", "force-stop", "com.android.camera2")
+        capture_from_chat()
+        press_shutter()
+        done = {"com.android.camera2:id/done_button", "Done", "Review done", "Save"}
+        try:
+            confirm = node(done)
+        except AssertionError:
+            # The stock Android 9 camera can freeze after JPEG compression. Only retry
+            # when its capture activity is still focused and has no accessible UI at all.
+            window = shell("dumpsys", "window", "windows")
+            if self.api != 28 or not re.search(r"mCurrentFocus=.*com\.android\.camera2/.*CaptureActivity", window) or tree():
+                raise
+            print("Restarting the unresponsive Android 9 camera before repeating the capture.", flush=True)
+            shell("am", "force-stop", "com.android.camera2")
+            capture_from_chat()
+            press_shutter()
+            confirm = node(done)
+        tap(confirm)
+        click("action_remove_image")
+        self.assertFalse(any(n.get("content-desc") == TEXT["action_remove_image"] for n in tree()))
+
+    def test_z_device_pin_unlocks_the_app(self):
+        pin = str(100000 + secrets.randbelow(900000))
+        disabled = shell("locksettings", "get-disabled").lower()
+        self.assertIn(disabled, ("true", "false"))
+        result = shell("locksettings", "set-pin", pin)
+        self.assertTrue("set to" in result.lower(), "unable to set a temporary credential on the QA emulator")
+
+        def await_prompt():
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                if any(n.get("package") in ("com.android.settings", "com.android.systemui")
+                       and (n.get("password") == "true" or "PIN" in n.get("text", ""))
+                       for n in tree()):
+                    return
+            self.fail("Android did not present the device credential prompt")
+
+        def confirm_pin():
+            await_prompt()
+            shell("input", "text", pin)
+            shell("input", "keyevent", "KEYCODE_ENTER")
+
+        try:
+            click("tab_settings")
+            tap(scroll_to(TEXT["settings_privacy"]))
+            tap(scroll_to(TEXT["lock_setting"]))
+            confirm_pin()
+            scroll_to(TEXT["lock_after"])
+            shell("am", "force-stop", PACKAGE)
+            launch("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", MAIN)
+            # A cold start immediately asks Android to authenticate. Cancel once to inspect the gate.
+            await_prompt()
+            shell("input", "keyevent", "KEYCODE_BACK")
+            node(TEXT["lock_title"])
+            click("lock_unlock")
+            confirm_pin()
+            node(TEXT["action_more"])
+            click("tab_settings")
+            tap(scroll_to(TEXT["settings_privacy"]))
+            tap(scroll_to(TEXT["lock_setting"]))
+            confirm_pin()
+        finally:
+            shell("locksettings", "clear", "--old", pin)
+            shell("locksettings", "set-disabled", disabled)
+
+    def test_widget_tile_and_shortcuts_are_registered(self):
+        widgets = shell("dumpsys", "appwidget")
+        self.assertIn(PACKAGE + "/me.zerot2.talaria.integration.widget.", widgets)
+        tile = shell("cmd", "package", "query-services", "-a", "android.service.quicksettings.action.QS_TILE", "-p", PACKAGE)
+        self.assertIn("NewChatTile", tile)
+        shortcuts = shell("dumpsys", "shortcut").split("Package: " + PACKAGE + " ", 1)[1].split("Package: ", 1)[0]
+        self.assertIn("id=new_chat", shortcuts)
+
+    def test_traditional_chinese_on_a_wide_screen(self):
+        try:
+            shell("wm", "size", "2400x1600")
+            shell("cmd", "locale", "set-app-locales", PACKAGE, "--locales", "zh-TW")
+            translations = ET.parse(ROOT / "app/src/main/res/values-zh-rTW/strings.xml").getroot()
+            node(translations.find("string[@name='action_more']").text)
+            node(translations.find("string[@name='pane_pick_chat']").text)
+        finally:
+            shell("wm", "size", "reset")
+            shell("cmd", "locale", "set-app-locales", PACKAGE, "--locales", "en-US")
+
+
+if __name__ == "__main__":
+    unittest.main(argv=[sys.argv[0], *sys.argv[3:]], verbosity=2)

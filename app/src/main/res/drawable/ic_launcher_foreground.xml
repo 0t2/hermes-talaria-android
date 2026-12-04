@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- A faceted wing with a small square at its root, traced from the 1024 px artwork and scaled into the safe zone. -->
+    <group
+        android:scaleX="0.1108"
+        android:scaleY="0.1108"
+        android:translateX="-1.62"
+        android:translateY="-4.17">
+        <group
+            android:translateX="270"
+            android:translateY="280">
+            <path
+                android:fillColor="@color/launcher_wing"
+                android:pathData="M30,438 L35,388 L48,330 L95,284 L436,28 L352,174 L110,321 L45,405 L42,438 Z M45,410 L105,337 L140,314 L400,194 L310,292 L125,355 L48,416 Z M52,416 L120,367 L170,349 L337,315 L262,369 L130,387 L55,420 Z M50,424 L125,397 L160,393 L252,392 L188,423 L65,427 L42,436 L30,438 Z" />
+            <path
+                android:fillColor="@color/launcher_accent"
+                android:pathData="M27,446 L43,446 L43,462 L27,462 Z" />
+        </group>
+    </group>
+</vector>

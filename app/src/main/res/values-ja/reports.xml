@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_reply">返信</string>
+    <string name="notification_reply_unconfirmed">配信を確認できませんでした。チャットを開いて確認してください。</string>
+    <string name="report_more">レポート全体を表示</string>
+    <string name="report_less">レポートを折りたたむ</string>
+    <string name="reports_expanded_by_default">定期レポートを初めから展開する</string>
+    <string name="question_timeout">質問のタイムアウト（秒）</string>
+    <string name="question_timeout_help">無期限に待つ場合は 0 を入力してください。</string>
+</resources>

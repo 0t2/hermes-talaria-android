@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What "Need help connecting?" asks Hermes to do. Keep `hermes dashboard` and `tailscale serve` as written. -->
+<resources>
+    <string name="connect_prompt_intro">Je veux connecter Talaria, une app Android, à ton tableau de bord web Hermes (`hermes dashboard`). Configure le tableau de bord comme décrit ci-dessous. Demande-moi avant toute opération qui a besoin de mon mot de passe ou qui modifie les réglages du système, et dis-moi à la fin ce que tu as changé.</string>
+    <string name="connect_prompt_start">Démarre le tableau de bord et fais en sorte qu’il redémarre tout seul quand cet ordinateur redémarre.</string>
+    <string name="connect_prompt_running">Le tableau de bord devrait déjà tourner. Vérifie qu’il tourne et qu’il redémarre tout seul quand cet ordinateur redémarre.</string>
+    <string name="connect_prompt_new_login">Active la connexion par nom d’utilisateur et mot de passe pour le tableau de bord. Donne-moi le nom d’utilisateur et laisse-moi choisir le mot de passe.</string>
+    <string name="connect_prompt_has_login">Le tableau de bord a déjà un nom d’utilisateur et un mot de passe. Laisse la connexion telle quelle.</string>
+    <string name="connect_prompt_keep_sign_in">Ne désactive jamais la connexion et ne fais jamais tourner le tableau de bord sans elle, même pour tester.</string>
+    <string name="connect_prompt_secret">Définis un secret de signature fixe pour les sessions, pour que je reste connecté quand le tableau de bord redémarre.</string>
+    <string name="connect_prompt_tailscale">Mon téléphone joint cet ordinateur par Tailscale. Rends le tableau de bord joignable sur le tailnet uniquement : à l’adresse Tailscale de cet ordinateur, ou via `tailscale serve` pour une adresse https.</string>
+    <string name="connect_prompt_wifi">Mon téléphone est sur le même Wi-Fi que cet ordinateur. Fais écouter le tableau de bord sur l’adresse de cet ordinateur sur ce réseau, et ne redirige pas le port sur la box.</string>
+    <string name="connect_prompt_https">J’ai ma propre adresse https pour lui, via un proxy inverse ou un tunnel que je gère. Dis-moi vers quelle adresse et quel port locaux la diriger.</string>
+    <string name="connect_prompt_no_internet">N’ouvre pas le port du tableau de bord sur Internet.</string>
+    <string name="connect_prompt_check">Vérifie que l’adresse répond depuis le réseau qu’utilisera le téléphone, pas seulement sur cet ordinateur.</string>
+    <string name="connect_prompt_report">Quand ça marche, donne-moi l’adresse du tableau de bord, le nom d’utilisateur et ce lien rempli avec les deux et encodé en pourcentage, à ouvrir sur le téléphone :</string>
+    <string name="connect_prompt_no_password">Ne mets pas le mot de passe dans le lien. Je le saisirai dans l’app.</string>
+    <string name="connect_prompt_qr">Affiche aussi ce même lien sous forme de QR code, en image ou dessiné dans le terminal, pour que je le scanne avec « Scanner un code » dans l’app.</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What "Need help connecting?" asks Hermes to do. Keep `hermes dashboard` and `tailscale serve` as written. -->
+<resources>
+    <string name="connect_prompt_intro">Quero conectar o Talaria, um app Android, ao seu painel web do Hermes (`hermes dashboard`). Configure o painel como descrito abaixo. Pergunte antes de qualquer coisa que precise da minha senha ou mude configurações do sistema e, no fim, me diga o que você mudou.</string>
+    <string name="connect_prompt_start">Inicie o painel e faça com que ele volte a iniciar sozinho quando este computador reiniciar.</string>
+    <string name="connect_prompt_running">O painel já deve estar rodando. Verifique se está e se ele volta a iniciar sozinho quando este computador reinicia.</string>
+    <string name="connect_prompt_new_login">Ative o login com nome de usuário e senha no painel. Me diga o nome de usuário e deixe que eu escolha a senha.</string>
+    <string name="connect_prompt_has_login">O painel já tem nome de usuário e senha. Deixe o login como está.</string>
+    <string name="connect_prompt_keep_sign_in">Nunca desative o login nem rode o painel sem ele, nem mesmo para testar.</string>
+    <string name="connect_prompt_secret">Defina um segredo de assinatura fixo para as sessões, para que eu continue conectado quando o painel reiniciar.</string>
+    <string name="connect_prompt_tailscale">Meu celular chega a este computador pelo Tailscale. Deixe o painel acessível só na tailnet: no endereço Tailscale deste computador ou com `tailscale serve` para um endereço https.</string>
+    <string name="connect_prompt_wifi">Meu celular está no mesmo Wi-Fi que este computador. Faça o painel escutar no endereço deste computador nessa rede e não redirecione a porta no roteador.</string>
+    <string name="connect_prompt_https">Tenho um endereço https próprio para ele, por um proxy reverso ou túnel que eu controlo. Me diga para qual endereço e porta locais apontá-lo.</string>
+    <string name="connect_prompt_no_internet">Não abra a porta do painel para a internet.</string>
+    <string name="connect_prompt_check">Verifique se o endereço responde a partir da rede que o celular vai usar, não só neste computador.</string>
+    <string name="connect_prompt_report">Quando funcionar, me passe o endereço do painel, o nome de usuário e este link com os dois preenchidos e codificados em porcentagem, para abrir no celular:</string>
+    <string name="connect_prompt_no_password">Não coloque a senha no link. Vou digitá-la no app.</string>
+    <string name="connect_prompt_qr">Mostre também esse mesmo link como QR code, em imagem ou desenhado no terminal, para eu escanear com “Ler um código” no app.</string>
+</resources>

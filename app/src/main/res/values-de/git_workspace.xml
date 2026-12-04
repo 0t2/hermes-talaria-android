@@ -1,0 +1,12 @@
+<resources>
+    <string name="git_workspace">Git</string>
+    <string name="git_repository_path">Repository-Stammverzeichnis auf dem Dashboard-Host</string>
+    <string name="git_file_path">Dateipfad relativ zum Repository-Stammverzeichnis</string>
+    <string name="git_no_repository">Kein Git-Repository unter diesem Pfad.</string>
+    <string name="git_status">Repository-Status</string>
+    <string name="git_diff">Datei-Diff anzeigen</string>
+    <string name="git_stage">Datei vormerken</string>
+    <string name="git_commit">Änderungen committen</string>
+    <string name="git_commit_scope">Hermes committet die vorgemerkten Änderungen. Ist nichts vorgemerkt, merkt Hermes alle Änderungen im Repository vor und committet sie. Der Commit bleibt auf dem Dashboard-Host.</string>
+    <string name="git_commit_message">Commit-Nachricht</string>
+</resources>

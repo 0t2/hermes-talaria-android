@@ -1,0 +1,19 @@
+<resources>
+    <string name="project_folder_add">Aggiungi una cartella al progetto</string>
+    <string name="project_folder_remove">Rimuovi una cartella dal progetto</string>
+    <string name="project_folder_primary">Scegli cartella principale</string>
+    <string name="project_primary">Imposta come principale</string>
+    <string name="project_folder_path">Percorso della cartella sull’host</string>
+    <string name="project_archive">Archivia o ripristina progetto</string>
+    <string name="project_restore">Ripristina dall’archivio</string>
+    <string name="project_set_active">Imposta o deseleziona il progetto attivo</string>
+    <string name="project_active_optional">ID progetto (lascia vuoto per deselezionare)</string>
+    <string name="model_search">Cerca su Hugging Face</string>
+    <string name="model_search_term">Termini di ricerca</string>
+    <string name="model_files">Sfoglia i file del repository</string>
+    <string name="model_repository">Repository Hugging Face (proprietario/nome)</string>
+    <string name="model_download_selected">Scarica i file del modello selezionati</string>
+    <string name="model_paths">Percorsi nel repository, uno per riga nell’ordine dei frammenti</string>
+    <string name="model_sideload">Importa un file GGUF dall’host</string>
+    <string name="model_host_path">Percorso assoluto di un file GGUF sull’host</string>
+</resources>

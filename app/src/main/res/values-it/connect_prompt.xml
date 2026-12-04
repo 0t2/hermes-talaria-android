@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What "Need help connecting?" asks Hermes to do. Keep `hermes dashboard` and `tailscale serve` as written. -->
+<resources>
+    <string name="connect_prompt_intro">Voglio collegare Talaria, un’app Android, alla tua dashboard web di Hermes (`hermes dashboard`). Configura la dashboard come descritto qui sotto. Chiedimi prima di qualsiasi operazione che richieda la mia password o modifichi le impostazioni di sistema, e alla fine dimmi cosa hai cambiato.</string>
+    <string name="connect_prompt_start">Avvia la dashboard e fai in modo che si riavvii da sola quando questo computer si riavvia.</string>
+    <string name="connect_prompt_running">La dashboard dovrebbe essere già in esecuzione. Controlla che lo sia e che si riavvii da sola quando questo computer si riavvia.</string>
+    <string name="connect_prompt_new_login">Attiva l’accesso con nome utente e password per la dashboard. Dimmi il nome utente e lasciami scegliere la password.</string>
+    <string name="connect_prompt_has_login">La dashboard ha già un nome utente e una password. Lascia l’accesso com’è.</string>
+    <string name="connect_prompt_keep_sign_in">Non disattivare mai l’accesso e non eseguire mai la dashboard senza, nemmeno per provare.</string>
+    <string name="connect_prompt_secret">Imposta un segreto di firma fisso per le sessioni, così resto connesso quando la dashboard si riavvia.</string>
+    <string name="connect_prompt_tailscale">Il mio telefono raggiunge questo computer tramite Tailscale. Rendi la dashboard raggiungibile solo nella tailnet: all’indirizzo Tailscale di questo computer, oppure con `tailscale serve` per un indirizzo https.</string>
+    <string name="connect_prompt_wifi">Il mio telefono è sulla stessa Wi-Fi di questo computer. Fai ascoltare la dashboard sull’indirizzo di questo computer in quella rete, e non inoltrare la porta sul router.</string>
+    <string name="connect_prompt_https">Ho un indirizzo https mio, tramite un reverse proxy o un tunnel che gestisco io. Dimmi a quale indirizzo e porta locali puntarlo.</string>
+    <string name="connect_prompt_no_internet">Non aprire la porta della dashboard a Internet.</string>
+    <string name="connect_prompt_check">Controlla che l’indirizzo risponda dalla rete che userà il telefono, non solo su questo computer.</string>
+    <string name="connect_prompt_report">Quando funziona, dammi l’indirizzo della dashboard, il nome utente e questo link con entrambi inseriti e codificati in percentuale, da aprire sul telefono:</string>
+    <string name="connect_prompt_no_password">Non mettere la password nel link. La scriverò nell’app.</string>
+    <string name="connect_prompt_qr">Mostra lo stesso link anche come codice QR, come immagine o disegnato nel terminale, così posso scansionarlo con «Scansiona un codice» nell’app.</string>
+</resources>

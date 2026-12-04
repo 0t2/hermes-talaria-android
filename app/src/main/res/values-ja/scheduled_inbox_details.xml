@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inbox_unread_total">未読：%1$d</string>
+    <string name="inbox_running">実行中</string>
+    <string name="inbox_finished">完了</string>
+</resources>

@@ -1,0 +1,19 @@
+<resources>
+    <string name="project_folder_add">新增專案資料夾</string>
+    <string name="project_folder_remove">移除專案資料夾</string>
+    <string name="project_folder_primary">設定主要資料夾</string>
+    <string name="project_primary">設為主要資料夾</string>
+    <string name="project_folder_path">主機上的資料夾路徑</string>
+    <string name="project_archive">封存或還原專案</string>
+    <string name="project_restore">從封存還原</string>
+    <string name="project_set_active">設定或清除目前專案</string>
+    <string name="project_active_optional">專案 ID（留白可清除選擇）</string>
+    <string name="model_search">搜尋 Hugging Face</string>
+    <string name="model_search_term">搜尋字詞</string>
+    <string name="model_files">瀏覽模型庫檔案</string>
+    <string name="model_repository">Hugging Face 模型庫（擁有者/名稱）</string>
+    <string name="model_download_selected">下載指定模型檔案</string>
+    <string name="model_paths">模型庫路徑，依分片順序每行一筆</string>
+    <string name="model_sideload">從主機匯入 GGUF</string>
+    <string name="model_host_path">主機上 GGUF 檔案的絕對路徑</string>
+</resources>

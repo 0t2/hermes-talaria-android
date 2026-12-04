@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="environment_settings">環境変数</string>
+    <string name="environment_switch">環境変数の編集を許可</string>
+    <string name="environment_switch_summary">この Hermes ホストの環境変数を読み取り、変更します。</string>
+    <string name="environment_https">Dashboard の HTTPS アドレスを使用してください。Tailscale では Tailscale Serve の HTTPS アドレスを使えます。</string>
+    <string name="environment_destination">%1$s  •  プロファイル %2$s</string>
+    <string name="environment_enable">環境変数の編集を有効にする</string>
+    <string name="environment_risk">環境変数に API キーやトークンが含まれることがあります。変更によってモデル、メッセージング、連携が動作しなくなる場合があります。変更はリモートホストに反映されます。</string>
+    <string name="environment_add">変数を追加</string>
+    <string name="environment_search">変数を検索</string>
+    <string name="environment_empty">一致する変数がありません</string>
+    <string name="environment_masked">設定済み • ••••••</string>
+    <string name="environment_blank">空の値</string>
+    <string name="environment_unset">未設定</string>
+    <string name="environment_name">変数名</string>
+    <string name="environment_name_help">A–Z、0–9、アンダースコアを使用し、英字またはアンダースコアで始めてください。</string>
+    <string name="environment_value">値</string>
+    <string name="environment_value_invalid">1 行で入力してください。</string>
+    <string name="environment_value_mask">値を省略せずに入力してください。</string>
+    <string name="environment_case_collision">大文字と小文字だけが異なる変数があります。一覧からその変数を開いて編集してください。</string>
+    <string name="environment_confirm_save">%1$s を保存しますか？</string>
+    <string name="environment_confirm_remove">%1$s を削除しますか？</string>
+    <string name="environment_writing_blank">空の値を保存します。</string>
+    <string name="environment_reveal">値を表示</string>
+    <string name="environment_saved">Hermes に保存しました。</string>
+    <string name="environment_removed">Hermes から削除しました。</string>
+    <string name="environment_missing">変数または API のパスが見つかりません。</string>
+    <string name="environment_failed">Hermes はリクエストを処理できませんでした。</string>
+    <string name="environment_write_uncertain">変更結果を確認できませんでした。再試行する前に一覧を確認してください。</string>
+</resources>

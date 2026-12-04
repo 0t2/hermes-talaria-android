@@ -1,0 +1,12 @@
+<resources>
+    <string name="git_workspace">Git</string>
+    <string name="git_repository_path">Raiz do repositório no host do painel</string>
+    <string name="git_file_path">Caminho do arquivo relativo à raiz do repositório</string>
+    <string name="git_no_repository">Nenhum repositório Git neste caminho.</string>
+    <string name="git_status">Status do repositório</string>
+    <string name="git_diff">Ver diferenças do arquivo</string>
+    <string name="git_stage">Preparar um arquivo</string>
+    <string name="git_commit">Criar commit com as alterações</string>
+    <string name="git_commit_scope">O Hermes cria um commit com as alterações preparadas. Se nenhuma estiver preparada, ele prepara todas as alterações do repositório e as inclui no commit. O commit fica no host do painel.</string>
+    <string name="git_commit_message">Mensagem do commit</string>
+</resources>

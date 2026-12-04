@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_live_options">실시간 음성 및 ElevenLabs 음성</string>
+    <string name="voice_mode">프로필 음성 모드: %1$s</string>
+    <string name="voice_unavailable">이 프로필에서는 실시간 음성을 사용할 수 없습니다.</string>
+    <string name="voice_start_live">실시간 대화 시작</string>
+    <string name="voice_check_live">실시간 음성 사용 가능 여부 확인</string>
+    <string name="voice_list_eleven">ElevenLabs 음성 목록 보기</string>
+    <string name="voice_no_voices">이 프로필에서 사용할 수 있는 ElevenLabs 음성이 없습니다.</string>
+    <string name="voice_hangup">실시간 대화 종료</string>
+    <string name="voice_ended">실시간 대화가 종료되었습니다.</string>
+    <string name="voice_live_failed">실시간 오디오 연결을 유지할 수 없습니다.</string>
+    <string name="voice_live_connected">연결됨 · 마이크 켜짐</string>
+    <string name="voice_live_connecting">마이크와 스피커 연결 중…</string>
+    <string name="voice_request">이 채팅에 보낼 음성 요청</string>
+    <string name="voice_ask_chat">이 채팅에 보내기</string>
+    <string name="voice_wait_chat">채팅 답변을 기다리고 있습니다. 대기 중인 승인 요청을 검토하려면 음성을 닫으세요.</string>
+</resources>

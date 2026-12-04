@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="project_folder_add">プロジェクトフォルダを追加</string>
+    <string name="project_folder_remove">プロジェクトフォルダを削除</string>
+    <string name="project_folder_primary">メインフォルダを選択</string>
+    <string name="project_primary">メインに設定</string>
+    <string name="project_folder_path">ホスト上のフォルダパス</string>
+    <string name="project_archive">プロジェクトをアーカイブまたは復元</string>
+    <string name="project_restore">アーカイブから復元</string>
+    <string name="project_set_active">使用中のプロジェクトを設定または解除</string>
+    <string name="project_active_optional">プロジェクト ID（空欄で選択を解除）</string>
+    <string name="model_search">Hugging Face を検索</string>
+    <string name="model_search_term">検索キーワード</string>
+    <string name="model_files">リポジトリ内のファイルを参照</string>
+    <string name="model_repository">Hugging Face リポジトリ（所有者/名前）</string>
+    <string name="model_download_selected">選択したモデルファイルをダウンロード</string>
+    <string name="model_paths">リポジトリのパス（シャード順に 1 行に 1 つ）</string>
+    <string name="model_sideload">ホストから GGUF を読み込む</string>
+    <string name="model_host_path">ホスト上の GGUF ファイルの絶対パス</string>
+</resources>

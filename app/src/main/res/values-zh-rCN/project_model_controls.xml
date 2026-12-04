@@ -1,0 +1,19 @@
+<resources>
+    <string name="project_folder_add">添加项目文件夹</string>
+    <string name="project_folder_remove">移除项目文件夹</string>
+    <string name="project_folder_primary">设置主要文件夹</string>
+    <string name="project_primary">设为主要文件夹</string>
+    <string name="project_folder_path">主机上的文件夹路径</string>
+    <string name="project_archive">归档或还原项目</string>
+    <string name="project_restore">从归档还原</string>
+    <string name="project_set_active">设置或清除目前项目</string>
+    <string name="project_active_optional">项目 ID（留白可清除选择）</string>
+    <string name="model_search">搜索 Hugging Face</string>
+    <string name="model_search_term">搜索字词</string>
+    <string name="model_files">浏览模型库文件</string>
+    <string name="model_repository">Hugging Face 模型库（拥有者/名称）</string>
+    <string name="model_download_selected">下载指定模型文件</string>
+    <string name="model_paths">模型库路径，依分片顺序每行一笔</string>
+    <string name="model_sideload">从主机导入 GGUF</string>
+    <string name="model_host_path">主机上 GGUF 文件的绝对路径</string>
+</resources>

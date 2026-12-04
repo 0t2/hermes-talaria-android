@@ -1,0 +1,17 @@
+<resources>
+    <string name="voice_live_options">Live-Sprachmodus und ElevenLabs-Stimmen</string>
+    <string name="voice_mode">Sprachmodus des Profils: %1$s</string>
+    <string name="voice_unavailable">Der Live-Sprachmodus ist für dieses Profil nicht verfügbar.</string>
+    <string name="voice_start_live">Live-Gespräch starten</string>
+    <string name="voice_check_live">Verfügbarkeit des Live-Sprachmodus prüfen</string>
+    <string name="voice_list_eleven">ElevenLabs-Stimmen auflisten</string>
+    <string name="voice_no_voices">Für dieses Profil sind keine ElevenLabs-Stimmen verfügbar.</string>
+    <string name="voice_hangup">Live-Gespräch beenden</string>
+    <string name="voice_ended">Live-Gespräch beendet.</string>
+    <string name="voice_live_failed">Die Live-Audioverbindung konnte nicht aufrechterhalten werden.</string>
+    <string name="voice_live_connected">Verbunden · Mikrofon an</string>
+    <string name="voice_live_connecting">Mikrofon und Lautsprecher werden verbunden…</string>
+    <string name="voice_request">Gesprochene Anfrage für diesen Chat</string>
+    <string name="voice_ask_chat">An diesen Chat senden</string>
+    <string name="voice_wait_chat">Warten auf die Chatantwort. Schließen Sie den Sprachmodus, um ausstehende Freigaben zu prüfen.</string>
+</resources>

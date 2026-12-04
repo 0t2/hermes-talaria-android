@@ -1,0 +1,206 @@
+package me.zerot2.talaria.ui.navigation
+
+import me.zerot2.talaria.management.ScheduledInbox
+import me.zerot2.talaria.ui.management.ScheduledInboxPanel
+import me.zerot2.talaria.management.Documents
+import me.zerot2.talaria.ui.management.DocumentTransfer
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
+import me.zerot2.talaria.R
+import me.zerot2.talaria.display.BotDisplay
+import me.zerot2.talaria.management.Archives
+import me.zerot2.talaria.ui.management.ArchiveTransfer
+import me.zerot2.talaria.ui.management.DisplayViewer
+import me.zerot2.talaria.ui.ManagementRoute
+import me.zerot2.talaria.management.Management
+import me.zerot2.talaria.management.ManagementArea
+import me.zerot2.talaria.management.DashboardTerminal
+import me.zerot2.talaria.management.HostTerminal
+import me.zerot2.talaria.ui.management.DashboardConsoleDialog
+import me.zerot2.talaria.ui.management.DashboardTuiDialog
+import me.zerot2.talaria.ui.management.HostTerminalDialog
+import me.zerot2.talaria.ui.management.ManagementScreen
+import me.zerot2.talaria.ui.management.ManagementIndex
+import me.zerot2.talaria.ui.BlueprintRoute
+import me.zerot2.talaria.ops.Blueprints
+import me.zerot2.talaria.ops.OpsApi
+import me.zerot2.talaria.ui.more.BlueprintScreen
+import java.io.File
+import me.zerot2.talaria.AppContainer
+import me.zerot2.talaria.chat.SettingsApi
+import me.zerot2.talaria.ui.BoardRoute
+import me.zerot2.talaria.ui.BoardTaskRoute
+import me.zerot2.talaria.ui.NewBoardTaskRoute
+import me.zerot2.talaria.ui.more.NewTaskScreen
+import me.zerot2.talaria.ui.more.NewTaskViewModel
+import me.zerot2.talaria.ui.more.TaskScreen
+import me.zerot2.talaria.ui.more.TaskViewModel
+import me.zerot2.talaria.ui.CapabilitiesRoute
+import me.zerot2.talaria.ui.CronRoute
+import me.zerot2.talaria.ui.FilesRoute
+import me.zerot2.talaria.ui.TranscriptRoute
+import me.zerot2.talaria.ui.files.FilesScreen
+import me.zerot2.talaria.ui.files.FilesViewModel
+import me.zerot2.talaria.ui.files.LocalFiles
+import me.zerot2.talaria.ui.more.BoardScreen
+import me.zerot2.talaria.ui.more.BoardViewModel
+import me.zerot2.talaria.ui.more.CronScreen
+import me.zerot2.talaria.ui.more.CronViewModel
+import me.zerot2.talaria.ui.more.MoreFeature
+
+internal fun NavGraphBuilder.operationsDestinations(
+    navController: NavHostController,
+    container: AppContainer,
+    profileInUse: String,
+    /** Nothing in a chat's own window, which has no tabs and never shows the Board tab. */
+    openTab: (HomeTab) -> Unit = {},
+) {
+    composable<ManagementRoute> { entry ->
+        val route = entry.toRoute<ManagementRoute>()
+        val target = routedDashboard(container, route.dashboardId, route.dashboardAccount)
+        if (route.dashboardId != null && target == null) {
+            CombinedChatUnavailable { navController.popBackStack() }
+            return@composable
+        }
+        val area = ManagementArea.entries.find { it.name == route.area }
+        if (area == null) {
+            ManagementIndex(open = { navController.navigate(route.copy(area = it.name)) }, onBack = { navController.popBackStack() })
+        } else ForProfile(container, route.profile, target) { dash, name, _ ->
+            ManagementScreen(area, remember(dash, name) { Management(dash.dashboard, dash.session, dash.socketHttp, name) },
+                folder = route.folder,
+                extras = { result, update ->
+                    if (area == ManagementArea.Gateway) {
+                        val service = remember(dash, name) { DashboardTerminal(dash.session, dash.socketHttp, name) }
+                        var console by remember(service) { mutableStateOf(false) }
+                        var tui by remember(service) { mutableStateOf(false) }
+                        TextButton(onClick = { console = true }) { Text(stringResource(R.string.dashboard_console)) }
+                        TextButton(onClick = { tui = true }) { Text(stringResource(R.string.dashboard_tui)) }
+                        if (console) DashboardConsoleDialog(service) { console = false }
+                        if (tui) DashboardTuiDialog(service) { tui = false }
+                        var terminal by remember(dash, name) { mutableStateOf(false) }
+                        TextButton(onClick = { terminal = true }) { Text(stringResource(R.string.host_terminal_open)) }
+                        if (terminal) HostTerminalDialog(remember(dash, name) { HostTerminal(dash.session, dash.socketHttp, name) }) {
+                            terminal = false
+                        }
+                        val drops by dash.session.disconnects.state.collectAsState()
+                        Text(stringResource(R.string.gateway_drops, drops.total))
+                        for (entry in drops.recent) Text(stringResource(R.string.gateway_drop_detail,
+                            java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.atMillis)), entry.reason, entry.uptimeSeconds))
+                    }
+                    if (area == ManagementArea.Profiles)
+                        me.zerot2.talaria.ui.management.QuestionTimeoutField(remember(dash, name) {
+                            me.zerot2.talaria.management.QuestionTimeout(dash.dashboard, name)
+                        })
+                    if (area == ManagementArea.Library)
+                        ScheduledInboxPanel(remember(dash, name) { ScheduledInbox(dash.session, dash.socketHttp, name) },
+                            remember(dash, name) { me.zerot2.talaria.chat.ChatApi(dash.dashboard) { name } }::scheduledReport) { id, title ->
+                            navController.navigate(TranscriptRoute(id, title, name))
+                        }
+                    if (area == ManagementArea.Boards || area == ManagementArea.Library)
+                        DocumentTransfer(remember(dash, name) { Documents(dash.dashboard, name) }, area == ManagementArea.Library, result, update)
+                    if (area == ManagementArea.Recovery) ArchiveTransfer(remember(dash, name) { Archives(dash.dashboard, name) }, result, update)
+                    if (area == ManagementArea.Display) {
+                        var open by remember { mutableStateOf(false) }
+                        TextButton(onClick = { open = true }) { Text(stringResource(R.string.display_watch)) }
+                        if (open) DisplayViewer(remember(dash, name) { BotDisplay(dash.session, dash.socketHttp, name) }) { open = false }
+                    }
+                },
+                onBack = { navController.popBackStack() },
+                openChat = { id, title, owner -> navController.navigate(TranscriptRoute(id, title, owner ?: name)) },
+            )
+        }
+    }
+    composable<BlueprintRoute> { entry ->
+        ForProfile(container, entry.toRoute<BlueprintRoute>().profile) { dash, name, _ ->
+            BlueprintScreen(remember(dash, name) { Blueprints(dash.dashboard, name) }) { navController.popBackStack() }
+        }
+    }
+    composable<CronRoute> {
+        DashboardContent(container) { dash ->
+            val owner = rememberSaveable(dash.id) { profileInUse }.ifEmpty { null }
+            CronScreen(
+                changes = remember(dash, owner) { Management(dash.dashboard, dash.session, dash.socketHttp, owner).changes(setOf("cron.changed")) },
+                onOptions = { navController.navigate(ManagementRoute(owner, ManagementArea.Schedules.name)) },
+                onBlueprints = { navController.navigate(BlueprintRoute(owner)) },
+                viewModel = viewModel {
+                    CronViewModel(OpsApi(dash.dashboard) { owner }) { profile ->
+                        SettingsApi(dash.dashboard) { profile ?: owner }.modelOptions()
+                    }
+                },
+                onOpenChat = { id, title, profile -> navController.navigate(TranscriptRoute(id, title, profile ?: owner)) },
+                onBack = { navController.popBackStack() },
+            )
+        }
+    }
+    composable<BoardRoute> {
+        HomeFrame(HomeTab.Board, openTab) { DashboardContent(container) { dash ->
+            BoardScreen(viewModel = viewModel(key = "board:${dash.id}") { BoardViewModel(dash.ops) },
+                events = remember(dash) { me.zerot2.talaria.ops.BoardEvents(dash.session, dash.socketHttp) },
+                openTask = { board, id -> navController.navigate(BoardTaskRoute(board, id)) },
+                newTask = { board, lane -> navController.navigate(NewBoardTaskRoute(board, lane)) })
+        } }
+    }
+    composable<BoardTaskRoute> { entry ->
+        val route = entry.toRoute<BoardTaskRoute>()
+        DashboardContent(container) { dash ->
+            TaskScreen(
+                viewModel = viewModel(key = "task:${dash.id}:${route.board}:${route.id}") { TaskViewModel(dash.ops, route.board, route.id) },
+                events = remember(dash) { me.zerot2.talaria.ops.BoardEvents(dash.session, dash.socketHttp) },
+                onBack = { navController.popBackStack() },
+                openTask = { id -> navController.navigate(BoardTaskRoute(route.board, id)) },
+            )
+        }
+    }
+    composable<NewBoardTaskRoute> { entry ->
+        val route = entry.toRoute<NewBoardTaskRoute>()
+        DashboardContent(container) { dash ->
+            NewTaskScreen(
+                viewModel = viewModel(key = "new-task:${dash.id}:${route.board}") { NewTaskViewModel(dash.ops, route.board) },
+                lane = route.lane,
+                onClose = { navController.popBackStack() },
+            )
+        }
+    }
+    composable<FilesRoute> { entry ->
+        val context = LocalContext.current.applicationContext
+        val route = entry.toRoute<FilesRoute>()
+        val target = routedDashboard(container, route.dashboardId, route.dashboardAccount)
+        if (route.dashboardId != null && target == null) {
+            CombinedChatUnavailable { navController.popBackStack() }
+            return@composable
+        }
+        val owner = rememberSaveable { route.profile ?: profileInUse }
+        DashboardContent(container, fixedProfile = owner, target = target) {
+            val files = checkNotNull(LocalFiles.current)
+            FilesScreen(
+                onGit = { folder ->
+                    navController.navigate(ManagementRoute(owner.ifEmpty { null }, ManagementArea.Git.name, folder, route.dashboardId, route.dashboardAccount))
+                },
+                viewModel = viewModel { FilesViewModel(files.api, route.start, File(context.cacheDir, "carrying")) },
+                onBack = { navController.popBackStack() },
+            )
+        }
+    }
+}
+
+/** Opens a feature row's screen. Management screens are bound to [profileInUse], the profile selected now. */
+internal fun NavHostController.openFeature(feature: MoreFeature, profileInUse: String) {
+    val whose = profileInUse.ifEmpty { null }
+    navigate(
+        when (feature) {
+            MoreFeature.Management -> ManagementRoute(whose)
+            MoreFeature.Schedules -> CronRoute
+            MoreFeature.Files -> FilesRoute()
+            MoreFeature.Capabilities -> CapabilitiesRoute(whose)
+        },
+    )
+}

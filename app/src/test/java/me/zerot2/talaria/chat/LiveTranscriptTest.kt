@@ -1,0 +1,640 @@
+package me.zerot2.talaria.chat
+
+import kotlinx.serialization.json.JsonObject
+import me.zerot2.talaria.gateway.Inbound
+import me.zerot2.talaria.net.HermesJson
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LiveTranscriptTest {
+    private val live = LiveTranscript()
+
+    private fun json(text: String) = HermesJson.decodeFromString<JsonObject>(text)
+
+    /** Applies one event; returns whether it ended a turn. */
+    private fun event(type: String, payload: String = "{}"): Boolean = live.apply(Inbound.Event(type, "S", json(payload)))
+
+    private val items get() = live.snapshot().items
+
+    @Test fun previewEventsOfferATargetUntilThatTargetIsClosed() {
+        event("preview.open", """{"url":"https://example.com/report","label":"Report"}""")
+        event("preview.close", """{"url":"elsewhere.html"}""")
+        assertEquals(GatewayPreview("https://example.com/report", "Report"), live.snapshot().preview)
+        event("preview.close", """{"url":"https://example.com/report"}""")
+        assertNull(live.snapshot().preview)
+        assertTrue(items.isEmpty())
+    }
+
+    @Test fun progressAndNoticesKeepTheirWireMeaning() {
+        for ((type, payload, status) in listOf(
+            Triple("browser.progress", """{"message":"Loading","level":"info"}""", "info · Loading"),
+            Triple("session.resume_progress", """{"phase":"loading","message_count":7}""", "loading · 7"),
+            Triple("moa.aggregating", """{"aggregator":"lead"}""", "lead"),
+            Triple("moa.phase", """{"phase":"draft","refs_done":1,"refs_total":3}""", "draft · 1/3"),
+            Triple("moa.progress", """{"label":"Found","refs_done":2,"refs_total":3}""", "Found · 2/3"),
+            Triple("voice.status", """{"state":"listening"}""", "listening"),
+            Triple("voice.interrupted", "{}", ""),
+        )) {
+            event(type, payload)
+            assertEquals(type, status, live.snapshot().status)
+        }
+        event("reasoning.available", """{"text":"Checking notes"}""")
+        assertEquals("Checking notes", items.filterIsInstance<AssistantItem>().single().reasoning)
+        event("session.title", """{"title":"Notes"}""")
+        assertEquals("Notes", live.snapshot().title)
+        for (type in listOf("agent.print", "tip.show", "review.summary")) {
+            event(type, """{"text":"Read this"}""")
+            val notice = items.last() as NoticeItem
+            assertEquals(type, notice.kind)
+            assertEquals("Read this", notice.detail)
+        }
+    }
+
+    @Test fun silentAndTypedVoiceStopsEndTheTransientVoiceStatus() {
+        event("voice.partial", """{"text":"still listening"}""")
+        event("voice.transcript", """{"no_speech_limit":true}""")
+        event("voice.transcript", """{"text":"stop","stop_phrase":true,"typed":true}""")
+        assertEquals("", live.snapshot().status)
+        assertEquals(listOf("voice_silence", "voice_typed_stop"), items.filterIsInstance<NoticeItem>().map { it.kind })
+    }
+
+    @Test fun partialFlatUsagePreservesOtherCounters() {
+        event("session.usage", """{"usage":{"input":4,"output":2,"calls":1,"context_max":100}}""")
+        event("session.usage", """{"output_tokens":5,"context_tokens":14}""")
+        val usage = live.snapshot().usage!!
+        assertEquals(4L, usage.input)
+        assertEquals(5L, usage.output)
+        assertEquals(14, usage.contextPercent)
+        assertEquals(1L, usage.calls)
+    }
+
+    @Test fun optionalWireFieldsRemainAttachedToTheirOwningCards() {
+        event("tool.start", """{"tool_id":"one","name":"worker","args_text":"plain argument","preview":"Fetch"}""")
+        event("tool.progress", """{"tool_id":"one","progress":2,"total":3}""")
+        event("tool.complete", """{"tool_id":"one","result_text":"complete","duration_s":1.5}""")
+        val tool = items.filterIsInstance<ToolItem>().single()
+        assertEquals("complete",tool.result)
+        assertEquals("plain argument",tool.arguments)
+        assertEquals("2",tool.details["progress"])
+        assertEquals("1.5",tool.details["duration_s"])
+        event("notice", """{"message":"Check the connection"}""")
+        assertEquals("Check the connection", (items.last() as NoticeItem).detail)
+        event("session.usage", """{"prompt_tokens":7,"output_tokens":3,"total_tokens":10,"cache_read_tokens":4}""")
+        val usage = live.snapshot().usage!!
+        assertEquals(7L,usage.input)
+        assertEquals("4",usage.details["cache_read_tokens"])
+    }
+
+    @Test fun pluginCardsHydrateFromDisplayMetadataWithTheSameIdentityAsLiveEvents() {
+        val card = """{"plugin_id":"work/triage","card_id":"case-1","directive":{"name":"case","attrs":{"state":"open"}}}"""
+        val row = HermesJson.decodeFromString<MessageRow>("""{"id":3,"role":"user","content":"model-only reference",
+            "display_kind":"plugin_card","display_metadata":{"plugin_card":$card,"display_text":"Review"}}""")
+        val payload = card.dropLast(1) + ""","text":"Review"}"""
+        event("plugin.card", payload)
+        event("plugin.card", payload)
+        assertEquals(buildTranscript(listOf(row)), items)
+        val notice = items.single() as NoticeItem
+        assertEquals(EventDetails.Plugin("work/triage", "case-1", "case", mapOf("state" to "open")), notice.details)
+        assertEquals("Review", notice.detail)
+        event("plugin.card", payload.replace("work/triage","other"))
+        assertEquals(2, items.size)
+    }
+
+    @Test fun riskStaysOnItsToolAndSideResultsKeepTheirSource() {
+        event("tool.output_risk", """{"tool_id":"c1","name":"fetch","risk":"high","findings":["secret"],"redacted":true}""")
+        event("tool.start", """{"tool_id":"c1","name":"fetch","args":{"url":"example"}}""")
+        event("tool.complete", """{"tool_id":"c1","name":"fetch","result":"[redacted]"}""")
+        val tool = items.single() as ToolItem
+        assertEquals(ToolOutputRisk("c1", "high", listOf("secret"), true), tool.risk)
+        assertEquals("[redacted]", tool.result)
+        val side = """{"task_id":"side-2","question":"What time?","text":"Noon"}"""
+        event("btw.complete", side)
+        event("btw.complete", side)
+        event("background.complete", """{"task_id":"job-1","text":"Done"}""")
+        event("moa.reference", """{"index":2,"count":3,"label":"model B","text":"Another answer"}""")
+        assertEquals(listOf(EventDetails.Task("side-2","What time?"), EventDetails.Task("job-1",null),
+            EventDetails.Reference("model B",2,3)), items.filterIsInstance<NoticeItem>().map { it.details })
+    }
+
+    @Test
+    fun aPlainReplyStreamsIntoOneMessage() {
+        live.addUser("hi")
+        assertTrue(live.snapshot().running)
+        assertFalse(event("message.start", """{"turn_id":"T"}"""))
+        event("message.delta", """{"text":"Hel","turn_id":"T","segment":0,"offset":0}""")
+        event("message.delta", """{"text":"lo","turn_id":"T","segment":0,"offset":3}""")
+        assertEquals("Hello", (items[1] as AssistantItem).text)
+
+        assertTrue(event("message.complete", """{"text":"Hello!","status":"complete"}"""))
+        assertFalse(event("session.info", """{"running":false,"title":"Greeting","stored_session_id":"K2"}"""))
+
+        assertEquals(listOf(UserItem("live0", "hi", emptyList()), AssistantItem("live1", "Hello!", "", failed = false)), items)
+        val snapshot = live.snapshot()
+        assertFalse(snapshot.running)
+        assertEquals("Greeting", snapshot.title)
+        assertEquals("K2", live.storedId)
+    }
+
+    @Test
+    fun aToolTurnKeepsTheOrderThingsHappenedIn() {
+        live.addUser("clean up")
+        event("message.start", """{"turn_id":"T"}""")
+        event("thinking.delta", """{"text":"waiting for model response…"}""")
+        assertEquals("waiting for model response…", live.snapshot().status)
+        event("reasoning.delta", """{"text":"Check "}""")
+        event("reasoning.delta", """{"text":"first."}""")
+        assertEquals("", live.snapshot().status)
+        event("message.delta", """{"text":"Looking.","turn_id":"T","segment":0,"offset":0}""")
+        event("message.interim", """{"text":"Looking.","already_streamed":true,"turn_id":"T","segment":0}""")
+        event("tool.generating", """{"name":"terminal"}""")
+        event("tool.start", """{"tool_id":"c1","name":"terminal","context":"ls /tmp","args":{"command":"ls /tmp"}}""")
+        assertTrue((items[2] as ToolItem).running)
+        event("tool.complete", """{"tool_id":"c1","name":"terminal","result":{"output":"a\nb","exit_code":0},"summary":"2 files","duration_s":0.4}""")
+        event("reasoning.delta", """{"text":"Two files."}""")
+        event("message.delta", """{"text":"Found two.","turn_id":"T","segment":1,"offset":0}""")
+        event("message.complete", """{"text":"Found two.","status":"complete"}""")
+
+        assertEquals(listOf("live0", "live1", "tc1", "live2"), items.map { it.key })
+        assertEquals(AssistantItem("live1", "Looking.", "Check first.", failed = false), items[1])
+        val tool = items[2] as ToolItem
+        assertEquals("ls /tmp", tool.summary)
+        assertFalse(tool.running)
+        assertTrue(tool.result!!, "\"exit_code\": 0" in tool.result!!)
+        assertEquals(AssistantItem("live2", "Found two.", "Two files.", failed = false), items[3])
+    }
+
+    @Test fun completionBindsItsFinalReplyAndLimitsInterimMatchingToTheCommittedTurn() {
+        event("message.complete", """{"text":"Working","status":"complete",
+            "persisted_turn":{"complete":true,"final_assistant_row_id":2,"row_ids":[1,2]}}""")
+        event("message.start")
+        event("message.interim", """{"text":"Working","turn_id":"second","segment":0}""")
+        event("message.delta", """{"text":"Finished","turn_id":"second","segment":1,"offset":0}""")
+        event("message.complete", """{"text":"Finished","status":"complete",
+            "persisted_turn":{"complete":true,"final_assistant_row_id":5,"row_ids":[3,4,5]}}""")
+        val replies = items.filterIsInstance<AssistantItem>()
+        assertEquals(listOf(2L, null, 5L), replies.map { it.storedRow })
+        assertEquals(setOf(3L, 4L), replies[1].turnRows)
+        val stored = listOf(
+            AssistantItem("m2", "Working", "", false),
+            AssistantItem("m4c0", "Working", "", false),
+            AssistantItem("m5", "Finished", "", false),
+        )
+        assertEquals("m4c0", me.zerot2.talaria.ui.transcript.pinnedReplyMatch(replies[1], stored))
+        assertNull(me.zerot2.talaria.ui.transcript.pinnedReplyMatch(replies[1],
+            stored + AssistantItem("m4c1", "Working", "", false)))
+    }
+
+    @Test fun aPartialReceiptCanBindTheFinalReplyButNotItsInterimSegments() {
+        event("message.interim", """{"text":"Repeated","turn_id":"T","segment":0}""")
+        event("message.interim", """{"text":"Repeated","turn_id":"T","segment":1}""")
+        event("message.complete", """{"text":"Done","status":"complete",
+            "persisted_turn":{"complete":false,"final_assistant_row_id":8,"row_ids":[7,8]}}""")
+        val replies = items.filterIsInstance<AssistantItem>()
+        assertEquals(listOf(null, null, 8L), replies.map { it.storedRow })
+        assertTrue(replies.all { it.turnRows.isEmpty() })
+    }
+
+    @Test
+    fun reSentChunksAreNotShownTwice() {
+        event("message.start", """{"turn_id":"T"}""")
+        event("message.delta", """{"text":"abc","turn_id":"T","segment":0,"offset":0}""")
+        event("message.delta", """{"text":"abc","turn_id":"T","segment":0,"offset":0}""")
+        event("message.delta", """{"text":"cde","turn_id":"T","segment":0,"offset":2}""")
+        assertEquals("abcde", (items.single() as AssistantItem).text)
+
+        event("message.interim", """{"text":"abcde","already_streamed":true,"turn_id":"T","segment":0}""")
+        event("message.interim", """{"text":"abcde","already_streamed":true,"turn_id":"T","segment":0}""")
+        event("message.delta", """{"text":"e","turn_id":"T","segment":0,"offset":4}""")
+        assertEquals(1, items.size)
+    }
+
+    @Test
+    fun aReplyJoinedPartWayShowsThatItsStartIsMissing() {
+        live.reset(running = true, requests = emptyList(), clearItems = true)
+        event("message.delta", """{"text":"world","turn_id":"T","segment":2,"offset":6}""")
+        assertEquals("…world", (items.single() as AssistantItem).text)
+        event("message.delta", """{"text":"!","turn_id":"T","segment":2,"offset":11}""")
+        assertEquals("…world!", (items.single() as AssistantItem).text)
+        // The final text replaces the partial one.
+        assertTrue(event("message.complete", """{"text":"Hello world!","status":"complete"}"""))
+        assertEquals("Hello world!", (items.single() as AssistantItem).text)
+    }
+
+    @Test
+    fun interimTextThatWasNotStreamedBecomesItsOwnMessage() {
+        event("message.start", """{"turn_id":"T"}""")
+        event("message.interim", """{"text":"Let me check.","already_streamed":false,"turn_id":"T","segment":0}""")
+        event("message.delta", """{"text":"Done.","turn_id":"T","segment":1,"offset":0}""")
+        assertEquals(listOf("Let me check.", "Done."), items.map { (it as AssistantItem).text })
+    }
+
+    @Test
+    fun aFinalTextAlreadyShownAsInterimIsNotRepeated() {
+        event("message.start", """{"turn_id":"T"}""")
+        event("message.interim", """{"text":"All done.","already_streamed":false,"turn_id":"T","segment":0}""")
+        event("message.complete", """{"text":"All done.","status":"complete","response_previewed":true}""")
+        assertEquals(listOf("All done."), items.map { (it as AssistantItem).text })
+    }
+
+    @Test
+    fun anEmptyFinalTextKeepsWhatWasStreamed() {
+        event("message.delta", """{"text":"partial","turn_id":"T","segment":0,"offset":0}""")
+        event("message.complete", """{"text":"","status":"interrupted"}""")
+        assertEquals(AssistantItem("live0", "partial", "", failed = false), items[0])
+        assertEquals(NoticeItem("live1", "interrupted", ""), items[1])
+        assertFalse(live.snapshot().running)
+    }
+
+    @Test
+    fun aFailedTurnIsMarkedAndExplained() {
+        live.addUser("go")
+        assertTrue(event("message.complete", """{"text":"","status":"error","error":"Provider returned 400"}"""))
+        assertEquals(AssistantItem("live1", "Provider returned 400", "", failed = true), items[1])
+
+        live.addUser("again")
+        event("message.delta", """{"text":"half","turn_id":"U","segment":0,"offset":0}""")
+        event("message.complete", """{"text":"half","status":"error","error":"cut off","partial":true}""")
+        assertEquals(AssistantItem("live3", "half", "", failed = true), items[3])
+    }
+
+    @Test
+    fun anErrorEventEndsTheTurnWithoutACompleteFrame() {
+        live.addUser("go")
+        assertTrue(event("error", """{"message":"Turn cancelled before the agent was ready"}"""))
+        assertFalse(live.snapshot().running)
+        assertEquals("Turn cancelled before the agent was ready", (items[1] as AssistantItem).text)
+        assertTrue((items[1] as AssistantItem).failed)
+        // The session.info that follows does not report a second ending.
+        assertFalse(event("session.info", """{"running":false}"""))
+    }
+
+    @Test
+    fun sessionInfoAloneCanEndATurn() {
+        live.addUser("go")
+        event("tool.start", """{"tool_id":"c1","name":"terminal","context":"sleep 100"}""")
+        assertTrue(event("session.info", """{"running":false}"""))
+        assertFalse((items[1] as ToolItem).running)
+        assertFalse(live.snapshot().running)
+    }
+
+    @Test
+    fun theStatusThatClosesOneReplyDoesNotEndTheNextOne() {
+        // Seen on a real server: the "not running" status after a reply arrives late when the
+        // next message is sent at once, even after the next reply's `message.start`.
+        event("message.start", """{"turn_id":"T1"}""")
+        event("message.delta", """{"text":"One","turn_id":"T1","segment":0,"offset":0}""")
+        assertTrue(event("message.complete", """{"text":"One","status":"complete"}"""))
+        live.addUser("and again")
+        event("message.start", """{"turn_id":"T2"}""")
+        assertFalse(event("session.info", """{"running":false}"""))
+        assertTrue("the second reply is still running", live.snapshot().running)
+        event("message.delta", """{"text":"Two","turn_id":"T2","segment":0,"offset":0}""")
+
+        // Once the reply has produced output, "not running" is about this reply.
+        assertTrue(event("session.info", """{"running":false}"""))
+        assertFalse(live.snapshot().running)
+    }
+
+    @Test
+    fun aTurnTheServerStartsItselfCountsAsRunning() {
+        assertFalse(live.snapshot().running)
+        event("message.start")
+        event("message.start", """{"turn_id":"T"}""")
+        assertTrue(live.snapshot().running)
+        assertTrue(event("message.complete", """{"text":"Background job finished.","status":"complete"}"""))
+        assertEquals(1, items.size)
+    }
+
+    @Test
+    fun aSendThatFailsIsTakenBack() {
+        val key = live.addUser("hello")
+        live.sendFailed(key, turnWasRunning = false)
+        assertTrue(items.isEmpty())
+        assertFalse(live.snapshot().running)
+
+        event("message.start", """{"turn_id":"T"}""")
+        val second = live.addUser("and another thing")
+        live.sendFailed(second, turnWasRunning = true)
+        assertTrue(live.snapshot().running)
+    }
+
+    @Test
+    fun approvalsAndQuestionsAreShownUntilAnsweredOrWithdrawn() {
+        assertTrue(
+            live.addRequest(
+                "srq-1", "approval",
+                json("""{"session_id":"S","request_id":"Q1","command":"rm -rf build/","description":"recursive delete","choices":["once","session","always","deny"]}"""),
+            ),
+        )
+        assertTrue(
+            live.addRequest(
+                "srq-2", "clarify",
+                json("""{"session_id":"S","questions":[{"qid":"q1","question":"Which database?","choices":["PostgreSQL","SQLite"],"multi_select":false},{"qid":"q2","question":"Anything to avoid?","choices":null,"multi_select":false}]}"""),
+            ),
+        )
+        assertTrue(live.addRequest("srq-3", "approval", json("""{"request_id":"Q3","kind":"network","host":"example.com","risk":"new host"}""")))
+        assertTrue(live.addRequest("srq-4", "vault.code", json("""{"site":"example.com"}""")))
+        assertEquals(SecretRequest("srq-4", "vault.code", "example.com", ""), live.snapshot().pending.last())
+        event("request.cancel", """{"id":"srq-4"}""")
+        assertFalse(live.addRequest("srq-5", "clarify", json("""{"questions":[]}""")))
+
+        val pending = live.snapshot().pending
+        assertEquals(
+            ApprovalRequest("srq-1", "Q1", "command", "rm -rf build/", "recursive delete", listOf("once", "session", "always", "deny")),
+            pending[0],
+        )
+        assertEquals(
+            ClarifyRequest(
+                "srq-2",
+                listOf(
+                    ClarifyQuestion("q1", "Which database?", listOf("PostgreSQL", "SQLite"), multiSelect = false),
+                    ClarifyQuestion("q2", "Anything to avoid?", emptyList(), multiSelect = false),
+                ),
+            ),
+            pending[1],
+        )
+        assertEquals(ApprovalRequest("srq-3", "Q3", "network", "example.com", "new host", listOf("once", "deny")), pending[2])
+
+        event("request.cancel", """{"id":"srq-2","method":"clarify","reason":"timeout"}""")
+        event("approval.cancelled", """{"session_id":"S","reason":"interrupt","cancelled_count":1,"request_ids":["Q3"]}""")
+        assertEquals(listOf("srq-1"), live.snapshot().pending.map { it.id })
+        live.removeRequest("srq-1")
+        assertTrue(live.snapshot().pending.isEmpty())
+    }
+
+    @Test
+    fun attachingTakesOverTheServersStateAndCanKeepWhatWasSeen() {
+        live.addUser("first")
+        event("message.complete", """{"text":"one","status":"complete"}""")
+        val request = ApprovalRequest("srq-9", "Q9", "command", "ls", "", listOf("once", "deny"))
+
+        live.reset(running = true, requests = listOf(request), clearItems = false)
+        assertEquals(2, items.size)
+        assertTrue(live.snapshot().running)
+        assertEquals(listOf(request), live.snapshot().pending)
+
+        live.reset(running = false, requests = emptyList(), clearItems = true)
+        assertTrue(items.isEmpty())
+        assertFalse(live.snapshot().running)
+        assertNull(live.snapshot().title)
+    }
+
+    @Test
+    fun itemsTheStoredTranscriptNowCoversCanBeDropped() {
+        live.addUser("first")
+        event("message.complete", """{"text":"one","status":"complete"}""")
+        val covered = live.keys()
+        live.addUser("second")
+        live.remove(covered)
+        assertEquals(listOf("second"), items.map { (it as UserItem).text })
+        // Text that arrives next starts a new message; it does not land in a dropped one.
+        event("message.delta", """{"text":"two","turn_id":"U","segment":0,"offset":0}""")
+        assertEquals("two", (items[1] as AssistantItem).text)
+    }
+
+    @Test
+    fun cacheDeadlineSurvivesPartialFramesAndClearsOnACompleteReading() {
+        event("session.info", """{"usage":{"calls":3,"cache_warm_until":1234.5}}""")
+        event("session.usage", """{"prompt_cache_warm_until":2000.25}""")
+        assertEquals(2000.25, live.snapshot().usage!!.cacheWarmUntil!!, 0.0)
+        assertEquals(3L, live.snapshot().usage!!.calls)
+        event("session.usage", """{"usage":{}}""")
+        assertEquals(2000.25, live.snapshot().usage!!.cacheWarmUntil!!, 0.0)
+        event("session.usage", """{"usage":{"cache_warm_until":0}}""")
+        assertEquals(0.0, live.snapshot().usage!!.cacheWarmUntil!!, 0.0)
+        assertEquals(3L, live.snapshot().usage!!.calls)
+        event("session.info", """{"usage":{"calls":4}}""")
+        assertNull(live.snapshot().usage!!.cacheWarmUntil)
+    }
+
+    @Test
+    fun usageFollowsTheServerAndAnUnknownContextStaysUnknown() {
+        // Before any request has reported it, how full the context is is not known. That is not zero.
+        event("session.info", """{"running":false,"usage":{"input":0,"output":0,"total":0,"calls":0}}""")
+        assertNull(live.snapshot().usage!!.contextPercent)
+
+        event("message.start", """{"turn_id":"T"}""")
+        event("session.usage", """{"usage":{"input":1200,"output":80,"reasoning":10,"total":1280,"calls":1,"context_used":21500,"context_max":200000,"context_percent":11,"context_estimated":true}}""")
+        var usage = live.snapshot().usage!!
+        assertEquals(11, usage.contextPercent)
+        assertTrue(usage.contextEstimated)
+        assertEquals(1200L, usage.input)
+
+        // The end of the turn has the last word; a percentage the server leaves out is worked out.
+        event("message.complete", """{"text":"done","status":"complete","usage":{"input":2400,"output":160,"total":2560,"calls":2,"context_used":50000,"context_max":200000,"avg_tps":63.4,"compressions":1}}""")
+        usage = live.snapshot().usage!!
+        assertEquals(UsageSnapshot(2400, 160, 0, 2560, 2, 1, 50000, 200000, 25, false, 63.4), usage)
+    }
+
+    @Test
+    fun theTaskListIsTheNewestOneTheServerSent() {
+        event("todo.updated", """{"revision":2,"todos":[{"id":"a","content":"Read the file","status":"completed"},{"id":"b","content":"Fix it","status":"in_progress"},{"id":"c","content":"Old idea","status":"cancelled"}]}""")
+        var todos = live.snapshot().todos!!
+        assertEquals(listOf("Read the file", "Fix it", "Old idea"), todos.items.map { it.content })
+        assertEquals("a cancelled task is neither done nor to do", 1 to 2, todos.done to todos.counted)
+
+        // An older list arriving late changes nothing; the task tool's result carries the list too.
+        event("todo.updated", """{"revision":1,"todos":[{"id":"a","content":"Read the file","status":"pending"}]}""")
+        assertEquals(2L, live.snapshot().todos!!.revision)
+        event("tool.complete", """{"tool_id":"x","name":"todo","revision":3,"todos":[{"id":"b","content":"Fix it","status":"completed"}]}""")
+        assertEquals(1 to 1, live.snapshot().todos!!.let { it.done to it.counted })
+
+        // An emptied list is gone. What the server reports on attaching replaces whatever was held.
+        event("todo.updated", """{"revision":4,"todos":[]}""")
+        assertNull(live.snapshot().todos)
+        live.setTodos(TodoList(1, listOf(TodoItem("z", "From the snapshot", "pending"))))
+        assertEquals("From the snapshot", live.snapshot().todos!!.items.single().content)
+        live.setTodos(null)
+        assertNull(live.snapshot().todos)
+    }
+
+    @Test
+    fun aCompressionHoldsTheChatBusyWithoutAReply() {
+        // What a manual compression looks like on the wire: no `message.start` at all.
+        event("status.update", """{"kind":"compressing","text":"Compressing context…"}""")
+        event("session.info", """{"running":true}""")
+        var state = live.snapshot()
+        assertTrue(state.running && state.compressing)
+        assertEquals("Compressing context…", state.status)
+        event("status.update", """{"kind":"status","text":"ready"}""")
+        event("session.info", """{"running":false}""")
+        state = live.snapshot()
+        assertFalse(state.running || state.compressing)
+        assertEquals("", state.status)
+    }
+
+    @Test
+    fun aMessageThatWaitsStaysLastUntilItsTurnComes() {
+        live.addUser("first")
+        event("message.start", """{"turn_id":"T1"}""")
+        event("message.delta", """{"text":"Working","turn_id":"T1","segment":0,"offset":0}""")
+        val waiting = live.addUser("second", tag = UserTag.Queued)
+        // The running reply goes on above the waiting message.
+        event("message.delta", """{"text":" on it","turn_id":"T1","segment":0,"offset":7}""")
+        event("tool.start", """{"tool_id":"c1","name":"terminal"}""")
+        var items = live.snapshot().items
+        assertEquals(listOf("first", "Working on it", "tc1", "second"), items.map { (it as? UserItem)?.text ?: (it as? AssistantItem)?.text ?: it.key })
+        assertEquals(UserTag.Queued, (items.last() as UserItem).tag)
+        assertTrue(waiting in live.keys())
+
+        // Its own reply starts by itself once the first has ended; from then on it is an ordinary message.
+        event("tool.complete", """{"tool_id":"c1","name":"terminal","summary":"ok"}""")
+        assertTrue(event("message.complete", """{"text":"","status":"complete"}"""))
+        event("message.start", """{"turn_id":"T2"}""")
+        event("message.delta", """{"text":"Second answer","turn_id":"T2","segment":0,"offset":0}""")
+        items = live.snapshot().items
+        assertEquals(UserItem(waiting, "second", emptyList()), items[items.size - 2])
+        assertEquals("Second answer", (items.last() as AssistantItem).text)
+    }
+
+    @Test
+    fun aMessageTheServerHeldForAnInstantStopsWaitingWhenItsReplyStarts() {
+        // Seen on a real server: a message sent the moment a reply ended is answered with "held for
+        // later", and then its own reply starts at once. No other reply was under way.
+        live.addUser("first")
+        event("message.start", """{"turn_id":"T1"}""")
+        event("message.complete", """{"text":"one","status":"complete"}""")
+        val next = live.addUser("second")
+        live.retag(next, UserTag.Queued)
+        assertEquals(UserTag.Queued, (live.snapshot().items.last() as UserItem).tag)
+        event("message.start", """{"turn_id":"T2"}""")
+        event("message.delta", """{"text":"two","turn_id":"T2","segment":0,"offset":0}""")
+        val items = live.snapshot().items
+        assertEquals("the reply follows its message", listOf("first", "one", "second", "two"), items.map { (it as? UserItem)?.text ?: (it as AssistantItem).text })
+        assertEquals(UserTag.None, (items[2] as UserItem).tag)
+    }
+
+    @Test
+    fun stoppingAReplyDiscardsWhatWaitedBehindIt() {
+        live.addUser("first")
+        event("message.start", """{"turn_id":"T1"}""")
+        live.addUser("second", tag = UserTag.Queued)
+        event("message.complete", """{"text":"","status":"interrupted"}""")
+        val items = live.snapshot().items
+        assertEquals("interrupted", (items[items.size - 2] as NoticeItem).kind)
+        assertEquals(UserTag.Dropped, (items.last() as UserItem).tag)
+        // A reply that starts later has nothing left to pick up.
+        live.addUser("third")
+        event("message.start", """{"turn_id":"T2"}""")
+        assertEquals(UserTag.Dropped, live.snapshot().items.filterIsInstance<UserItem>().first { it.text == "second" }.tag)
+    }
+
+    @Test
+    fun aMessageIsShownTheWayTheServerTookIt() {
+        live.addUser("first")
+        event("message.start", """{"turn_id":"T1"}""")
+        // Meant to steer, but the server held it for the next turn.
+        val steer = live.addUser("look at the tests too", tag = UserTag.Steered)
+        live.retag(steer, UserTag.Queued)
+        assertEquals(UserTag.Queued, (live.snapshot().items.last() as UserItem).tag)
+        // Meant to wait, but the reply had just ended: it became an ordinary message of a new turn.
+        event("message.complete", """{"text":"done","status":"complete"}""")
+        val late = live.addUser("and one more", tag = UserTag.Queued)
+        live.retag(late, UserTag.None)
+        val state = live.snapshot()
+        assertTrue(state.running)
+        assertEquals(UserTag.None, state.items.filterIsInstance<UserItem>().first { it.text == "and one more" }.tag)
+        // Taken back when the send failed, wherever it was shown.
+        val failed = live.addUser("never sent", tag = UserTag.Queued)
+        live.sendFailed(failed, turnWasRunning = true)
+        assertFalse(failed in live.keys())
+    }
+
+    @Test
+    fun unknownEventsAreIgnored() {
+        assertFalse(event("moa.progress", """{"anything":1}"""))
+        assertFalse(event("message.delta", """{"text":null}"""))
+        assertFalse(event("tool.start", """{"name":"no id"}"""))
+        assertTrue(items.isEmpty())
+    }
+
+    @Test
+    fun delegatedAgentsGetACardEachUnderTheCallThatStartedThem() {
+        live.addUser("research both")
+        event("message.start", """{"turn_id":"T"}""")
+        event("tool.start", """{"tool_id":"d1","name":"delegate_task","args":{"tasks":2}}""")
+        event("subagent.spawn_requested", """{"subagent_id":"a1","goal":"Find A","task_index":0,"task_count":2}""")
+        event("subagent.spawn_requested", """{"subagent_id":"a2","goal":"Find B","task_index":1,"task_count":2}""")
+        assertEquals(listOf("live0", "td1", "aa1", "aa2"), items.map { it.key })
+        assertEquals(AgentItem("aa1", "Find A", "queued", subagentId = "a1", details = mapOf("task_count" to "2", "task_index" to "0")), items[2])
+
+        event("subagent.start", """{"subagent_id":"a1","goal":"Find A","model":"glm-5.3-flash","depth":0}""")
+        event("subagent.tool", """{"subagent_id":"a1","tool_name":"web_search","tool_count":1}""")
+        assertEquals(AgentItem("aa1", "Find A", "running", model = "glm-5.3-flash", lastTool = "web_search", toolCount = 1, subagentId = "a1", details = mapOf("task_count" to "2", "task_index" to "0")), items[2])
+        event("subagent.thinking", """{"subagent_id":"a2","text":"hm"}""")
+        assertEquals("running", (items[3] as AgentItem).status)
+
+        event("subagent.complete", """{"subagent_id":"a1","status":"completed","summary":"A is 1","duration_seconds":3.4,"tool_count":2}""")
+        // A progress line that arrives late does not bring a finished agent back to life.
+        event("subagent.progress", """{"subagent_id":"a1","text":"wrapping up"}""")
+        val done = items[2] as AgentItem
+        assertEquals(listOf("completed", "A is 1", 2, 3.4), listOf(done.status, done.summary, done.toolCount, done.durationSeconds))
+        assertTrue(done.finished)
+        event("subagent.complete", """{"subagent_id":"a2","status":"failed","summary":"no network"}""")
+
+        event("tool.complete", """{"tool_id":"d1","name":"delegate_task","summary":"2 done"}""")
+        event("message.delta", """{"text":"A is 1.","turn_id":"T","segment":0,"offset":0}""")
+        assertTrue(event("message.complete", """{"text":"A is 1.","status":"complete"}"""))
+        // The reply comes after the cards, not between the call and its agents.
+        assertEquals(listOf("live0", "td1", "aa1", "aa2", "live1"), items.map { it.key })
+        assertEquals("failed", (items[3] as AgentItem).status)
+    }
+
+    @Test
+    fun anAgentGoesOnWorkingAfterTheReplyThatStartedItHasEnded() {
+        // As a real server does it: the call returns at once, the reply ends, the agent works on
+        // in the background, and when it is done the server starts a reply by itself.
+        live.addUser("research")
+        event("message.start", """{"turn_id":"T1"}""")
+        event("tool.start", """{"tool_id":"d1","name":"delegate_task"}""")
+        event("subagent.spawn_requested", """{"subagent_id":"sa-0","goal":"Find A","task_index":0,"depth":0,"tool_count":0}""")
+        event("subagent.start", """{"subagent_id":"sa-0","delegation_id":"deleg_1","goal":"Find A","task_index":0}""")
+        event("tool.complete", """{"tool_id":"d1","name":"delegate_task","result":{"status":"dispatched","mode":"background"}}""")
+        event("message.delta", """{"text":"Dispatched.","turn_id":"T1","segment":0,"offset":0}""")
+        assertTrue(event("message.complete", """{"text":"Dispatched.","status":"complete"}"""))
+        event("session.info", """{"running":false}""")
+        assertFalse(live.snapshot().running)
+        assertEquals("the reply ended, the agent did not", "running", items.filterIsInstance<AgentItem>().single().status)
+
+        event("subagent.tool", """{"subagent_id":"sa-0","goal":"Find A","tool_name":"terminal","tool_count":1}""")
+        assertFalse("an agent at work is not a reply under way", live.snapshot().running)
+        event("subagent.complete", """{"subagent_id":"sa-0","goal":"Find A","status":"completed","summary":"A is 1","duration_seconds":5.2,"tool_count":1}""")
+        event("status.update", """{"kind":"process","text":"Subagent Task Completed: Find A"}""")
+        event("message.start", """{"turn_id":"T2"}""")
+        assertTrue(live.snapshot().running)
+        event("message.delta", """{"text":"A is 1.","turn_id":"T2","segment":0,"offset":0}""")
+        event("message.complete", """{"text":"A is 1.","status":"complete"}""")
+
+        // The card stays under the call that started the agent; the report comes last.
+        assertEquals(listOf("live0", "td1", "asa-0", "live1", "live2"), items.map { it.key })
+        assertEquals(AgentItem("asa-0", "Find A", "completed", lastTool = "terminal", toolCount = 1, summary = "A is 1", durationSeconds = 5.2, subagentId = "sa-0", details = mapOf("delegation_id" to "deleg_1", "task_index" to "0")), items[2])
+        assertEquals("A is 1.", (items.last() as AssistantItem).text)
+    }
+
+    @Test
+    fun anAgentFoundAtWorkWhenTheChatIsOpenedGetsItsCard() {
+        // From `subagent.list`: the call that started it is in the stored transcript, not here.
+        live.addAgent(json("""{"subagent_id":"sa-0","parent_id":null,"depth":0,"goal":"Find A","model":"glm","status":"running","tool_count":2,"last_tool":"terminal"}"""))
+        assertEquals(AgentItem("asa-0", "Find A", "running", model = "glm", lastTool = "terminal", toolCount = 2, subagentId = "sa-0"), items.single())
+        // A reply being written is not cut in two by a card that turns up meanwhile.
+        event("message.start", """{"turn_id":"T"}""")
+        event("message.delta", """{"text":"Half","turn_id":"T","segment":0,"offset":0}""")
+        event("subagent.start", """{"subagent_id":"sa-1","goal":"Find B"}""")
+        event("message.delta", """{"text":" done","turn_id":"T","segment":0,"offset":4}""")
+        assertEquals(listOf("asa-0", "asa-1", "live0"), items.map { it.key })
+        assertEquals("Half done", (items.last() as AssistantItem).text)
+    }
+
+    @Test
+    fun anAgentReportingOutsideAReplyDoesNotMakeTheChatLookBusy() {
+        assertFalse(event("subagent.progress", """{"subagent_id":"bg","goal":"Nightly check","text":"still at it"}"""))
+        assertFalse(live.snapshot().running)
+        assertEquals(AgentItem("abg", "Nightly check", "running", subagentId = "bg", details = mapOf("text" to "still at it")), items.single())
+        // The "that was kind" animation of the desktop app names no message: nothing to show.
+        assertFalse(event("reaction", """{"kind":"vibe"}"""))
+        assertEquals(1, items.size)
+    }
+}

@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Android 17 asks for this before an app that targets it may reach an address on the home network,
+         which is where many dashboards are. It exists from API 37 on; older versions ignore the line. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- The periodic check for new replies runs only with a network, which a job may not ask for without this. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Keeps the periodic check for new replies scheduled across a restart of the device. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Lets the battery row ask, in Android's own dialog, to run in the background; the user still says yes. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!--
+        Plain HTTP is allowed at the platform level because a self-hosted dashboard is usually
+        reached at a LAN or Tailscale address, and a network security config cannot list address
+        ranges. The app itself refuses http:// for any other host: see net/ServerAddress.kt.
+    -->
+    <application
+        android:name=".TalariaApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:intentMatchingFlags="enforceIntentFilter"
+        tools:targetApi="36"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Talaria">
+        <!-- Hands single files to other apps: a picture being shared, the file a photo is taken into. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Links into the app: talaria://new, talaria://chat/<id>, talaria://bot/<profile>, and talaria://connect?url=…, which only
+                 fills in a sheet to confirm. See integration/Launch.kt and auth/ConnectLink.kt. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="talaria" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+        <!-- App-issued intents may carry a specific dashboard, profile and chat title. -->
+        <activity-alias
+            android:name="me.zerot2.talaria.InternalChatLaunch"
+            android:targetActivity=".MainActivity"
+            android:exported="false" />
+        <!-- "New chat" in Quick Settings. -->
+        <service
+            android:name=".integration.NewChatTile"
+            android:exported="true"
+            android:icon="@drawable/ic_notification"
+            android:label="@string/chat_new"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <!-- "Open in new window": the same screens in a window of their own. Started only by the app itself. -->
+        <activity
+            android:name=".WindowActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <!-- Where another app's Share lands: picks a chat, hands over to MainActivity, and ends. -->
+        <activity
+            android:name=".integration.ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+        <!-- Keeps the app awake while the browser signs the user in, so the browser's answer is not left unheard. -->
+        <service
+            android:name=".notify.SignInWaitService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".notify.ActivityCheckJob"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- WorkManager (which the widget's library uses) is set up by TalariaApplication, with job numbers of its
+             own, and not by itself at start. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+        <!-- "Talaria chats" on the home screen. Exported, as every widget must be: the launcher talks to it. -->
+        <receiver
+            android:name=".integration.widget.ChatsWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_chats_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_chats_info" />
+        </receiver>
+        <!-- The notification buttons that need no chat connection. -->
+        <receiver
+            android:name=".notify.NotificationActionReceiver"
+            android:exported="false" />
+        <service
+            android:name=".notify.ReplyWatchService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
+
+</manifest>

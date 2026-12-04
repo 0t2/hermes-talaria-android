@@ -1,0 +1,17 @@
+refs/
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+._*
+.dev/
+.claude/
+.kotlin/
+__pycache__/
+
+# Release signing
+keystore.properties
+*.jks
+*.keystore

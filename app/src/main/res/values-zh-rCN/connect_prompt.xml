@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What "Need help connecting?" asks Hermes to do. Keep `hermes dashboard` and `tailscale serve` as written. -->
+<resources>
+    <string name="connect_prompt_intro">我想让 Android 应用“Talaria”连接你的 Hermes 网页仪表板（`hermes dashboard`）。请按下面的步骤设置仪表板。需要我的密码或会修改系统设置的步骤，请先问我；完成后告诉我你改了什么。</string>
+    <string name="connect_prompt_start">启动仪表板，并让它在这台电脑重启后自动再次启动。</string>
+    <string name="connect_prompt_running">仪表板应该已经在运行。请确认它正在运行，并且这台电脑重启后会自动再次启动。</string>
+    <string name="connect_prompt_new_login">为仪表板开启用户名和密码登录。告诉我用户名，密码让我自己设置。</string>
+    <string name="connect_prompt_has_login">仪表板已经有用户名和密码，登录设置保持不变。</string>
+    <string name="connect_prompt_keep_sign_in">绝对不要关闭登录，也不要在没有登录保护的情况下运行仪表板，测试时也一样。</string>
+    <string name="connect_prompt_secret">为登录会话设置固定的签名密钥，让仪表板重启后我仍保持登录。</string>
+    <string name="connect_prompt_tailscale">我的手机通过 Tailscale 连接这台电脑。请让仪表板只能从 tailnet 访问：使用这台电脑的 Tailscale 地址，或用 `tailscale serve` 提供 https 地址。</string>
+    <string name="connect_prompt_wifi">我的手机和这台电脑在同一个 Wi-Fi 下。请让仪表板监听这台电脑在该网络上的地址，不要在路由器上设置端口转发。</string>
+    <string name="connect_prompt_https">我有自己的 https 地址，通过我自己管理的反向代理或隧道访问。请告诉我要把它指向哪个本机地址和端口。</string>
+    <string name="connect_prompt_no_internet">不要把仪表板的端口开放到互联网。</string>
+    <string name="connect_prompt_check">请确认从手机将使用的网络也能访问这个地址，而不只是在这台电脑上能访问。</string>
+    <string name="connect_prompt_report">设置完成后，请给我仪表板的地址和用户名，以及下面这个链接（填入两者并进行百分号编码），让我在手机上打开：</string>
+    <string name="connect_prompt_no_password">不要把密码放进链接，我会在应用里自己输入。</string>
+    <string name="connect_prompt_qr">另外把同一个链接做成二维码（QR code，图片或在终端里画出来都可以），让我用应用里的“扫描二维码”扫描。</string>
+</resources>

@@ -1,0 +1,12 @@
+<resources>
+    <string name="git_workspace">Git</string>
+    <string name="git_repository_path">Repository root on the dashboard host</string>
+    <string name="git_file_path">File path relative to the repository root</string>
+    <string name="git_no_repository">No Git repository at this path.</string>
+    <string name="git_status">Repository status</string>
+    <string name="git_diff">View file diff</string>
+    <string name="git_stage">Stage a file</string>
+    <string name="git_commit">Commit changes</string>
+    <string name="git_commit_scope">Hermes commits the staged changes. If nothing is staged, Hermes stages and commits all changes in the repository. The commit stays on the dashboard host.</string>
+    <string name="git_commit_message">Commit message</string>
+</resources>

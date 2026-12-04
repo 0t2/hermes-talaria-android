@@ -1,0 +1,17 @@
+<resources>
+    <string name="voice_live_options">Live voice and ElevenLabs voices</string>
+    <string name="voice_mode">Profile voice mode: %1$s</string>
+    <string name="voice_unavailable">Live voice is unavailable for this profile.</string>
+    <string name="voice_start_live">Start live conversation</string>
+    <string name="voice_check_live">Check live voice availability</string>
+    <string name="voice_list_eleven">List ElevenLabs voices</string>
+    <string name="voice_no_voices">No ElevenLabs voices are available for this profile.</string>
+    <string name="voice_hangup">End live conversation</string>
+    <string name="voice_ended">Live conversation ended.</string>
+    <string name="voice_live_failed">Could not keep the live audio connection open.</string>
+    <string name="voice_live_connected">Connected · microphone on</string>
+    <string name="voice_live_connecting">Connecting microphone and speaker…</string>
+    <string name="voice_request">Spoken request for this chat</string>
+    <string name="voice_ask_chat">Send to this chat</string>
+    <string name="voice_wait_chat">Waiting for the chat reply. Close voice to review any pending approvals.</string>
+</resources>

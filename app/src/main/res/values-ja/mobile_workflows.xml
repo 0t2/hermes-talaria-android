@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_categories">チャットの分類</string>
+    <string name="chat_category_move">分類へ移動</string>
+    <string name="chat_category_none">未分類</string>
+    <string name="chat_category_new">分類を追加</string>
+    <string name="chat_category_rename">分類名を変更</string>
+    <string name="chat_category_name">分類名</string>
+    <string name="chat_category_duplicate">同じ名前の分類があります。</string>
+    <string name="chat_category_delete">分類を削除</string>
+    <string name="chat_category_delete_body">「%1$s」とその割り当てを削除しますか？チャットは Hermes に残ります。</string>
+    <string name="chat_category_up">上に移動</string>
+    <string name="chat_category_down">下に移動</string>
+    <string name="chat_category_empty">チャットを長押しするとここに追加できます。</string>
+    <string name="chat_category_unavailable">このチャットは利用できません。</string>
+    <string name="web_preview_click_review">このプレビューの「%1$s」をクリックしますか？</string>
+    <string name="web_preview_click_confirm">要素をクリック</string>
+    <string name="attach_files_preparing">添付ファイルを準備中…</string>
+    <string name="attach_slots_full">添付ファイルを一つ削除してください。</string>
+    <string name="web_preview_type_review">「%1$s」にテキストを入力しますか？</string>
+    <string name="web_preview_type_submit_review">「%1$s」にテキストを入力してフォームの送信イベントを発火しますか？</string>
+    <string name="web_preview_press_review">「%1$s」にキー入力を送りますか？</string>
+</resources>

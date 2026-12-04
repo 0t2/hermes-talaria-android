@@ -1,0 +1,17 @@
+<resources>
+    <string name="voice_live_options">实时语音与 ElevenLabs 声线</string>
+    <string name="voice_mode">配置文件语音模式：%1$s</string>
+    <string name="voice_unavailable">此配置文件目前无法使用实时语音。</string>
+    <string name="voice_start_live">开始实时语音</string>
+    <string name="voice_check_live">检查实时语音可用性</string>
+    <string name="voice_list_eleven">列出 ElevenLabs 声线</string>
+    <string name="voice_no_voices">此配置文件没有可用的 ElevenLabs 声线。</string>
+    <string name="voice_hangup">结束实时语音</string>
+    <string name="voice_ended">实时语音已结束。</string>
+    <string name="voice_live_failed">无法建立或保持实时语音连接。</string>
+    <string name="voice_live_connected">已连接 · 麦克风已打开</string>
+    <string name="voice_live_connecting">正在连接麦克风和扬声器…</string>
+    <string name="voice_request">此对话的语音请求</string>
+    <string name="voice_ask_chat">发送至此聊天</string>
+    <string name="voice_wait_chat">正在等待对话回复。关闭语音即可查看待审批的请求。</string>
+</resources>

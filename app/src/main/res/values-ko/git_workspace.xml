@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="git_workspace">Git</string>
+    <string name="git_repository_path">대시보드 호스트의 저장소 루트</string>
+    <string name="git_file_path">저장소 루트 기준 상대 파일 경로</string>
+    <string name="git_no_repository">이 경로에 Git 저장소가 없습니다.</string>
+    <string name="git_status">저장소 상태</string>
+    <string name="git_diff">파일 변경 내역 보기</string>
+    <string name="git_stage">파일 스테이징</string>
+    <string name="git_commit">변경 사항 커밋</string>
+    <string name="git_commit_scope">Hermes가 스테이징된 변경 사항을 커밋합니다. 스테이징된 항목이 없으면 저장소의 모든 변경 사항을 스테이징하고 커밋합니다. 커밋은 대시보드 호스트에 저장됩니다.</string>
+    <string name="git_commit_message">커밋 메시지</string>
+</resources>

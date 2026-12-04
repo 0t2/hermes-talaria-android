@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_live_options">ライブ音声と ElevenLabs の音声</string>
+    <string name="voice_mode">プロファイルの音声モード：%1$s</string>
+    <string name="voice_unavailable">このプロファイルではライブ音声を利用できません。</string>
+    <string name="voice_start_live">ライブ会話を開始</string>
+    <string name="voice_check_live">ライブ音声の利用可否を確認</string>
+    <string name="voice_list_eleven">ElevenLabs の音声を表示</string>
+    <string name="voice_no_voices">このプロファイルで利用できる ElevenLabs の音声はありません。</string>
+    <string name="voice_hangup">ライブ会話を終了</string>
+    <string name="voice_ended">ライブ会話が終了しました。</string>
+    <string name="voice_live_failed">ライブ音声の接続を維持できませんでした。</string>
+    <string name="voice_live_connected">接続済み · マイクはオン</string>
+    <string name="voice_live_connecting">マイクとスピーカーに接続中…</string>
+    <string name="voice_request">このチャットへの音声リクエスト</string>
+    <string name="voice_ask_chat">このチャットに送信</string>
+    <string name="voice_wait_chat">チャットの返信を待っています。承認待ちのリクエストを確認するには音声を閉じてください。</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_overview">プロファイルの概要</string>
+    <string name="profile_move_earlier">前へ移動</string>
+    <string name="profile_move_later">後ろへ移動</string>
+</resources>

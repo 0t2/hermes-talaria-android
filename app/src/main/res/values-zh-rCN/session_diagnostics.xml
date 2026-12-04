@@ -1,0 +1,10 @@
+<resources>
+    <string name="action_refresh">刷新</string>
+    <string name="chat_context_details">上下文用量明细</string>
+    <string name="chat_processes">后台进程</string>
+    <string name="chat_no_context">Hermes 尚未回报上下文来源。</string>
+    <string name="chat_context_tokens">%1$s · %2$d 个 token</string>
+    <string name="chat_context_source">%1$s · 约 %2$d 个 token · %3$s</string>
+    <string name="chat_no_processes">此聊天没有后台进程。</string>
+    <string name="chat_terminate">终止进程</string>
+</resources>

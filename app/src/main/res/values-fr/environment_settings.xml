@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="environment_settings">Variables d’environnement</string>
+    <string name="environment_switch">Autoriser la modification des variables</string>
+    <string name="environment_switch_summary">Lisez et modifiez les variables d’environnement sur cet hôte Hermes.</string>
+    <string name="environment_https">Utilisez une adresse HTTPS pour le Dashboard. Sur Tailscale, utilisez l’adresse HTTPS fournie par Tailscale Serve.</string>
+    <string name="environment_destination">%1$s  •  Profil %2$s</string>
+    <string name="environment_enable">Activer la modification</string>
+    <string name="environment_risk">Les variables peuvent contenir des clés d’API et des jetons. Une modification peut perturber les modèles, la messagerie ou les intégrations. Elle s’applique à l’hôte distant.</string>
+    <string name="environment_add">Ajouter une variable</string>
+    <string name="environment_search">Rechercher une variable</string>
+    <string name="environment_empty">Aucune variable correspondante</string>
+    <string name="environment_masked">Définie • ••••••</string>
+    <string name="environment_blank">Valeur vide</string>
+    <string name="environment_unset">Non définie</string>
+    <string name="environment_name">Nom de la variable</string>
+    <string name="environment_name_help">Utilisez A–Z, 0–9 et le tiret bas. Commencez par une lettre ou un tiret bas.</string>
+    <string name="environment_value">Valeur</string>
+    <string name="environment_value_invalid">Saisissez une seule ligne.</string>
+    <string name="environment_value_mask">Saisissez la valeur complète.</string>
+    <string name="environment_case_collision">Une variable porte déjà ce nom avec une casse différente. Ouvrez-la dans la liste pour la modifier.</string>
+    <string name="environment_confirm_save">Enregistrer %1$s ?</string>
+    <string name="environment_confirm_remove">Supprimer %1$s ?</string>
+    <string name="environment_writing_blank">Une valeur vide sera enregistrée.</string>
+    <string name="environment_reveal">Afficher la valeur</string>
+    <string name="environment_saved">Enregistrée sur Hermes.</string>
+    <string name="environment_removed">Supprimée de Hermes.</string>
+    <string name="environment_missing">Hermes ne trouve pas cette variable ou cette route API.</string>
+    <string name="environment_failed">Hermes n’a pas pu traiter la demande.</string>
+    <string name="environment_write_uncertain">Le résultat reste incertain. Consultez la liste avant de réessayer.</string>
+</resources>

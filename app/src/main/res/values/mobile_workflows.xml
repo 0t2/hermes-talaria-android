@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_categories">Chat categories</string>
+    <string name="chat_category_move">File under category</string>
+    <string name="chat_category_none">Uncategorized</string>
+    <string name="chat_category_new">New category</string>
+    <string name="chat_category_rename">Rename category</string>
+    <string name="chat_category_name">Category name</string>
+    <string name="chat_category_duplicate">A category with this name already exists.</string>
+    <string name="chat_category_delete">Delete category</string>
+    <string name="chat_category_delete_body">Remove “%1$s” and its assignments? The chats stay in Hermes.</string>
+    <string name="chat_category_up">Move up</string>
+    <string name="chat_category_down">Move down</string>
+    <string name="chat_category_empty">Long-press a chat to add it here.</string>
+    <string name="chat_category_unavailable">This chat is unavailable.</string>
+    <string name="web_preview_click_review">Click “%1$s” in this preview?</string>
+    <string name="web_preview_click_confirm">Click element</string>
+    <string name="attach_files_preparing">Preparing attachments…</string>
+    <string name="attach_slots_full">Remove an attachment to make room.</string>
+    <string name="web_preview_type_review">Enter text in “%1$s”?</string>
+    <string name="web_preview_type_submit_review">Enter text in “%1$s” and trigger its form’s submit event?</string>
+    <string name="web_preview_press_review">Send a key to “%1$s”?</string>
+</resources>

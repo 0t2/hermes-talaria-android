@@ -1,0 +1,24 @@
+<resources>
+    <string name="batch_skipped">Marqué comme passé</string>
+    <string name="batch_saved">Réponse enregistrée</string>
+    <string name="batch_skip_one">Passer cette question</string>
+    <string name="batch_save_one">Enregistrer cette réponse</string>
+    <string name="detail_plugin">Carte d’extension</string>
+    <string name="detail_reference">Sortie du modèle de référence</string>
+    <string name="detail_side_question">Réponse à la question annexe reçue</string>
+    <string name="detail_preview">Résultat du redémarrage de l’aperçu</string>
+    <string name="detail_background">Résultat de la tâche de fond</string>
+    <string name="detail_plugin_id">Extension %1$s · Carte %2$s</string>
+    <string name="detail_directive">Directive : %1$s</string>
+    <string name="detail_attribute">%1$s : %2$s</string>
+    <string name="detail_slot">Référence %1$d</string>
+    <string name="detail_slots">Référence %1$d sur %2$d</string>
+    <string name="detail_slot_count">Nombre de références : %1$d</string>
+    <string name="detail_task_id">Tâche : %1$s</string>
+    <string name="detail_question">Question : %1$s</string>
+    <string name="detail_risk">Risque lié à la sortie de l’outil</string>
+    <string name="detail_call_id">Appel d’outil : %1$s</string>
+    <string name="detail_risk_level">Niveau de risque : %1$s</string>
+    <string name="detail_redacted">Sortie expurgée</string>
+    <string name="detail_unredacted">Sortie non expurgée</string>
+</resources>

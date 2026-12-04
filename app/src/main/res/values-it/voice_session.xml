@@ -1,0 +1,17 @@
+<resources>
+    <string name="voice_live_options">Conversazione in tempo reale e voci di ElevenLabs</string>
+    <string name="voice_mode">Modalità vocale del profilo: %1$s</string>
+    <string name="voice_unavailable">La voce in tempo reale non è disponibile per questo profilo.</string>
+    <string name="voice_start_live">Avvia conversazione in tempo reale</string>
+    <string name="voice_check_live">Verifica disponibilità della voce in tempo reale</string>
+    <string name="voice_list_eleven">Elenca voci di ElevenLabs</string>
+    <string name="voice_no_voices">Nessuna voce di ElevenLabs disponibile per questo profilo.</string>
+    <string name="voice_hangup">Termina conversazione in tempo reale</string>
+    <string name="voice_ended">Conversazione in tempo reale terminata.</string>
+    <string name="voice_live_failed">Impossibile mantenere la connessione audio in tempo reale.</string>
+    <string name="voice_live_connected">Connesso · microfono attivo</string>
+    <string name="voice_live_connecting">Connessione di microfono e altoparlante…</string>
+    <string name="voice_request">Richiesta vocale per questa chat</string>
+    <string name="voice_ask_chat">Invia a questa chat</string>
+    <string name="voice_wait_chat">In attesa della risposta in chat. Chiudi la modalità vocale per esaminare le approvazioni in sospeso.</string>
+</resources>

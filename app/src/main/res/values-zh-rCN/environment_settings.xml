@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="environment_settings">环境变量</string>
+    <string name="environment_switch">允许编辑环境变量</string>
+    <string name="environment_switch_summary">读取和更改此 Hermes 主机的环境变量。</string>
+    <string name="environment_https">请使用 HTTPS Dashboard 地址。通过 Tailscale 连接时，可使用 Tailscale Serve 提供的 HTTPS 地址。</string>
+    <string name="environment_destination">%1$s  •  配置档 %2$s</string>
+    <string name="environment_enable">启用环境变量编辑</string>
+    <string name="environment_risk">环境变量可能包含 API 密钥和令牌。更改可能导致模型、消息渠道或其他集成失效。更改会应用到远程主机。</string>
+    <string name="environment_add">添加变量</string>
+    <string name="environment_search">查找变量</string>
+    <string name="environment_empty">没有匹配的变量</string>
+    <string name="environment_masked">已设置 • ••••••</string>
+    <string name="environment_blank">空值</string>
+    <string name="environment_unset">未设置</string>
+    <string name="environment_name">变量名称</string>
+    <string name="environment_name_help">使用 A–Z、0–9 和下划线，以字母或下划线开头。</string>
+    <string name="environment_value">变量值</string>
+    <string name="environment_value_invalid">请输入单行内容。</string>
+    <string name="environment_value_mask">请输入完整的值。</string>
+    <string name="environment_case_collision">已存在大小写不同的同名变量，请从列表中打开并编辑。</string>
+    <string name="environment_confirm_save">保存 %1$s？</string>
+    <string name="environment_confirm_remove">移除 %1$s？</string>
+    <string name="environment_writing_blank">这会保存一个空值。</string>
+    <string name="environment_reveal">显示原值</string>
+    <string name="environment_saved">已保存到 Hermes。</string>
+    <string name="environment_removed">已从 Hermes 移除。</string>
+    <string name="environment_missing">Hermes 找不到此变量或 API 路径。</string>
+    <string name="environment_failed">Hermes 无法完成请求。</string>
+    <string name="environment_write_uncertain">无法确认更改结果。请查看最新列表后再决定是否重试。</string>
+</resources>

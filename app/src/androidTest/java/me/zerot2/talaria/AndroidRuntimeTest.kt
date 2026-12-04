@@ -1,0 +1,264 @@
+package me.zerot2.talaria
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.annotation.SuppressLint
+import android.webkit.WebView
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.core.content.FileProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import me.zerot2.talaria.auth.KeystoreSealer
+import me.zerot2.talaria.auth.AuthApi
+import me.zerot2.talaria.auth.Saved
+import me.zerot2.talaria.auth.SavedStore
+import me.zerot2.talaria.auth.Session
+import me.zerot2.talaria.auth.SignInFlow
+import me.zerot2.talaria.chat.MediaApi
+import me.zerot2.talaria.net.DashboardApi
+import me.zerot2.talaria.ui.MediaLoader
+import okhttp3.OkHttpClient
+import me.zerot2.talaria.chat.ASSET_HOST
+import me.zerot2.talaria.chat.PageTheme
+import me.zerot2.talaria.chat.mathPage
+import me.zerot2.talaria.chat.mermaidPage
+import me.zerot2.talaria.integration.Launch
+import me.zerot2.talaria.integration.ChatShortcuts
+import me.zerot2.talaria.integration.LaunchExtras
+import me.zerot2.talaria.integration.internalChatComponent
+import me.zerot2.talaria.integration.chatOfShortcut
+import me.zerot2.talaria.integration.parseLaunch
+import me.zerot2.talaria.notify.ChatNotifications
+import me.zerot2.talaria.ui.transcript.SandboxClient
+import me.zerot2.talaria.ui.transcript.WebContent
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.fail
+import org.junit.Test
+import javax.crypto.AEADBadTagException
+
+class AndroidRuntimeTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val theme = PageTheme(false, "#111", "#444", "#35c", "#ccc", "#fff")
+
+    @Test
+    fun stagedPictureIsVisibleOnlyInItsChat() {
+        val http = OkHttpClient()
+        val auth = AuthApi(http)
+        val store = object : SavedStore {
+            override fun read() = Saved()
+            override fun write(saved: Saved) = Unit
+        }
+        val session = Session(auth, store, SignInFlow(auth))
+        val media = MediaLoader(MediaApi(DashboardApi(http, session)) { "work" })
+        val path = "pictures/plot.png"
+        val first = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        val second = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+        media.remember(path, first, "first")
+        media.remember(path, second, "second")
+        assertTrue(media.forSession("first").cached(path)?.asAndroidBitmap() === first)
+        assertTrue(media.forSession("second").cached(path)?.asAndroidBitmap() === second)
+        assertEquals(null, media.cached(path))
+    }
+
+    @Test
+    fun secureWindowStaysProtectedUntilItsLastOwnerLeaves() {
+        instrumentation.runOnMainSync {
+            val window = android.app.Dialog(instrumentation.targetContext).window!!
+            val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+            val first = me.zerot2.talaria.ui.protectWindow(window)
+            val second = me.zerot2.talaria.ui.protectWindow(window)
+            first()
+            assertTrue(window.attributes.flags and flag != 0)
+            second()
+            assertEquals(0, window.attributes.flags and flag)
+            window.addFlags(flag)
+            me.zerot2.talaria.ui.protectWindow(window).invoke()
+            assertTrue(window.attributes.flags and flag != 0)
+        }
+    }
+
+    @Test
+    fun onlyThePrivateEntryPointAcceptsNotificationRouting() {
+        val context = instrumentation.targetContext
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("talaria://chat/session"), context, MainActivity::class.java)
+            .putExtra(LaunchExtras.CHAT, "session")
+            .putExtra(LaunchExtras.TITLE, "Trip plans")
+            .putExtra(LaunchExtras.PROFILE, "work")
+            .putExtra(LaunchExtras.DASHBOARD, "office")
+        assertEquals(Launch.Chat("session"), parseLaunch(context, intent))
+        val component = internalChatComponent(context)
+        @Suppress("DEPRECATION")
+        val info = context.packageManager.getActivityInfo(component, 0)
+        assertFalse(info.exported)
+        assertEquals(MainActivity::class.java.name, info.targetActivity)
+        assertEquals(Launch.Chat("session", "Trip plans", "work", dashboard = "office"),
+            parseLaunch(context, intent.setComponent(component)))
+        val shortcut = parseLaunch(context, ChatShortcuts.chatIntent(context, "profile A", "session", "Trip plans")) as Launch.Chat
+        assertEquals("session", chatOfShortcut(requireNotNull(shortcut.shortcut), "profile A"))
+        assertEquals(null, chatOfShortcut(requireNotNull(shortcut.shortcut), "profile B"))
+    }
+
+    @Test
+    fun savedSessionCiphertextCanBeReopenedAndRejectsCorruption() {
+        val sample = "synthetic session".encodeToByteArray()
+        val sealer = KeystoreSealer()
+        val first = sealer.seal(sample)
+        assertFalse(first.contentEquals(sealer.seal(sample)))
+        assertArrayEquals(sample, KeystoreSealer().open(first))
+        first[first.lastIndex] = (first.last().toInt() xor 1).toByte()
+        assertThrows(AEADBadTagException::class.java) { sealer.open(first) }
+    }
+
+    @Test
+    fun androidCreatesBothNotificationChannels() {
+        val manager = instrumentation.targetContext.getSystemService(NotificationManager::class.java)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, manager.getNotificationChannel(ChatNotifications.CHANNEL_REPLIES).importance)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, manager.getNotificationChannel(ChatNotifications.CHANNEL_WATCHING).importance)
+    }
+
+    @Test
+    fun sameChatAcrossProfilesRetainsSeparateNotificationsAndActions() {
+        val context = instrumentation.targetContext
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        val prefs = (context.applicationContext as TalariaApplication).container.preferences
+        val locked = prefs.appLock
+        val dashboard = "qa-profile-notifications"
+        fun tag(profile: String) = ChatNotifications.notificationTag(dashboard, "same", profile, false)
+        fun shown() = manager.activeNotifications.associateBy { it.tag }
+        fun await(condition: () -> Boolean) {
+            repeat(50) { if (condition()) return else Thread.sleep(100) }
+            assertTrue(condition())
+        }
+        try {
+            prefs.useAppLock(false)
+            for (profile in listOf("alice", "bob")) ChatNotifications.post(context, dashboard, "same", profile, "reply", profile)
+            await { tag("alice") in shown() && tag("bob") in shown() }
+            val first = shown().getValue(tag("alice")).notification
+            val second = shown().getValue(tag("bob")).notification
+            assertTrue(first.contentIntent != second.contentIntent)
+            assertTrue(first.actions.last().actionIntent != second.actions.last().actionIntent)
+            ChatNotifications.cancel(context, dashboard, "same", "alice")
+            await { tag("alice") !in shown() }
+            assertTrue(tag("bob") in shown())
+        } finally { ChatNotifications.cancelAll(context, dashboard); prefs.useAppLock(locked) }
+    }
+
+    @Test
+    fun lockedNotificationsHideTheChatAndRemoveQuickActions() {
+        val context = instrumentation.targetContext
+        if (Build.VERSION.SDK_INT >= 33) {
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val prefs = (context.applicationContext as TalariaApplication).container.preferences
+        val originalLock = prefs.appLock
+        val originalHide = prefs.hideNotificationText
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val title = "QA private title"
+        val body = "QA private message"
+        val tag = "qa-notification"
+        fun notification(chat: String): Notification {
+            ChatNotifications.post(context, tag, chat, title, body)
+            repeat(50) {
+                manager.activeNotifications.firstOrNull { it.tag == ChatNotifications.notificationTag(tag, chat, "", false) }?.let { return it.notification }
+                Thread.sleep(100)
+            }
+            error("Android did not post the QA notification")
+        }
+        try {
+            prefs.useAppLock(false)
+            val visible = notification("unlocked")
+            val reply = visible.actions.single { action -> action.remoteInputs?.any { it.resultKey == ChatNotifications.KEY_ANSWER } == true }
+            assertTrue(reply.remoteInputs.single().allowFreeFormInput)
+            assertTrue(visible.actions.any { it.title == context.getString(R.string.notify_action_read) })
+            if (Build.VERSION.SDK_INT >= 31) assertTrue(reply.isAuthenticationRequired)
+            prefs.hideNotifications(true)
+            prefs.useAppLock(true)
+            val locked = notification("locked")
+            assertFalse(manager.activeNotifications.any { it.tag == ChatNotifications.notificationTag(tag, "unlocked", "", false) })
+            assertEquals(true, locked.actions.isNullOrEmpty())
+            assertEquals(null, locked.shortcutId)
+            val extras = locked.extras
+            assertFalse(extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains(title))
+            assertFalse(extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains(body))
+            assertFalse(extras.getCharSequence(Notification.EXTRA_TEXT).isNullOrBlank())
+        } finally {
+            ChatNotifications.cancelAll(context, tag)
+            prefs.hideNotifications(originalHide)
+            prefs.useAppLock(originalLock)
+        }
+    }
+
+    @Test
+    fun filesForTheCameraAndShareSheetRoundTripThroughContentUris() {
+        val context = instrumentation.targetContext
+        val sample = "content URI sample".encodeToByteArray()
+        val authority = context.packageName + ".files"
+        assertThrows(IllegalArgumentException::class.java) {
+            FileProvider.getUriForFile(context, authority, File(context.cacheDir, "shared/legacy.jpg"))
+        }
+        for (directory in listOf("camera", "shared-snapshots")) {
+            val folder = File(context.cacheDir, directory).also { it.mkdirs() }
+            val file = File.createTempFile("qa-", ".jpg", folder)
+            try {
+                val uri = FileProvider.getUriForFile(context, authority, file)
+                context.contentResolver.openOutputStream(uri)!!.use { it.write(sample) }
+                assertArrayEquals(sample, context.contentResolver.openInputStream(uri)!!.use { it.readBytes() })
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    @Test
+    fun bundledKatexProducesMathMarkup() {
+        rendered(mathPage("x^2", theme), "document.querySelector('.katex math msup') !== null")
+    }
+
+    @Test
+    fun mermaidReportsItsResultToTheNativeCard() {
+        // The stock API 28 image ships Chromium 66. It cannot parse the bundled Mermaid library.
+        // That WebView must finish with an error so the native card can show the diagram source.
+        val chromium = WebView.getCurrentWebViewPackage()?.versionName?.substringBefore('.')
+        if (chromium == "66") {
+            rendered(mermaidPage("graph LR\nA[Alpha] --> B[Beta]", theme),
+                "window.__done === true && typeof mermaid === 'undefined' && /mermaid/.test(window.__error) && !document.querySelector('#out svg')")
+            return
+        }
+        rendered(mermaidPage("graph LR\nA[Alpha] --> B[Beta]", theme),
+            "Array.from(document.querySelectorAll('#out svg .node')).length === 2 && document.querySelector('#out svg').textContent.includes('Beta')")
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun rendered(html: String, condition: String) {
+        lateinit var view: WebView
+        instrumentation.runOnMainSync {
+            view = WebView(instrumentation.targetContext)
+            view.settings.javaScriptEnabled = true
+            view.settings.allowFileAccess = false
+            view.webViewClient = SandboxClient(WebContent(html, own = true), dashboardHost = null) {}
+            view.loadDataWithBaseURL("https://$ASSET_HOST/", html, "text/html", "utf-8", null)
+        }
+        try {
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+            while (System.nanoTime() < deadline) {
+                val value = CompletableFuture<String>()
+                instrumentation.runOnMainSync { view.evaluateJavascript(condition) { value.complete(it) } }
+                if (value.get(5, TimeUnit.SECONDS) == "true") return
+                Thread.sleep(150)
+            }
+            fail("Android WebView did not render the expected DOM: $condition")
+        } finally {
+            instrumentation.runOnMainSync { view.destroy() }
+        }
+    }
+}

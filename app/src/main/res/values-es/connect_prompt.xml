@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What "Need help connecting?" asks Hermes to do. Keep `hermes dashboard` and `tailscale serve` as written. -->
+<resources>
+    <string name="connect_prompt_intro">Quiero conectar Talaria, una app de Android, a tu panel web de Hermes (`hermes dashboard`). Configura el panel como se describe abajo. Pregúntame antes de cualquier cosa que necesite mi contraseña o cambie la configuración del sistema, y al terminar dime qué cambiaste.</string>
+    <string name="connect_prompt_start">Inicia el panel y haz que vuelva a iniciarse solo cuando este ordenador se reinicie.</string>
+    <string name="connect_prompt_running">El panel ya debería estar en marcha. Comprueba que lo está y que vuelve a iniciarse solo cuando este ordenador se reinicia.</string>
+    <string name="connect_prompt_new_login">Activa el inicio de sesión con usuario y contraseña en el panel. Dime el nombre de usuario y déjame elegir la contraseña.</string>
+    <string name="connect_prompt_has_login">El panel ya tiene usuario y contraseña. Deja el inicio de sesión como está.</string>
+    <string name="connect_prompt_keep_sign_in">Nunca desactives el inicio de sesión ni ejecutes el panel sin él, ni siquiera para probar.</string>
+    <string name="connect_prompt_secret">Configura un secreto de firma fijo para las sesiones, para que siga con la sesión iniciada cuando el panel se reinicie.</string>
+    <string name="connect_prompt_tailscale">Mi teléfono llega a este ordenador por Tailscale. Haz que el panel solo sea accesible en la tailnet: en la dirección de Tailscale de este ordenador, o con `tailscale serve` para una dirección https.</string>
+    <string name="connect_prompt_wifi">Mi teléfono está en la misma Wi-Fi que este ordenador. Haz que el panel escuche en la dirección de este ordenador en esa red, y no redirijas el puerto en el router.</string>
+    <string name="connect_prompt_https">Tengo una dirección https propia para él, mediante un proxy inverso o un túnel que gestiono yo. Dime a qué dirección y puerto locales debo apuntarla.</string>
+    <string name="connect_prompt_no_internet">No abras el puerto del panel a internet.</string>
+    <string name="connect_prompt_check">Comprueba que la dirección responde desde la red que usará el teléfono, no solo en este ordenador.</string>
+    <string name="connect_prompt_report">Cuando funcione, dame la dirección del panel, el nombre de usuario y este enlace con ambos rellenados y codificados en porcentaje, para abrirlo en el teléfono:</string>
+    <string name="connect_prompt_no_password">No pongas la contraseña en el enlace. La escribiré en la app.</string>
+    <string name="connect_prompt_qr">Muestra también ese mismo enlace como código QR, en una imagen o dibujado en la terminal, para que lo escanee con «Escanear un código» en la app.</string>
+</resources>

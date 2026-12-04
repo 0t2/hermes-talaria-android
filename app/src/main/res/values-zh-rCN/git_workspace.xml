@@ -1,0 +1,12 @@
+<resources>
+    <string name="git_workspace">Git</string>
+    <string name="git_repository_path">控制台主机上的版本库根目录</string>
+    <string name="git_file_path">相对于版本库根目录的文件路径</string>
+    <string name="git_no_repository">这个路径没有 Git 版本库。</string>
+    <string name="git_status">版本库状态</string>
+    <string name="git_diff">查看文件差异</string>
+    <string name="git_stage">暂存文件</string>
+    <string name="git_commit">提交变更</string>
+    <string name="git_commit_scope">Hermes 会提交暂存的变更。若没有任何暂存项目，Hermes 会暂存并提交版本库内的所有变更。提交会保留在控制台主机上。</string>
+    <string name="git_commit_message">提交消息</string>
+</resources>

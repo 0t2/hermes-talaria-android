@@ -1,0 +1,32 @@
+package me.zerot2.talaria.chat
+
+import java.util.Base64
+import me.zerot2.talaria.auth.HermesException
+import me.zerot2.talaria.net.DashboardApi
+import me.zerot2.talaria.net.failure
+
+/** A file read from the Hermes host. */
+class RemoteFile(val mime: String, val bytes: ByteArray)
+
+/** Reads files on the Hermes host: attached pictures and files the agent produced. */
+class MediaApi(private val api: DashboardApi, private val profile: () -> String?) {
+
+    /**
+     * `GET /api/fs/read-data-url`: one file of up to 16 MiB.
+     *
+     * @throws HermesException `Server(404)` when the file is gone, `Server(413)` when it is too large
+     */
+    suspend fun read(path: String, sessionId: String? = null): RemoteFile {
+        val reply = api.getLarge("/api/fs/read-data-url", "path" to path, "profile" to profile(), "session_id" to sessionId)
+        if (reply.status != 200) throw reply.failure()
+        val url = reply.string("dataUrl") ?: throw HermesException.NotHermes()
+        val comma = url.indexOf(',')
+        if (!url.startsWith("data:") || comma < 0) throw HermesException.NotHermes()
+        val bytes = try {
+            Base64.getDecoder().decode(url.substring(comma + 1))
+        } catch (_: IllegalArgumentException) {
+            throw HermesException.NotHermes()
+        }
+        return RemoteFile(mime = url.substring(5, comma).substringBefore(';'), bytes = bytes)
+    }
+}

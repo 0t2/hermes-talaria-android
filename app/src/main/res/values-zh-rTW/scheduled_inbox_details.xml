@@ -1,0 +1,5 @@
+<resources>
+    <string name="inbox_unread_total">未讀 %1$d 筆</string>
+    <string name="inbox_running">執行中</string>
+    <string name="inbox_finished">已結束</string>
+</resources>

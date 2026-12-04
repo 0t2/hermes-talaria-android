@@ -1,0 +1,134 @@
+package me.zerot2.talaria
+
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import me.zerot2.talaria.auth.AuthApi
+import me.zerot2.talaria.auth.MemoryStore
+import me.zerot2.talaria.auth.Session
+import me.zerot2.talaria.auth.SignInFlow
+import me.zerot2.talaria.chat.ApprovalRequest
+import me.zerot2.talaria.chat.AssistantItem
+import me.zerot2.talaria.chat.ChatApi
+import me.zerot2.talaria.chat.ChatConnection
+import me.zerot2.talaria.chat.Link
+import me.zerot2.talaria.chat.LiveState
+import me.zerot2.talaria.chat.SendMode
+import me.zerot2.talaria.chat.ToolItem
+import me.zerot2.talaria.chat.UserItem
+import me.zerot2.talaria.chat.UserTag
+import me.zerot2.talaria.chat.buildTranscript
+import me.zerot2.talaria.net.DashboardApi
+import me.zerot2.talaria.net.ServerAddress
+import me.zerot2.talaria.net.newHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+/**
+ * Sending while a reply runs, on a real Hermes: queue, steer, redirect, and what Stop does to a
+ * message that waits. Skipped unless TALARIA_LIVE_URL is set (see LiveDashboardTest). About two
+ * minutes: it needs replies slow enough to send into, which a `sleep` in the terminal tool gives.
+ */
+class LiveSendModesTest {
+    private val url = System.getenv("TALARIA_LIVE_URL").orEmpty()
+
+    private suspend fun ChatConnection.await(what: String, seconds: Long = 150, condition: (LiveState) -> Boolean): LiveState =
+        try {
+            withTimeout(seconds * 1000) { state.first(condition) }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            throw AssertionError("Timed out waiting until $what. State: ${state.value}", e)
+        }
+
+    private fun LiveState.idle() = link == Link.Ready && !live.running
+    private fun LiveState.user(text: String) = live.items.filterIsInstance<UserItem>().lastOrNull { it.text == text }
+
+    @Test
+    fun queueSteerRedirectAndStop() = runBlocking {
+        assumeTrue("TALARIA_LIVE_URL is not set", url.isNotEmpty())
+        val http = newHttpClient()
+        val api = AuthApi(http)
+        val session = Session(api, MemoryStore(), SignInFlow(api), Dispatchers.Unconfined)
+        session.restore()
+        session.signIn(ServerAddress.parse(url), System.getenv("HERMES_DASHBOARD_BASIC_AUTH_USERNAME").orEmpty(), System.getenv("HERMES_DASHBOARD_BASIC_AUTH_PASSWORD").orEmpty())
+        val socketHttp = http.newBuilder().pingInterval(20, TimeUnit.SECONDS).build()
+        val chats = ChatApi(DashboardApi(http, session))
+        val chat = ChatConnection(session, socketHttp, storedId = null, reload = { true })
+        val running = launch { chat.run() }
+        chat.await("ready") { it.link == Link.Ready }
+
+        /** Starts a reply that stays busy in a tool for [seconds], and waits until the tool runs. */
+        suspend fun slowReply(seconds: Int, word: String) {
+            chat.send("Use your terminal tool to run exactly: sleep $seconds && echo $word  Then reply with exactly: $word")
+            val state = chat.await("the slow command runs (or asks first)") { s ->
+                s.live.pending.isNotEmpty() || s.live.items.any { it is ToolItem && it.running }
+            }
+            (state.live.pending.firstOrNull() as? ApprovalRequest)?.let {
+                chat.answer(it, "once")
+                chat.await("the slow command runs") { s -> s.live.items.any { item -> item is ToolItem && item.running } }
+            }
+        }
+        suspend fun storedTail(count: Int) = chats.messages(chat.storedId!!, offset = 0).messages.takeLast(count)
+            .joinToString(" | ") { "${it.id}:${it.role}${it.displayKind?.let { kind -> "[$kind]" }.orEmpty()}:${(it.displayContent ?: it.content.toString()).replace("\n", " ").take(40)}" }
+
+        try {
+            // 1. Queue: answered after the running reply, in order.
+            slowReply(10, "first-done")
+            chat.send("Reply with exactly: second-done", mode = SendMode.Queue)
+            assertEquals(UserTag.Queued, chat.state.value.user("Reply with exactly: second-done")!!.tag)
+            println("Queued; stored while it waits: ${storedTail(3)}")
+            var state = chat.await("both replies have arrived") { s ->
+                s.idle() && s.live.items.filterIsInstance<AssistantItem>().any { it.text.contains("second-done") }
+            }
+            val said = state.live.items.filterIsInstance<AssistantItem>().map { it.text.trim() }.filter { it.isNotEmpty() }
+            println("Replies in order: ${said.map { it.take(20) }}")
+            assertTrue(said.indexOfFirst { it.contains("first-done") } in 0 until said.indexOfFirst { it.contains("second-done") })
+            assertEquals("its turn came: an ordinary message now", UserTag.None, state.user("Reply with exactly: second-done")!!.tag)
+            println("Stored afterwards: ${storedTail(5)}")
+
+            // 2. Steer: the agent reads it while it works.
+            slowReply(10, "steer-done")
+            chat.send("In your final reply, add the word BANANA at the very end.", mode = SendMode.Steer)
+            val steered = chat.state.value.user("In your final reply, add the word BANANA at the very end.")!!.tag
+            println("Steer was taken as: $steered")
+            state = chat.await("the steered reply is over") { it.idle() }
+            println("Steered reply: ${state.live.items.filterIsInstance<AssistantItem>().last().text.trim().take(80)}")
+            println("Stored after the steer: ${storedTail(5)}")
+            val steerRow = buildTranscript(chats.messages(chat.storedId!!, offset = 0).messages).filterIsInstance<UserItem>().firstOrNull { it.text.contains("BANANA") }
+            println("Stored steer message: tag=${steerRow?.tag} text='${steerRow?.text?.take(60)}'")
+
+            // 3. Redirect: the model drops what it is writing.
+            chat.send("Without using any tools, write a 500-word essay about rivers.")
+            chat.await("the essay is being written") { s -> (s.live.items.lastOrNull() as? AssistantItem)?.text.orEmpty().length > 150 }
+            chat.send("Forget the essay. Reply with exactly: redirected-ok", mode = SendMode.Redirect)
+            val redirected = chat.state.value.user("Forget the essay. Reply with exactly: redirected-ok")!!.tag
+            println("Redirect was taken as: $redirected")
+            state = chat.await("the redirected reply is over") { it.idle() }
+            println("After the redirect: ${state.live.items.filterIsInstance<AssistantItem>().last().text.trim().takeLast(60)}")
+            println("Stored after the redirect: ${storedTail(4)}")
+
+            // 4. Stop discards what waits: no second reply starts.
+            slowReply(20, "never-finished")
+            chat.send("Reply with exactly: never-answered", mode = SendMode.Queue)
+            chat.interrupt()
+            state = chat.await("the stopped reply is over") { it.idle() }
+            assertEquals(UserTag.Dropped, state.user("Reply with exactly: never-answered")!!.tag)
+            delay(8_000)
+            state = chat.state.value
+            assertTrue("nothing started by itself", state.idle())
+            assertFalse(state.live.items.filterIsInstance<AssistantItem>().any { it.text.contains("never-answered") && !it.text.contains("exactly") })
+            println("Stored after Stop with a message waiting: ${storedTail(4)}")
+        } finally {
+            running.cancelAndJoin()
+            chat.storedId?.let { chats.delete(it) }
+            assertTrue("the server was told", session.signOut())
+        }
+    }
+}

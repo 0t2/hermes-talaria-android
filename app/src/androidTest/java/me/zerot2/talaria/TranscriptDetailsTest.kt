@@ -1,0 +1,484 @@
+package me.zerot2.talaria
+
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.Intent
+import android.graphics.Rect
+import android.os.SystemClock
+import android.os.Bundle
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.test.platform.app.InstrumentationRegistry
+import me.zerot2.talaria.chat.AssistantItem
+import me.zerot2.talaria.chat.PromptTimelineEntry
+import me.zerot2.talaria.chat.ModelOptions
+import me.zerot2.talaria.chat.ModelProvider
+import me.zerot2.talaria.ui.ModelPickerState
+import me.zerot2.talaria.ui.ModelSheet
+import me.zerot2.talaria.chat.UserItem
+import me.zerot2.talaria.chat.ToolItem
+import me.zerot2.talaria.groups.Member
+import me.zerot2.talaria.ui.groups.RoomMemberName
+import me.zerot2.talaria.ui.components.LocalOpenBotDetails
+import me.zerot2.talaria.ui.theme.AppAppearance
+import me.zerot2.talaria.ui.theme.TalariaTheme
+import me.zerot2.talaria.ui.transcript.Messages
+import me.zerot2.talaria.ui.transcript.PromptTimelineDialog
+import me.zerot2.talaria.ui.transcript.PromptTimelineState
+import me.zerot2.talaria.ui.transcript.QuoteReviewDialog
+import me.zerot2.talaria.ui.transcript.TranscriptState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TranscriptDetailsTest {
+    private val test = InstrumentationRegistry.getInstrumentation()
+
+    private fun current(match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            // UiAutomation can keep pre-sheet nodes after the live transcript has changed.
+            if (node == null || !node.refresh()) return null
+            if (match(node)) return node
+            return (0 until node.childCount).firstNotNullOfOrNull { find(node.getChild(it)) }
+        }
+        // On older Android versions the active accessibility window can be null after a dialog closes.
+        return test.uiAutomation.windows.filter {
+            it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.root?.packageName == test.targetContext.packageName
+        }.firstNotNullOfOrNull { find(it.root) }
+    }
+
+    private fun waitFor(match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo {
+        val until = SystemClock.uptimeMillis() + 10_000
+        while (SystemClock.uptimeMillis() < until) {
+            current(match)?.let { return it }
+            SystemClock.sleep(75)
+        }
+        throw AssertionError("Transcript control did not appear")
+    }
+
+    private fun bounds(node: AccessibilityNodeInfo) = Rect().also(node::getBoundsInScreen)
+
+    private fun tap(rect: Rect) {
+        val time = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(time, SystemClock.uptimeMillis(), action, rect.exactCenterX(), rect.exactCenterY(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try {
+                assertTrue(test.uiAutomation.injectInputEvent(event, true))
+            } finally {
+                event.recycle()
+            }
+        }
+    }
+
+    @Test fun timelineDialogCanRequestMoreAndOpenTheSelectedPrompt() {
+        val context = test.targetContext
+        val selected = AtomicLong()
+        val timeline = mutableStateOf(PromptTimelineState("chat", listOf(PromptTimelineEntry(10, "First prompt")), next = 10))
+        withTranscriptDialog({
+            PromptTimelineDialog(
+                timeline.value, timeline.value.entries,
+                onMore = {
+                    timeline.value = timeline.value.copy(entries = timeline.value.entries + PromptTimelineEntry(42, "Second prompt"), next = null)
+                },
+                onOpen = selected::set,
+                onClose = {},
+            )
+        }) {
+            clickLabel(context.getString(R.string.prompt_timeline_more))
+            clickLabel("Second prompt")
+            test.waitForIdleSync()
+            assertEquals(42L, selected.get())
+        }
+    }
+
+    @Test fun quoteDialogOpensOnlyACandidateFromBeforeTheQuote() {
+        val context = test.targetContext
+        val selected = AtomicReference<String>()
+        val quoted = UserItem("m3", "> A repeated answer", emptyList())
+        val items = listOf(
+            UserItem("m1", "Earlier question", emptyList()),
+            AssistantItem("m2", "A repeated answer", "", false),
+            quoted,
+            UserItem("m4", "Later question", emptyList()),
+            AssistantItem("m5", "A repeated answer", "", false),
+        )
+        withTranscriptDialog({
+            QuoteReviewDialog(quoted, items, readHistory = { true }, close = {}, jump = selected::set)
+        }) {
+            waitFor { it.text?.toString() == "Earlier question" }
+            assertTrue(current { it.text?.toString() == "Later question" } == null)
+            clickLabel(context.getString(R.string.reply_pins_jump))
+            test.waitForIdleSync()
+            assertEquals("m2", selected.get())
+        }
+    }
+
+    @Test fun replySpeakerTargetsTheExactVisibleAssistantMessage() {
+        val context = test.targetContext
+        val played = AtomicReference<String>()
+        withTranscriptDialog({
+            Messages(
+                TranscriptState(items = listOf(UserItem("m1", "Earlier question", emptyList()),
+                    AssistantItem("m2", "Read this reply", "", false))), {}, {}, { _, _ -> }, null, {}, {}, {},
+                onReadAloud = { played.set(it.key) },
+            )
+        }) {
+            val label = context.getString(R.string.read_aloud_reply)
+            val speaker = waitFor { it.contentDescription?.toString() == label }
+            val button = generateSequence(speaker) { it.parent }.first { it.isClickable }
+            assertTrue(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            test.waitForIdleSync()
+            assertEquals("m2", played.get())
+        }
+    }
+
+    @Test fun modelPickerSearchPreservesTheProviderOfADuplicateName() {
+        val applied = AtomicReference<String>()
+        val options = ModelOptions(providers = listOf(
+            ModelProvider(slug = "first", name = "First provider", models = listOf("Shared model")),
+            ModelProvider(slug = "second", name = "Second provider", models = listOf("Shared model")),
+        ))
+        withTranscriptDialog({
+            ModelSheet(
+                title = "Choose a model",
+                state = ModelPickerState(options),
+                onApply = { provider, model, _, selected -> applied.set("$provider/$model"); selected() },
+                onCancelConfirm = {},
+                onRetry = {},
+                onDismiss = {},
+            )
+        }) {
+            val field = waitFor { it.isEditable }
+            val arguments = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "Second provider") }
+            assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments))
+            waitFor { it.text?.toString() == "Second provider" && !it.isEditable }
+            assertTrue(current { it.text?.toString() == "First provider" } == null)
+            clickLabel("Shared model")
+            test.waitForIdleSync()
+            assertEquals("second/Shared model", applied.get())
+        }
+    }
+
+    @Test fun modelPickerOpensAtTheCurrentModelAndKeepsOtherProvidersCollapsed() {
+        val context = test.targetContext
+        val selectedModel = "Current model"
+        val options = ModelOptions(providers = listOf(
+            ModelProvider(slug = "first", name = "First provider", models = List(30) { "Model $it" } + selectedModel),
+            ModelProvider(slug = "second", name = "Second provider", models = listOf("Another model")),
+        ))
+        withTranscriptDialog({
+            ModelSheet(
+                title = "Choose a model",
+                state = ModelPickerState(options, provider = "first", model = selectedModel),
+                onApply = { _, _, _, _ -> },
+                onCancelConfirm = {},
+                onRetry = {},
+                onDismiss = {},
+            )
+        }) {
+            waitFor { it.isVisibleToUser && it.text?.toString() == selectedModel }
+            test.waitForIdleSync()
+            val selected = bounds(waitFor { it.isVisibleToUser && it.text?.toString() == selectedModel })
+            assertTrue(current { it.isVisibleToUser && it.text?.toString() == "Model 0" } == null)
+            assertTrue(current { it.isVisibleToUser && it.text?.toString() == "Another model" } == null)
+            val star = waitFor {
+                it.isVisibleToUser && it.isClickable && it.isEnabled &&
+                    it.contentDescription?.toString() == context.getString(R.string.model_favorite) &&
+                    bounds(it).let { star -> star.top < selected.bottom && star.bottom > selected.top }
+            }
+            assertTrue(star.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitFor { it.isVisibleToUser && it.contentDescription?.toString() == context.getString(R.string.model_unfavorite) }
+            clickLabel("Second provider")
+            waitFor { it.isVisibleToUser && it.text?.toString() == "Another model" }
+        }
+    }
+
+    @Test fun modelPickerUpdatesThinkingWithoutChoosingADifferentModel() {
+        val context = test.targetContext
+        val level = mutableStateOf("low")
+        val options = ModelOptions(providers = listOf(ModelProvider(slug = "provider", models = listOf("Current model"))))
+        withTranscriptDialog({
+            ModelSheet(
+                title = "Choose a model",
+                state = ModelPickerState(options, provider = "provider", model = "Current model", reasoning = level.value),
+                onApply = { _, _, _, _ -> error("Changing thinking should not switch models") },
+                onCancelConfirm = {},
+                onRetry = {},
+                onDismiss = {},
+                onReasoning = { level.value = it },
+            )
+        }) {
+            val thinking = context.getString(R.string.reasoning_title)
+            val low = context.getString(R.string.reasoning_low)
+            val high = context.getString(R.string.reasoning_high)
+            clickLabel("$thinking · $low")
+            clickLabel(high)
+            waitFor { it.text?.toString() == "$thinking · $high" }
+            assertEquals("high", level.value)
+        }
+    }
+
+    private fun clickLabel(label: String) {
+        val node = waitFor { it.text?.toString() == label }
+        val button = generateSequence(node) { it.parent }.first { it.isClickable }
+        assertTrue(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    private fun withTranscriptDialog(content: @androidx.compose.runtime.Composable () -> Unit, verify: () -> Unit) {
+        val context = test.targetContext
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val automation = test.uiAutomation
+        val flags = automation.serviceInfo.flags
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            test.runOnMainSync { activity.setContent { TalariaTheme { content() } } }
+            verify()
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
+            test.runOnMainSync { activity.finish() }
+        }
+    }
+
+    @Test fun scrolledDetailsCloseInOneTapWithoutMovingTheReply() = checkDetails(AppAppearance.Material)
+    @Test fun zerot2SheetKeepsCollapseVisible() = checkDetails(AppAppearance.ZeroT2)
+    @Test fun airySheetKeepsCollapseVisible() = checkDetails(AppAppearance.Airy)
+
+    @Test fun materialShowsToolsAndAStreamingReplyWithoutASpeakerGutter() {
+        val context = test.targetContext
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val tool = ToolItem("tool", "read_file", "Read itinerary", "", "{}", "Local result")
+        val state = mutableStateOf(TranscriptState(
+            loaded = true, running = true, status = "Checking itinerary", items = listOf(tool),
+        ))
+        val automation = test.uiAutomation
+        val flags = automation.serviceInfo.flags
+        val start = AtomicInteger()
+        val density = context.resources.displayMetrics.density
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            test.runOnMainSync { activity.setContent {
+                TalariaTheme(appearance = AppAppearance.Material) {
+                    Box(Modifier.safeDrawingPadding().onGloballyPositioned { start.set(it.boundsInWindow().left.roundToInt()) }) {
+                        Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {})
+                    }
+                }
+            } }
+            val details = context.getString(R.string.photo_reply_details)
+            val status = bounds(waitFor { it.text?.toString() == "Checking itinerary" })
+            val tools = bounds(waitFor { it.contentDescription?.toString() == details })
+            assertTrue(tools.top >= status.bottom)
+            tap(tools)
+            waitFor { it.text?.toString() == "Local result" }
+            // The sheet exposes its text before its entrance animation finishes. Activate the
+            // button itself, since its screen coordinates are still moving.
+            val collapse = context.getString(R.string.action_collapse)
+            val label = waitFor { it.text?.toString() == collapse }
+            val button = generateSequence(label) { it.parent }.first { it.isClickable }
+            assertTrue(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            val deadline = SystemClock.uptimeMillis() + 5_000
+            while (current { it.text?.toString() == collapse } != null && SystemClock.uptimeMillis() < deadline) {
+                SystemClock.sleep(50)
+            }
+            assertTrue("The detail sheet must close before the stream advances", current { it.text?.toString() == collapse } == null)
+            test.runOnMainSync { state.value = state.value.copy(
+                status = "Writing itinerary", items = listOf(tool, AssistantItem("reply", "Partial reply", "", false)),
+            ) }
+            val writing = bounds(waitFor { it.text?.toString() == "Writing itinerary" })
+            val reply = bounds(waitFor { it.text?.toString() == "Partial reply" })
+            assertTrue(reply.left - start.get() < 48 * density)
+            assertTrue(writing.left - start.get() < 60 * density)
+            assertTrue(bounds(waitFor { it.contentDescription?.toString() == details }).top >= reply.bottom)
+            assertTrue(current { it.contentDescription?.toString() == context.getString(R.string.transcript_copy_message) } == null)
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
+            test.runOnMainSync { activity.finish() }
+        }
+    }
+
+    @Test fun everyAppearanceKeepsTheReplyAndItsActionsTogether() {
+        val context = test.targetContext
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val appearance = mutableStateOf(AppAppearance.Classic)
+        val start = AtomicInteger()
+        val density = context.resources.displayMetrics.density
+        val automation = test.uiAutomation
+        val flags = automation.serviceInfo.flags
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            test.runOnMainSync { activity.setContent {
+                val theme = appearance.value
+                TalariaTheme(appearance = theme) {
+                    Box(Modifier.safeDrawingPadding().onGloballyPositioned { start.set(it.boundsInWindow().left.roundToInt()) }) {
+                        val state = TranscriptState(loaded = true, items = listOf(
+                            ToolItem("shell", "terminal", "", "", "{}", "Command output"),
+                            AssistantItem("reply", "Reply in ${theme.key}", "", false),
+                        ))
+                        Messages(state, {}, {}, { _, _ -> }, null, {}, {}, {})
+                    }
+                }
+            } }
+            for (theme in AppAppearance.entries) {
+                test.runOnMainSync { appearance.value = theme }
+                val reply = bounds(waitFor { it.text?.toString() == "Reply in ${theme.key}" })
+                val copy = bounds(waitFor { it.contentDescription?.toString() == context.getString(R.string.transcript_copy_message) })
+                val detail = bounds(waitFor { it.contentDescription?.toString() == context.getString(R.string.photo_reply_details) })
+                assertTrue(theme.key, reply.left - start.get() < 48 * density)
+                assertTrue(theme.key, copy.top >= reply.bottom && detail.top >= reply.bottom)
+                assertTrue(theme.key, copy.right <= detail.left)
+                assertTrue(theme.key, current { it.contentDescription?.toString() == context.getString(R.string.bot_details) } == null)
+            }
+            tap(bounds(waitFor { it.contentDescription?.toString() == context.getString(R.string.photo_reply_details) }))
+            waitFor { it.text?.toString() == "Command output" }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
+            test.runOnMainSync { activity.finish() }
+        }
+    }
+
+    @Test fun roomSenderNamesOpenTheirOwnMemberEvenWhenProfilesShareANameAcrossHosts() {
+        val context = test.targetContext
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val members = listOf(
+            Member("a", "alice", "alice", "Alice"),
+            Member("b", "bob", "bob", "Bob"),
+            Member("away", "alice", "away", "Remote Alice", peer = true),
+        )
+        val opened = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val automation = test.uiAutomation
+        val flags = automation.serviceInfo.flags
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            test.runOnMainSync { activity.setContent { TalariaTheme {
+                CompositionLocalProvider(LocalOpenBotDetails provides { profile, _ -> opened.add(profile); Unit }) {
+                    Column(Modifier.safeDrawingPadding()) {
+                        for (member in members) RoomMemberName(member, member.profile, member.displayName, member.displayName)
+                    }
+                }
+            } } }
+            for (member in members) {
+                tap(bounds(waitFor { it.text?.toString() == member.displayName }))
+            }
+            waitFor { it.text?.toString() == context.getString(R.string.group_member_elsewhere, "away") }
+            assertEquals(listOf("alice", "bob"), opened.toList())
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
+            test.runOnMainSync { activity.finish() }
+        }
+    }
+
+    private fun checkDetails(appearance: AppAppearance) {
+        val context = test.targetContext
+        val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val activity = test.startActivitySync(intent) as MainActivity
+        fun longText(prefix: String) = (1..200).joinToString("\n") { "$prefix $it" }
+        val state = TranscriptState(loaded = true, items = listOf(
+            AssistantItem("earlier", "Earlier reply", "", false),
+            ToolItem("single-shell", "terminal", "", "", "{}", "Single command output"),
+            AssistantItem("single", "Single detail", "", false),
+            ToolItem("task", "delegate_task", "", "", "{}", longText("Task")),
+            ToolItem("shell", "terminal", "", "", "{}", longText("Shell")),
+            AssistantItem("reply", "Reply", longText("Thought"), false),
+        ))
+        val start = AtomicInteger()
+        val automation = test.uiAutomation
+        val originalFlags = automation.serviceInfo.flags
+        fun settle() {
+            test.waitForIdleSync()
+            automation.waitForIdle(500, 4000)
+        }
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            test.runOnMainSync { activity.setContent {
+                TalariaTheme(appearance = appearance) {
+                    Box(Modifier.safeDrawingPadding().onGloballyPositioned { start.set(it.boundsInWindow().left.roundToInt()) }) {
+                        Messages(state, {}, {}, { _, _ -> }, null, {}, {}, {})
+                    }
+                }
+            } }
+            settle()
+            val collapse = context.getString(R.string.action_collapse)
+            val details = context.getString(R.string.photo_reply_details)
+            fun footerAction(description: String, reply: Rect, next: Rect? = null) = bounds(waitFor {
+                val frame = bounds(it)
+                it.contentDescription?.toString() == description && frame.centerY() >= reply.bottom &&
+                    (next == null || frame.centerY() < next.top)
+            })
+            val reply = bounds(waitFor { it.text?.toString() == "Reply" })
+            val earlier = bounds(waitFor { it.text?.toString() == "Earlier reply" })
+            val single = bounds(waitFor { it.text?.toString() == "Single detail" })
+            assertEquals(earlier.left, single.left)
+            assertEquals(earlier.left, reply.left)
+            // This allows the theme's bubble padding, but fails if a portrait column is added.
+            assertTrue(reply.left - start.get() < 48 * context.resources.displayMetrics.density)
+            val singleDetails = footerAction(details, single, reply)
+            val replyDetails = footerAction(details, reply)
+            val copyLabel = context.getString(R.string.transcript_copy_message)
+            val copy = footerAction(copyLabel, single, reply)
+            assertEquals(copy.centerY().toFloat(), singleDetails.centerY().toFloat(), 2 * context.resources.displayMetrics.density)
+            assertTrue(copy.right <= singleDetails.left)
+            assertTrue(replyDetails.top >= reply.bottom)
+            val density = context.resources.displayMetrics.density
+            // A new reply follows the preceding footer without a second row of controls.
+            val gap = reply.top - singleDetails.bottom
+            assertTrue("Gap after the footer was ${gap}px", gap in 0..(32 * density).roundToInt())
+            tap(singleDetails)
+            waitFor { it.text?.toString() == "Single command output" }
+            settle()
+            tap(bounds(waitFor { it.text?.toString() == collapse }))
+            settle()
+            assertEquals(reply, bounds(waitFor { it.text?.toString() == "Reply" }))
+            val tabs = listOf(R.string.transcript_thinking to "Thought", R.string.transcript_delegation to "Task", R.string.transcript_terminal to "Shell")
+            for ((label, prefix) in tabs) {
+                tap(footerAction(details, reply))
+                waitFor { it.text?.startsWith("Thought 1\n") == true }
+                settle()
+                tap(bounds(waitFor { it.text?.toString() == context.getString(label) }))
+                waitFor { it.text?.startsWith("$prefix 1\n") == true }
+                settle()
+                val close = bounds(waitFor { it.text?.toString() == collapse })
+                val panel = waitFor { it.text?.startsWith("$prefix 1\n") == true }
+                val scroll = waitFor { it.windowId == panel.windowId && it.isScrollable && Rect.intersects(bounds(it), bounds(panel)) }
+                assertTrue(scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+                settle()
+                assertEquals(close, bounds(waitFor { it.text?.toString() == collapse }))
+                // Tap the text in the middle of the scrolled panel, just as a reader would.
+                tap(bounds(waitFor { it.text?.startsWith("$prefix 1\n") == true }))
+                settle()
+                assertEquals(reply, bounds(waitFor { it.text?.toString() == "Reply" }))
+                assertEquals(replyDetails, footerAction(details, reply))
+            }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { flags = originalFlags }
+            test.runOnMainSync { activity.finish() }
+        }
+    }
+}

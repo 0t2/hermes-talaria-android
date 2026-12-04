@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What "Need help connecting?" asks Hermes to do. Keep `hermes dashboard` and `tailscale serve` as written. -->
+<resources>
+    <string name="connect_prompt_intro">Android アプリ「Talaria」を、あなたの Hermes Web ダッシュボード（`hermes dashboard`）に接続したいです。以下の手順でダッシュボードを設定してください。私のパスワードが必要な操作やシステム設定を変える操作の前には確認してください。終わったら、何を変更したか教えてください。</string>
+    <string name="connect_prompt_start">ダッシュボードを起動し、このコンピューターを再起動しても自動で起動するようにしてください。</string>
+    <string name="connect_prompt_running">ダッシュボードはすでに動いているはずです。動いていること、そしてこのコンピューターを再起動しても自動で起動することを確認してください。</string>
+    <string name="connect_prompt_new_login">ダッシュボードにユーザー名とパスワードによるサインインを設定してください。ユーザー名を教えてください。パスワードは自分で決めます。</string>
+    <string name="connect_prompt_has_login">ダッシュボードにはすでにユーザー名とパスワードがあります。サインインの設定はそのままにしてください。</string>
+    <string name="connect_prompt_keep_sign_in">サインインは決して無効にせず、サインインなしでダッシュボードを動かさないでください。テストのためでもです。</string>
+    <string name="connect_prompt_secret">セッション用の署名シークレットを固定値で設定し、ダッシュボードを再起動してもサインインが保たれるようにしてください。</string>
+    <string name="connect_prompt_tailscale">スマートフォンは Tailscale 経由でこのコンピューターに接続します。ダッシュボードには tailnet からだけ接続できるようにしてください。このコンピューターの Tailscale アドレスを使うか、`tailscale serve` で https アドレスにしてください。</string>
+    <string name="connect_prompt_wifi">スマートフォンはこのコンピューターと同じ Wi-Fi にあります。そのネットワーク上のこのコンピューターのアドレスでダッシュボードを待ち受けさせ、ルーターでポート転送はしないでください。</string>
+    <string name="connect_prompt_https">自分で管理しているリバースプロキシかトンネルで、専用の https アドレスがあります。どのローカルアドレスとポートに向ければよいか教えてください。</string>
+    <string name="connect_prompt_no_internet">ダッシュボードのポートをインターネットに公開しないでください。</string>
+    <string name="connect_prompt_check">このコンピューター上だけでなく、スマートフォンが使うネットワークからもそのアドレスに接続できることを確認してください。</string>
+    <string name="connect_prompt_report">動作したら、ダッシュボードのアドレスとユーザー名、そして両方を入れてパーセントエンコードした次のリンクを教えてください。スマートフォンで開きます：</string>
+    <string name="connect_prompt_no_password">パスワードはリンクに入れないでください。アプリで自分で入力します。</string>
+    <string name="connect_prompt_qr">同じリンクを QR コードにもしてください（画像でもターミナルに描いたものでも構いません）。アプリの「コードをスキャン」で読み取ります。</string>
+</resources>

@@ -1,0 +1,24 @@
+<resources>
+    <string name="batch_skipped">已标记为跳过</string>
+    <string name="batch_saved">回答已保存</string>
+    <string name="batch_skip_one">跳过此问题</string>
+    <string name="batch_save_one">保存此回答</string>
+    <string name="detail_plugin">插件卡片</string>
+    <string name="detail_reference">参考模型输出</string>
+    <string name="detail_side_question">附带问题回复</string>
+    <string name="detail_preview">预览重启结果</string>
+    <string name="detail_background">后台任务结果</string>
+    <string name="detail_plugin_id">插件 %1$s · 卡片 %2$s</string>
+    <string name="detail_directive">指令：%1$s</string>
+    <string name="detail_attribute">%1$s：%2$s</string>
+    <string name="detail_slot">第 %1$d 个参考结果</string>
+    <string name="detail_slots">参考结果 %1$d／%2$d</string>
+    <string name="detail_slot_count">共 %1$d 个参考结果</string>
+    <string name="detail_task_id">任务：%1$s</string>
+    <string name="detail_question">原问题：%1$s</string>
+    <string name="detail_risk">工具输出风险</string>
+    <string name="detail_call_id">工具调用：%1$s</string>
+    <string name="detail_risk_level">风险等级：%1$s</string>
+    <string name="detail_redacted">输出已隐藏</string>
+    <string name="detail_unredacted">输出未隐藏</string>
+</resources>

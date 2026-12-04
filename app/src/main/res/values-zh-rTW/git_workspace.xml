@@ -1,0 +1,12 @@
+<resources>
+    <string name="git_workspace">Git</string>
+    <string name="git_repository_path">Dashboard 主機上的版本庫根目錄</string>
+    <string name="git_file_path">相對於版本庫根目錄的檔案路徑</string>
+    <string name="git_no_repository">這個路徑沒有 Git 版本庫。</string>
+    <string name="git_status">版本庫狀態</string>
+    <string name="git_diff">查看檔案差異</string>
+    <string name="git_stage">暫存檔案</string>
+    <string name="git_commit">提交變更</string>
+    <string name="git_commit_scope">Hermes 會提交暫存的變更。若沒有任何暫存項目，Hermes 會暫存並提交版本庫內的所有變更。提交會保留在 Dashboard 主機上。</string>
+    <string name="git_commit_message">提交訊息</string>
+</resources>

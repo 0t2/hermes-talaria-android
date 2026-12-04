@@ -1,0 +1,17 @@
+<resources>
+    <string name="voice_live_options">Conversation vocale en direct et voix ElevenLabs</string>
+    <string name="voice_mode">Mode vocal du profil : %1$s</string>
+    <string name="voice_unavailable">La conversation vocale en direct est indisponible pour ce profil.</string>
+    <string name="voice_start_live">Démarrer la conversation vocale</string>
+    <string name="voice_check_live">Vérifier la disponibilité du mode vocal en direct</string>
+    <string name="voice_list_eleven">Lister les voix ElevenLabs</string>
+    <string name="voice_no_voices">Aucune voix ElevenLabs disponible pour ce profil.</string>
+    <string name="voice_hangup">Terminer la conversation vocale</string>
+    <string name="voice_ended">Conversation vocale terminée.</string>
+    <string name="voice_live_failed">Impossible de maintenir la connexion audio en direct.</string>
+    <string name="voice_live_connected">Connecté · microphone activé</string>
+    <string name="voice_live_connecting">Connexion du microphone et du haut-parleur…</string>
+    <string name="voice_request">Demande vocale pour cette discussion</string>
+    <string name="voice_ask_chat">Envoyer à cette discussion</string>
+    <string name="voice_wait_chat">En attente de la réponse. Fermez le mode vocal pour examiner les demandes d’approbation.</string>
+</resources>

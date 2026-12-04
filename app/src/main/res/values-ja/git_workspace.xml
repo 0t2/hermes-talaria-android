@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="git_workspace">Git</string>
+    <string name="git_repository_path">ダッシュボードホスト上のリポジトリルート</string>
+    <string name="git_file_path">リポジトリルートからの相対ファイルパス</string>
+    <string name="git_no_repository">このパスに Git リポジトリはありません。</string>
+    <string name="git_status">リポジトリの状態</string>
+    <string name="git_diff">ファイルの差分を表示</string>
+    <string name="git_stage">ファイルをステージする</string>
+    <string name="git_commit">変更をコミット</string>
+    <string name="git_commit_scope">Hermes はステージ済みの変更をコミットします。ステージ済みの変更がない場合は、リポジトリのすべての変更をステージしてコミットします。コミットはダッシュボードホストに保存されます。</string>
+    <string name="git_commit_message">コミットメッセージ</string>
+</resources>

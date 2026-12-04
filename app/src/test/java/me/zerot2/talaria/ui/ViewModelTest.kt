@@ -1,0 +1,965 @@
+package me.zerot2.talaria.ui
+
+import me.zerot2.talaria.ui.transcript.NothingToBranch
+import me.zerot2.talaria.chat.string
+import me.zerot2.talaria.chat.FakeRpcError
+import me.zerot2.talaria.chat.Reaction
+import kotlinx.serialization.json.JsonArray
+import kotlinx.coroutines.runBlocking
+import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import me.zerot2.talaria.auth.FakeDashboard
+import me.zerot2.talaria.auth.HermesException
+import me.zerot2.talaria.auth.SignedInFixture
+import me.zerot2.talaria.bots.BotChats
+import me.zerot2.talaria.cache.DiskCache
+import me.zerot2.talaria.ui.bots.BotsViewModel
+import me.zerot2.talaria.chat.AssistantItem
+import me.zerot2.talaria.chat.ChatApi
+import me.zerot2.talaria.chat.ContextUsage
+import me.zerot2.talaria.chat.FakeGateway
+import me.zerot2.talaria.chat.Link
+import me.zerot2.talaria.chat.SettingsApi
+import me.zerot2.talaria.chat.SendMode
+import me.zerot2.talaria.chat.ToolItem
+import me.zerot2.talaria.chat.UserItem
+import me.zerot2.talaria.chat.UserTag
+import me.zerot2.talaria.net.newHttpClient
+import me.zerot2.talaria.ui.chats.ChatListViewModel
+import me.zerot2.talaria.ui.transcript.TranscriptViewModel
+import me.zerot2.talaria.ui.transcript.historyAction
+import kotlinx.coroutines.launch
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ViewModelTest {
+    private val fixture = SignedInFixture()
+    private val dashboard = fixture.dashboard
+    private val chats = ChatApi(fixture.api)
+
+    // One thread stands in for the main thread, as on a device: view models are not written to
+    // be entered from several threads at once.
+    private val mainThread = Executors.newSingleThreadExecutor()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(mainThread.asCoroutineDispatcher())
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+        mainThread.shutdownNow()
+        dashboard.close()
+    }
+
+    /** The view models answer on other threads; wait for [condition] instead of sleeping a fixed time. */
+    private fun waitUntil(what: String, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (!condition()) {
+            if (System.currentTimeMillis() > deadline) throw AssertionError("Timed out waiting until $what")
+            Thread.sleep(10)
+        }
+    }
+
+    private fun sessionRows(ids: Iterable<String>, pinned: Set<String> = emptySet()) =
+        ids.joinToString(",") { """{"id":"$it","preview":"chat $it","pinned":${it in pinned}}""" }
+
+    @Test
+    fun chatListPagesUntilTheTotalAndDropsRepeatedPinnedChats() {
+        // 150 chats; the pinned one is sent again with every page, as the server does.
+        dashboard.api["/api/sessions"] = { url ->
+            val offset = url.queryParameter("offset")!!.toInt()
+            val ids = (offset until minOf(offset + 100, 150)).map { "c$it" } + "c120"
+            FakeDashboard.json(200, """{"sessions":[${sessionRows(ids, pinned = setOf("c120"))}],"total":150}""")
+        }
+        val model = ChatListViewModel(chats)
+        waitUntil("the first page is shown") { model.state.loaded }
+        // 100 chats of the page plus the pinned one from further down, which goes first.
+        assertEquals(101, model.state.chats.size)
+        assertEquals("c120", model.state.chats.first().id)
+
+        model.loadMore()
+        waitUntil("the second page is shown") { model.state.chats.size == 150 && !model.state.loadingMore }
+        assertEquals(150, model.state.chats.map { it.id }.toSet().size)
+        assertEquals(listOf("c120", "c0", "c1"), model.state.chats.take(3).map { it.id })
+
+        model.loadMore()
+        Thread.sleep(100)
+        assertEquals(listOf("0", "100"), dashboard.seen.map { it.url.queryParameter("offset") })
+    }
+
+    @Test fun aLegacyEditRestoresTheOriginalTextBeforeTheExistingDraft() {
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        val turns = """{"session_id":"S1","session_key":"K","running":false,"messages":[
+            {"row_id":2,"role":"user","text":"Original words"},
+            {"row_id":3,"role":"assistant","text":"Original reply"}]}"""
+        dashboard.api["/api/sessions/K/messages"] = {
+            FakeDashboard.json(200, """{"session_id":"K","messages":[{"id":2,"role":"user","content":"Original words"},
+                {"id":3,"role":"assistant","content":"Original reply"}]}""")
+        }
+        gateway.handler = { method, _ -> when (method) {
+            "session.resume" -> turns
+            "slash.exec" -> """{"type":"prefill","message":"Original words"}"""
+            else -> "{}"
+        } }
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        model.setActive(true)
+        try {
+            waitUntil("the chat is ready") { model.state.link == Link.Ready && model.state.items.any { it.key == "m3" } }
+            val action = checkNotNull(model.state.historyAction(model.state.items.first { it.key == "m2" }))
+            model.draft = "Unsent draft"
+            model.applyHistoryAction(action)
+            waitUntil("the edited text is restored") { !model.state.commandRunning && model.draft.startsWith("Original") }
+            assertEquals("Original words\n\nUnsent draft", model.draft)
+            assertEquals("/undo 1", gateway.calls("slash.exec").single().string("command"))
+            assertTrue(gateway.calls("prompt.submit").isEmpty())
+        } finally {
+            model.setActive(false)
+        }
+    }
+
+    @Test fun retryRefusesAChangedLatestReplyBeforeAnyMutation() {
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        val first = """{"session_id":"S1","session_key":"K","running":false,"messages":[
+            {"row_id":2,"role":"user","content":"Original words"},
+            {"row_id":3,"role":"assistant","content":"Original reply"}]}"""
+        val later = first.replace("row_id\":3", "row_id\":5")
+        val current = java.util.concurrent.atomic.AtomicReference(first)
+        dashboard.api["/api/sessions/K/messages"] = {
+            FakeDashboard.json(200, """{"session_id":"K","messages":[{"id":2,"role":"user","content":"Original words"},
+                {"id":3,"role":"assistant","content":"Original reply"}]}""")
+        }
+        gateway.handler = { method, _ -> if (method == "session.resume") current.get() else "{}" }
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        model.setActive(true)
+        try {
+            waitUntil("the chat is ready") { model.state.link == Link.Ready && model.state.items.any { it.key == "m3" } }
+            val action = checkNotNull(model.state.historyAction(model.state.items.first { it.key == "m3" }))
+            current.set(later)
+            model.applyHistoryAction(action)
+            waitUntil("the stale retry is refused") { !model.state.commandRunning && model.state.actionError != null }
+            assertTrue(model.state.actionError is me.zerot2.talaria.chat.HistoryChanged)
+            assertTrue(gateway.calls("slash.exec").isEmpty())
+            assertTrue(gateway.calls("prompt.submit").isEmpty())
+        } finally {
+            model.setActive(false)
+        }
+    }
+
+    @Test fun authorityRetryFencesTheRewindAndRecoversTheTextIfSendingFails() {
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        gateway.readyPayload = """{"session_authority":true}"""
+        val first = """{"session_id":"S1","stored_session_id":"K","running":false,"revision":7,"execution_generation":3,
+            "messages":[{"row_id":2,"role":"user","content":"Original words"},{"row_id":3,"role":"assistant","content":"Original reply"}]}"""
+        val rewound = """{"session_id":"S1","stored_session_id":"K","running":false,"revision":8,"execution_generation":4,"messages":[]}"""
+        val changed = java.util.concurrent.atomic.AtomicBoolean()
+        dashboard.api["/api/sessions/K/messages"] = {
+            val rows = if (changed.get()) "[]" else """[{"id":2,"role":"user","content":"Original words"},
+                {"id":3,"role":"assistant","content":"Original reply"}]"""
+            FakeDashboard.json(200, """{"session_id":"K","messages":$rows}""")
+        }
+        gateway.handler = { method, _ -> when (method) {
+            "session.resume" -> if (changed.get()) rewound else first
+            "session.mutate" -> {
+                changed.set(true)
+                """{"rewound_count":2,"execution_generation":4}"""
+            }
+            "prompt.submit" -> throw FakeRpcError(4004, "Could not send")
+            else -> "{}"
+        } }
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        model.setActive(true)
+        try {
+            waitUntil("the chat is ready") { model.state.link == Link.Ready && model.state.items.any { it.key == "m3" } }
+            val action = checkNotNull(model.state.historyAction(model.state.items.first { it.key == "m3" }))
+            model.draft = "Unsent draft"
+            model.applyHistoryAction(action)
+            waitUntil("the refused resend is recovered") { !model.state.commandRunning && model.state.actionError != null }
+            val call = gateway.calls("session.mutate").single()
+            assertEquals("7", call["expected_revision"].toString())
+            assertEquals("3", call["expected_generation"].toString())
+            assertEquals("""{"target_message_id":2}""", call["payload"].toString())
+            assertEquals("Original words", gateway.calls("prompt.submit").single().string("text"))
+            assertEquals("Original words\n\nUnsent draft", model.draft)
+        } finally {
+            model.setActive(false)
+        }
+    }
+
+    @Test fun anEditStagesTheOriginalFileBeforeRewindingAndKeepsAnExistingDraft() {
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        val exists = java.util.concurrent.atomic.AtomicBoolean()
+        val checked = java.util.concurrent.atomic.AtomicBoolean()
+        val text = "Review this\n@file:uploads/draft.txt"
+        val encoded = kotlinx.serialization.json.JsonPrimitive(text).toString()
+        dashboard.api["/api/sessions/K/messages"] = {
+            FakeDashboard.json(200, """{"session_id":"K","messages":[{"id":2,"role":"user","content":$encoded}]}""")
+        }
+        dashboard.api["/api/fs/read-data-url"] = { request ->
+            assertEquals("notes", request.queryParameter("profile"))
+            assertEquals("K", request.queryParameter("session_id"))
+            assertEquals("uploads/draft.txt", request.queryParameter("path"))
+            if (exists.get()) {
+                checked.set(true)
+                FakeDashboard.json(200, """{"dataUrl":"data:text/plain;base64,YWJj"}""")
+            } else FakeDashboard.json(404, """{"detail":"Missing attachment"}""")
+        }
+        gateway.handler = { method, _ -> when (method) {
+            "session.resume" -> """{"session_id":"S1","session_key":"K","messages":[{"row_id":2,"role":"user","text":$encoded}]}"""
+            "slash.exec" -> {
+                check(checked.get()) { "Rewind happened before the file was read" }
+                """{"type":"prefill","message":$encoded}"""
+            }
+            else -> "{}"
+        } }
+        val model = TranscriptViewModel(ChatApi(fixture.api) { "notes" }, SettingsApi(fixture.api) { "notes" },
+            fixture.session, newHttpClient(), "K", "Chat", pinnedProfile = "notes")
+        model.setActive(true)
+        try {
+            waitUntil("the chat is ready") { model.state.link == Link.Ready && model.state.items.any { it.key == "m2" } }
+            val action = checkNotNull(model.state.historyAction(model.state.items.first { it.key == "m2" }))
+            model.draft = "Unsent"
+            model.applyHistoryAction(action)
+            waitUntil("the missing attachment is reported") { !model.state.commandRunning && model.state.actionError != null }
+            assertTrue(gateway.calls("slash.exec").isEmpty())
+            assertEquals("Unsent", model.draft)
+            exists.set(true)
+            model.applyHistoryAction(action)
+            waitUntil("the draft attachment is restored") { !model.state.commandRunning && model.pickedFiles.isNotEmpty() }
+            assertEquals("Review this\n\nUnsent", model.draft)
+            assertEquals("draft.txt", model.pickedFiles.single().name)
+            assertEquals("abc", model.pickedFiles.single().outgoing.bytes.decodeToString())
+            assertEquals("/undo 1", gateway.calls("slash.exec").single().string("command"))
+        } finally {
+            model.setActive(false)
+        }
+    }
+
+    @Test fun aPinnedReplyLoadsAnOlderPageAndKeepsItsExactRow() {
+        val newest = (3..(2 + ChatApi.MESSAGE_PAGE_SIZE)).joinToString(",") {
+            """{"id":$it,"role":"assistant","content":"Same reply"}"""
+        }
+        dashboard.api["/api/sessions/K/messages"] = { request ->
+            val data = if (request.queryParameter("offset") == "0") newest else """{"id":2,"role":"assistant","content":"Same reply"}"""
+            FakeDashboard.json(200, """{"session_id":"K","messages":[$data]}""")
+        }
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        waitUntil("the first page has loaded") { model.state.loaded }
+        model.revealPinnedReply("m2")
+        waitUntil("the pinned row is found") { !model.state.readingTarget && model.state.historyTarget != null }
+        assertEquals("m2", model.state.historyTarget)
+        assertEquals(listOf("0", ChatApi.MESSAGE_PAGE_SIZE.toString()),
+            dashboard.seen.filter { it.url.encodedPath == "/api/sessions/K/messages" }.map { it.url.queryParameter("offset") })
+        model.revealed()
+        model.revealPinnedReply("m1")
+        waitUntil("the deleted pin is reported") { !model.state.readingTarget && model.state.actionError != null }
+        assertTrue(model.state.actionError is me.zerot2.talaria.ui.transcript.PinnedReplyUnavailable)
+        assertNull(model.state.historyTarget)
+    }
+
+    @Test fun aTimelineCursorLoadsTheNextPageAndCanJumpToAnUnloadedPrompt() {
+        val newest = (3..(2 + ChatApi.MESSAGE_PAGE_SIZE)).joinToString(",") {
+            if (it == 5) """{"id":5,"role":"user","content":"Later question"}"""
+            else """{"id":$it,"role":"assistant","content":"Reply $it"}"""
+        }
+        dashboard.api["/api/sessions/K/messages"] = { request ->
+            val rows = if (request.queryParameter("offset") == "0") newest else """{"id":2,"role":"user","content":"Older question"}"""
+            FakeDashboard.json(200, """{"session_id":"K","messages":[$rows]}""")
+        }
+        dashboard.api["/api/sessions/K/timeline"] = { request ->
+            val body = if (request.queryParameter("after_row_id") == "0") {
+                """{"entries":[{"row_id":2,"preview":"Older question"}],"pagination":{"has_more":true,"next_cursor":2}}"""
+            } else {
+                assertEquals("2", request.queryParameter("after_row_id"))
+                """{"entries":[{"row_id":2,"preview":"Older question"},{"row_id":5,"preview":"Later question"}],"pagination":{"has_more":false}}"""
+            }
+            FakeDashboard.json(200, body)
+        }
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        waitUntil("the newest messages are shown") { model.state.loaded }
+        model.openPromptTimeline()
+        waitUntil("the first prompt is shown") { model.timeline?.next == 2L }
+        model.loadPromptTimeline()
+        waitUntil("the second prompt is shown") { model.timeline?.entries?.size == 2 }
+        assertEquals(listOf(2L, 5L), model.timeline?.entries?.map { it.row })
+        assertNull(model.timeline?.next)
+        model.revealTimelinePrompt(2)
+        waitUntil("the older prompt is loaded") { model.state.historyTarget == "m2" }
+        assertNull(model.timeline)
+        assertEquals(listOf("0", ChatApi.MESSAGE_PAGE_SIZE.toString()),
+            dashboard.seen.filter { it.url.encodedPath == "/api/sessions/K/messages" }.map { it.url.queryParameter("offset") })
+    }
+
+    @Test fun anOlderDashboardTimelineShowsOnlyThePromptsAlreadyInTheChat() {
+        dashboard.api["/api/sessions/K/messages"] = {
+            FakeDashboard.json(200, """{"session_id":"K","messages":[{"id":2,"role":"user","content":"Question"},
+                {"id":3,"role":"assistant","content":"Answer"}]}""")
+        }
+        dashboard.api["/api/sessions/K/timeline"] = { FakeDashboard.json(404, """{"detail":"Not found"}""") }
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        waitUntil("the chat is loaded") { model.state.loaded }
+        model.openPromptTimeline()
+        waitUntil("the fallback is visible") { model.timeline?.limited == true }
+        val timeline = checkNotNull(model.timeline)
+        assertEquals(listOf(2L), model.timelineEntries(timeline).map { it.row })
+        assertNull(timeline.next)
+    }
+
+    @Test
+    fun theChatListReadsAgainWhenTheServerSaysChatsChanged() {
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        dashboard.api["/api/sessions"] = {
+            reads.incrementAndGet()
+            FakeDashboard.json(200, """{"sessions":[${sessionRows(listOf("a"))}],"total":1}""")
+        }
+        val http = newHttpClient()
+        val model = ChatListViewModel(chats, openGateway = {
+            fixture.session.withTicket { server, ticket -> me.zerot2.talaria.gateway.GatewaySocket.open(http, server, ticket) }
+        })
+        waitUntil("the list is shown") { model.state.loaded }
+        val following = kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch { model.followChanges() }
+        try {
+            waitUntil("the list listens") { gateway.connections.get() == 1 }
+            val before = reads.get()
+            gateway.event("sessions.changed", "")
+            waitUntil("the list is read again") { reads.get() > before }
+            waitUntil("polling becomes a backstop") { model.activityPollMillis() == 60_000L }
+        } finally {
+            following.cancel()
+        }
+    }
+
+    @Test
+    fun aServerWithoutChangeEventsLeavesTheListToPolling() {
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        gateway.readyPayload = """{"skin":{},"replay_epoch":"E1"}"""
+        dashboard.api["/api/sessions"] = { FakeDashboard.json(200, """{"sessions":[],"total":0}""") }
+        val http = newHttpClient()
+        val model = ChatListViewModel(chats, openGateway = {
+            fixture.session.withTicket { server, ticket -> me.zerot2.talaria.gateway.GatewaySocket.open(http, server, ticket) }
+        })
+        kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeout(5_000) { model.followChanges() } }
+        assertEquals(15_000L, model.activityPollMillis())
+    }
+
+    @Test
+    fun aFailedRefreshKeepsTheChatsAlreadyShown() {
+        dashboard.api["/api/sessions"] = { FakeDashboard.json(200, """{"sessions":[${sessionRows(listOf("a", "b"))}],"total":2}""") }
+        val model = ChatListViewModel(chats)
+        waitUntil("the list is shown") { model.state.loaded }
+
+        dashboard.api["/api/sessions"] = { FakeDashboard.json(503, """{"detail":"Session store is busy"}""") }
+        model.refresh(byUser = true)
+        waitUntil("the refresh has failed") { model.state.error != null && !model.state.refreshing }
+        assertEquals(listOf("a", "b"), model.state.chats.map { it.id })
+        assertTrue(model.state.error is HermesException.Server)
+
+        dashboard.api["/api/sessions"] = { FakeDashboard.json(200, """{"sessions":[${sessionRows(listOf("c"))}],"total":1}""") }
+        model.refresh(byUser = true)
+        waitUntil("the refresh has succeeded") { model.state.chats.map { it.id } == listOf("c") }
+        assertNull(model.state.error)
+    }
+
+    @Test
+    fun theLastChatListAndChatAreShownAgainWhenTheServerCannotBeReached() {
+        val cache = DiskCache(java.nio.file.Files.createTempDirectory("talaria-cache").toFile())
+        dashboard.api["/api/sessions"] = { FakeDashboard.json(200, """{"sessions":[${sessionRows(listOf("a", "b"))}],"total":2}""") }
+        dashboard.api["/api/sessions/a/messages"] = { FakeDashboard.json(200, """{"session_id":"a","messages":[{"id":1,"role":"user","content":"remember me"}]}""") }
+        val first = ChatListViewModel(chats, cache, "me")
+        waitUntil("the list is shown") { first.state.chats.size == 2 }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "a", "A chat", cache = cache, scope = "me")
+        waitUntil("the chat is shown") { chat.state.items.size == 1 }
+        Thread.sleep(200) // the cache is written off the main thread
+
+        // The next launch, with the dashboard down.
+        dashboard.api["/api/sessions"] = { FakeDashboard.json(503, """{"detail":"Session store is busy"}""") }
+        dashboard.api.remove("/api/sessions/a/messages")
+        val again = ChatListViewModel(chats, cache, "me")
+        waitUntil("the read has failed") { again.state.error != null }
+        assertEquals(listOf("a", "b"), again.state.chats.map { it.id })
+        val chatAgain = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "a", "A chat", cache = cache, scope = "me")
+        waitUntil("the read has failed") { chatAgain.state.error != null }
+        assertEquals("m1", chatAgain.state.items.single().key)
+        assertTrue(chatAgain.state.loaded)
+
+        // Somebody else's data is never shown.
+        val other = ChatListViewModel(chats, cache, "someone else")
+        waitUntil("the read has failed") { other.state.error != null }
+        assertTrue(other.state.chats.isEmpty())
+    }
+
+    @Test
+    fun aColdResumeKeepsTheLastContextUntilHermesReportsNewNumbers() {
+        val cache = DiskCache(java.nio.file.Files.createTempDirectory("talaria-cache").toFile())
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        gateway.handler = { method, _ ->
+            when (method) {
+                "session.resume" -> """{"session_id":"S","session_key":"K","info":{"usage":{"calls":0}}}"""
+                "session.usage" -> """{"input":0,"output":0,"calls":0,"context_max":200000}"""
+                else -> "{}"
+            }
+        }
+        dashboard.api["/api/sessions/K/messages"] = {
+            FakeDashboard.json(200, """{"session_id":"K","messages":[]}""")
+        }
+        dashboard.api["/api/sessions/K"] = { FakeDashboard.json(200, """{"id":"K"}""") }
+        val main = Dispatchers.Main
+        fun openChat(scope: String = "me", id: String = "K") = runBlocking(main) {
+            TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), id, "A chat",
+                cache = cache, scope = scope)
+        }
+
+        val chat = openChat()
+        runBlocking(main) { chat.setActive(true) }
+        waitUntil("the chat is connected") { chat.state.link == Link.Ready }
+        gateway.event("session.usage", "S", """{"usage":{"input":70000,"calls":2,"context_used":64000,"context_max":200000,"context_estimated":true}}""")
+        val first = ContextUsage(64_000, 200_000, 32, true)
+        waitUntil("the first context reading is shown") { chat.state.usage?.context == first }
+        runBlocking(main) { chat.setActive(false) }
+
+        val again = openChat()
+        runBlocking(main) { again.setActive(true) }
+        waitUntil("the last context reading has returned") {
+            again.state.link == Link.Ready && again.state.lastContextUsage == first
+        }
+        assertNull(again.state.usage?.context)
+        runBlocking(main) { again.openUsage() }
+        waitUntil("the usage sheet is refreshed") { again.state.usageSheet?.loading == false }
+        assertNull(again.state.usage?.context)
+        assertEquals(first, again.state.lastContextUsage)
+
+        val coldGateway = gateway.handler
+        gateway.handler = { method, params ->
+            if (method == "session.usage") """{"input":31000,"calls":1,"context_used":30000,"context_max":100000}"""
+            else coldGateway(method, params)
+        }
+        runBlocking(main) {
+            again.closeUsage()
+            again.openUsage()
+        }
+        val fresh = ContextUsage(30_000, 100_000, 30, false)
+        waitUntil("the new context reading is shown") { again.state.usage?.context == fresh }
+        runBlocking(main) { again.setActive(false) }
+        val offline = openChat()
+        waitUntil("the new reading returns without the gateway") { offline.state.lastContextUsage == fresh }
+        runBlocking(main) { offline.openUsage() }
+        assertEquals(false, offline.state.usageSheet?.loading)
+        assertNull(offline.state.usage)
+
+        val otherProfile = openChat(scope = "other-profile")
+        val otherChat = openChat(id = "other-chat")
+        waitUntil("the other chat reads finish") { otherProfile.state.loaded && otherChat.state.error != null }
+        assertNull(otherProfile.state.lastContextUsage)
+        assertNull(otherChat.state.lastContextUsage)
+    }
+
+    @Test
+    fun aNewChatCanBeOpenedWithoutAConnectionAfterItsFirstReply() {
+        val cache = DiskCache(java.nio.file.Files.createTempDirectory("talaria-cache").toFile())
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        gateway.handler = { method, _ -> if (method == "session.create") """{"session_id":"S1","stored_session_id":"K1"}""" else "{}" }
+        dashboard.api["/api/sessions/K1/messages"] = {
+            FakeDashboard.json(200, """{"session_id":"K1","messages":[{"id":1,"role":"user","content":"hello"},{"id":2,"role":"assistant","content":"Hi there"}]}""")
+        }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), null, "", cache = cache, scope = "me")
+        chat.setActive(true)
+        waitUntil("the chat is connected") { chat.state.link == Link.Ready }
+        chat.draft = "hello"
+        chat.send()
+        waitUntil("the message is sent") { gateway.calls("prompt.submit").isNotEmpty() }
+        gateway.event("message.start", "S1", """{"turn_id":"T"}""")
+        gateway.event("message.delta", "S1", """{"text":"Hi there","turn_id":"T","segment":0,"offset":0}""")
+        gateway.event("message.complete", "S1", """{"text":"Hi there","status":"complete","usage":{"context_used":20000,"context_max":200000}}""")
+        waitUntil("the reply is complete") { !chat.state.running && chat.state.items.size == 2 }
+        assertEquals("what is on screen is left alone", listOf("live0", "live1"), chat.state.items.map { it.key })
+        waitUntil("the chat's last page was read for the cache") { dashboard.count("/api/sessions/K1/messages") == 1 }
+        Thread.sleep(200) // the cache is written off the main thread
+        chat.setActive(false)
+
+        // Later, from the chat list, with the dashboard down.
+        dashboard.api.remove("/api/sessions/K1/messages")
+        val again = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K1", "", cache = cache, scope = "me")
+        waitUntil("the read has failed") { again.state.error != null }
+        assertEquals(listOf("m1", "m2"), again.state.items.map { it.key })
+        waitUntil("the first reply's context reading returns") { again.state.lastContextUsage == ContextUsage(20_000, 200_000, 10, false) }
+    }
+
+    @Test
+    fun aReplyJoinedPartWayReplacesThePartOfItAlreadyStored() {
+        // The server stores a reply step by step: by the time the chat is opened, the running
+        // reply's first text and tool call are stored rows already.
+        dashboard.api["/api/sessions/K/messages"] = {
+            FakeDashboard.json(
+                200,
+                """{"session_id":"K","messages":[
+                    {"id":1,"role":"user","content":"earlier question"},
+                    {"id":2,"role":"assistant","content":"earlier answer"},
+                    {"id":3,"role":"user","content":"list the files"},
+                    {"id":4,"role":"assistant","content":"Looking.","tool_calls":[{"id":"c1","function":{"name":"terminal","arguments":"{\"command\":\"ls\"}"}}]},
+                    {"id":5,"role":"tool","content":"a b","tool_call_id":"c1","tool_name":"terminal"}
+                ]}""",
+            )
+        }
+        fun kept(seq: Int, type: String, payload: String) = """{"type":"$type","session_id":"S1","payload":$payload,"seq":$seq}"""
+        val events = listOf(
+            kept(1, "message.start", """{"turn_id":"T"}"""),
+            kept(2, "message.delta", """{"text":"Looking.","turn_id":"T","segment":0,"offset":0}"""),
+            kept(3, "tool.start", """{"tool_id":"c1","name":"terminal","context":"ls"}"""),
+            kept(4, "tool.complete", """{"tool_id":"c1","name":"terminal","summary":"a b"}"""),
+            kept(5, "message.delta", """{"text":"Two fi","turn_id":"T","segment":1,"offset":0}"""),
+        )
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        gateway.handler = { method, _ ->
+            when (method) {
+                "session.resume" -> """{"session_id":"S1","session_key":"K","running":true}"""
+                "session.events.since" -> """{"events":[${events.joinToString(",")}],"latest_seq":5,"truncated":false}"""
+                else -> "{}"
+            }
+        }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "A chat")
+        chat.setActive(true)
+        waitUntil("the running reply is shown") { chat.state.link == Link.Ready && chat.state.running }
+        // Stored up to the prompt, then the reply as rebuilt from the server's events: nothing twice.
+        assertEquals(listOf("m1", "m2", "m3", "live0", "tc1", "live1"), chat.state.items.map { it.key })
+        assertEquals("Two fi", (chat.state.items.last() as AssistantItem).text)
+        chat.setActive(false)
+    }
+
+    @Test
+    fun aReplyJoinedPartWayIsCutWhereItBeginsEvenWhenLaterMessagesAreStored() {
+        // While the reply to row 3 runs, the server has already stored a steered message (row 6)
+        // and one that waits its turn (row 7). "The last user message" is not where the reply begins.
+        var rows = """
+            {"id":1,"role":"user","content":"earlier question"},
+            {"id":2,"role":"assistant","content":"earlier answer"},
+            {"id":3,"role":"user","content":"list the files"},
+            {"id":4,"role":"assistant","content":"Looking.","tool_calls":[{"id":"c1","function":{"name":"terminal","arguments":"{}"}}]},
+            {"id":5,"role":"tool","content":"a b","tool_call_id":"c1","tool_name":"terminal"},
+            {"id":6,"role":"user","content":"[steer note for the model]","display_content":"skip hidden files","display_kind":"steer"},
+            {"id":7,"role":"user","content":"then count them"}"""
+        dashboard.api["/api/sessions/K/messages"] = { FakeDashboard.json(200, """{"session_id":"K","messages":[$rows]}""") }
+        fun kept(seq: Int, type: String, payload: String) = """{"type":"$type","session_id":"S1","payload":$payload,"seq":$seq}"""
+        val events = listOf(
+            kept(1, "message.start", """{"turn_id":"T"}"""),
+            kept(2, "message.delta", """{"text":"Looking.","turn_id":"T","segment":0,"offset":0}"""),
+            kept(3, "tool.start", """{"tool_id":"c1","name":"terminal"}"""),
+            kept(4, "tool.complete", """{"tool_id":"c1","name":"terminal","summary":"a b"}"""),
+        )
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        gateway.handler = { method, _ ->
+            when (method) {
+                "session.resume" -> """{"session_id":"S1","session_key":"K","running":true,"inflight":{"user":"list the files","assistant":"Looking."},"queued":{"user":"then count them"}}"""
+                "session.events.since" -> """{"events":[${events.joinToString(",")}],"latest_seq":4,"truncated":false}"""
+                else -> "{}"
+            }
+        }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "A chat")
+        chat.setActive(true)
+        waitUntil("the running reply is shown") { chat.state.link == Link.Ready && chat.state.running }
+        // Stored up to the message the reply answers; the reply as rebuilt from the server's events;
+        // the waiting message last, once, marked as waiting.
+        assertEquals(listOf("m1", "m2", "m3", "live0", "tc1", "live1"), chat.state.items.map { it.key })
+        val waiting = chat.state.items.last() as UserItem
+        assertEquals("then count them" to UserTag.Queued, waiting.text to waiting.tag)
+
+        // Its turn comes: the server withdraws the row it wrote on accepting it (7) and writes it again (9).
+        rows = rows.replace(""",
+            {"id":7,"role":"user","content":"then count them"}""", """,
+            {"id":8,"role":"assistant","content":"Two files."},
+            {"id":9,"role":"user","content":"then count them"}""")
+        gateway.event("message.delta", "S1", """{"text":"Two files.","turn_id":"T","segment":1,"offset":0}""", seq = 5)
+        gateway.event("message.complete", "S1", """{"text":"Two files.","status":"complete"}""", seq = 6)
+        waitUntil("the transcript was read again at the end of the reply") { chat.state.items.any { it.key == "m9" } }
+        assertEquals("the withdrawn row is gone, the steered one is marked", listOf("m1", "m2", "m3", "tc1", "m4", "m6", "m8", "m9").sorted(), chat.state.items.map { it.key }.sorted())
+        assertEquals(UserTag.Steered, (chat.state.items.first { it.key == "m6" } as UserItem).tag)
+        assertEquals("skip hidden files", (chat.state.items.first { it.key == "m6" } as UserItem).text)
+        chat.setActive(false)
+    }
+
+    @Test
+    fun theBotRosterIsKeptCurrentAndOpensABotsOwnChat() {
+        val cache = DiskCache(java.nio.file.Files.createTempDirectory("talaria-cache").toFile())
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        var roster = """{"profiles":[
+            {"name":"alice","display_name":"Alice","has_avatar":true,"canonical_session":{"id":"a1","resolved_id":"a1","preview":"hi","last_active":100,"message_count":2}},
+            {"name":"ghost","ui_meta":{"hermes-bots":{"hidden":true}}},
+            {"name":"bob"}]}"""
+        gateway.handler = { method, _ ->
+            when (method) {
+                "profiles.get_asset" -> """{"data":"data:image/png;base64,AQID"}"""
+                "profiles.list" -> roster
+                "session.list" -> """{"sessions":[{"id":"a1","resolved_id":"a2","title":"Bot Chat"}]}"""
+                else -> "{}"
+            }
+        }
+        val decoded = java.util.concurrent.CompletableFuture<List<Byte>>()
+        fun model() = BotsViewModel(
+            fixture.session, newHttpClient(),
+            BotChats(fixture.session, newHttpClient()) { profile -> ChatApi(fixture.api) { profile } },
+            cache, "me", retryDelaysMillis = listOf(50), decodeAvatar = { decoded.complete(it.toList()); null },
+        )
+        val bots = model()
+        bots.setActive(true)
+        waitUntil("the roster is shown") { bots.state.bots.size == 2 }
+        assertEquals("a bot hidden on another client is left out", listOf("alice", "bob"), bots.state.bots.map { it.profile })
+
+        assertEquals(listOf<Byte>(1, 2, 3), decoded.get(5, java.util.concurrent.TimeUnit.SECONDS))
+        val asset = gateway.calls("profiles.get_asset").single()
+        assertEquals("alice", asset["name"]?.toString()?.trim('"'))
+        assertEquals("avatar", asset["asset"]?.toString()?.trim('"'))
+
+        // The server says chats changed: the roster is read again without being asked.
+        roster = """{"profiles":[{"name":"alice","display_name":"Alice"},{"name":"bob"},{"name":"carol"}]}"""
+        gateway.event("sessions.changed", "")
+        waitUntil("the new bot appears") { bots.state.bots.any { it.profile == "carol" } }
+
+        // Opening goes by the chat's name, on a connection of its own.
+        var opened: String? = null
+        bots.open(bots.state.bots.first { it.profile == "alice" }) { opened = it }
+        waitUntil("the chat is resolved") { opened != null }
+        assertEquals("a2", opened)
+        assertNull(bots.state.opening)
+        bots.setActive(false)
+        Thread.sleep(200) // the cache is written off the main thread
+
+        // The next time, with the dashboard down, the last roster is still shown.
+        dashboard.gateway = null
+        val again = model()
+        again.setActive(true)
+        waitUntil("the read has failed") { again.state.error != null }
+        assertEquals(listOf("alice", "bob", "carol"), again.state.bots.map { it.profile })
+        again.setActive(false)
+    }
+
+    @Test
+    fun aFirstReadThatFailsShowsTheErrorNotAnEmptyList() {
+        dashboard.api["/api/sessions"] = { FakeDashboard.json(200, """{"sessions":[],"total":0,"storage":{"default":"corrupt"}}""") }
+        val model = ChatListViewModel(chats)
+        waitUntil("the read has finished") { model.state.loaded }
+        assertTrue(model.state.chats.isEmpty())
+        assertTrue(model.state.error != null)
+    }
+
+    @Test
+    fun transcriptReadsBackwardsAndJoinsAToolResultToACallOnAnOlderPage() {
+        // 121 stored rows: ids 1..121. Row 1 is a tool call whose result is row 2, so the newest
+        // page (rows 2..121) starts with a result whose call arrives only with the older page.
+        fun row(id: Int) = when (id) {
+            1 -> """{"id":1,"role":"assistant","content":null,"tool_calls":[{"id":"call_1","function":{"name":"terminal","arguments":"{\"command\":\"ls\"}"}}]}"""
+            2 -> """{"id":2,"role":"tool","content":"file.txt","tool_call_id":"call_1","tool_name":"terminal"}"""
+            else -> """{"id":$id,"role":"${if (id % 2 == 1) "user" else "assistant"}","content":"message $id"}"""
+        }
+        dashboard.api["/api/sessions/old-id/messages"] = { url ->
+            assertEquals("0", url.queryParameter("offset"))
+            // The newest page also repeats nothing; the server resolves the id to the newest segment.
+            FakeDashboard.json(200, """{"session_id":"tip-id","messages":[${(2..121).joinToString(",", transform = ::row)}]}""")
+        }
+        dashboard.api["/api/sessions/tip-id/messages"] = { url ->
+            assertEquals("120", url.queryParameter("offset"))
+            // Overlaps the first page by one row, as happens when a message arrived in between.
+            FakeDashboard.json(200, """{"session_id":"tip-id","messages":[${(1..2).joinToString(",", transform = ::row)}]}""")
+        }
+
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "old-id", "A chat")
+        waitUntil("the newest page is shown") { model.state.loaded }
+        assertEquals(120, model.state.items.size)
+        assertEquals(ToolItem("m2", "terminal", "", "", "", "file.txt"), model.state.items.first())
+        assertEquals("m121", model.state.items.last().key)
+
+        model.loadOlder()
+        waitUntil("the older page is shown") { model.state.items.first().key == "tcall_1" && !model.state.loadingOlder }
+        assertEquals(120, model.state.items.size)
+        assertEquals("file.txt", (model.state.items.first() as ToolItem).result)
+        assertEquals("ls", (model.state.items.first() as ToolItem).summary)
+
+        // Fewer rows than a page came back, so there is nothing older to ask for.
+        model.loadOlder()
+        Thread.sleep(100)
+        assertEquals(2, dashboard.seen.size)
+    }
+
+    @Test
+    fun aTranscriptThatCannotBeReadCanBeRetried() {
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "missing", "A chat")
+        waitUntil("the read has failed") { model.state.error != null }
+        assertTrue(!model.state.loaded)
+
+        dashboard.api["/api/sessions/missing/messages"] = { FakeDashboard.json(200, """{"session_id":"missing","messages":[{"id":1,"role":"user","content":"hi"}]}""") }
+        model.loadOlder()
+        waitUntil("the retry has succeeded") { model.state.loaded }
+        assertEquals("m1", model.state.items.single().key)
+        assertNull(model.state.error)
+    }
+
+    /** Runs [action] on the stand-in main thread, as a tap would. */
+    private fun onMain(action: () -> Unit) = runBlocking(Dispatchers.Main) { action() }
+
+    @Test
+    fun aReactionIsShownAtOnceAndPutBackWhenTheServerRefuses() {
+        dashboard.api["/api/sessions/K/messages"] = {
+            FakeDashboard.json(
+                200,
+                """{"session_id":"K","messages":[
+                    {"id":1,"role":"user","content":"hi"},
+                    {"id":2,"role":"assistant","content":"hello","display_metadata":{"reactions":[{"emoji":"🎉","author":"agent","at":1.0}]}}
+                ]}""",
+            )
+        }
+        val agents = Reaction("🎉", "agent")
+        var mine: String? = null
+        var refuse = false
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        gateway.handler = { method, params ->
+            when (method) {
+                "session.resume" -> """{"session_id":"S1","session_key":"K","running":false}"""
+                "prompt.submit" -> """{"status":"streaming"}"""
+                "message.react" -> {
+                    if (refuse) throw FakeRpcError(4040, "no such message")
+                    // As the server does: the same emoji again takes it off.
+                    val emoji = params.string("emoji")
+                    mine = emoji.takeIf { it != mine }
+                    val user = mine?.let { """,{"emoji":"$it","author":"user","at":2.0}""" }.orEmpty()
+                    """{"row_id":${params["row_id"] ?: 9},"reactions":[{"emoji":"🎉","author":"agent"}$user]}"""
+                }
+                else -> "{}"
+            }
+        }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "A chat")
+        chat.setActive(true)
+        waitUntil("the chat is attached") { chat.state.link == Link.Ready && chat.state.loaded }
+        fun reactions(key: String) = (chat.state.items.first { it.key == key } as AssistantItem).reactions
+        assertEquals(listOf(agents), reactions("m2"))
+        assertTrue(chat.state.canReact(chat.state.items.last()))
+        assertTrue("only replies take a reaction from here", !chat.state.canReact(chat.state.items.first()))
+
+        onMain {
+            chat.react("m2", "👍")
+            assertEquals("shown before the server has answered", listOf(agents, Reaction("👍")), reactions("m2"))
+        }
+        waitUntil("the server was told") { gateway.calls("message.react").size == 1 }
+        assertEquals("""{"session_id":"S1","row_id":2,"emoji":"👍"}""", gateway.calls("message.react").single().toString())
+
+        onMain { chat.react("m2", "👍") }
+        waitUntil("the same emoji again took it off") { gateway.calls("message.react").size == 2 && reactions("m2") == listOf(agents) }
+
+        refuse = true
+        onMain { chat.react("m2", "❤️") }
+        waitUntil("the refusal is shown") { chat.state.actionError != null }
+        assertEquals("as it was before the pick", listOf(agents), reactions("m2"))
+        refuse = false
+
+        // From another device: shown without anything being asked.
+        gateway.event("message.reaction", "S1", """{"row_id":2,"role":"assistant","reactions":[{"emoji":"😂","author":"user"}]}""")
+        waitUntil("the reaction from elsewhere is shown") { reactions("m2") == listOf(Reaction("😂")) }
+
+        // A reply seen live has no row id yet: the server is told "the newest reply", and says which row that was.
+        onMain {
+            chat.draft = "more"
+            chat.send()
+        }
+        waitUntil("the message was sent") { gateway.calls("prompt.submit").isNotEmpty() }
+        gateway.event("message.start", "S1", """{"turn_id":"T"}""")
+        gateway.event("message.delta", "S1", """{"text":"Sure.","turn_id":"T","segment":0,"offset":0}""")
+        waitUntil("the reply is streaming") { (chat.state.items.last() as? AssistantItem)?.text == "Sure." }
+        val fresh = chat.state.items.last()
+        assertTrue("not while it is being written", !chat.state.canReact(fresh))
+        gateway.event("message.complete", "S1", """{"text":"Sure.","status":"complete"}""")
+        waitUntil("the reply ended") { !chat.state.running }
+        assertTrue(chat.state.canReact(chat.state.items.last()))
+        assertTrue("an earlier stored reply still can", chat.state.canReact(chat.state.items.first { it.key == "m2" }))
+        mine = null
+        onMain { chat.react(fresh.key, "👍") }
+        waitUntil("the live reply has the reaction") { gateway.calls("message.react").size == 4 && reactions(fresh.key).size == 2 }
+        assertEquals("""{"session_id":"S1","newest_role":"assistant","emoji":"👍"}""", gateway.calls("message.react").last().toString())
+        onMain { chat.react(fresh.key, "❤️") }
+        waitUntil("the second pick was sent") { gateway.calls("message.react").size == 5 }
+        assertEquals("by its row, now that it is known", """{"session_id":"S1","row_id":9,"emoji":"❤️"}""", gateway.calls("message.react").last().toString())
+        chat.setActive(false)
+    }
+
+    @Test
+    fun aBranchReadsTheWholeChatAndAsksForTheNewOneToBeOpened() {
+        // 125 stored rows; the screen holds the newest 120. Rows 2 and 3 are a tool call and its result.
+        fun row(id: Int) = when (id) {
+            2 -> """{"id":2,"role":"assistant","content":null,"tool_calls":[{"id":"c1","function":{"name":"terminal","arguments":"{}"}}]}"""
+            3 -> """{"id":3,"role":"tool","content":"a b","tool_call_id":"c1","tool_name":"terminal"}"""
+            else -> """{"id":$id,"role":"${if (id % 2 == 1) "user" else "assistant"}","content":"message $id"}"""
+        }
+        var extra = emptyList<String>()
+        dashboard.api["/api/sessions/K/messages"] = { url ->
+            val all = (1..125).map(::row) + extra
+            val offset = url.queryParameter("offset")!!.toInt()
+            val page = all.dropLast(offset).takeLast(120)
+            FakeDashboard.json(200, """{"session_id":"K","messages":[${page.joinToString(",")}]}""")
+        }
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        gateway.handler = { method, _ ->
+            when (method) {
+                "session.resume" -> """{"session_id":"S1","session_key":"K","running":false}"""
+                "session.create" -> """{"session_id":"S2","stored_session_id":"K2"}"""
+                "prompt.submit" -> """{"status":"streaming"}"""
+                else -> "{}"
+            }
+        }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "A chat")
+        chat.setActive(true)
+        waitUntil("the chat is attached") { chat.state.link == Link.Ready && chat.state.loaded }
+        assertEquals("only the newest page is held", "m6", chat.state.items.first().key)
+
+        onMain { chat.branchFrom("m124") }
+        waitUntil("the branch was made") { chat.state.branched != null }
+        assertEquals("K2", chat.state.branched)
+        val create = gateway.calls("session.create").single()
+        assertEquals("K", create.string("parent_session_id"))
+        val seeds = create["messages"] as JsonArray
+        // Rows 1 to 124 without the tool call and its result, which have no text of their own.
+        assertEquals(122, seeds.size)
+        assertEquals("""{"role":"user","content":"message 1"}""", seeds.first().toString())
+        assertEquals("""{"role":"assistant","content":"message 124"}""", seeds.last().toString())
+        assertEquals("this chat is still this chat", "K", chat.storedId)
+        onMain { chat.branchOpened() }
+        assertNull(chat.state.branched)
+
+        // A reply seen live only: found among the stored rows by what it says.
+        onMain {
+            chat.draft = "one more"
+            chat.send()
+        }
+        waitUntil("the message was sent") { gateway.calls("prompt.submit").isNotEmpty() }
+        gateway.event("message.start", "S1", """{"turn_id":"T"}""")
+        gateway.event("message.delta", "S1", """{"text":"Fresh answer.","turn_id":"T","segment":0,"offset":0}""")
+        waitUntil("the reply is streaming") { (chat.state.items.last() as? AssistantItem)?.text == "Fresh answer." }
+        val fresh = chat.state.items.last().key
+        onMain { chat.branchFrom(fresh) }
+        Thread.sleep(100)
+        assertEquals("no branch while a reply is being written", 1, gateway.calls("session.create").size)
+        gateway.event("message.complete", "S1", """{"text":"Fresh answer.","status":"complete"}""")
+        waitUntil("the reply ended") { !chat.state.running }
+
+        onMain { chat.branchFrom(fresh) }
+        waitUntil("the app said the reply is not stored yet") { chat.state.actionError is NothingToBranch }
+        extra = listOf("""{"id":126,"role":"user","content":"one more"}""", """{"id":127,"role":"assistant","content":"Fresh answer."}""")
+        onMain { chat.branchFrom(fresh) }
+        waitUntil("the second branch was made") { chat.state.branched != null }
+        val second = gateway.calls("session.create").last()["messages"] as JsonArray
+        assertEquals(125, second.size)
+        assertEquals("""{"role":"assistant","content":"Fresh answer."}""", second.last().toString())
+        chat.setActive(false)
+    }
+
+    @Test
+    fun aMessageWrittenDuringAReplyWaitsInTheAppAndCanBeChangedUntilItIsSent() {
+        dashboard.api["/api/sessions/K/messages"] = { FakeDashboard.json(200, """{"session_id":"K","messages":[{"id":1,"role":"user","content":"hi"},{"id":2,"role":"assistant","content":"hello"}]}""") }
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        gateway.handler = { method, _ ->
+            when (method) {
+                "session.resume" -> """{"session_id":"S1","session_key":"K","running":false}"""
+                "prompt.submit" -> """{"status":"streaming"}"""
+                "session.interrupt" -> """{"status":"interrupted"}"""
+                else -> "{}"
+            }
+        }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "A chat")
+        chat.setActive(true)
+        waitUntil("the chat is attached") { chat.state.link == Link.Ready && chat.state.loaded }
+        fun submitted() = gateway.calls("prompt.submit").map { it.string("text") to (it["queued"]?.toString() == "true") }
+        fun write(text: String, mode: SendMode = SendMode.Auto) = onMain {
+            chat.draft = text
+            chat.send(mode)
+        }
+        var turn = 0
+        fun replyStarts() {
+            turn++
+            gateway.event("message.start", "S1", """{"turn_id":"T$turn"}""")
+            waitUntil("the reply is running") { chat.state.running }
+        }
+        fun replyEnds(status: String = "complete") = gateway.event("message.complete", "S1", """{"text":"done $turn","status":"$status"}""")
+
+        write("first")
+        waitUntil("the first message was sent") { submitted().size == 1 }
+        replyStarts()
+
+        // Written while the reply runs: kept here, the server hears nothing.
+        write("second", SendMode.Queue)
+        write("third", SendMode.Queue)
+        assertEquals(listOf("second", "third"), chat.state.waiting.map { it.text })
+        assertEquals("", chat.draft)
+        onMain { chat.editWaiting(chat.state.waiting.first().key) }
+        assertEquals("taken back into the field", "second", chat.draft)
+        write("second, reworded", SendMode.Queue)
+        onMain { chat.removeWaiting(chat.state.waiting.first { it.text == "third" }.key) }
+        assertEquals(listOf("second, reworded"), chat.state.waiting.map { it.text })
+        Thread.sleep(100)
+        assertEquals("nothing was sent meanwhile", 1, submitted().size)
+
+        // The reply ends: the waiting message goes out as an ordinary message.
+        replyEnds()
+        waitUntil("the waiting message was sent") { submitted().size == 2 }
+        assertEquals("second, reworded" to false, submitted().last())
+        assertTrue(chat.state.waiting.isEmpty())
+
+        // Stop means stop: what waits is not sent in the stopped reply's place.
+        replyStarts()
+        write("after the stop", SendMode.Queue)
+        onMain { chat.stop() }
+        waitUntil("the server was asked to stop") { gateway.calls("session.interrupt").size == 1 }
+        replyEnds("interrupted")
+        waitUntil("the reply is over") { !chat.state.running }
+        Thread.sleep(150)
+        assertEquals(2, submitted().size)
+        assertTrue(chat.state.waitingHeld)
+        onMain { chat.sendWaitingNow() }
+        waitUntil("it was sent when the user said so") { submitted().size == 3 }
+        assertEquals("after the stop" to false, submitted().last())
+        assertTrue(!chat.state.waitingHeld)
+
+        // Leaving the chat while a reply runs: the server's queue takes over what waits.
+        replyStarts()
+        write("for later", SendMode.Queue)
+        onMain { chat.setActive(false) }
+        waitUntil("the waiting message was handed to the server") { submitted().size == 4 }
+        assertEquals("for later" to true, submitted().last())
+        waitUntil("nothing waits here any more") { chat.state.waiting.isEmpty() }
+    }
+
+    @Test
+    fun aLongPasteBecomesAFileThatCanBeChangedOrPutBack() {
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), null, "")
+        val log = "line of a log\n".repeat(400)
+        onMain {
+            chat.onDraftChange("See ")
+            chat.onDraftChange("See $log")
+        }
+        assertEquals("the message keeps what was typed", "See ", chat.draft)
+        val file = chat.pickedFiles.single()
+        assertEquals(log, file.pastedText)
+        assertTrue(file.name, me.zerot2.talaria.chat.isPastedName(file.name))
+        assertEquals("text/plain", file.outgoing.mime)
+
+        onMain { chat.editPaste(file, "shorter") }
+        val edited = chat.pickedFiles.single()
+        assertEquals("the same file, with the new text", file.name to "shorter", edited.name to String(edited.outgoing.bytes))
+        onMain { chat.putBackPaste(edited) }
+        assertTrue(chat.pickedFiles.isEmpty())
+        assertEquals("See\nshorter", chat.draft)
+
+        // Ordinary typing, and a paste when no more files fit, stay in the message.
+        onMain { chat.onDraftChange("typed") }
+        assertEquals("typed", chat.draft)
+        onMain {
+            repeat(4) { chat.onDraftChange(chat.draft + "p$it".repeat(2_000)) }
+            chat.onDraftChange(chat.draft + "q".repeat(3_500))
+        }
+        assertEquals(4, chat.pickedFiles.size)
+        assertTrue(chat.draft.endsWith("q".repeat(3_500)))
+    }
+}

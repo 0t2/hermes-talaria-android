@@ -1,0 +1,9 @@
+<resources>
+    <string name="notification_reply">Reply</string>
+    <string name="notification_reply_unconfirmed">Delivery could not be confirmed. Open the chat to check.</string>
+    <string name="report_more">Show full report</string>
+    <string name="report_less">Collapse report</string>
+    <string name="reports_expanded_by_default">Expand scheduled reports by default</string>
+    <string name="question_timeout">Question timeout (seconds)</string>
+    <string name="question_timeout_help">Enter 0 to wait indefinitely.</string>
+</resources>

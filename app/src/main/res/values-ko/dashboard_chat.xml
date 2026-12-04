@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_console">Hermes 콘솔</string>
+    <string name="dashboard_console_command">명령</string>
+    <string name="dashboard_console_run">실행</string>
+    <string name="dashboard_console_confirm">명령 확인</string>
+    <string name="dashboard_tui">Hermes TUI</string>
+    <string name="dashboard_terminal_failed">Dashboard 터미널에 연결하지 못했습니다.</string>
+    <string name="chat_terminal_agent_access">터미널이 열려 있는 동안 이 채팅의 에이전트가 내용을 읽을 수 있습니다.</string>
+    <string name="chat_pane_sessions">채팅 목록 열기</string>
+    <string name="attach_video_camera">동영상 녹화</string>
+    <string name="attach_video_preparing">동영상 준비 중…</string>
+    <string name="attach_video_failed">녹화한 동영상을 처리하지 못했습니다.</string>
+    <string name="attach_video_slots">동영상을 추가하기 전에 첨부 파일 하나를 삭제하세요.</string>
+</resources>

@@ -1,0 +1,6 @@
+<resources>
+    <!-- What the window shows before the app has drawn anything: the page colour, so that starting does not flash. -->
+    <style name="Theme.Talaria" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+</resources>

@@ -1,0 +1,889 @@
+package me.zerot2.talaria.chat
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import me.zerot2.talaria.gateway.Inbound
+
+/** Something the agent is waiting for the user to answer. [id] is the server request's id (`srq-…`). */
+sealed interface PendingRequest {
+    val id: String
+}
+
+internal data class SetupRequest(override val id: String, val beat: String, val question: String, val card: JsonObject) : PendingRequest
+
+/** The agent wants to run a command, or reach a path or host, that needs consent. */
+data class ApprovalRequest(
+    override val id: String,
+    /** The approval's queue id, which `approval.respond` takes. */
+    val requestId: String,
+    /** `command`, `access` or `network`. */
+    val kind: String,
+    /** The command, path or host in question. */
+    val subject: String,
+    /** Why it was flagged. */
+    val description: String,
+    /** The answers to offer, from `once`, `session`, `always`, `deny`. */
+    val choices: List<String>,
+    val generation: Long? = null,
+) : PendingRequest
+
+/** The agent asks one to five questions. */
+data class ClarifyRequest(
+    override val id: String,
+    val questions: List<ClarifyQuestion>,
+    val generation: Long? = null,
+    val owner: String? = null,
+    val answers: Map<String, String?> = emptyMap(),
+) : PendingRequest
+
+data class ClarifyQuestion(
+    val qid: String,
+    val question: String,
+    /** Suggested answers; empty for a free-text question. */
+    val choices: List<String>,
+    val multiSelect: Boolean,
+)
+
+/**
+ * The agent needs something secret typed in: the sudo password of the Hermes host, or the value
+ * of a key a skill needs. What is typed goes to the server and is kept nowhere in the app.
+ */
+data class SecretRequest(
+    override val id: String,
+    /** `sudo` or `secret`. */
+    val kind: String,
+    /** The command that needs sudo, or the name of the variable asked for. */
+    val subject: String,
+    /** The server's own wording of the question, or empty. */
+    val prompt: String,
+) : PendingRequest
+
+data class GatewayPreview(val target: String, val label: String)
+
+/** What the live side of a chat looks like at one moment. */
+data class LiveSnapshot(
+    /** Items of the turns seen live, oldest first. They follow the stored transcript. */
+    val items: List<TranscriptItem> = emptyList(),
+    /** A turn is in progress. */
+    val running: Boolean = false,
+    /** A transient line such as "waiting for model response…", or empty. */
+    val status: String = "",
+    val pending: List<PendingRequest> = emptyList(),
+    /** The chat's title, once the server has announced one. */
+    val title: String? = null,
+    /** The model the chat uses, with its provider's id; empty until the server says. */
+    val model: String = "",
+    val provider: String = "",
+    /** The thinking level: empty = the provider's default, `none` = off, else the level's name. */
+    val reasoningEffort: String = "",
+    /**
+     * [items] hold the reply in progress from its very beginning, although the client joined it
+     * part-way: whatever the stored transcript has after its last user message is the same reply,
+     * less complete, and must not be shown next to it.
+     */
+    val coversOpenTurn: Boolean = false,
+    /** What the chat has used, once the server has said. */
+    val usage: UsageSnapshot? = null,
+    /** The agent's task list, when it keeps one. */
+    val todos: TodoList? = null,
+    /** The chat is being compressed: the server holds it busy, but nothing is being written and nothing can be stopped. */
+    val compressing: Boolean = false,
+    /**
+     * With [coversOpenTurn]: the message the reply in progress answers, as the server holds it.
+     * The stored transcript may have later user messages (steered or queued ones written while
+     * the reply runs), so "the last user message" is not always where the reply begins.
+     */
+    val openPrompt: String? = null,
+    val preview: GatewayPreview? = null,
+    /** The chat's reply speed as a [REPLY_SPEEDS] word; empty until the server says. */
+    val speed: String = "",
+)
+
+/**
+ * Builds the live part of a transcript from gateway events, following docs/api/02-chat-streaming.md
+ * (section 4 for events, section 5 for the turn state machine). Not thread-safe: use from one thread.
+ *
+ * Items appear in the order things happened: text streams into an assistant item until a tool
+ * call starts, the tool gets its own item, and text after it starts a new assistant item.
+ */
+class LiveTranscript {
+    private val items = ArrayList<TranscriptItem>()
+    private val pending = ArrayList<PendingRequest>()
+    private var running = false
+    private var status = ""
+    private var title: String? = null
+    private var model = ""
+    private var provider = ""
+    private var reasoningEffort = ""
+    private var speed = ""
+
+    /** The stored id the server last named for this chat; it changes when the chat is compressed. */
+    var storedId: String? = null
+        private set
+
+    val isRunning: Boolean get() = running
+
+    /** A turn is open: something was sent or streamed and no end has been seen. */
+    private var turnOpen = false
+
+    /**
+     * The server follows every `message.complete` with a `session.info` that says "not running".
+     * That one is expected and ends nothing: when the user sends the next message at once, it
+     * arrives after the new reply was opened, even after its `message.start`.
+     */
+    private var closingInfoDue = false
+
+    /**
+     * A reply has announced itself (`message.start`) and has not ended. This, not [turnOpen], says
+     * whose reply the next `message.start` is: [turnOpen] is already true once the user has sent
+     * something, and the server can answer "held for later" to a message sent the instant a reply ended.
+     */
+    private var replyStarted = false
+
+    /** Index of the assistant item still receiving text, or -1. */
+    private var open = -1
+    private val turnReplies = mutableSetOf<String>()
+
+    // Identity of the text segment being streamed, for dropping re-sent chunks.
+    private var segmentTurn: String? = null
+    private var segment = -1
+    private var segmentLength = 0
+    private val sealed = HashSet<Pair<String?, Int>>()
+    private var counter = 0
+
+    private var coversOpenTurn = false
+    private var usage: UsageSnapshot? = null
+    private var todoRevision = 0L
+    private var todos: TodoList? = null
+    private var compressing = false
+    private var openPrompt: String? = null
+    private var preview: GatewayPreview? = null
+
+    /** Messages waiting for the running reply to end. They stay last on screen, after whatever the reply still adds. */
+    private val queued = ArrayList<UserItem>()
+
+    fun snapshot() = LiveSnapshot(
+        items + queued, running, status, pending.toList(), title, model, provider, reasoningEffort, coversOpenTurn,
+        usage, todos, compressing, openPrompt, preview, speed,
+    )
+
+    /**
+     * Takes the task list the server reports on attaching. Null clears it: task lists are
+     * numbered per live session, so one from before the attach cannot be compared.
+     */
+    fun setTodos(list: TodoList?) {
+        todoRevision = list?.revision ?: 0L
+        todos = list?.takeIf { it.items.isNotEmpty() }
+    }
+
+    fun setCompressing(value: Boolean) {
+        compressing = value
+    }
+
+    private fun takeTodos(holder: JsonObject) {
+        val list = parseTodos(holder) ?: return
+        // The whole list arrives every time; an older one can still be on its way.
+        if (list.revision >= todoRevision) setTodos(list)
+    }
+
+    /** The reply in progress, still running, was rebuilt from its beginning; see [LiveSnapshot.coversOpenTurn]. */
+    fun coversOpenTurn() {
+        coversOpenTurn = true
+        running = true
+        turnOpen = true
+    }
+
+    fun keys(): Set<String> = (items + queued).mapTo(HashSet()) { it.key }
+
+    /**
+     * Takes over the state the server reports when the client attaches to the chat.
+     *
+     * @param clearItems forget what was seen live, because the stored transcript was read again
+     */
+    fun reset(running: Boolean, requests: List<PendingRequest>, clearItems: Boolean) {
+        if (clearItems) {
+            turnReplies.clear()
+            items.clear()
+            queued.clear()
+            coversOpenTurn = false
+            openPrompt = null
+        }
+        pending.clear()
+        pending += requests
+        this.running = running
+        turnOpen = running
+        // Attached to a chat that is busy: its reply began before this connection did.
+        replyStarted = running
+        status = ""
+        closingInfoDue = false
+        closeSegment()
+    }
+
+    /** Drops the items with these keys, now that the stored transcript, just re-read, covers them. */
+    fun remove(keys: Set<String>) {
+        drop(keys)
+        coversOpenTurn = false
+        openPrompt = null
+    }
+
+    private fun drop(keys: Set<String>) {
+        if (items.removeAll { it.key in keys }) open = -1
+        turnReplies.removeAll(keys)
+        queued.removeAll { it.key in keys }
+    }
+
+    /**
+     * Shows a message the user just sent, before the server confirms it. Returns its key.
+     *
+     * @param images server paths of the pictures sent along
+     * @param files names of the other files sent along
+     */
+    fun addUser(
+        text: String,
+        images: List<String> = emptyList(),
+        files: List<String> = emptyList(),
+        tag: UserTag = UserTag.None,
+        filePaths: List<String?> = emptyList(),
+    ): String {
+        val attachments = ParsedAttachments(
+            text, images.map { it.substringAfterLast('/') } + files,
+            images + filePaths.filterNotNull().filter(::isImagePath),
+            images + files.indices.map { filePaths.getOrNull(it) },
+            images.toSet(),
+        )
+        return addUser(attachments, tag)
+    }
+
+    internal fun addUser(message: ParsedAttachments, tag: UserTag): String {
+        val key = nextKey()
+        val item = UserItem(key, message.text, message.names, message.images, tag, attachmentPaths = message.paths)
+        if (tag == UserTag.Queued) {
+            // The running reply goes on above it.
+            queued += item
+            return key
+        }
+        open = -1
+        items += item
+        running = true
+        turnOpen = true
+        return key
+    }
+
+    /** The server said how it took the message with this [key]; show it that way. */
+    fun retag(key: String, tag: UserTag) {
+        val waiting = queued.indexOfFirst { it.key == key }
+        if (waiting >= 0) {
+            if (tag == UserTag.Queued) return
+            // Not held after all: it is part of the conversation now, at its end.
+            open = -1
+            items += queued.removeAt(waiting).copy(tag = tag)
+            running = true
+            turnOpen = true
+            return
+        }
+        val index = items.indexOfFirst { it.key == key }
+        val item = items.getOrNull(index) as? UserItem ?: return
+        if (tag == UserTag.Queued) {
+            items.removeAt(index)
+            open = -1
+            queued += item.copy(tag = tag)
+        } else {
+            items[index] = item.copy(tag = tag)
+        }
+    }
+
+    /** The message the reply in progress answers, from the server's snapshot on attaching. */
+    fun setOpenPrompt(text: String?) {
+        openPrompt = text
+    }
+
+    /** The turn of the waiting messages has come: they join the conversation as ordinary messages. */
+    private fun releaseQueued(tag: UserTag) {
+        if (queued.isEmpty()) return
+        open = -1
+        queued.forEach { items += it.copy(tag = tag) }
+        queued.clear()
+    }
+
+    /** The send behind [addUser] failed: take the message back. */
+    fun sendFailed(key: String, turnWasRunning: Boolean) {
+        drop(setOf(key))
+        if (!turnWasRunning) {
+            running = false
+            turnOpen = false
+        }
+    }
+
+    /** The server no longer has the live session; nothing more will arrive for the open turn. */
+    fun connectionLost() {
+        turnReplies.clear()
+        status = ""
+        pending.clear()
+        stopTools()
+        open = -1
+    }
+
+    /**
+     * Applies one event of this chat.
+     *
+     * @return true when the event ended a turn
+     */
+    fun apply(event: Inbound.Event): Boolean {
+        val payload = event.payload
+        when (event.type) {
+            "preview.open" -> {
+                val target = payload.string("url")?.trim()?.takeIf { it.length in 1..4096 } ?: return false
+                preview = GatewayPreview(target, payload.string("label").orEmpty().take(160))
+            }
+            "preview.close" -> {
+                val target = payload.string("url").orEmpty().trim()
+                if (target.isEmpty() || target == preview?.target) preview = null
+            }
+            "message.start" -> {
+                val kind = payload.string("display_kind")
+                val marker = payload.string("display_text")
+                if (!marker.isNullOrBlank() && kind != null && kind != "hidden" &&
+                    payload.string("notification_category") != "diagnostic") {
+                    val identity = payload.string("turn_id") ?: event.seq?.toString()
+                    val key = identity?.let { "turn-marker:$it" } ?: nextKey()
+                    if (items.none { it.key == key }) items += NoticeItem(key, kind, marker)
+                }
+                // A reply that starts when none was under way is the answer to what was waiting.
+                if (!replyStarted) releaseQueued(UserTag.None)
+                replyStarted = true
+                running = true
+                turnOpen = true
+            }
+
+            "message.delta" -> {
+                val text = payload.string("text") ?: return false
+                appendText(text, payload.string("turn_id"), payload.int("segment"), payload.int("offset"))
+            }
+
+            "message.interim" -> seal(payload)
+
+            "reasoning.delta", "reasoning.available" -> {
+                val text = payload.string("text") ?: return false
+                // Thinking that follows finished text belongs to the next part of the reply.
+                if (open >= 0 && assistant(open).text.isNotEmpty()) open = -1
+                updateOpen { it.copy(reasoning = it.reasoning + text) }
+                markRunning()
+            }
+
+            "thinking.delta" -> status = payload.string("text").orEmpty().trim()
+
+            "tool.start" -> {
+                val id = payload.string("tool_id") ?: return false
+                open = -1
+                putTool(
+                    ToolItem(
+                        key = "t$id",
+                        name = payload.string("name").orEmpty(),
+                        label = payload.labelText(),
+                        summary = payload.string("context") ?: payload.string("preview") ?: summarize(payload["args"]),
+                        details = payload.detailFields("labels", "preview"),
+                        arguments = (payload["args"]?.takeIf { it !is JsonNull }?.let(::pretty) ?: payload.string("args_text")).orEmpty().clip(MAX_TOOL_TEXT),
+                        result = null,
+                        running = true,
+                    ),
+                )
+                markRunning()
+            }
+
+            "tool.complete" -> {
+                val id = payload.string("tool_id") ?: return false
+                val result = payload["result"]?.takeIf { it !is JsonNull }?.let(::resultText)
+                    ?: payload.string("result_text") ?: payload.string("summary").orEmpty()
+                // The task tool's result carries the list as it now is.
+                takeTodos(payload)
+                val details = payload.detailFields("duration_s", "inline_diff", "labels", "image_path")
+                val index = items.indexOfFirst { it.key == "t$id" }
+                if (index >= 0) {
+                    val tool = items[index] as ToolItem
+                    items[index] = tool.copy(result = result, running = false, details = tool.details + details)
+                } else {
+                    open = -1
+                    items += ToolItem(
+                        key = "t$id",
+                        name = payload.string("name").orEmpty(),
+                        label = payload.labelText(),
+                        summary = summarize(payload["args"]),
+                        arguments = payload["args"]?.takeIf { it !is JsonNull }?.let(::pretty).orEmpty().clip(MAX_TOOL_TEXT),
+                        result = result, details = details,
+                    )
+                }
+            }
+
+            "notification.show" -> {
+                val detail = payload.string("detail") ?: payload.string("text") ?: return false
+                val id = payload.string("key") ?: payload.string("id")
+                val key = id?.let { "notice:$it" } ?: nextKey()
+                items.removeAll { it.key == key }
+                items += NoticeItem(key, event.type, detail)
+            }
+            "notification.clear" -> payload.string("key")?.let { id -> items.removeAll { it.key == "notice:$id" } }
+            "session.resume_progress", "browser.progress" -> status = listOf("level", "phase", "status", "message", "message_count")
+                .mapNotNull { payload.detailFields(it)[it] }.distinct().joinToString(" · ")
+            "voice.status" -> status = payload.string("state").orEmpty()
+            "voice.partial" -> status = payload.string("text").orEmpty()
+            "voice.interrupted" -> status = ""
+            // A reaction signal has no message ID. Keep it transient so it cannot split a stored reply.
+            "reaction" -> payload.string("kind")?.let { status = it }
+            "tool.generating" -> status = payload.string("name").orEmpty()
+            "tool.progress" -> {
+                val detail = payload.detailFields("progress", "total", "percent", "message")
+                status = listOfNotNull(payload.string("name"), detail["percent"]?.let { "$it%" }
+                    ?: detail["progress"]?.let { done -> listOfNotNull(done, detail["total"]).joinToString("/") },
+                    payload.string("message")).joinToString(" · ")
+                val at = items.indexOfFirst { it.key == "t${payload.string("tool_id")}" }
+                (items.getOrNull(at) as? ToolItem)?.let { items[at] = it.copy(details = it.details + detail) }
+            }
+            "moa.aggregating", "moa.phase", "moa.progress" -> status = listOfNotNull(payload.string("aggregator"),
+                payload.string("label"), payload.string("phase"), payload.int("refs_done")?.let { done ->
+                    payload.int("refs_total")?.let { total -> "$done/$total" }
+                }).joinToString(" · ")
+            "tool.output_risk" -> {
+                val risk = ToolOutputRisk.parse(payload)
+                val key = if (risk.toolId.isEmpty()) nextKey() else "t${risk.toolId}"
+                val existing = items.firstOrNull { it.key == key } as? ToolItem
+                putTool((existing ?: ToolItem(key, payload.string("name").orEmpty(), "", "", "", null)).copy(risk = risk))
+            }
+            "plugin.card", "background.complete", "btw.complete", "preview.restart.complete", "moa.reference" -> {
+                val text = payload.string("text") ?: return false
+                val key = event.seq?.let { "event:${event.replayEpoch.orEmpty()}:$it" } ?: nextKey()
+                val item = when (event.type) {
+                    "plugin.card" -> pluginNotice(payload, text, key)
+                    "moa.reference" -> NoticeItem(key, event.type, text, EventDetails.Reference(
+                        payload.string("label"), payload.int("index"), payload.int("count")))
+                    else -> {
+                        val task = payload.string("task_id")
+                        NoticeItem(task?.let { "${event.type}:$it" } ?: key, event.type, text,
+                            EventDetails.Task(task, payload.string("question")))
+                    }
+                }
+                val index = items.indexOfFirst { it.key == item.key }
+                if (index >= 0) items[index] = item else items += item
+            }
+            "notice" -> payload.string("message")?.let { items += NoticeItem(nextKey(), event.type, it) }
+            "voice.transcript" -> {
+                status = ""
+                val kind = when {
+                    payload.bool("no_speech_limit") == true -> "voice_silence"
+                    payload.bool("stop_phrase") != true -> "voice.transcript"
+                    payload.bool("typed") == true -> "voice_typed_stop"
+                    else -> "voice_spoken_stop"
+                }
+                val text = payload.string("text").orEmpty()
+                if (text.isNotBlank() || kind != "voice.transcript") items += NoticeItem(nextKey(), kind, text)
+            }
+
+            "review.summary", "agent.print", "tip.show" -> {
+                val text = listOfNotNull(payload.string("title"), payload.string("text")).joinToString("\n")
+                if (text.isNotBlank()) items += NoticeItem(nextKey(), event.type, text)
+            }
+
+            "message.complete" -> return complete(payload)
+
+            "session.info" -> {
+                applyInfo(payload)
+                val nowRunning = payload.bool("running") ?: return false
+                // The authoritative flag. A turn can end without `message.complete` (cancelled
+                // before the agent was ready, or its thread was already gone at an interrupt).
+                if (nowRunning) {
+                    running = true
+                    turnOpen = true
+                } else if (closingInfoDue) {
+                    closingInfoDue = false
+                } else {
+                    return endTurn()
+                }
+            }
+
+            "session.usage" -> {
+                val prior = usage
+                val facts = payload.detailFields("cache_read_tokens", "cache_write_tokens", "avg_latency_s",
+                    "last_turn_tokens", "rate_limit", "context_source", "active_subagents", "model", "provider", "fallback_model")
+                val value = mergeUsageFrame(prior, normalizeUsageEvent(payload, prior)) ?: if (facts.isEmpty()) null else UsageSnapshot()
+                usage = value?.copy(details = prior?.details.orEmpty() + facts)
+            }
+
+            // The agent says what it is busy with: also the only sign of a compression.
+            "status.update" -> {
+                val kind = payload.string("kind").orEmpty()
+                val text = payload.string("text").orEmpty().trim()
+                when (kind) {
+                    "compressing", "compacting" -> {
+                        compressing = true
+                        status = text
+                    }
+                    "compacted" -> compressing = false
+                    "status" -> if (text == "ready") {
+                        compressing = false
+                        status = ""
+                    } else {
+                        status = text
+                    }
+                    else -> status = text
+                }
+            }
+
+            "todo.updated" -> takeTodos(payload)
+
+            "subagent.spawn_requested", "subagent.start", "subagent.progress", "subagent.thinking", "subagent.tool", "subagent.complete" ->
+                agentEvent(event.type.removePrefix("subagent."), payload)
+
+            "session.title" -> payload.string("title")?.takeIf { it.isNotBlank() }?.let { title = it }
+
+            "error" -> {
+                open = -1
+                items += AssistantItem(nextKey(), payload.string("message").orEmpty(), "", failed = true)
+                turnOpen = true
+                return endTurn()
+            }
+
+            "request.cancel" -> {
+                val id = payload.string("id") ?: return false
+                pending.removeAll { it.id == id }
+            }
+
+            "approval.cancelled" -> {
+                val ids = (payload["request_ids"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+                pending.removeAll { it is ApprovalRequest && it.requestId in ids }
+            }
+        }
+        return false
+    }
+
+    /** Takes the chat's settings from a `SessionLiveInfo` object, leaving the running state alone. */
+    fun applyInfo(info: JsonObject) {
+        info.string("title")?.takeIf { it.isNotBlank() }?.let { title = it }
+        info.string("stored_session_id")?.takeIf { it.isNotEmpty() }?.let { storedId = it }
+        info.string("model")?.let { model = it }
+        info.string("provider")?.let { provider = it }
+        info.string("reasoning_effort")?.let { reasoningEffort = it }
+        // Normal is announced as null, so the key's presence is what counts.
+        if ("service_tier" in info) speed = replySpeedWord(info.string("service_tier"))
+        usage = mergeUsageFrame(usage, info)
+    }
+
+    /**
+     * Records a request the app can show.
+     *
+     * @return false for a request the app has no interface for; the caller must decline it
+     */
+    fun addRequest(id: String, method: String, params: JsonObject): Boolean {
+        val request = parseRequest(id, method, params) ?: return false
+        addRequest(request)
+        return true
+    }
+
+    fun recordLock(id: String, question: String, answer: String?) {
+        val index = pending.indexOfFirst { it.id == id }
+        val request = pending.getOrNull(index) as? ClarifyRequest ?: return
+        pending[index] = request.copy(answers = request.answers + (question to answer))
+    }
+
+    fun addRequest(request: PendingRequest) {
+        pending.removeAll { it.id == request.id }
+        pending += request
+    }
+
+    fun removeRequest(id: String) {
+        pending.removeAll { it.id == id }
+    }
+
+    private fun appendText(chunk: String, turn: String?, segmentIndex: Int?, offset: Int?) {
+        var text = chunk
+        var missedStart = false
+        if (turn != null && segmentIndex != null) {
+            if (turn to segmentIndex in sealed) return // a re-sent chunk of a segment that is already complete
+            if (turn != segmentTurn || segmentIndex != segment) {
+                // A new piece of text starts a new message, unless the open one holds only the
+                // thinking that led up to this text.
+                if (open >= 0 && assistant(open).text.isNotEmpty()) open = -1
+                segmentTurn = turn
+                segment = segmentIndex
+                segmentLength = 0
+            }
+            if (offset != null) {
+                if (offset < segmentLength) {
+                    // Overlaps what is already here: a replay, or a second socket on the same chat.
+                    val overlap = segmentLength - offset
+                    if (overlap >= text.length) return
+                    text = text.substring(overlap)
+                } else if (offset > segmentLength) {
+                    // Chunks before this one were never received (the client attached mid-reply).
+                    missedStart = segmentLength == 0
+                    segmentLength = offset
+                }
+            }
+        }
+        if (text.isEmpty()) return
+        segmentLength += text.length
+        updateOpen { it.copy(text = (if (missedStart && it.text.isEmpty()) "…" else "") + it.text + text) }
+        markRunning()
+    }
+
+    /** `message.interim`: the text streamed so far is one finished piece; what follows is another. */
+    private fun seal(payload: JsonObject) {
+        val text = payload.string("text") ?: return
+        val identity = payload.string("turn_id") to (payload.int("segment") ?: -1)
+        if (identity.second >= 0 && !sealed.add(identity)) return
+        val streamed = payload.bool("already_streamed") == true
+        if (open >= 0 && !streamed && assistant(open).text.isNotEmpty()) open = -1
+        updateOpen { it.copy(text = text) }
+        open = -1
+        markRunning()
+    }
+
+    private fun complete(payload: JsonObject): Boolean {
+        // The turn's last word on what was used.
+        usage = mergeUsageFrame(usage, payload)
+        val text = payload.string("text").orEmpty()
+        val alreadyShown = payload.bool("response_previewed") == true || payload.bool("response_reused") == true
+        val status = payload.string("status")
+        // The final text is authoritative for the last piece of the reply. Files the agent
+        // attached are lines of that text.
+        if (text.isNotEmpty() && !alreadyShown) {
+            val (body, media) = splitMedia(text)
+            updateOpen { it.copy(text = body, media = media) }
+        }
+        payload.string("reasoning")?.takeIf { it.isNotBlank() && !alreadyShown }?.let { final ->
+            updateOpen { it.copy(reasoning = final) }
+        }
+        val outcome = payload.detailFields("warning", "failure_reason", "error_surface", "recoverable", "partial")
+        if (outcome.isNotEmpty()) items += NoticeItem(nextKey(), "turn_outcome", outcome.entries.joinToString("\n") { "${it.key}: ${it.value}" })
+        if (status == "error") {
+            if (open < 0) {
+                items += AssistantItem(nextKey(), payload.string("error").orEmpty(), "", failed = true)
+            } else {
+                items[open] = assistant(open).copy(failed = true)
+            }
+        }
+        if (status == "interrupted" && payload.bool("paused") != true) {
+            items += NoticeItem(nextKey(), "interrupted", "")
+            // Stopping a reply also discards what was waiting behind it.
+            releaseQueued(UserTag.Dropped)
+        }
+        if (status == null || status == "complete") markStoredReplies(payload, alreadyShown)
+        turnOpen = true
+        return endTurn().also { closingInfoDue = true }
+    }
+
+    private fun markStoredReplies(payload: JsonObject, alreadyShown: Boolean) {
+        val receipt = payload["persisted_turn"] as? JsonObject ?: return
+        val committed = (receipt["row_ids"] as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.longOrNull?.takeIf { id -> id > 0 } }.toSet()
+        val final = (receipt["final_assistant_row_id"] as? JsonPrimitive)?.longOrNull?.takeIf { it in committed }
+        val candidates = if (receipt.bool("complete") == true) committed - setOfNotNull(final) else emptySet()
+        if (final == null && candidates.isEmpty()) return
+        val replies = items.filterIsInstance<AssistantItem>().filter { it.key in turnReplies }
+        val counts = replies.groupingBy { it.text.trim() }.eachCount()
+        val raw = payload.string("text").orEmpty()
+        val finalKey = when {
+            final == null || raw.isBlank() -> null
+            !alreadyShown -> items.getOrNull(open)?.key
+            else -> replies.singleOrNull { it.text.trim() == splitMedia(raw).first.trim() }?.key
+        }
+        for (index in items.indices) {
+            val item = items[index] as? AssistantItem ?: continue
+            if (item.key !in turnReplies) continue
+            items[index] = item.copy(
+                storedRow = final.takeIf { item.key == finalKey },
+                turnRows = if (counts[item.text.trim()] == 1) candidates else emptySet(),
+            )
+        }
+    }
+
+    private fun endTurn(): Boolean {
+        turnReplies.clear()
+        running = false
+        replyStarted = false
+        compressing = false
+        status = ""
+        stopTools()
+        closeSegment()
+        val ended = turnOpen
+        turnOpen = false
+        return ended
+    }
+
+    private fun closeSegment() {
+        open = -1
+        segmentTurn = null
+        segment = -1
+        segmentLength = 0
+        sealed.clear()
+    }
+
+    private fun stopTools() {
+        for (i in items.indices) {
+            val item = items[i]
+            if (item is ToolItem && item.running) items[i] = item.copy(running = false)
+        }
+    }
+
+    /**
+     * An agent that is at work as the chat is attached to, as `subagent.list` describes it. A
+     * delegation usually runs in the background: the reply that started it ends, the agent goes
+     * on, and the server starts a new reply by itself when the agent is done.
+     */
+    fun addAgent(fields: JsonObject) = agentEvent("list", fields)
+
+    /**
+     * One step in the life of an agent the main one delegated to. All six kinds of event carry
+     * the same fields; each updates the agent's one card. This never marks the chat as running,
+     * and the end of a reply ends no agent: the server says when an agent is done, whatever
+     * happens to the reply that started it (Stop leaves a background agent running).
+     */
+    private fun agentEvent(step: String, payload: JsonObject) {
+        val index = payload.int("task_index") ?: 0
+        val goal = payload.string("goal").orEmpty()
+        // Old servers leave the id out; then the delegation and the place in it, or the goal, must do.
+        val id = payload.string("subagent_id") ?: payload.string("delegation_id")?.let { "$it#$index" } ?: "$goal#$index"
+        val key = "a$id"
+        val at = items.indexOfFirst { it.key == key }
+        val known = items.getOrNull(at) as? AgentItem
+        val status = payload.string("status") ?: when (step) {
+            "spawn_requested" -> "queued"
+            "complete" -> "completed"
+            else -> "running"
+        }
+        val updated = (known ?: AgentItem(key, goal, status)).let { card ->
+            card.copy(
+                goal = goal.ifBlank { card.goal },
+                // A late progress event must not bring a finished agent back to life.
+                status = if (card.finished && step != "complete") card.status else status,
+                model = payload.string("model") ?: card.model,
+                lastTool = payload.string("tool_name") ?: payload.string("last_tool") ?: card.lastTool,
+                toolCount = payload.int("tool_count") ?: card.toolCount,
+                summary = payload.string("summary") ?: card.summary,
+                durationSeconds = (payload["duration_seconds"] as? JsonPrimitive)?.content?.toDoubleOrNull() ?: card.durationSeconds,
+                depth = payload.int("depth") ?: card.depth,
+                subagentId = payload.string("subagent_id") ?: card.subagentId,
+                details = card.details + payload.detailFields("parent_id", "child_session_id", "delegation_id", "task_index",
+                    "task_count", "toolsets", "input_tokens", "output_tokens", "reasoning_tokens", "api_calls", "files_read",
+                    "files_written", "output_tail", "text", "tool_preview"),
+            )
+        }
+        if (at >= 0) {
+            items[at] = updated
+            return
+        }
+        // Under the tool call that started it, after the cards already there.
+        var after = items.indexOfLast { it is ToolItem && it.name == "delegate_task" }
+        while (after >= 0 && items.getOrNull(after + 1) is AgentItem) after++
+        when {
+            after >= 0 -> {
+                items.add(after + 1, updated)
+                if (open > after) open++
+            }
+            // The call is not among what was seen live (the chat was opened later). Above a
+            // message that is being written, so that the message goes on in one piece.
+            open >= 0 -> items.add(open++, updated)
+            else -> items += updated
+        }
+    }
+
+    private fun markRunning() {
+        running = true
+        turnOpen = true
+        status = ""
+        // The reply is producing output: whatever says "not running" from here on is about it.
+        closingInfoDue = false
+    }
+
+    private fun putTool(tool: ToolItem) {
+        val index = items.indexOfFirst { it.key == tool.key }
+        if (index >= 0) {
+            val previous = items[index] as ToolItem
+            items[index] = tool.copy(risk = tool.risk ?: previous.risk, details = previous.details + tool.details)
+        } else items += tool
+    }
+
+    /** Changes the assistant item still receiving text, starting one if there is none. */
+    private fun updateOpen(change: (AssistantItem) -> AssistantItem) {
+        if (open < 0) {
+            items += AssistantItem(nextKey(), "", "", failed = false)
+            open = items.lastIndex
+        }
+        items[open] = change(assistant(open))
+        turnReplies += items[open].key
+    }
+
+    private fun assistant(index: Int) = items[index] as AssistantItem
+
+    private fun nextKey() = "live${counter++}"
+
+    companion object {
+        /** Builds the pending request for a server request, or null when the app cannot show that kind. */
+        fun parseRequest(id: String, method: String, params: JsonObject): PendingRequest? = when (method) {
+            "approval" -> {
+                val kind = params.string("kind") ?: "command"
+                val target = when (kind) {
+                    "access" -> params.string("path")
+                    "network" -> params.string("host")
+                    else -> params.string("command")
+                }
+                if (kind in setOf("access", "network") && target.isNullOrBlank()) null else ApprovalRequest(
+                    id = id,
+                    requestId = params.string("request_id").orEmpty(),
+                    kind = kind,
+                    subject = target.orEmpty(),
+                    description = listOfNotNull(params.string("description"), params.string("risk"), params.string("access"),
+                        params.string("label"), params.string("tool_name")).filter(String::isNotBlank).distinct().joinToString("\n"),
+                    choices = (params["choices"] as? JsonArray).orEmpty()
+                        .mapNotNull { (it as? JsonPrimitive)?.content }
+                        .ifEmpty { listOf("once", "deny") }
+                        .filterNot { (it == "session" && params.bool("allow_session") == false) || (it == "always" && params.bool("allow_permanent") == false) },
+                )
+            }
+            "clarify" -> {
+                val questions = (params["questions"] as? JsonArray).orEmpty().mapNotNull { element ->
+                    val fields = element as? JsonObject ?: return@mapNotNull null
+                    ClarifyQuestion(
+                        qid = fields.string("qid") ?: return@mapNotNull null,
+                        question = fields.string("question").orEmpty(),
+                        choices = (fields["choices"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content },
+                        multiSelect = fields.bool("multi_select") == true,
+                    )
+                }
+                val locked = (params["answers"] as? JsonObject).orEmpty()
+                val answers = questions.filter { it.qid in locked }.associate { it.qid to (locked[it.qid] as? JsonPrimitive)?.let { v ->
+                    if (v is JsonNull) null else v.content.ifEmpty { null }
+                } }
+                if (questions.isEmpty()) null else ClarifyRequest(id, questions, owner = params.string("owner"), answers = answers)
+            }
+            "setup_beat" -> {
+                val beat = params.string("beat").orEmpty()
+                if (beat !in setOf("name", "theme", "layout", "tour", "build", "plugins", "connectors")) null
+                else SetupRequest(id, beat, params.string("question").orEmpty(), params["card"] as? JsonObject ?: JsonObject(emptyMap()))
+            }
+            "vault.unlock_prompt" -> SecretRequest(id, method, params.string("display_name") ?: params.string("backend").orEmpty(), "")
+            "vault.code" -> SecretRequest(id, method, params.string("site").orEmpty(), params.string("hint").orEmpty())
+            "vault.save_login" -> SecretRequest(id, method, params.string("origin").orEmpty(), params.string("site").orEmpty())
+            "sudo" -> SecretRequest(id, "sudo", params.string("command").orEmpty(), "")
+            "secret" -> SecretRequest(id, "secret", params.string("env_var").orEmpty(), params.string("prompt").orEmpty())
+            else -> null
+        }
+
+        private fun resultText(result: JsonElement): String = pretty(result).clip(MAX_TOOL_TEXT)
+
+        private fun JsonObject.labelText(): String {
+            val first = (this["labels"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return ""
+            return first.string("text").orEmpty()
+        }
+    }
+}
+
+internal fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+internal fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
+
+internal fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull

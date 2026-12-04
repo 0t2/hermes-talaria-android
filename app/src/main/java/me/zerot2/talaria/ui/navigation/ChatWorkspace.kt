@@ -1,0 +1,365 @@
+package me.zerot2.talaria.ui.navigation
+
+import me.zerot2.talaria.gateway.GatewaySocket
+import me.zerot2.talaria.ui.components.EmptyState
+import me.zerot2.talaria.ui.components.LocalChatProfile
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.layout.AnimatedPane
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.layout.PaneExpansionAnchor
+import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
+import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
+import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
+import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
+import kotlinx.coroutines.launch
+import me.zerot2.talaria.AppContainer
+import me.zerot2.talaria.R
+import me.zerot2.talaria.auth.Dashboard
+import me.zerot2.talaria.chat.activeChats
+import me.zerot2.talaria.chat.ChatApi
+import me.zerot2.talaria.integration.ChatShortcuts
+import me.zerot2.talaria.integration.widget.ChatsWidget
+import me.zerot2.talaria.ui.ChatPane
+import me.zerot2.talaria.ui.CombinedChatsRoute
+import me.zerot2.talaria.ui.DashboardsRoute
+import me.zerot2.talaria.ui.FilesRoute
+import me.zerot2.talaria.ui.MoveChatRoute
+import me.zerot2.talaria.ui.chats.ProjectsListScreen
+import me.zerot2.talaria.ui.chats.chatTitle
+import me.zerot2.talaria.ui.PaneStores
+import me.zerot2.talaria.ui.ProvidersRoute
+import me.zerot2.talaria.ui.chats.CategorizedChat
+import me.zerot2.talaria.ui.chats.ChatCategories
+import me.zerot2.talaria.ui.chats.ChatCategoriesDialog
+import me.zerot2.talaria.ui.chats.ChatCategoryPicker
+import me.zerot2.talaria.ui.chats.ChatListScreen
+import me.zerot2.talaria.ui.chats.ChatListViewModel
+import me.zerot2.talaria.ui.chats.ProfileChats
+import me.zerot2.talaria.ui.TranscriptRoute
+import me.zerot2.talaria.ui.transcript.PinnedConversation
+import me.zerot2.talaria.ui.transcript.PinnedRepliesDialog
+import me.zerot2.talaria.ui.transcript.ReplyPins
+
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+internal fun ChatWorkspace(
+    navController: NavHostController,
+    container: AppContainer,
+    dash: Dashboard,
+    profile: String,
+    dashboardName: String?,
+    twoPanes: Boolean,
+    searchAsked: Boolean,
+    onSearchOpened: () -> Unit,
+    paneAsked: ChatPane?,
+    onPaneOpened: (ChatPane) -> Unit,
+    onOpenChat: (String, String) -> Unit,
+    onNewChat: (String?) -> Unit,
+) {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val account = dash.session.accountScope
+    val categories = remember(dash.id, account) { ChatCategories(context, dash.id, account) }
+    DisposableEffect(categories) {
+        val unwatch = categories.watch()
+        onDispose(unwatch)
+    }
+    val openPinned: (PinnedConversation, String?) -> Unit = { pin, reply ->
+        navController.navigate(TranscriptRoute(pin.chat, pin.title, pin.profile, dashboardId = dash.id, dashboardAccount = account, pinnedReply = reply))
+    }
+    var showPins by remember(dash.id, account) { mutableStateOf(false) }
+    if (showPins && account.isNotEmpty()) {
+        val pins = remember(dash.id, account) { ReplyPins(context, dash.id, account) }
+        DisposableEffect(pins) { onDispose(pins.watch()) }
+        PinnedRepliesDialog(pins, onOpen = openPinned) { showPins = false }
+    }
+    var showCategories by remember(categories) { mutableStateOf(false) }
+    var categoryChat by remember(categories, profile) { mutableStateOf<CategorizedChat?>(null) }
+    val categoryProfile = LocalChatProfile.current.ifEmpty { profile }
+    if (showCategories) ChatCategoriesDialog(categories, dash, close = { showCategories = false }) { chat, title ->
+        showCategories = false
+        navController.navigate(TranscriptRoute(chat.id, title, profile = chat.profile))
+    }
+    categoryChat?.let { ChatCategoryPicker(categories, dash, it) { categoryChat = null } }
+    val largeScreen = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    var grouped by rememberSaveable(dash.id, profile) { mutableStateOf(false) }
+    LaunchedEffect(searchAsked) { if (searchAsked) grouped = false }
+    val navigator = rememberListDetailPaneScaffoldNavigator<ChatPane>()
+    val stores = viewModel { PaneStores() }
+    // The chat beside the list, if one is selected and it is one of this profile's. A second chat can
+    // be opened beside the first: the two then share the window, and the list is a step back.
+    val top = navigator.currentDestination
+    var first by rememberSaveable { mutableStateOf<ChatPane?>(null) }
+    val shown = when (top?.pane) {
+        ListDetailPaneScaffoldRole.Detail -> top.contentKey
+        ListDetailPaneScaffoldRole.Extra -> first
+        else -> null
+    }?.takeIf { it.owner == profile }
+    val beside = top?.takeIf { it.pane == ListDetailPaneScaffoldRole.Extra }?.contentKey?.takeIf { it.owner == profile && shown != null }
+    // The first chat is remembered while the second is on top of it.
+    SideEffect { if (top?.pane != ListDetailPaneScaffoldRole.Extra) first = top?.takeIf { it.pane == ListDetailPaneScaffoldRole.Detail }?.contentKey }
+    var besideAsked by remember { mutableStateOf<ChatPane?>(null) }
+    LaunchedEffect(paneAsked) {
+        val asked = paneAsked ?: return@LaunchedEffect
+        // Opened the ordinary way: it takes the place of whatever chats are open, so that back
+        // always leads from the second chat to the first, and from the first to the list.
+        while (navigator.currentDestination?.pane in setOf(ListDetailPaneScaffoldRole.Detail, ListDetailPaneScaffoldRole.Extra)) {
+            if (!navigator.navigateBack(BackNavigationBehavior.PopLatest)) break
+        }
+        navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, asked)
+        onPaneOpened(asked)
+    }
+    LaunchedEffect(besideAsked) {
+        val asked = besideAsked ?: return@LaunchedEffect
+        // Another second chat takes the place of the one that is there.
+        while (navigator.currentDestination?.pane == ListDetailPaneScaffoldRole.Extra) {
+            if (!navigator.navigateBack(BackNavigationBehavior.PopLatest)) break
+        }
+        navigator.navigateTo(ListDetailPaneScaffoldRole.Extra, asked)
+        if (besideAsked == asked) besideAsked = null
+    }
+    // After the screen shows the chats now selected: one shown before has left, and its state can go.
+    LaunchedEffect(shown?.key, beside?.key) { stores.keepOnly(setOfNotNull(shown?.key, beside?.key)) }
+    var focusedPane by remember(shown?.key, beside?.key) { mutableStateOf((beside ?: shown)?.key) }
+    /** A chat in a pane, with state of its own for as long as it stays there. */
+    @Composable
+    fun PaneChat(pane: ChatPane) {
+        key(pane.key) {
+            val store = remember { stores.storeFor(pane.key) }
+            val owner = remember(store) {
+                object : ViewModelStoreOwner {
+                    override val viewModelStore = store
+                }
+            }
+            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                PlainChat(
+                    container, dash, pane.sessionId, pane.title, pane.incoming, pane.key, initialCwd = pane.cwd,
+                    // One step: closing the second chat leaves the first where it is.
+                    onBack = { scope.launch { navigator.navigateBack(BackNavigationBehavior.PopLatest) } },
+                    onOpenChat = onOpenChat,
+                    onOpenFolder = { folder -> navController.navigate(FilesRoute(folder)) },
+                    onAddKey = { navController.navigate(ProvidersRoute(profile.ifEmpty { null })) },
+                    onOpenPinnedChat = openPinned,
+                    allowAutoRead = focusedPane == pane.key,
+                    onPaneFocused = { focusedPane = pane.key },
+                )
+            }
+        }
+    }
+    val expansionAnchors = remember {
+        listOf(0.28f, 0.38f, 0.5f, 0.62f, 0.72f).map { PaneExpansionAnchor.Proportion(it) }
+    }
+    val expansion = rememberPaneExpansionState(navigator.scaffoldValue, expansionAnchors)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val directive = navigator.scaffoldDirective
+        val three = beside != null && directive.maxHorizontalPartitions >= 3 && directive.excludedBounds.isEmpty()
+        val available = (maxWidth - directive.horizontalPartitionSpacerSize * 2).coerceAtLeast(1.dp)
+        val pixelWidth = with(LocalDensity.current) { available.toPx() }
+        val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+        val minimum = (200.dp / available).coerceIn(0.12f, 0.30f)
+        val firstEdge = rememberSaveable { mutableFloatStateOf(0.28f) }
+        val secondEdge = rememberSaveable { mutableFloatStateOf(0.64f) }
+        val left = firstEdge.floatValue.coerceIn(minimum, 1f - 2 * minimum)
+        val right = secondEdge.floatValue.coerceIn(left + minimum, 1f - minimum)
+        val resizable = directive.excludedBounds.isEmpty()
+        NavigableListDetailPaneScaffold(
+            navigator = navigator,
+            paneExpansionState = expansion.takeIf { resizable },
+            paneExpansionDragHandle = if (three || !resizable) null else { handle ->
+                Box(
+                    Modifier
+                        .paneExpansionDraggable(handle, 48.dp, remember { MutableInteractionSource() })
+                        .size(width = 6.dp, height = 36.dp)
+                        .background(MaterialTheme.colorScheme.outline, CircleShape),
+                )
+            },
+            defaultBackBehavior = BackNavigationBehavior.PopLatest,
+            listPane = {
+                AnimatedPane(if (three) Modifier.preferredWidth(available * left) else Modifier) {
+                  Box(Modifier.fillMaxSize()) {
+                    // Kept across tabs: coming back shows the list and its previews at once.
+                    val chats = viewModel(keptOwner(dash), key = "chats:${dash.id}:$account:$profile") {
+                        val whose = dash.session.dataScope(profile)
+                        ChatListViewModel(ChatApi(dash.dashboard) { profile.ifEmpty { null } }, dash.cache, whose, dash.seen,
+                            activeSessions = { other, rows, start ->
+                                activeChats(dash.session, dash.socketHttp, other ?: profile.ifEmpty { null }, rows, approvalStart = start)
+                            },
+                            // Every bot's chats in one list: the user keeps to one bot and picks another per chat.
+                            otherBots = {
+                                val inUse = profile.ifEmpty { dash.settings.ownProfile() }
+                                dash.settings.profiles().map { it.name }.distinct().filter { it != inUse }
+                                    .map { name -> ProfileChats(name, ChatApi(dash.dashboard) { name }, dash.session.dataScope(name)) }
+                            },
+                            onListed = { chats ->
+                                ChatShortcuts.publish(context, whose, chats)
+                                ChatsWidget.refresh(context)
+                            },
+                            openGateway = { dash.session.withTicket { server, ticket -> GatewaySocket.open(dash.socketHttp, server, ticket) } },
+                        )
+                    }
+                    val onMove = { id: String -> navController.navigate(MoveChatRoute(profile.ifEmpty { null }, id)) }
+                    if (grouped) key(dash.id, profile) {
+                        val untitled = stringResource(R.string.chat_untitled)
+                        ProjectsListScreen(
+                            model = chatProjectsViewModel(dash, profile.ifEmpty { null }),
+                            onBack = { grouped = false },
+                            onOpen = { row ->
+                                chats.opened(row)
+                                onOpenChat(row.id, chatTitle(row, untitled))
+                            },
+                            onMove = onMove,
+                            onNewChat = onNewChat,
+                            selectedId = shown?.sessionId,
+                            detailOpen = shown != null,
+                        )
+                    } else {
+                        ChatListScreen(
+                            viewModel = chats,
+                            onOpenMatch = { id, title, query ->
+                                navController.navigate(TranscriptRoute(id, title, findQuery = query))
+                            },
+                            onOpen = onOpenChat,
+                            onOpenOtherBot = { id, title, bot -> navController.navigate(TranscriptRoute(id, title, profile = bot)) },
+                            onProjects = { grouped = true },
+                            onMove = { onMove(it.id) },
+                            onCategories = { showCategories = true },
+                            onPinnedReplies = { showPins = true },
+                            onCategorize = { categoryChat = CategorizedChat(categoryProfile, it.id) },
+                            onNewChat = { onNewChat(null) },
+                            searchAsked = searchAsked,
+                            onSearchOpened = onSearchOpened,
+                            selectedId = shown?.sessionId,
+                            // Another window of the app with that chat in it, which the system puts beside this one where it can.
+                            onNewWindow = if (largeScreen) {
+                                { id, title ->
+                                    context.startActivity(
+                                        ChatWindowTarget(dash.id, dash.session.accountScope, profile, id, title).intent(context),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onOpenBeside = if (twoPanes && shown != null) {
+                                { id, title -> besideAsked = ChatPane(id, title, profile) }
+                            } else {
+                                null
+                            },
+                            // With several dashboards saved, the list says whose chats these are.
+                            dashboardName = dashboardName,
+                            onDashboards = { navController.navigate(DashboardsRoute) },
+                            onSearchEarlier = { words ->
+                                navController.navigate(CombinedChatsRoute(dash.id, account, profile, words))
+                            },
+                            onCombinedChats = if (dashboardName == null) null else {
+                                { navController.navigate(CombinedChatsRoute()) }
+                            },
+                        )
+                    }
+                    if (three) PaneBoundary(Modifier.align(Alignment.CenterEnd), left, minimum..(right - minimum),
+                        direction, pixelWidth, firstEdge)
+                  }
+                }
+            },
+            detailPane = {
+                AnimatedPane(if (three) Modifier.preferredWidth(available * (right - left)) else Modifier) {
+                  Box(Modifier.fillMaxSize()) {
+                    if (shown == null) {
+                        Surface(Modifier.fillMaxSize()) {
+                            Box(contentAlignment = Alignment.Center) {
+                                EmptyState(stringResource(R.string.pane_pick_chat), icon = R.drawable.ic_chat)
+                            }
+                        }
+                    } else {
+                        PaneChat(shown)
+                    }
+                    if (three) PaneBoundary(Modifier.align(Alignment.CenterEnd), right, (left + minimum)..(1f - minimum),
+                        direction, pixelWidth, secondEdge)
+                  }
+                }
+            },
+            // The second chat, when one was opened beside the first.
+            extraPane = {
+                AnimatedPane(if (three) Modifier.preferredWidth(available * (1f - right)) else Modifier) {
+                    if (beside != null) PaneChat(beside)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PaneBoundary(
+    modifier: Modifier,
+    position: Float,
+    bounds: ClosedFloatingPointRange<Float>,
+    direction: Float,
+    pixelWidth: Float,
+    edge: MutableFloatState,
+) {
+    val label = stringResource(R.string.pane_resize)
+    val drag = rememberDraggableState { change ->
+        edge.floatValue = (edge.floatValue.coerceIn(bounds) + change * direction / pixelWidth).coerceIn(bounds)
+    }
+    Box(
+        modifier.fillMaxHeight().width(24.dp)
+            .draggable(drag, Orientation.Horizontal)
+            .semantics {
+                contentDescription = label
+                progressBarRangeInfo = ProgressBarRangeInfo(position, bounds)
+                setProgress {
+                    edge.floatValue = it.coerceIn(bounds)
+                    true
+                }
+            },
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Box(Modifier.size(width = 6.dp, height = 36.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
+    }
+}

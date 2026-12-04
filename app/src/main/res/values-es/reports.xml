@@ -1,0 +1,9 @@
+<resources>
+    <string name="notification_reply">Responder</string>
+    <string name="notification_reply_unconfirmed">No se pudo confirmar la entrega. Abre el chat para comprobarlo.</string>
+    <string name="report_more">Mostrar informe completo</string>
+    <string name="report_less">Contraer informe</string>
+    <string name="reports_expanded_by_default">Expandir informes programados de forma predeterminada</string>
+    <string name="question_timeout">Tiempo de espera de las preguntas (segundos)</string>
+    <string name="question_timeout_help">Introduce 0 para esperar indefinidamente.</string>
+</resources>

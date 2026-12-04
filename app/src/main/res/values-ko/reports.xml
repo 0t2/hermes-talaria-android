@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_reply">답장</string>
+    <string name="notification_reply_unconfirmed">메시지 전달 여부를 확인할 수 없습니다. 채팅을 열어 확인하세요.</string>
+    <string name="report_more">전체 보고서 보기</string>
+    <string name="report_less">보고서 접기</string>
+    <string name="reports_expanded_by_default">예약 보고서를 기본으로 펼치기</string>
+    <string name="question_timeout">질문 제한 시간(초)</string>
+    <string name="question_timeout_help">무기한 기다리려면 0을 입력하세요.</string>
+</resources>

@@ -1,0 +1,24 @@
+<resources>
+    <string name="batch_skipped">Salva como ignorada</string>
+    <string name="batch_saved">Resposta salva</string>
+    <string name="batch_skip_one">Pular esta pergunta</string>
+    <string name="batch_save_one">Salvar esta resposta</string>
+    <string name="detail_plugin">Cartão do plugin</string>
+    <string name="detail_reference">Saída do modelo de referência</string>
+    <string name="detail_side_question">Pergunta à parte respondida</string>
+    <string name="detail_preview">Resultado da reinicialização da prévia</string>
+    <string name="detail_background">Resultado da tarefa em segundo plano</string>
+    <string name="detail_plugin_id">Plugin %1$s · Cartão %2$s</string>
+    <string name="detail_directive">Diretriz: %1$s</string>
+    <string name="detail_attribute">%1$s: %2$s</string>
+    <string name="detail_slot">Referência %1$d</string>
+    <string name="detail_slots">Referência %1$d de %2$d</string>
+    <string name="detail_slot_count">Número de referências: %1$d</string>
+    <string name="detail_task_id">Tarefa: %1$s</string>
+    <string name="detail_question">Pergunta: %1$s</string>
+    <string name="detail_risk">Risco da saída da ferramenta</string>
+    <string name="detail_call_id">Chamada de ferramenta: %1$s</string>
+    <string name="detail_risk_level">Nível de risco: %1$s</string>
+    <string name="detail_redacted">Saída com dados ocultos</string>
+    <string name="detail_unredacted">Saída sem ocultação</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="inbox_unread_total">Não lidas: %1$d</string>
+    <string name="inbox_running">Em execução</string>
+    <string name="inbox_finished">Concluído</string>
+</resources>

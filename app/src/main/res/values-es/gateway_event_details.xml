@@ -1,0 +1,24 @@
+<resources>
+    <string name="batch_skipped">Guardada como omitida</string>
+    <string name="batch_saved">Respuesta guardada</string>
+    <string name="batch_skip_one">Omitir esta pregunta</string>
+    <string name="batch_save_one">Guardar esta respuesta</string>
+    <string name="detail_plugin">Tarjeta del complemento</string>
+    <string name="detail_reference">Salida del modelo de referencia</string>
+    <string name="detail_side_question">Pregunta aparte respondida</string>
+    <string name="detail_preview">Resultado del reinicio de la vista previa</string>
+    <string name="detail_background">Resultado de la tarea en segundo plano</string>
+    <string name="detail_plugin_id">Complemento %1$s · Tarjeta %2$s</string>
+    <string name="detail_directive">Directriz: %1$s</string>
+    <string name="detail_attribute">%1$s: %2$s</string>
+    <string name="detail_slot">Referencia %1$d</string>
+    <string name="detail_slots">Referencia %1$d de %2$d</string>
+    <string name="detail_slot_count">Número de referencias: %1$d</string>
+    <string name="detail_task_id">Tarea: %1$s</string>
+    <string name="detail_question">Pregunta: %1$s</string>
+    <string name="detail_risk">Riesgo de la salida de la herramienta</string>
+    <string name="detail_call_id">Llamada a herramienta: %1$s</string>
+    <string name="detail_risk_level">Nivel de riesgo: %1$s</string>
+    <string name="detail_redacted">Salida con datos ocultos</string>
+    <string name="detail_unredacted">Salida sin ocultar</string>
+</resources>

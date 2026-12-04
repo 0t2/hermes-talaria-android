@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_categories">Categorías de chat</string>
+    <string name="chat_category_move">Mover a una categoría</string>
+    <string name="chat_category_none">Sin categoría</string>
+    <string name="chat_category_new">Nueva categoría</string>
+    <string name="chat_category_rename">Renombrar categoría</string>
+    <string name="chat_category_name">Nombre de la categoría</string>
+    <string name="chat_category_duplicate">Ya existe una categoría con ese nombre.</string>
+    <string name="chat_category_delete">Eliminar categoría</string>
+    <string name="chat_category_delete_body">¿Quitar «%1$s» y sus asignaciones? Los chats se conservan en Hermes.</string>
+    <string name="chat_category_up">Subir</string>
+    <string name="chat_category_down">Bajar</string>
+    <string name="chat_category_empty">Mantén pulsado un chat para añadirlo aquí.</string>
+    <string name="chat_category_unavailable">Este chat no está disponible.</string>
+    <string name="web_preview_click_review">¿Pulsar «%1$s» en esta vista previa?</string>
+    <string name="web_preview_click_confirm">Pulsar elemento</string>
+    <string name="attach_files_preparing">Preparando archivos adjuntos…</string>
+    <string name="attach_slots_full">Quita un archivo adjunto para liberar espacio.</string>
+    <string name="web_preview_type_review">¿Escribir texto en «%1$s»?</string>
+    <string name="web_preview_type_submit_review">¿Escribir texto en «%1$s» y activar el evento de envío del formulario?</string>
+    <string name="web_preview_press_review">¿Enviar una tecla a «%1$s»?</string>
+</resources>

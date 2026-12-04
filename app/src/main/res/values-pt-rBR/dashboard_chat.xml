@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_console">Console do Hermes</string>
+    <string name="dashboard_console_command">Comando</string>
+    <string name="dashboard_console_run">Executar</string>
+    <string name="dashboard_console_confirm">Confirmar comando</string>
+    <string name="dashboard_tui">Hermes TUI</string>
+    <string name="dashboard_terminal_failed">Não foi possível conectar ao terminal do Dashboard.</string>
+    <string name="chat_terminal_agent_access">O agente desta conversa pode ler o terminal enquanto ele estiver aberto.</string>
+    <string name="chat_pane_sessions">Abrir conversas</string>
+    <string name="attach_video_camera">Gravar vídeo</string>
+    <string name="attach_video_preparing">Preparando vídeo…</string>
+    <string name="attach_video_failed">Não foi possível processar a gravação.</string>
+    <string name="attach_video_slots">Remova um anexo antes de adicionar um vídeo.</string>
+</resources>

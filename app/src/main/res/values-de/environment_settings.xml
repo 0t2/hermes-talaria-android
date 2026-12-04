@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="environment_settings">Umgebungsvariablen</string>
+    <string name="environment_switch">Bearbeitung von Umgebungsvariablen erlauben</string>
+    <string name="environment_switch_summary">Lies und ändere Umgebungsvariablen auf diesem Hermes-Host.</string>
+    <string name="environment_https">Verwende eine HTTPS-Adresse für das Dashboard. Über Tailscale kannst du die HTTPS-Adresse von Tailscale Serve verwenden.</string>
+    <string name="environment_destination">%1$s  •  Profil %2$s</string>
+    <string name="environment_enable">Bearbeitung aktivieren</string>
+    <string name="environment_risk">Umgebungsvariablen können API-Schlüssel und Tokens enthalten. Änderungen können Modelle, Nachrichtenkanäle oder Integrationen beeinträchtigen. Sie gelten auf dem entfernten Host.</string>
+    <string name="environment_add">Variable hinzufügen</string>
+    <string name="environment_search">Variable suchen</string>
+    <string name="environment_empty">Keine passenden Variablen</string>
+    <string name="environment_masked">Gesetzt • ••••••</string>
+    <string name="environment_blank">Leerer Wert</string>
+    <string name="environment_unset">Nicht gesetzt</string>
+    <string name="environment_name">Variablenname</string>
+    <string name="environment_name_help">Verwende A–Z, 0–9 und Unterstriche. Beginne mit einem Buchstaben oder Unterstrich.</string>
+    <string name="environment_value">Wert</string>
+    <string name="environment_value_invalid">Gib den Wert in einer Zeile ein.</string>
+    <string name="environment_value_mask">Gib den vollständigen Wert ein.</string>
+    <string name="environment_case_collision">Es gibt bereits eine Variable mit anderer Groß- und Kleinschreibung. Öffne sie zum Bearbeiten in der Liste.</string>
+    <string name="environment_confirm_save">%1$s speichern?</string>
+    <string name="environment_confirm_remove">%1$s entfernen?</string>
+    <string name="environment_writing_blank">Damit wird ein leerer Wert gespeichert.</string>
+    <string name="environment_reveal">Wert anzeigen</string>
+    <string name="environment_saved">Auf Hermes gespeichert.</string>
+    <string name="environment_removed">Aus Hermes entfernt.</string>
+    <string name="environment_missing">Hermes konnte die Variable oder den API-Pfad nicht finden.</string>
+    <string name="environment_failed">Hermes konnte die Anfrage nicht abschließen.</string>
+    <string name="environment_write_uncertain">Das Ergebnis ist unklar. Prüfe die aktuelle Liste vor einem erneuten Versuch.</string>
+</resources>

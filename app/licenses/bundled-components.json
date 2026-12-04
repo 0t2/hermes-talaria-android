@@ -1,0 +1,68 @@
+[
+  {
+    "name": "Phosphor Icons",
+    "version": "2.1.1",
+    "url": "https://phosphoricons.com",
+    "license": "MIT",
+    "files": [
+      "icons/LICENSE-phosphor.txt"
+    ]
+  },
+  {
+    "name": "xterm.js",
+    "version": "6.0.0",
+    "url": "https://github.com/xtermjs/xterm.js",
+    "license": "MIT",
+    "files": [
+      "terminal/LICENSE-xterm.txt"
+    ]
+  },
+  {
+    "name": "xterm.js addon-fit",
+    "version": "0.11.0",
+    "url": "https://github.com/xtermjs/xterm.js",
+    "license": "MIT",
+    "files": [
+      "terminal/LICENSE-addon-fit.txt"
+    ]
+  },
+  {
+    "name": "KaTeX",
+    "version": "0.19.1",
+    "url": "https://katex.org",
+    "license": "MIT",
+    "files": [
+      "web/LICENSE-katex.txt"
+    ]
+  },
+  {
+    "name": "Mermaid",
+    "version": "12.4.0",
+    "url": "https://mermaid.js.org",
+    "license": "MIT",
+    "files": [
+      "web/LICENSE-mermaid.txt"
+    ],
+    "bundledNotices": [
+      "web/mermaid.min.js"
+    ]
+  },
+  {
+    "name": "Silero VAD",
+    "version": "5",
+    "url": "https://github.com/snakers4/silero-vad",
+    "license": "MIT",
+    "files": [
+      "voice/LICENSE-silero-vad.txt"
+    ]
+  },
+  {
+    "name": "Smart Turn",
+    "version": "3.2",
+    "url": "https://github.com/pipecat-ai/smart-turn",
+    "license": "BSD-2-Clause",
+    "files": [
+      "voice/LICENSE-smart-turn.txt"
+    ]
+  }
+]

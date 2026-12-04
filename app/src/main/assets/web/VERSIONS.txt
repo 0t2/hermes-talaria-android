@@ -1,0 +1,11 @@
+Third-party files in this folder, taken unchanged from the npm registry.
+
+mermaid 12.4.0 (MIT)   mermaid.min.js             from mermaid-12.4.0.tgz, dist/mermaid.min.js
+katex 0.19.1 (MIT)     katex.min.js, katex.min.css, fonts/*.woff2
+                                                  from katex-0.19.1.tgz, dist/
+
+To update: download the package's tarball from registry.npmjs.org, check it against the
+registry's `dist.integrity`, copy the same files, and change the versions here.
+sha256 c0891e4c0413d0710ad193b431d8cbbe9d031636e51c467d11daa4721ba22094  mermaid.min.js
+sha256 fa140498b8cfc8302cbe5e7cb1bdbc1f952bc38b3fa258ede09e73edbf9a74bc  katex.min.js
+sha256 00e0b094171b07f58422075f469b4feac2b2f7bce1aeec943c08da4d697f4dcf  katex.min.css

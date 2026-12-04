@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_console">Hermes コンソール</string>
+    <string name="dashboard_console_command">コマンド</string>
+    <string name="dashboard_console_run">実行</string>
+    <string name="dashboard_console_confirm">コマンドを確認</string>
+    <string name="dashboard_tui">Hermes TUI</string>
+    <string name="dashboard_terminal_failed">Dashboard の端末に接続できませんでした。</string>
+    <string name="chat_terminal_agent_access">端末を開いている間、このチャットのエージェントは端末の内容を読み取れます。</string>
+    <string name="chat_pane_sessions">チャット一覧を開く</string>
+    <string name="attach_video_camera">動画を撮る</string>
+    <string name="attach_video_preparing">動画を準備しています…</string>
+    <string name="attach_video_failed">録画を処理できませんでした。</string>
+    <string name="attach_video_slots">動画を追加する前に添付ファイルを一つ削除してください。</string>
+</resources>

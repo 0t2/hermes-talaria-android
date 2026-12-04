@@ -1,0 +1,9 @@
+<resources>
+    <string name="notification_reply">Rispondi</string>
+    <string name="notification_reply_unconfirmed">Consegna non confermata. Apri la chat per verificare.</string>
+    <string name="report_more">Mostra rapporto completo</string>
+    <string name="report_less">Comprimi rapporto</string>
+    <string name="reports_expanded_by_default">Espandi i rapporti pianificati per impostazione predefinita</string>
+    <string name="question_timeout">Tempo massimo di risposta (secondi)</string>
+    <string name="question_timeout_help">Inserisci 0 per attendere senza limiti.</string>
+</resources>

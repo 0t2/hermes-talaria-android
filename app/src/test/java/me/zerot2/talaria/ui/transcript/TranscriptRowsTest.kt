@@ -1,0 +1,120 @@
+package me.zerot2.talaria.ui.transcript
+
+import me.zerot2.talaria.chat.AgentItem
+import me.zerot2.talaria.chat.AssistantItem
+import me.zerot2.talaria.chat.ToolItem
+import me.zerot2.talaria.chat.UserItem
+import org.junit.Assert.*
+import org.junit.Test
+
+class TranscriptRowsTest {
+    private val user = UserItem("m1", "Question", emptyList())
+    private val thought = AssistantItem("m2", "", "First thought", false)
+    private val task = ToolItem("t1", "delegate_task", "", "", "{}", "Done")
+    private val terminal = task.copy(key = "t3", name = "terminal")
+    private val child = AgentItem("a1", "Look up a file", "completed")
+    private val reply = AssistantItem("m4", "Answer", "Second thought", false)
+
+    @Test fun consecutiveDetailsShareTheReplyRowButOpenSeparately() {
+        val lastCommand = terminal.copy(key = "t4")
+        val rows = transcriptRows(listOf(user, thought, task, terminal, child, lastCommand, reply))
+        assertEquals(listOf(user, reply), rows.map { it.message })
+        val answer = rows.last()
+        assertEquals(listOf(thought, reply), answer.detailGroup(thought.key))
+        assertEquals(listOf(task, child), answer.detailGroup(child.key))
+        assertEquals(listOf(terminal, lastCommand), answer.detailGroup(lastCommand.key))
+        assertTrue(answer.containsKey(thought.key))
+    }
+
+    @Test fun trailingDetailsStayInTheirOwnTurnAndRemainReachableDuringStreaming() {
+        val next = user.copy(key = "m5")
+        val partial = listOf(user, thought, task)
+        val before = transcriptRows(partial).last()
+        assertNull(before.message)
+        assertEquals(listOf(task), before.detailGroup(task.key))
+        val newTurn = transcriptRows(partial + next)
+        assertEquals(before, newTurn[1])
+        assertTrue(newTurn.first().details.isEmpty())
+        assertTrue(newTurn.last().details.isEmpty())
+        val finished = transcriptRows(partial + reply)
+        assertEquals(listOf(task), finished.last().detailGroup(task.key))
+    }
+
+    @Test fun terminalStaysWithTheAssistantAcrossOtherToolsAndDoesNotCrossUserTurns() {
+        val ordinary = task.copy(key = "read", name = "read_file")
+        val nextUser = user.copy(key = "user2")
+        val late = terminal.copy(key = "late")
+        val rows = transcriptRows(listOf(user, terminal, ordinary, reply, late, nextUser))
+        assertEquals(listOf(user, reply, nextUser), rows.map { it.message })
+        assertEquals(listOf(terminal, late), rows[1].detailGroup(late.key))
+        assertEquals(listOf(ordinary), rows[1].detailGroup(ordinary.key))
+        assertTrue(rows.first().details.isEmpty())
+        assertTrue(rows.last().details.isEmpty())
+    }
+
+    @Test fun orphanDetailsRemainVisibleAndMediaKeepsItsRowWithTheToolsBeforeIt() {
+        val only = transcriptRows(listOf(thought, task, child, user)).first()
+        assertNull(only.message)
+        assertEquals(thought.key, only.key)
+        assertTrue(only.containsKey(child.key))
+        val tool = task.copy(key = "t2", name = "read_file")
+        val media = thought.copy(media = listOf("photo.png"))
+        val shown = transcriptRows(listOf(tool, media)).single()
+        assertEquals(media, shown.message)
+        assertEquals(listOf(tool), shown.detailGroup(tool.key))
+        val failed = thought.copy(failed = true)
+        assertEquals(failed, transcriptRows(listOf(failed)).single().message)
+    }
+
+    @Test fun everyToolIsFoldedIntoItsReplyAndNoneTakesARowOfItsOwn() {
+        val first = ToolItem("t10", "execute_code", "", "import subprocess", "{}", "ok")
+        val second = first.copy(key = "t11")
+        val file = first.copy(key = "t12", name = "read_file")
+        val rows = transcriptRows(listOf(user, first, second, terminal, file, reply))
+        assertEquals(listOf(user, reply), rows.map { it.message })
+        val answer = rows.last()
+        assertEquals(listOf(first, second, file), answer.detailGroup(second.key))
+        assertEquals(listOf(terminal), answer.detailGroup(terminal.key))
+        // While the reply has not come, they wait in a row of their own that is nothing but the small sign.
+        val waiting = transcriptRows(listOf(user, first, second)).last()
+        assertNull(waiting.message)
+        assertEquals(listOf(first, second), waiting.detailGroup(first.key))
+    }
+
+    @Test fun pinReviewShowsBothStoredMatchesWithTheirPromptAndNeverSelectsForTheUser() {
+        val items = listOf(
+            UserItem("m1", "First question", emptyList()),
+            AssistantItem("m2", "Same words", "", false),
+            UserItem("m3", "Second question", emptyList()),
+            AssistantItem("m4c0", "Same words", "", false),
+            AssistantItem("m4", "More with Same words inside", "", false),
+            AssistantItem("m5", "Same words", "", true),
+            AssistantItem("live1", "Same words", "", false),
+        )
+        val pin = ReplyPin("live9", "Same words")
+        val whole = pinReviewCandidates(pin, items)
+        assertEquals(listOf("m4c0", "m2"), whole.map { it.reply.key })
+        assertEquals(listOf("Second question", "First question"), whole.map { it.question })
+        assertEquals(listOf("m4", "m4c0", "m2"), pinReviewCandidates(pin.copy(excerpt = true), items).map { it.reply.key })
+        assertTrue(pin.destination().matches(Regex("pin:[0-9a-f]{64}")))
+        assertEquals("m4c0", pin.copy(message = "m4c0").destination())
+    }
+
+    @Test fun quotedReplyMatchingIgnoresFencedExamplesAndRepliesAfterTheQuotingMessage() {
+        val quote = UserItem("m8", "Please explain\n\n> Same answer\n> Continued\n\n```txt\n> Not a quote\n```", emptyList())
+        assertEquals(listOf("Same answer\nContinued"), quotedReplyBlocks(quote.text))
+        val items = listOf(
+            UserItem("m1", "First question", emptyList()),
+            AssistantItem("m2", "Same answer\nContinued", "", false),
+            UserItem("m3", "Second question", emptyList()),
+            AssistantItem("m4", "Same answer\nContinued", "", false),
+            AssistantItem("m5", "Not a quote", "", false),
+            quote,
+            AssistantItem("m9", "Same answer\nContinued", "", false),
+        )
+        val choices = quoteReviewCandidates(quote, items)
+        assertEquals(listOf("m4", "m2"), choices.map { it.reply.key })
+        assertEquals(listOf("Second question", "First question"), choices.map { it.question })
+        assertEquals(emptyList<ReplyReviewCandidate>(), quoteReviewCandidates(quote, items.filterNot { it == quote }))
+    }
+}

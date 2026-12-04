@@ -1,0 +1,275 @@
+package me.zerot2.talaria.notify
+
+import me.zerot2.talaria.security.notificationWords
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import me.zerot2.talaria.auth.DashboardsState
+import android.Manifest
+import android.net.Uri
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import me.zerot2.talaria.R
+import android.content.BroadcastReceiver
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
+import kotlinx.coroutines.launch
+import me.zerot2.talaria.TalariaApplication
+import me.zerot2.talaria.auth.HermesException
+import me.zerot2.talaria.chat.ApprovalRequest
+import me.zerot2.talaria.chat.ChatApi
+import me.zerot2.talaria.chat.PendingRequest
+import me.zerot2.talaria.integration.shortcutId
+import me.zerot2.talaria.integration.LaunchExtras
+import me.zerot2.talaria.integration.internalChatComponent
+
+/** Notifications about chats. Tapping one opens its chat. */
+object ChatNotifications {
+    const val EXTRA_CHAT = LaunchExtras.CHAT
+    const val EXTRA_TITLE = LaunchExtras.TITLE
+
+    /** The Hermes profile the chat belongs to, when it is not the one in use: a bot's own chat. */
+    const val EXTRA_PROFILE = LaunchExtras.PROFILE
+
+    /** True when [EXTRA_CHAT] names a group chat's room and not a chat. */
+    const val EXTRA_ROOM = LaunchExtras.ROOM
+
+    /** The saved dashboard the chat is on. */
+    const val EXTRA_DASHBOARD = LaunchExtras.DASHBOARD
+
+    const val CHANNEL_REPLIES = "replies"
+    const val CHANNEL_WATCHING = "watching"
+
+    /** Emphasis, heading and code marks, which a notification would show literally. */
+    private val MARKDOWN_MARKS = Regex("""[*_`]+|^#+\s*""", RegexOption.MULTILINE)
+
+    /** Creates the notification channels. Safe to call at every app start. */
+    fun createChannels(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_REPLIES, context.getString(R.string.notify_channel_replies), NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_WATCHING, context.getString(R.string.notify_channel_watching), NotificationManager.IMPORTANCE_LOW),
+        )
+    }
+
+    /** A reply's text as a notification can show it: without Markdown marks, cut to a few lines. Null when nothing is left. */
+    fun plain(text: String?): String? =
+        text?.removePrefix("…")?.replace(MARKDOWN_MARKS, "")?.trim()?.take(400)?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Tells the user about chat [chatId]. One notification per chat: a later one replaces the earlier.
+     *
+     * It is drawn as a message of a conversation, tied to the chat's shortcut, so that Android
+     * files it with conversations. On a locked screen it says only that there is a reply, unless
+     * the user lets notifications show their content there.
+     *
+     * @param dashboard the id of the saved dashboard the chat is on
+     * @param room [chatId] names a group chat's room
+     */
+    fun post(context: Context, dashboard: String, chatId: String, title: String, text: String, profile: String? = null, room: Boolean = false, actionProfile: String? = profile) {
+        val owner = (context.applicationContext as? TalariaApplication)?.container?.dashboards?.byId(dashboard)
+        val boundProfile = if (room) "" else actionProfile ?: owner?.session?.profile.orEmpty()
+        val tag = notificationTag(dashboard, chatId, boundProfile, room)
+        val builder = base(context, dashboard, chatId, title, text, boundProfile, room) ?: return
+        // With the app lock on, a notification opens the app, and so the lock: it has no button that acts past it.
+        if (!room && !locks(context)) {
+            val reply = ReplyWatchService.replyIntent(context, dashboard, chatId, title, boundProfile)
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_ONE_SHOT or
+                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+            val label = context.getString(R.string.notification_reply)
+            builder.addAction(NotificationCompat.Action.Builder(0, label,
+                PendingIntent.getForegroundService(context, 0, reply, flags))
+                .addRemoteInput(RemoteInput.Builder(KEY_ANSWER).setLabel(label).build())
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                .setAuthenticationRequired(true)
+                .build())
+
+            builder.addAction(
+                0, context.getString(R.string.notify_action_read),
+                PendingIntent.getBroadcast(
+                    context, 0,
+                    Intent(context, NotificationActionReceiver::class.java).setAction(NotificationActionReceiver.ACTION_READ).addCategory(tag)
+                        .putExtra(EXTRA_DASHBOARD, dashboard).putExtra(EXTRA_CHAT, chatId).putExtra(EXTRA_PROFILE, boundProfile),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+        }
+        show(context, tag, builder)
+    }
+
+    /**
+     * Tells the user that the agent waits for [request] in chat [chatId], and lets them answer
+     * from the notification where that is safe: see [offerFor].
+     */
+    fun postRequest(context: Context, dashboard: String, chatId: String, title: String, profile: String?, request: PendingRequest) {
+        val offer = offerFor(request, canRequireUnlock = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+        val text = listOf(context.getString(R.string.notify_needs_answer), offer.body).filter { it.isNotBlank() }.joinToString("\n")
+        val builder = base(context, dashboard, chatId, title, text, profile, room = false) ?: return
+        fun answer(code: Int, mutable: Boolean, choice: String?) = PendingIntent.getForegroundService(
+            context, code,
+            ReplyWatchService.answerIntent(context, dashboard, chatId, title, profile, request.mark(), choice),
+            // A typed answer is added to the intent by the system, which a frozen one would not allow.
+            PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE,
+        )
+        when (offer.takeUnless { locks(context) } ?: RequestOffer.OpenOnly("")) {
+            is RequestOffer.Choices -> (offer as RequestOffer.Choices).choices.forEachIndexed { index, choice ->
+                val label = when (choice) {
+                    "once" -> context.getString(R.string.approval_once)
+                    "deny" -> context.getString(R.string.approval_deny)
+                    else -> choice
+                }
+                builder.addAction(
+                    NotificationCompat.Action.Builder(0, label, answer(index, mutable = false, choice))
+                        // Allowing a command is not for whoever picks up a locked phone.
+                        .setAuthenticationRequired(request is ApprovalRequest && choice != "deny")
+                        .build(),
+                )
+            }
+            is RequestOffer.Text -> builder.addAction(
+                NotificationCompat.Action.Builder(0, context.getString(R.string.notify_action_answer), answer(0, mutable = true, choice = null))
+                    .addRemoteInput(RemoteInput.Builder(KEY_ANSWER).setLabel(context.getString(R.string.notify_action_answer)).build())
+                    .build(),
+            )
+            is RequestOffer.OpenOnly -> Unit
+        }
+        show(context, notificationTag(dashboard, chatId, profile, false), builder)
+    }
+
+    /** Replaces chat [chatId]'s notification with one line: what became of an answer given from it. */
+    fun postNote(context: Context, dashboard: String, chatId: String, title: String, text: String, profile: String?) {
+        show(context, notificationTag(dashboard, chatId, profile, false), base(context, dashboard, chatId, title, text, profile, room = false) ?: return)
+    }
+
+    internal fun notificationTag(dashboard: String, chatId: String, profile: String?, room: Boolean): String =
+        Uri.Builder().scheme("talaria-notification").authority("conversation").appendPath(dashboard)
+            .appendPath(if (room) "room" else "chat").appendPath(profile.orEmpty()).appendPath(chatId).build().toString()
+
+    fun cancel(context: Context, dashboard: String, chatId: String, profile: String?) =
+        context.getSystemService(NotificationManager::class.java).cancel(notificationTag(dashboard, chatId, profile, false), 0)
+
+    /** Takes away every notification about dashboard [dashboard]: it was signed out of, or removed. */
+    fun cancelAll(context: Context, dashboard: String) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val prefix = Uri.Builder().scheme("talaria-notification").authority("conversation").appendPath(dashboard).build().toString() + "/"
+        for (shown in manager.activeNotifications) {
+            // Older versions used the bare dashboard ID.
+            if (shown.tag == dashboard || shown.tag?.startsWith(prefix) == true) manager.cancel(shown.tag, shown.id)
+        }
+    }
+
+    /** Discard notifications and action grants issued under the previous privacy settings. */
+    fun privacyTightened(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        for (shown in manager.activeNotifications) {
+            if (shown.notification.channelId == CHANNEL_REPLIES) {
+                shown.notification.actions?.forEach { it.actionIntent?.cancel() }
+                manager.cancel(shown.tag, shown.id)
+            }
+        }
+        ReplyWatchService.refreshNotification(context)
+    }
+
+    /** Whether the app lock is on: its notifications then act on nothing by themselves. */
+    fun locks(context: Context): Boolean = (context.applicationContext as? TalariaApplication)?.container?.preferences?.appLock == true
+
+    /** What every notification about a chat has; null when the app may not notify. */
+    private fun base(context: Context, dashboard: String, chatId: String, title: String, text: String, profile: String?, room: Boolean): NotificationCompat.Builder? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return null
+        }
+        val open = PendingIntent.getActivity(
+            context, 0,
+            Intent().setComponent(internalChatComponent(context)).addCategory(notificationTag(dashboard, chatId, profile, room))
+                .putExtra(EXTRA_DASHBOARD, dashboard)
+                .putExtra(EXTRA_CHAT, chatId)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_PROFILE, profile)
+                .putExtra(EXTRA_ROOM, room)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val preferences = (context.applicationContext as? TalariaApplication)?.container?.preferences
+        val saved = (context.applicationContext as? TalariaApplication)?.container?.dashboards?.record(dashboard)?.name
+        // Behind the app lock, a notification names the dashboard and says there is something: no chat title, no word of the reply.
+        val hidden = preferences?.appLock == true && preferences.hideNotificationText
+        val (name, text) = notificationWords(
+            hide = hidden,
+            title = title.ifBlank { context.getString(R.string.app_name) },
+            text = text,
+            dashboardName = saved?.ifBlank { null } ?: context.getString(R.string.app_name),
+            generic = context.getString(if (text.startsWith(context.getString(R.string.notify_needs_answer))) R.string.notify_hidden_needs_answer else R.string.notify_hidden_reply),
+        )
+        val hermes = Person.Builder().setName(name).setBot(true).build()
+        val dashboards = (context.applicationContext as? TalariaApplication)?.container?.dashboards
+        // Chat shortcuts exist for the dashboard on screen only.
+        val scope = dashboards?.active?.takeIf { it.id == dashboard }?.session?.dataScope.orEmpty()
+        return NotificationCompat.Builder(context, CHANNEL_REPLIES)
+            // With several dashboards saved, a reply is never mistaken for another server's.
+            .apply { if (dashboards?.several == true) setSubText(dashboards.record(dashboard)?.name) }
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(name)
+            .setContentText(text)
+            .setStyle(NotificationCompat.MessagingStyle(Person.Builder().setName(context.getString(R.string.group_you)).build()).addMessage(text, System.currentTimeMillis(), hermes))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            // The chat's shortcut, where there is one: Android then treats this as that conversation's.
+            .apply { if (!hidden && !room && dashboards?.active?.session?.profile.orEmpty() == profile.orEmpty() && scope.isNotEmpty()) setShortcutId(shortcutId(scope, chatId)) }
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat.Builder(context, CHANNEL_REPLIES)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(context.getString(R.string.app_name))
+                    .setContentText(context.getString(R.string.notify_reply_done))
+                    .build(),
+            )
+            .setContentIntent(open)
+            .setAutoCancel(true)
+    }
+
+    private fun show(context: Context, tag: String, builder: NotificationCompat.Builder) =
+        context.getSystemService(NotificationManager::class.java).notify(tag, 0, builder.build())
+
+    /** Where the system puts an answer typed into a notification. */
+    const val KEY_ANSWER = "me.zerot2.talaria.answer"
+}
+
+/** The buttons on a notification that need no chat connection: "Mark as read". */
+class NotificationActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val chatId = intent.getStringExtra(ChatNotifications.EXTRA_CHAT) ?: return
+        if (intent.action != ACTION_READ || ChatNotifications.locks(context)) return
+        val profile = intent.getStringExtra(ChatNotifications.EXTRA_PROFILE)
+        val id = intent.getStringExtra(ChatNotifications.EXTRA_DASHBOARD) ?: return
+        ChatNotifications.cancel(context, id, chatId, profile)
+        if (intent.categories.isNullOrEmpty()) context.getSystemService(NotificationManager::class.java).cancel(id, chatId.hashCode())
+        val container = (context.applicationContext as TalariaApplication).container
+        // The receiver may be gone before the request is: the system is told to wait for it.
+        val pending = goAsync()
+        container.appScope.launch {
+            try {
+                withTimeoutOrNull(10_000) { container.dashboards.state.first { it !is DashboardsState.Loading } }
+                if (ChatNotifications.locks(context)) return@launch
+                val on = container.dashboards.byId(id) ?: return@launch
+                ChatApi(on.dashboard) { (profile ?: on.session.profile)?.ifEmpty { null } }.markRead(chatId)
+                on.seen.sawChat(if (profile != null) on.session.dataScope(profile) else on.session.dataScope, chatId)
+            } catch (_: HermesException) {
+                // Not reachable: the chat stays unread, which is where it was.
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_READ = "me.zerot2.talaria.MARK_READ"
+    }
+}

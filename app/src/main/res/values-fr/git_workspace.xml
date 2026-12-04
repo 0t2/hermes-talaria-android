@@ -1,0 +1,12 @@
+<resources>
+    <string name="git_workspace">Git</string>
+    <string name="git_repository_path">Racine du dépôt sur l’hôte du tableau de bord</string>
+    <string name="git_file_path">Chemin du fichier relatif à la racine du dépôt</string>
+    <string name="git_no_repository">Aucun dépôt Git à cet emplacement.</string>
+    <string name="git_status">État du dépôt</string>
+    <string name="git_diff">Voir les différences du fichier</string>
+    <string name="git_stage">Indexer un fichier</string>
+    <string name="git_commit">Créer un commit</string>
+    <string name="git_commit_scope">Hermes crée un commit avec les modifications indexées. Si l’index est vide, Hermes indexe toutes les modifications du dépôt et crée un commit. Le commit reste sur l’hôte du tableau de bord.</string>
+    <string name="git_commit_message">Message du commit</string>
+</resources>

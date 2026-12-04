@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    What a long press on the app's icon offers besides the recent chats, which are added while the app runs
+    (integration/ChatShortcuts.kt). The target package must be written out, and the debug build has another:
+    this file has a twin in app/src/debug/res/xml.
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new"
+        android:shortcutId="new_chat"
+        android:shortcutLongLabel="@string/chat_new"
+        android:shortcutShortLabel="@string/chat_new">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="talaria://new"
+            android:targetClass="me.zerot2.talaria.MainActivity"
+            android:targetPackage="me.zerot2.talaria.debug" />
+    </shortcut>
+    <!-- Chats the share sheet may offer directly: the shortcuts that carry this category. -->
+    <share-target android:targetClass="me.zerot2.talaria.integration.ShareActivity">
+        <data android:mimeType="*/*" />
+        <category android:name="me.zerot2.talaria.category.SHARE_TO_CHAT" />
+    </share-target>
+</shortcuts>

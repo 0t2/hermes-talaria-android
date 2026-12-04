@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_console">Hermes 主控台</string>
+    <string name="dashboard_console_command">指令</string>
+    <string name="dashboard_console_run">執行</string>
+    <string name="dashboard_console_confirm">確認指令</string>
+    <string name="dashboard_tui">Hermes 終端介面</string>
+    <string name="dashboard_terminal_failed">無法連線到 Dashboard 終端。</string>
+    <string name="chat_terminal_agent_access">開啟期間，這段對話的 Agent 可以讀取終端內容。</string>
+    <string name="chat_pane_sessions">開啟聊天列表</string>
+    <string name="attach_video_camera">錄製影片</string>
+    <string name="attach_video_preparing">正在處理影片…</string>
+    <string name="attach_video_failed">無法處理錄影。</string>
+    <string name="attach_video_slots">請先移除一個附件，再加入影片。</string>
+</resources>

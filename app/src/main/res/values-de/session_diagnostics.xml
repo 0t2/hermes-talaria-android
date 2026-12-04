@@ -1,0 +1,10 @@
+<resources>
+    <string name="action_refresh">Aktualisieren</string>
+    <string name="chat_context_details">Kontextaufschlüsselung</string>
+    <string name="chat_processes">Hintergrundprozesse</string>
+    <string name="chat_no_context">Hermes hat noch keine Kontextquellen gemeldet.</string>
+    <string name="chat_context_tokens">%1$s · Tokens: %2$d</string>
+    <string name="chat_context_source">%1$s · Geschätzte Tokens: %2$d · %3$s</string>
+    <string name="chat_no_processes">Keine Hintergrundprozesse für diesen Chat.</string>
+    <string name="chat_terminate">Prozess beenden</string>
+</resources>

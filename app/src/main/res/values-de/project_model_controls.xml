@@ -1,0 +1,19 @@
+<resources>
+    <string name="project_folder_add">Projektordner hinzufügen</string>
+    <string name="project_folder_remove">Projektordner entfernen</string>
+    <string name="project_folder_primary">Primären Ordner auswählen</string>
+    <string name="project_primary">Als primär festlegen</string>
+    <string name="project_folder_path">Ordnerpfad auf dem Host</string>
+    <string name="project_archive">Projekt archivieren oder wiederherstellen</string>
+    <string name="project_restore">Aus Archiv wiederherstellen</string>
+    <string name="project_set_active">Aktives Projekt festlegen oder abwählen</string>
+    <string name="project_active_optional">Projekt-ID (leer lassen, um die Auswahl aufzuheben)</string>
+    <string name="model_search">Hugging Face durchsuchen</string>
+    <string name="model_search_term">Suchbegriffe</string>
+    <string name="model_files">Repository-Dateien durchsuchen</string>
+    <string name="model_repository">Hugging-Face-Repository (Inhaber/Name)</string>
+    <string name="model_download_selected">Ausgewählte Modelldateien herunterladen</string>
+    <string name="model_paths">Repository-Pfade in Shard-Reihenfolge, einer pro Zeile</string>
+    <string name="model_sideload">GGUF vom Host importieren</string>
+    <string name="model_host_path">Absoluter Pfad zur GGUF-Datei auf dem Host</string>
+</resources>

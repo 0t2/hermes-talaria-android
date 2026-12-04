@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="batch_skipped">건너뜀으로 저장했습니다</string>
+    <string name="batch_saved">답변을 저장했습니다</string>
+    <string name="batch_skip_one">이 질문 건너뛰기</string>
+    <string name="batch_save_one">이 답변 저장</string>
+    <string name="detail_plugin">플러그인 카드</string>
+    <string name="detail_reference">참조 모델 출력</string>
+    <string name="detail_side_question">별도 질문 답변 완료</string>
+    <string name="detail_preview">미리보기 재시작 결과</string>
+    <string name="detail_background">백그라운드 작업 결과</string>
+    <string name="detail_plugin_id">플러그인 %1$s · 카드 %2$s</string>
+    <string name="detail_directive">지시: %1$s</string>
+    <string name="detail_attribute">%1$s: %2$s</string>
+    <string name="detail_slot">참조 %1$d</string>
+    <string name="detail_slots">참조 %1$d/%2$d</string>
+    <string name="detail_slot_count">참조 수: %1$d</string>
+    <string name="detail_task_id">작업: %1$s</string>
+    <string name="detail_question">질문: %1$s</string>
+    <string name="detail_risk">도구 출력 위험</string>
+    <string name="detail_call_id">도구 호출: %1$s</string>
+    <string name="detail_risk_level">위험 수준: %1$s</string>
+    <string name="detail_redacted">출력의 민감 정보 가림</string>
+    <string name="detail_unredacted">출력의 민감 정보 표시</string>
+</resources>

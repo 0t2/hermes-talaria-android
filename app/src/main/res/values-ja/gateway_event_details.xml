@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="batch_skipped">スキップ済みとして保存しました</string>
+    <string name="batch_saved">回答を保存しました</string>
+    <string name="batch_skip_one">この質問をスキップ</string>
+    <string name="batch_save_one">この回答を保存</string>
+    <string name="detail_plugin">プラグインカード</string>
+    <string name="detail_reference">参照モデルの出力</string>
+    <string name="detail_side_question">別の質問への回答</string>
+    <string name="detail_preview">プレビューの再起動結果</string>
+    <string name="detail_background">バックグラウンドタスクの結果</string>
+    <string name="detail_plugin_id">プラグイン %1$s · カード %2$s</string>
+    <string name="detail_directive">指示：%1$s</string>
+    <string name="detail_attribute">%1$s：%2$s</string>
+    <string name="detail_slot">参照 %1$d</string>
+    <string name="detail_slots">参照 %1$d / %2$d</string>
+    <string name="detail_slot_count">参照数：%1$d</string>
+    <string name="detail_task_id">タスク：%1$s</string>
+    <string name="detail_question">質問：%1$s</string>
+    <string name="detail_risk">ツール出力のリスク</string>
+    <string name="detail_call_id">ツール呼び出し：%1$s</string>
+    <string name="detail_risk_level">リスクレベル：%1$s</string>
+    <string name="detail_redacted">出力の機密情報を非表示</string>
+    <string name="detail_unredacted">出力の機密情報を表示</string>
+</resources>

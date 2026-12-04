@@ -1,0 +1,328 @@
+package me.zerot2.talaria.ui.bots
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import me.zerot2.talaria.R
+import me.zerot2.talaria.bots.BotNameNotSaved
+import me.zerot2.talaria.bots.botIdFrom
+import me.zerot2.talaria.bots.isValidBotId
+import me.zerot2.talaria.ui.ModelSheet
+import me.zerot2.talaria.ui.components.AppListItem
+import me.zerot2.talaria.ui.components.BackBar
+import me.zerot2.talaria.ui.components.ModelRows
+import me.zerot2.talaria.ui.components.SettingsRow
+import me.zerot2.talaria.ui.components.SettingsCard
+import me.zerot2.talaria.ui.components.SettingsGroup
+import me.zerot2.talaria.ui.components.BotAvatar
+import me.zerot2.talaria.ui.management.ProfileImagePicker
+import me.zerot2.talaria.ui.errorText
+import me.zerot2.talaria.ui.theme.Spacing
+
+/**
+ * Makes a bot, or manages one: its name, who it is told to be, its model, and the pages about
+ * what it can do. A bot is a Hermes profile, and deleting one deletes that profile on the host.
+ *
+ * @param onProfilePage opens one of the profile pages (capabilities, providers, helper models, about) for this bot
+ * @param onGone the bot was made or deleted
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BotManageScreen(viewModel: BotManageViewModel, onProfilePage: (BotPage) -> Unit, onGone: () -> Unit, onBack: () -> Unit) {
+    LaunchedEffect(viewModel.finished) { if (viewModel.finished) onGone() }
+    val profile = viewModel.profile
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var editingSoul by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshDefaultModel() }
+    Scaffold(topBar = { BackBar(stringResource(if (profile == null) R.string.bot_new else R.string.bot_details), onBack) }) { innerPadding ->
+        Column(Modifier.padding(innerPadding).verticalScroll(rememberScrollState())) {
+            if (profile == null) {
+                NewBotForm(viewModel)
+                return@Column
+            }
+            BotProfileHeader(viewModel, profile, onRename = { renaming = true })
+            val model = viewModel.defaultModel
+            val soul = viewModel.soul
+            // The same groups, in the same order, as the Settings tab shows for the profile in use.
+            SettingsGroup(stringResource(R.string.profile_title)) {
+                SettingsRow(
+                    title = stringResource(R.string.bot_personality),
+                    summary = when {
+                        soul == null -> stringResource(if (viewModel.busy) R.string.bot_setting_loading else R.string.bot_soul_read_failed)
+                        else -> soul.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: stringResource(R.string.bot_personality_empty)
+                    },
+                    summaryMaxLines = 2,
+                    enabled = !viewModel.busy,
+                    onClick = { viewModel.editSoul { editingSoul = true } },
+                )
+                SettingsRow(stringResource(R.string.about_profile_title), summary = stringResource(R.string.about_profile_row)) { onProfilePage(BotPage.About) }
+            }
+            SettingsGroup(stringResource(R.string.settings_models)) {
+                ModelRows(
+                    defaultModel = when {
+                        model == null -> stringResource(R.string.bot_setting_loading)
+                        model.isFailure -> stringResource(R.string.bot_model_read_failed)
+                        else -> model.getOrThrow().ifBlank { stringResource(R.string.providers_not_set) }
+                    },
+                    helperModels = stringResource(R.string.aux_about_row),
+                    onDefaultModel = { viewModel.openModelPicker() },
+                    onProviders = { onProfilePage(BotPage.Providers) },
+                    onHelperModels = { onProfilePage(BotPage.HelperModels) },
+                )
+            }
+            SettingsGroup(stringResource(R.string.settings_tools)) {
+                SettingsRow(stringResource(R.string.caps_title), summary = stringResource(R.string.caps_about)) { onProfilePage(BotPage.Capabilities) }
+                SettingsRow(stringResource(R.string.native_display), summary = stringResource(R.string.manage_about_display)) { onProfilePage(BotPage.Display) }
+            }
+            // The default profile is Hermes itself, and cannot be deleted.
+            if (profile != "default") {
+                SettingsCard(Modifier.padding(top = Spacing.extraLarge)) {
+                    AppListItem(
+                        modifier = Modifier.clickable(enabled = !viewModel.busy) { deleting = true },
+                        headlineContent = { Text(stringResource(R.string.bot_delete), color = MaterialTheme.colorScheme.error) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(Spacing.extraLarge))
+            if (viewModel.busy) CircularProgressIndicator(Modifier.padding(Spacing.large))
+        }
+    }
+    if (renaming) {
+        var name by rememberSaveable { mutableStateOf(viewModel.title) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text(stringResource(R.string.bot_edit_name)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+                    OutlinedTextField(name, { name = it.take(60) }, singleLine = true)
+                    Text(stringResource(R.string.bot_rename_about), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        renaming = false
+                        viewModel.rename(name)
+                    },
+                    enabled = name.isNotBlank(),
+                ) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+    if (editingSoul) {
+        var text by rememberSaveable { mutableStateOf(viewModel.soul.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { editingSoul = false },
+            title = { Text(stringResource(R.string.about_soul)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+                    // A slip here changes how the bot behaves in every chat: said before it is saved.
+                    Text(stringResource(R.string.bot_soul_about), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 360.dp), minLines = 6)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        editingSoul = false
+                        viewModel.saveSoul(text)
+                    },
+                    enabled = text != viewModel.soul,
+                ) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = { TextButton(onClick = { editingSoul = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+    if (deleting && profile != null) {
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text(stringResource(R.string.bot_delete_title, viewModel.title)) },
+            text = { Text(stringResource(R.string.bot_delete_body, profile)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleting = false
+                        viewModel.delete()
+                    },
+                ) { Text(stringResource(R.string.bot_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+    viewModel.picker?.let { picker ->
+        ModelSheet(
+            title = stringResource(R.string.model_title_default),
+            state = picker,
+            onApply = viewModel::pickModel,
+            onCancelConfirm = viewModel::cancelModelConfirm,
+            onRetry = { viewModel.openModelPicker(refresh = true) },
+            onDismiss = viewModel::closeModelPicker,
+            onReasoning = viewModel::pickReasoning,
+            onSpeed = viewModel::pickSpeed,
+            onAddKey = {
+                viewModel.closeModelPicker()
+                onProfilePage(BotPage.Providers)
+            },
+        )
+    }
+    viewModel.error?.let { error ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissError,
+            text = { Text(if (error is BotNameNotSaved) stringResource(R.string.bot_name_not_saved) else errorText(error)) },
+            confirmButton = { TextButton(onClick = viewModel::dismissError) { Text(stringResource(R.string.action_ok)) } },
+        )
+    }
+}
+
+@Composable
+private fun BotProfileHeader(viewModel: BotManageViewModel, profile: String, onRename: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val name = viewModel.title.ifBlank { profile }
+    val changePicture = stringResource(R.string.bot_change_avatar)
+    ProfileImagePicker(set = viewModel::setAvatar, trigger = { choose ->
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.extraLarge, vertical = Spacing.medium),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.large),
+        ) {
+            Box(
+                Modifier.size(80.dp).clickable(enabled = !viewModel.busy, role = Role.Button, onClick = choose)
+                    .semantics { contentDescription = changePicture },
+            ) {
+                BotAvatar(profile, "", name, 80.dp, image = viewModel.avatar, textStyle = MaterialTheme.typography.headlineMedium)
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomEnd).size(28.dp),
+                    shape = CircleShape,
+                    color = colors.primary,
+                    contentColor = colors.onPrimary,
+                    border = BorderStroke(2.dp, colors.surface),
+                ) {
+                    Icon(painterResource(R.drawable.ic_camera), null, Modifier.padding(6.dp))
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                val editName = stringResource(R.string.bot_edit_name)
+                Row(
+                    Modifier.clickable(enabled = !viewModel.busy, role = Role.Button, onClickLabel = editName, onClick = onRename)
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+                ) {
+                    Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    EditIcon(!viewModel.busy)
+                }
+                Text(stringResource(R.string.bot_profile_id_value, profile), style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant)
+                FlowRow {
+                    TextButton(onClick = choose, enabled = !viewModel.busy) { Text(changePicture) }
+                    if (viewModel.avatar != null) TextButton(onClick = { viewModel.setAvatar(null) }, enabled = !viewModel.busy) {
+                        Text(stringResource(R.string.bot_remove_avatar))
+                    }
+                }
+            }
+        }
+    })
+}
+
+@Composable
+private fun EditIcon(enabled: Boolean = true) {
+    Icon(painterResource(R.drawable.ic_edit), null, Modifier.size(18.dp),
+        tint = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.38f))
+}
+
+/** The pages about a profile that a bot's page leads to. */
+enum class BotPage { Display, Capabilities, Providers, HelperModels, About }
+
+/** A new bot: what it is called, and who it is told to be. Its profile id is made from its name and shown before it is made. */
+@Composable
+private fun NewBotForm(viewModel: BotManageViewModel) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var id by rememberSaveable { mutableStateOf("") }
+    var idTyped by rememberSaveable { mutableStateOf(false) }
+    var soul by rememberSaveable { mutableStateOf("") }
+    Column(Modifier.padding(Spacing.large), verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+        Text(stringResource(R.string.bot_new_about), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(
+            value = name,
+            onValueChange = {
+                name = it.take(60)
+                if (!idTyped) id = botIdFrom(it)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(stringResource(R.string.dashboards_name)) },
+        )
+        OutlinedTextField(
+            value = id,
+            onValueChange = {
+                id = it.lowercase().take(64)
+                idTyped = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            isError = id.isNotEmpty() && !isValidBotId(id),
+            label = { Text(stringResource(R.string.bot_id)) },
+            supportingText = { Text(stringResource(R.string.bot_id_help)) },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+        )
+        OutlinedTextField(
+            value = soul,
+            onValueChange = { soul = it },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
+            minLines = 5,
+            label = { Text(stringResource(R.string.about_soul)) },
+            supportingText = { Text(stringResource(R.string.bot_new_soul_help)) },
+        )
+        Button(onClick = { viewModel.create(id, name, soul) }, enabled = isValidBotId(id) && !viewModel.busy, modifier = Modifier.fillMaxWidth()) {
+            if (viewModel.busy) CircularProgressIndicator(Modifier.padding(2.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.bot_create))
+        }
+    }
+}

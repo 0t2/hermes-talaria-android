@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_categories">Catégories de discussion</string>
+    <string name="chat_category_move">Classer dans une catégorie</string>
+    <string name="chat_category_none">Sans catégorie</string>
+    <string name="chat_category_new">Nouvelle catégorie</string>
+    <string name="chat_category_rename">Renommer la catégorie</string>
+    <string name="chat_category_name">Nom de la catégorie</string>
+    <string name="chat_category_duplicate">Une catégorie porte déjà ce nom.</string>
+    <string name="chat_category_delete">Supprimer la catégorie</string>
+    <string name="chat_category_delete_body">Supprimer « %1$s » et ses affectations ? Les discussions restent dans Hermes.</string>
+    <string name="chat_category_up">Monter</string>
+    <string name="chat_category_down">Descendre</string>
+    <string name="chat_category_empty">Appuyez longuement sur une discussion pour l’ajouter ici.</string>
+    <string name="chat_category_unavailable">Cette discussion est indisponible.</string>
+    <string name="web_preview_click_review">Cliquer sur « %1$s » dans cet aperçu ?</string>
+    <string name="web_preview_click_confirm">Cliquer sur l’élément</string>
+    <string name="attach_files_preparing">Préparation des pièces jointes…</string>
+    <string name="attach_slots_full">Retirez une pièce jointe pour libérer de la place.</string>
+    <string name="web_preview_type_review">Saisir du texte dans « %1$s » ?</string>
+    <string name="web_preview_type_submit_review">Saisir du texte dans « %1$s » et déclencher l’événement d’envoi du formulaire ?</string>
+    <string name="web_preview_press_review">Envoyer une touche à « %1$s » ?</string>
+</resources>

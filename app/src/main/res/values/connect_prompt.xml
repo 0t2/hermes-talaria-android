@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What "Need help connecting?" asks Hermes to do. Keep `hermes dashboard` and `tailscale serve` as written. -->
+<resources>
+    <string name="connect_prompt_intro">I want to connect Talaria, an Android app, to your Hermes web dashboard (`hermes dashboard`). Please set the dashboard up as described below. Ask me before anything that needs my password or changes system settings, and when you are done, tell me what you changed.</string>
+    <string name="connect_prompt_start">Start the dashboard, and make it start again on its own when this computer restarts.</string>
+    <string name="connect_prompt_running">The dashboard should already be running. Check that it is, and that it starts again on its own when this computer restarts.</string>
+    <string name="connect_prompt_new_login">Turn on username and password sign-in for the dashboard. Tell me the username, and let me choose the password myself.</string>
+    <string name="connect_prompt_has_login">The dashboard already has a username and password. Leave sign-in as it is.</string>
+    <string name="connect_prompt_keep_sign_in">Never turn sign-in off, and never run the dashboard without it, not even to test.</string>
+    <string name="connect_prompt_secret">Set a fixed signing secret for sessions, so that I stay signed in when the dashboard restarts.</string>
+    <string name="connect_prompt_tailscale">My phone reaches this computer over Tailscale. Make the dashboard reachable on the tailnet only: on this computer\'s Tailscale address, or through `tailscale serve` for an https address.</string>
+    <string name="connect_prompt_wifi">My phone is on the same Wi-Fi as this computer. Make the dashboard listen on this computer\'s address on that network, and do not forward the port on the router.</string>
+    <string name="connect_prompt_https">I have an https address of my own for it, through a reverse proxy or a tunnel I control. Tell me which local address and port to point it at.</string>
+    <string name="connect_prompt_no_internet">Do not open the dashboard\'s port to the internet.</string>
+    <string name="connect_prompt_check">Check that the address answers from the network the phone will use, not only on this computer.</string>
+    <string name="connect_prompt_report">When it works, give me the dashboard\'s address and the username, and this link with both filled in and percent-encoded, to open on the phone:</string>
+    <string name="connect_prompt_no_password">Do not put the password in the link. I will type it in the app.</string>
+    <string name="connect_prompt_qr">Also show that same link as a QR code, as an image or drawn in the terminal, so I can scan it with Scan a code in the app.</string>
+</resources>

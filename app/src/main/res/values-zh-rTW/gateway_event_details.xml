@@ -1,0 +1,24 @@
+<resources>
+    <string name="batch_skipped">已儲存為略過</string>
+    <string name="batch_saved">已儲存回答</string>
+    <string name="batch_skip_one">略過這一題</string>
+    <string name="batch_save_one">儲存這題回答</string>
+    <string name="detail_plugin">外掛卡片</string>
+    <string name="detail_reference">參考模型輸出</string>
+    <string name="detail_side_question">附帶問題回覆</string>
+    <string name="detail_preview">預覽重新啟動結果</string>
+    <string name="detail_background">背景任務結果</string>
+    <string name="detail_plugin_id">外掛 %1$s · 卡片 %2$s</string>
+    <string name="detail_directive">指令名稱：%1$s</string>
+    <string name="detail_attribute">%1$s：%2$s</string>
+    <string name="detail_slot">第 %1$d 個參考結果</string>
+    <string name="detail_slots">參考結果 %1$d／%2$d</string>
+    <string name="detail_slot_count">共 %1$d 個參考結果</string>
+    <string name="detail_task_id">任務：%1$s</string>
+    <string name="detail_question">原問題：%1$s</string>
+    <string name="detail_risk">工具輸出風險</string>
+    <string name="detail_call_id">工具呼叫：%1$s</string>
+    <string name="detail_risk_level">風險等級：%1$s</string>
+    <string name="detail_redacted">輸出已遮蔽</string>
+    <string name="detail_unredacted">輸出未遮蔽</string>
+</resources>

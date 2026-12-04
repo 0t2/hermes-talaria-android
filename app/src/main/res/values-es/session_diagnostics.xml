@@ -1,0 +1,10 @@
+<resources>
+    <string name="action_refresh">Actualizar</string>
+    <string name="chat_context_details">Desglose del contexto</string>
+    <string name="chat_processes">Procesos en segundo plano</string>
+    <string name="chat_no_context">Hermes aún no ha indicado ninguna fuente de contexto.</string>
+    <string name="chat_context_tokens">%1$s · Tokens: %2$d</string>
+    <string name="chat_context_source">%1$s · Tokens estimados: %2$d · %3$s</string>
+    <string name="chat_no_processes">No hay procesos en segundo plano para este chat.</string>
+    <string name="chat_terminate">Finalizar proceso</string>
+</resources>

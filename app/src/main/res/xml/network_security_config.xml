@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plain http is allowed here because a dashboard on this device, on the home network or on a
+  tailnet is usually served that way. Which hosts may really be reached without TLS is decided
+  by the app itself, in net/ServerAddress.kt: anything that is not local by nature must use https.
+  Certificates: only the system's own are trusted, as Android does by default.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

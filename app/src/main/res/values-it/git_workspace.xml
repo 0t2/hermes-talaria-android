@@ -1,0 +1,12 @@
+<resources>
+    <string name="git_workspace">Git</string>
+    <string name="git_repository_path">Radice del repository sull’host della dashboard</string>
+    <string name="git_file_path">Percorso del file relativo alla radice del repository</string>
+    <string name="git_no_repository">Nessun repository Git in questo percorso.</string>
+    <string name="git_status">Stato del repository</string>
+    <string name="git_diff">Visualizza differenze del file</string>
+    <string name="git_stage">Aggiungi file all’area di staging</string>
+    <string name="git_commit">Crea commit delle modifiche</string>
+    <string name="git_commit_scope">Hermes crea un commit con le modifiche nell’area di staging. Se l’area è vuota, include tutte le modifiche del repository. Il commit resta sull’host della dashboard.</string>
+    <string name="git_commit_message">Messaggio di commit</string>
+</resources>

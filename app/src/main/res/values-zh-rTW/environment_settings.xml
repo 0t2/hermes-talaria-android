@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="environment_settings">環境變數</string>
+    <string name="environment_switch">允許編輯環境變數</string>
+    <string name="environment_switch_summary">讀取及變更這台 Hermes 主機的環境變數。</string>
+    <string name="environment_https">請使用 HTTPS 的 Dashboard 位址。若透過 Tailscale 連線，可以使用 Tailscale Serve 提供的 HTTPS 位址。</string>
+    <string name="environment_destination">%1$s  •  Profile %2$s</string>
+    <string name="environment_enable">啟用環境變數編輯</string>
+    <string name="environment_risk">環境變數可能包含 API 金鑰和權杖。變更可能使模型、聊天平台或其他整合失效。變更會套用到遠端主機。</string>
+    <string name="environment_add">新增變數</string>
+    <string name="environment_search">搜尋變數</string>
+    <string name="environment_empty">沒有符合的變數</string>
+    <string name="environment_masked">已設定 • ••••••</string>
+    <string name="environment_blank">空值</string>
+    <string name="environment_unset">未設定</string>
+    <string name="environment_name">變數名稱</string>
+    <string name="environment_name_help">使用 A–Z、0–9 和底線，開頭須為英文字母或底線。</string>
+    <string name="environment_value">變數值</string>
+    <string name="environment_value_invalid">請輸入單行內容。</string>
+    <string name="environment_value_mask">請輸入完整值。</string>
+    <string name="environment_case_collision">已有大小寫不同的同名變數，請從清單開啟後編輯。</string>
+    <string name="environment_confirm_save">要儲存 %1$s 嗎？</string>
+    <string name="environment_confirm_remove">要移除 %1$s 嗎？</string>
+    <string name="environment_writing_blank">這會寫入空值。</string>
+    <string name="environment_reveal">顯示原值</string>
+    <string name="environment_saved">已儲存到 Hermes。</string>
+    <string name="environment_removed">已從 Hermes 移除。</string>
+    <string name="environment_missing">Hermes 找不到這個變數或 API 路徑。</string>
+    <string name="environment_failed">Hermes 無法完成這項請求。</string>
+    <string name="environment_write_uncertain">無法確認變更結果。請查看最新清單再決定是否重試。</string>
+</resources>

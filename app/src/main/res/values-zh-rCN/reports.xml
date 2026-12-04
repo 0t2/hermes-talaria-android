@@ -1,0 +1,9 @@
+<resources>
+    <string name="notification_reply">回复</string>
+    <string name="notification_reply_unconfirmed">无法确认是否送达，请打开聊天查看。</string>
+    <string name="report_more">显示完整报告</string>
+    <string name="report_less">收起报告</string>
+    <string name="reports_expanded_by_default">默认展开计划报告</string>
+    <string name="question_timeout">提问等待时间（秒）</string>
+    <string name="question_timeout_help">输入 0 表示无限期等待。</string>
+</resources>

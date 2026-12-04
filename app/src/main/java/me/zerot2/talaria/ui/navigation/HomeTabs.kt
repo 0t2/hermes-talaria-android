@@ -1,0 +1,238 @@
+package me.zerot2.talaria.ui.navigation
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.ripple
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.NavigationRailDefaults
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.ui.graphics.Color
+import me.zerot2.talaria.ui.theme.look
+import me.zerot2.talaria.ui.theme.LocalAppearance
+import me.zerot2.talaria.ui.theme.AppAppearance
+import me.zerot2.talaria.ui.theme.ClassicFinish
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import me.zerot2.talaria.R
+import me.zerot2.talaria.ui.AccountRoute
+import me.zerot2.talaria.ui.BoardRoute
+import me.zerot2.talaria.ui.BotsRoute
+import me.zerot2.talaria.ui.ChatsRoute
+
+/** The top-level screens of a signed-in dashboard, in the order they are shown. */
+internal enum class HomeTab(@StringRes val label: Int, @DrawableRes val icon: Int, val route: Any, @StringRes val shortLabel: Int = label) {
+    Chats(R.string.tab_chats, R.drawable.ic_chat, ChatsRoute, R.string.nav_short_chats),
+    Bots(R.string.bots_title, R.drawable.ic_bot, BotsRoute),
+    Board(R.string.board_title, R.drawable.ic_board, BoardRoute),
+    Settings(R.string.tab_settings, R.drawable.ic_settings, AccountRoute, R.string.nav_short_settings),
+}
+
+@Composable
+private fun HomeTabIcon(tab: HomeTab) {
+    Icon(painterResource(tab.icon), contentDescription = null)
+}
+
+/** Prefer the full name, switching to the local short name when it would wrap in the tab. */
+@Composable
+private fun HomeTabLabel(tab: HomeTab, labelStyle: TextStyle = LocalTextStyle.current) {
+    val name = stringResource(tab.label)
+    val compact = stringResource(tab.shortLabel)
+    val style = labelStyle.copy(textAlign = TextAlign.Center)
+    if (compact == name) {
+        Text(name, style = style)
+    } else {
+        val measurer = rememberTextMeasurer()
+        BoxWithConstraints {
+            val fits = measurer.measure(name, style, softWrap = false).size.width <= constraints.maxWidth
+            Text(
+                if (fits) name else compact,
+                modifier = if (fits) Modifier else Modifier.semantics { contentDescription = name },
+                style = style,
+            )
+        }
+    }
+}
+
+/** The bottom bar's height without the system's navigation area: room for an icon in its pill, and no label. */
+private val TabBarHeight = 56.dp
+
+/** One tab of the bottom bar: its icon, in a pill while it is the tab shown. Its name is what is read out. */
+@Composable
+private fun TabButton(tab: HomeTab, selected: Boolean, pill: Color, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+    val name = stringResource(tab.label)
+    val fill by animateColorAsState(if (selected) pill else Color.Transparent, label = "tab")
+    Box(
+        modifier
+            .fillMaxHeight()
+            .selectable(
+                selected = selected, role = Role.Tab, onClick = onClick,
+                interactionSource = null, indication = ripple(bounded = false, radius = 32.dp),
+            )
+            .semantics { contentDescription = name },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(width = 64.dp, height = 40.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(tab.icon), contentDescription = null, tint = tint)
+        }
+    }
+}
+
+/** Counts taps on the tab already on screen; a list goes back to its top on each one. */
+internal class TabReselect {
+    var count by mutableIntStateOf(0)
+}
+
+internal val LocalTabReselect = compositionLocalOf<TabReselect?> { null }
+
+/** The minimal interface is on: the top-level screens are shown without the tabs. */
+internal val LocalMinimalMode = compositionLocalOf { false }
+
+/** The interface or the tab it opens on was changed in Settings, and is put in place on leaving them. */
+internal val LocalInterfacePending = compositionLocalOf { false }
+
+/** The tabs turned off in Settings; they are left out of the bar and the rail. */
+internal val LocalHiddenTabs = compositionLocalOf<Set<HomeTab>> { emptySet() }
+
+/**
+ * A top-level screen with the tabs: along the bottom of a narrow window, down the side of a wide one.
+ *
+ * @param bare the screen alone, without the tabs, as every one is in the minimal interface
+ */
+@Composable
+internal fun HomeFrame(current: HomeTab, onSelect: (HomeTab) -> Unit, bare: Boolean = false, content: @Composable () -> Unit) {
+    @Suppress("NAME_SHADOWING") val bare = bare || LocalMinimalMode.current
+    val plain = LocalAppearance.current.look?.tabPill == false
+    val classic = LocalAppearance.current == AppAppearance.Classic
+    val accent = MaterialTheme.colorScheme.primary
+    val reselect = remember(current) { TabReselect() }
+    val hidden = LocalHiddenTabs.current
+    val shown = HomeTab.entries.filter { it !in hidden || it == current }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val rail = maxWidth >= 600.dp
+        // [content] is called from one place whichever way the tabs are drawn: what a screen
+        // remembers and saves then survives a change of width, as on turning the phone.
+        Row(Modifier.fillMaxSize()) {
+            AnimatedVisibility(rail && !bare) {
+                NavigationRail(containerColor = if (classic) MaterialTheme.colorScheme.surface else NavigationRailDefaults.ContainerColor) {
+                    for (tab in shown) {
+                        NavigationRailItem(
+                            selected = tab == current,
+                            onClick = { if (tab != current) onSelect(tab) else reselect.count++ },
+                            icon = { HomeTabIcon(tab) },
+                            label = { HomeTabLabel(tab) },
+                            colors = if (classic) {
+                                NavigationRailItemDefaults.colors(
+                                    indicatorColor = ClassicFinish.controlFill,
+                                    selectedIconColor = accent,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                )
+                            } else if (plain) {
+                                NavigationRailItemDefaults.colors(indicatorColor = Color.Transparent, selectedIconColor = accent, selectedTextColor = accent)
+                            } else {
+                                NavigationRailItemDefaults.colors()
+                            },
+                        )
+                    }
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                // The rail has taken the space the system needs at the start edge; the bar stands on its navigation area.
+                val taken = when {
+                    bare -> WindowInsets(0, 0, 0, 0)
+                    rail -> WindowInsets.systemBars.only(WindowInsetsSides.Start)
+                    else -> WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+                }
+                Box(Modifier.weight(1f).consumeWindowInsets(taken)) { CompositionLocalProvider(LocalTabReselect provides reselect, content = content) }
+                AnimatedVisibility(!rail && !bare) {
+                    // Icons alone, as each is plain enough to know by sight; the name is read out and shown on a long press.
+                    val dock = RoundedCornerShape(28.dp)
+                    Surface(
+                        modifier = if (classic) {
+                            Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
+                                .padding(start = 8.dp, end = 8.dp, bottom = 4.dp)
+                                .clip(dock).border(0.5.dp, ClassicFinish.hairline, dock)
+                        } else Modifier,
+                        color = if (classic) ClassicFinish.controlFill else NavigationBarDefaults.containerColor,
+                        tonalElevation = if (classic) 0.dp else NavigationBarDefaults.Elevation,
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .then(if (classic) Modifier else Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets))
+                                .height(TabBarHeight)
+                                .selectableGroup(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            for (tab in shown) {
+                                TabButton(
+                                    tab = tab,
+                                    selected = tab == current,
+                                    pill = when {
+                                        classic -> ClassicFinish.insetFill
+                                        plain -> Color.Transparent
+                                        else -> MaterialTheme.colorScheme.secondaryContainer
+                                    },
+                                    tint = if (tab == current) {
+                                        if (classic || plain) accent else MaterialTheme.colorScheme.onSecondaryContainer
+                                    } else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                ) { if (tab != current) onSelect(tab) else reselect.count++ }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

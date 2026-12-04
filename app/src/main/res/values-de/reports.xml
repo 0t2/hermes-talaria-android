@@ -1,0 +1,9 @@
+<resources>
+    <string name="notification_reply">Antworten</string>
+    <string name="notification_reply_unconfirmed">Die Zustellung konnte nicht bestätigt werden. Öffnen Sie den Chat zur Überprüfung.</string>
+    <string name="report_more">Ganzen Bericht anzeigen</string>
+    <string name="report_less">Bericht einklappen</string>
+    <string name="reports_expanded_by_default">Geplante Berichte standardmäßig ausklappen</string>
+    <string name="question_timeout">Zeitlimit für Fragen (Sekunden)</string>
+    <string name="question_timeout_help">Geben Sie 0 für unbegrenztes Warten ein.</string>
+</resources>

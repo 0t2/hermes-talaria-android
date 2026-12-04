@@ -1,0 +1,24 @@
+<resources>
+    <string name="batch_skipped">Saved as skipped</string>
+    <string name="batch_saved">Answer saved</string>
+    <string name="batch_skip_one">Skip this question</string>
+    <string name="batch_save_one">Save this answer</string>
+    <string name="detail_plugin">Plugin card</string>
+    <string name="detail_reference">Reference model output</string>
+    <string name="detail_side_question">Side question answered</string>
+    <string name="detail_preview">Preview restart result</string>
+    <string name="detail_background">Background task result</string>
+    <string name="detail_plugin_id">Plugin %1$s · Card %2$s</string>
+    <string name="detail_directive">Directive: %1$s</string>
+    <string name="detail_attribute">%1$s: %2$s</string>
+    <string name="detail_slot">Reference %1$d</string>
+    <string name="detail_slots">Reference %1$d of %2$d</string>
+    <string name="detail_slot_count">Reference count: %1$d</string>
+    <string name="detail_task_id">Task: %1$s</string>
+    <string name="detail_question">Question: %1$s</string>
+    <string name="detail_risk">Tool output risk</string>
+    <string name="detail_call_id">Tool call: %1$s</string>
+    <string name="detail_risk_level">Risk level: %1$s</string>
+    <string name="detail_redacted">Output redacted</string>
+    <string name="detail_unredacted">Output unredacted</string>
+</resources>

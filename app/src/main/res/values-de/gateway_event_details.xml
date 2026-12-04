@@ -1,0 +1,24 @@
+<resources>
+    <string name="batch_skipped">Als übersprungen gespeichert</string>
+    <string name="batch_saved">Antwort gespeichert</string>
+    <string name="batch_skip_one">Diese Frage überspringen</string>
+    <string name="batch_save_one">Diese Antwort speichern</string>
+    <string name="detail_plugin">Plugin-Karte</string>
+    <string name="detail_reference">Ausgabe des Referenzmodells</string>
+    <string name="detail_side_question">Zwischenfrage beantwortet</string>
+    <string name="detail_preview">Ergebnis des Vorschau-Neustarts</string>
+    <string name="detail_background">Ergebnis der Hintergrundaufgabe</string>
+    <string name="detail_plugin_id">Plugin %1$s · Karte %2$s</string>
+    <string name="detail_directive">Anweisung: %1$s</string>
+    <string name="detail_attribute">%1$s: %2$s</string>
+    <string name="detail_slot">Referenz %1$d</string>
+    <string name="detail_slots">Referenz %1$d von %2$d</string>
+    <string name="detail_slot_count">Anzahl der Referenzen: %1$d</string>
+    <string name="detail_task_id">Aufgabe: %1$s</string>
+    <string name="detail_question">Frage: %1$s</string>
+    <string name="detail_risk">Risiko der Werkzeugausgabe</string>
+    <string name="detail_call_id">Werkzeugaufruf: %1$s</string>
+    <string name="detail_risk_level">Risikostufe: %1$s</string>
+    <string name="detail_redacted">Ausgabe geschwärzt</string>
+    <string name="detail_unredacted">Ausgabe ungeschwärzt</string>
+</resources>

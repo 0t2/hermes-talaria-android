@@ -1,0 +1,868 @@
+Service or declaration	Direction or method	Wire name	Android evidence	Review
+API server	DELETE	/api/jobs/{job_id}	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	DELETE	/api/sessions/{session_id}	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	DELETE	/v1/responses/{response_id}	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/api/jobs	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/api/jobs/{job_id}	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/api/model/options	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/api/sessions	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/api/sessions/{session_id}	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/api/sessions/{session_id}/messages	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/health	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/health/detailed	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/v1/capabilities	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/v1/health	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/v1/models	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/v1/responses/{response_id}	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/v1/room-members/capabilities	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/v1/runs/{run_id}	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/v1/runs/{run_id}/events	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/v1/skills	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	GET	/v1/toolsets	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	PATCH	/api/jobs/{job_id}	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	PATCH	/api/sessions/{session_id}	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/api/cron/fire	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/api/jobs	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/api/jobs/{job_id}/pause	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/api/jobs/{job_id}/resume	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/api/jobs/{job_id}/run	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/api/platforms/{platform}/events	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/api/sessions	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/api/sessions/{session_id}/chat	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/api/sessions/{session_id}/chat/stream	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/api/sessions/{session_id}/fork	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/api/sessions/{session_id}/model	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/v1/chat/completions	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/v1/responses	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/v1/room-members/grants/refresh	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/v1/room-members/grants/revoke	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/v1/room-members/invitations	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/v1/room-members/runs/close	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/v1/runs	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/v1/runs/{run_id}/approval	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/v1/runs/{run_id}/clarify	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/v1/runs/{run_id}/resolve-unknown	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/v1/runs/{run_id}/steer	Separate listener	Not a Dashboard surface: separately authenticated API Server
+API server	POST	/v1/runs/{run_id}/stop	Separate listener	Not a Dashboard surface: separately authenticated API Server
+Dashboard	DELETE	/api/credentials/pool/{provider}/{index}	Reviewed workflow: management/ModelsFieldOperations.kt	Remove a pool entry in Models by provider and index of the chosen profile. The existing shared-key screen targets the default pool.
+Dashboard	DELETE	/api/cron/jobs/{job_id}	Reviewed workflow: ops/OpsApi.kt	Delete the selected job after confirmation using the profile that owns the row.
+Dashboard	DELETE	/api/dashboard/agent-plugins/{name:path}	Mapped UI: PluginsOperations.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/env	Reviewed workflow: providers/ProvidersApi.kt	Remove the selected profile's environment key. Restart requirements come from Hermes.
+Dashboard	DELETE	/api/files	Reviewed workflow: ops/FilesApi.kt	Delete a file or empty directory. A nonempty directory requires a second explicit recursive confirmation.
+Dashboard	DELETE	/api/gateway-connections/{connection_id}	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/gateway-connections/{connection_id}/oauth	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/gateway-connections/{connection_id}/ssh	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/learning/node	Mapped UI: LearningCatalog.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/local-models/models/{model_id}	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/mcp/oauth/flows/{flow_id}	Reviewed workflow: capabilities/CapabilitiesApi.kt	Cancel the outstanding MCP browser authorization using its flow ID.
+Dashboard	DELETE	/api/mcp/servers/{name}	Reviewed workflow: capabilities/CapabilitiesApi.kt	Remove the named MCP server in the profile that opened the settings screen.
+Dashboard	DELETE	/api/messaging/relay/{platform}/accounts/{platform_user_id}	Mapped UI: PairingCatalog.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/messaging/telegram/onboarding/{pairing_id}	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/messaging/whatsapp/onboarding/{pairing_id}	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/ops/hooks	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/peer/{path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	DELETE	/api/plugins/kanban/attachments/{attachment_id}	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/plugins/kanban/boards/{slug}	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/plugins/kanban/links	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/plugins/kanban/tasks/{task_id}	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/plugins/kanban/tasks/{task_id}/home-subscribe/{platform}	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/profiles/{name}	Reviewed workflow: bots/BotAdmin.kt	Delete the named bot profile through the bot administration confirmation.
+Dashboard	DELETE	/api/providers/custom-endpoints/{endpoint_id}	Reviewed workflow: providers/ProvidersApi.kt	Delete the selected custom endpoint using its ID and bound profile.
+Dashboard	DELETE	/api/providers/oauth/sessions/{session_id}	Reviewed workflow: providers/ProvidersApi.kt	Cancel a pending provider sign-in using the issued session ID.
+Dashboard	DELETE	/api/providers/oauth/{provider_id}	Reviewed workflow: providers/ProvidersApi.kt	Disconnect the selected provider account from its profile.
+Dashboard	DELETE	/api/relay/{connection_id}/{path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	DELETE	/api/sessions/empty	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	DELETE	/api/sessions/{session_id}	Reviewed workflow: chat/ChatApi.kt	Delete the entire stored chat with an idempotency key and a fresh revision and generation. Re-read on a conflicting revision.
+Dashboard	DELETE	/api/webhooks/{name}	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/actions/{name}/status	Mapped UI: RecoveryOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/analytics/models	Mapped UI: GatewayOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/analytics/usage	Mapped UI: GatewayOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/audio/elevenlabs/voices	Mapped UI: LiveVoiceApi.kt	Mapped native user action or transport
+Dashboard	GET	/api/audio/voice-config	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/audio/voice-live/status	Mapped UI: LiveVoiceApi.kt	Mapped native user action or transport
+Dashboard	GET	/api/auth/me	Reviewed workflow: auth/AuthApi.kt	Restore the signed-in account and its identity before opening its dashboard.
+Dashboard	GET	/api/auth/providers	Reviewed workflow: auth/AuthApi.kt	Discover the actual password and browser sign-in providers before offering a sign-in method.
+Dashboard	GET	/api/chat/workspaces	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/cloud/agents	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Dashboard	GET	/api/config	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/config/defaults	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/config/raw	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/config/schema	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/credentials/pool	Reviewed workflow: management/ModelsFieldOperations.kt	List provider entries for the selected profile. Models also exposes the shared default pool separately.
+Dashboard	GET	/api/cron/blueprints	Mapped UI: Blueprints.kt	Mapped native user action or transport
+Dashboard	GET	/api/cron/delivery-targets	Reviewed workflow: ops/OpsApi.kt	Choose the result destination from the job owner's available delivery targets.
+Dashboard	GET	/api/cron/jobs	Reviewed workflow: management/SchedulesFieldOperations.kt	Browse schedules and display the returned jobs. The management form also exposes the complete response.
+Dashboard	GET	/api/cron/jobs/{job_id}	Reviewed workflow: management/SchedulesFieldOperations.kt	Read a single job by ID in Schedules, including server-only settings absent from list cards.
+Dashboard	GET	/api/cron/jobs/{job_id}/runs	Reviewed workflow: management/SchedulesFieldOperations.kt	Browse a job's recent runs in its owning profile. The advanced view accepts a variable result limit.
+Dashboard	GET	/api/curator	Mapped UI: LearningCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/dashboard/font	Mapped UI: DisplayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/dashboard/plugins	Mapped UI: PluginsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/dashboard/plugins/auto-update	Mapped UI: PluginsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/dashboard/plugins/catalog	Reviewed workflow: capabilities/CapabilitiesApi.kt	Browse installable Dashboard plugins and their catalog metadata.
+Dashboard	GET	/api/dashboard/plugins/hub	Mapped UI: PluginsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/dashboard/plugins/rescan	Mapped UI: PluginsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/dashboard/themes	Mapped UI: DisplayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/delegation/routing	Mapped UI: DelegationOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/desktop-plugins/list	No direct reference	Desktop renderer, host integration or terminal surface
+Dashboard	GET	/api/desktop-plugins/read	No direct reference	Desktop renderer, host integration or terminal surface
+Dashboard	GET	/api/desktop-plugins/root	No direct reference	Desktop renderer, host integration or terminal surface
+Dashboard	GET	/api/egress/status	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/env	Reviewed workflow: providers/ProvidersApi.kt	Show configured and missing environment credentials under the selected profile, using the server's masked values.
+Dashboard	GET	/api/files	Reviewed workflow: ops/FilesApi.kt	Browse local dashboard paths and file kinds in Files. The client checks the active terminal backend before local filesystem operations.
+Dashboard	GET	/api/files/download	No direct reference	Native media/attachment or direct authenticated download workflow; transport differs
+Dashboard	GET	/api/files/read	No direct reference	Native media/attachment or direct authenticated download workflow; transport differs
+Dashboard	GET	/api/files/stream	Reviewed workflow: ops/FilesApi.kt	Stream supported media using an authenticated, scoped address. The player issues GET and range requests on demand.
+Dashboard	GET	/api/fs/default-cwd	Reviewed workflow: ops/FilesApi.kt	Start the file picker in the selected profile's server-provided working directory.
+Dashboard	GET	/api/fs/download	Reviewed workflow: ops/FilesApi.kt	Download file bytes and resume transfers with a byte range and validator. A relative attachment also passes its session ID.
+Dashboard	GET	/api/fs/git-root	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/fs/list	Reviewed workflow: ops/FilesApi.kt	List entries in the terminal-backed directory under the selected profile.
+Dashboard	GET	/api/fs/read-data-url	Reviewed workflow: chat/MediaApi.kt	Resolve an image in its originating chat and profile to a data URL for the image viewer.
+Dashboard	GET	/api/fs/read-text	Reviewed workflow: ops/FilesApi.kt	Read text into the file viewer, passing the originating chat for relative paths.
+Dashboard	GET	/api/gateway-connections	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/gateway-connections/{connection_id}/oauth	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/gateway-connections/{connection_id}/ssh	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/gateway/migrate/backends/plan	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/gateway/migrate/backends/status	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/gateway/migrate/plan	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/git/base-branches	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/git/branches	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/git/file-diff	Mapped UI: GitOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/git/gh-auth	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/git/review/commit-context	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/git/review/diff	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/git/review/list	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/git/review/rev-parse	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/git/review/ship-info	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/git/status	Mapped UI: GitOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/git/worktrees	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/health	Reviewed workflow: auth/AuthApi.kt	Probe Dashboard health before authentication, distinguishing a protected dashboard from an unavailable endpoint.
+Dashboard	GET	/api/health/idle	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/hermes/update/check	Mapped UI: GatewayOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/hermes/update/receipt	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/host/identity	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/learning/graph	Mapped UI: LearningCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/learning/node	Mapped UI: LearningCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/local-models/catalog	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/local-models/hardware	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/local-models/jobs	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/local-models/jobs/{job_id}	Mapped UI: ModelsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/local-models/search	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/local-models/search/files	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/local-models/status	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/logs	Mapped UI: GatewayOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/mcp/catalog	Reviewed workflow: capabilities/CapabilitiesApi.kt	List installable MCP servers and required environment fields.
+Dashboard	GET	/api/mcp/oauth/callback/{server_name:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/api/mcp/oauth/flows/{flow_id}	Reviewed workflow: capabilities/CapabilitiesApi.kt	Poll the specific MCP authorization flow until it completes, is cancelled or fails.
+Dashboard	GET	/api/mcp/servers	Reviewed workflow: capabilities/CapabilitiesApi.kt	List configured MCP servers, their enabled state and available tests and sign-in actions.
+Dashboard	GET	/api/media	No direct reference	Native media/attachment or direct authenticated download workflow; transport differs
+Dashboard	GET	/api/media/proxy	No direct reference	Native media/attachment or direct authenticated download workflow; transport differs
+Dashboard	GET	/api/memory	Mapped UI: MemoryOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/memory/providers/{name}/config	Mapped UI: MemoryOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/memory/providers/{provider}/oauth/status	Mapped UI: MemoryCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/messaging/platforms	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/messaging/platforms/signature	Mapped UI: PairingCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/messaging/relay	Mapped UI: PairingCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/messaging/relay/link/{code}	Mapped UI: PairingCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/messaging/telegram/onboarding/{pairing_id}	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/messaging/whatsapp/onboarding/{pairing_id}	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/model/auxiliary	Reviewed workflow: chat/SettingsApi.kt	Show per-task helper models and their resolved configuration.
+Dashboard	GET	/api/model/info	Reviewed workflow: chat/SettingsApi.kt	Read the current model for the selected profile in model settings.
+Dashboard	GET	/api/model/moa	Mapped UI: ModelsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/model/options	Reviewed workflow: management/ModelsFieldOperations.kt	Filter options by refresh, configured state and explicit model selection in Models.
+Dashboard	GET	/api/model/recommended-default	Mapped UI: ModelsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/ops/backup/chunk	No direct reference	Archive transfer UI uses authenticated upload/download; independent chunk relay differs
+Dashboard	GET	/api/ops/backup/download	Mapped UI: Archives.kt	Mapped native user action or transport
+Dashboard	GET	/api/ops/checkpoints	Mapped UI: RecoveryOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/ops/hooks	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/pairing	Mapped UI: PairingCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/peer/{path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/api/plugins/hermes-achievements/achievements	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/hermes-achievements/recent-unlocks	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/hermes-achievements/scan-status	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/hermes-achievements/sessions/{session_id}/badges	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/assignees	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/attachments/{attachment_id}	Mapped UI: Documents.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/board	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/boards	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/config	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/diagnostics	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/home-channels	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/model-options	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/orchestration	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/profiles	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/projects	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/runs/{run_id}	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/runs/{run_id}/inspect	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/stats	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/tasks/{task_id}	Reviewed workflow: management/BoardsFieldOperations.kt	Read the selected board task and choose a named run-state projection.
+Dashboard	GET	/api/plugins/kanban/tasks/{task_id}/attachments	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/tasks/{task_id}/log	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/workers/active	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/plugins/kanban/workflow	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/portal	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Dashboard	GET	/api/profiles	Reviewed workflow: chat/SettingsApi.kt	List available profiles for profile switching, bot administration and scoped operations.
+Dashboard	GET	/api/profiles/active	Reviewed workflow: chat/SettingsApi.kt	Read the active host profile when resolving the initial selection.
+Dashboard	GET	/api/profiles/projects/tree	Mapped UI: ProjectsCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/profiles/sessions	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/profiles/sessions/sidebar	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/profiles/{name}/desktop-overlay	No direct reference	Desktop renderer, host integration or terminal surface
+Dashboard	GET	/api/profiles/{name}/setup-command	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/profiles/{name}/soul	Reviewed workflow: bots/BotAdmin.kt	Open the selected bot's SOUL text for editing.
+Dashboard	GET	/api/providers/custom-endpoints	Reviewed workflow: providers/ProvidersApi.kt	List a profile's custom model endpoints and their saved settings.
+Dashboard	GET	/api/providers/oauth	Reviewed workflow: providers/ProvidersApi.kt	List supported OAuth providers and connected account state.
+Dashboard	GET	/api/providers/oauth/nous/handoff	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Dashboard	GET	/api/providers/oauth/{provider_id}/poll/{session_id}	Reviewed workflow: providers/ProvidersApi.kt	Poll the issued provider sign-in session. Repeated polling and the wait flag are transport choices for the same device-code flow.
+Dashboard	GET	/api/relay/{connection_id}/{path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/api/sessions	Reviewed workflow: management/LibraryFieldOperations.kt	Filter stored chats by sources, working directory, archive state and pagination. Request the full row explicitly.
+Dashboard	GET	/api/sessions/empty/count	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/sessions/search	Reviewed workflow: management/LibraryFieldOperations.kt	Search stored chats with source includes, exclusions and result limits.
+Dashboard	GET	/api/sessions/stats	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/sessions/{session_id}	Reviewed workflow: management/LibraryFieldOperations.kt	Read a chat by stored ID, including hidden sessions and server response fields.
+Dashboard	GET	/api/sessions/{session_id}/export	Mapped UI: Documents.kt	Mapped native user action or transport
+Dashboard	GET	/api/sessions/{session_id}/latest-descendant	Mapped UI: ChatApi.kt	Chat categories follow the newest continuation under the original profile
+Dashboard	GET	/api/sessions/{session_id}/messages	Reviewed workflow: management/LibraryFieldOperations.kt	Browse message history by order and page and choose compressed history or inline images. The ordinary transcript uses paged history.
+Dashboard	GET	/api/sessions/{session_id}/messages/around	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/sessions/{session_id}/mutation-snapshot	Reviewed workflow: chat/ChatApi.kt	Read the server's mutation fence before changing a stored chat. The client refreshes its fence on a retryable conflict.
+Dashboard	GET	/api/sessions/{session_id}/timeline	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/shared-metrics/consent	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/skills	Reviewed workflow: capabilities/CapabilitiesApi.kt	Browse installed skills, enablement and categories on the capabilities screen.
+Dashboard	GET	/api/skills/content	Reviewed workflow: capabilities/CapabilitiesApi.kt	Read the selected skill's content by name and profile.
+Dashboard	GET	/api/skills/hub/official	Reviewed workflow: capabilities/CapabilitiesApi.kt	Browse the official skill directory.
+Dashboard	GET	/api/skills/hub/preview	Reviewed workflow: capabilities/CapabilitiesApi.kt	Preview a hub skill by its identifier before installing.
+Dashboard	GET	/api/skills/hub/scan	Reviewed workflow: capabilities/CapabilitiesApi.kt	Inspect the hub's scan findings for the requested skill.
+Dashboard	GET	/api/skills/hub/search	Reviewed workflow: management/PluginsFieldOperations.kt	Search the hub by query, source and result limit.
+Dashboard	GET	/api/skills/hub/sources	Reviewed workflow: capabilities/CapabilitiesApi.kt	Read enabled discovery sources for the skills hub.
+Dashboard	GET	/api/skills/hub/updates	Reviewed workflow: capabilities/CapabilitiesApi.kt	List skills whose installed revision has an update.
+Dashboard	GET	/api/ssh/ownership	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/status	Mapped UI: GatewayOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/system/stats	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/tools/computer-use/status	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/tools/terminal/backends	Mapped UI: PluginsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/tools/toolsets	Mapped UI: PluginsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/tools/toolsets/{name}/config	Reviewed workflow: capabilities/CapabilitiesApi.kt	Read the toolset's configuration and provider fields before editing it.
+Dashboard	GET	/api/tools/toolsets/{name}/models	Mapped UI: PluginsOperations.kt	Mapped native user action or transport
+Dashboard	GET	/api/ui-preferences	Mapped UI: DisplayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/webapp-access/status	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	GET	/api/webhooks	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	GET	/assets/webapp-guest.html	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/assets/webapp-preview.html	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/assets/webapp-preview.js	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/assets/{filename}.css	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/auth/callback	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/auth/login	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/auth/native/authorize	Reviewed workflow: auth/AuthApi.kt	Start native PKCE authorization with provider, state, redirect URI and S256 challenge. The verifier stays with the initiating flow.
+Dashboard	GET	/dashboard-plugins/@{profile}/{plugin_name}/{file_path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/dashboard-plugins/{plugin_name}/{file_path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/login	Path only: auth/AuthApi.kt	Browser, callback or proxy infrastructure
+Dashboard	GET	/webapp/gateway-connections/oauth/callback	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/webapp/launch	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/webapp/window	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	GET	/{full_path:path}	Reviewed workflow: Browser infrastructure	The registered catch-all serves Dashboard web assets. A Kotlin interpolated path previously matched its normalized spelling by accident.
+Dashboard	HEAD	/api/files/stream	Reviewed workflow: management/LibraryFieldOperations.kt	Inspect a media stream's content type, length, range support, validator and modification date in Chat library.
+Dashboard	HEAD	/api/fs/download	Reviewed workflow: ops/FilesApi.kt	Check file metadata and validators before downloading or resuming.
+Dashboard	HEAD	/api/relay/{connection_id}/{path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	OPTIONS	/api/relay/{connection_id}/{path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	PATCH	/api/peer/{path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	PATCH	/api/plugins/kanban/boards/{slug}	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	PATCH	/api/plugins/kanban/profiles/{profile_name}	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	PATCH	/api/plugins/kanban/tasks/{task_id}	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	PATCH	/api/profiles/{name}	Reviewed workflow: management/ProfilesFieldOperations.kt	Rename the chosen host profile using the official PATCH operation in Profiles.
+Dashboard	PATCH	/api/relay/{connection_id}/{path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	PATCH	/api/sessions/{session_id}	Reviewed workflow: management/LibraryFieldOperations.kt	Change title, hidden, archived, pinned or unread through Chat library. All writes retain automatic revision fencing and request IDs.
+Dashboard	PATCH	/api/ui-preferences	Mapped UI: DisplayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/audio/speak	Mapped UI: Speech.kt	Mapped native user action or transport
+Dashboard	POST	/api/audio/stt-lease	No direct reference	Native Dashboard speech workflow; delegated browser lease transport differs
+Dashboard	POST	/api/audio/transcribe	Mapped UI: Speech.kt	Mapped native user action or transport
+Dashboard	POST	/api/audio/tts-lease	No direct reference	Native Dashboard speech workflow; delegated browser lease transport differs
+Dashboard	POST	/api/audio/voice-live/session	Mapped UI: LiveVoiceApi.kt	Mapped native user action or transport
+Dashboard	POST	/api/auth/ws-ticket	Reviewed workflow: auth/AuthApi.kt	Exchange the saved dashboard session for a short-lived WebSocket ticket before opening its Gateway.
+Dashboard	POST	/api/chat/file-upload	Mapped UI: ChatApi.kt	Webapp capability probe and multipart staging for chat files larger than the inline WebSocket budget
+Dashboard	POST	/api/chat/image-upload	No direct reference	Native media/attachment or direct authenticated download workflow; transport differs
+Dashboard	POST	/api/credentials/pool	Reviewed workflow: management/ModelsFieldOperations.kt	Add a key and label to the chosen provider pool. Secret input is masked.
+Dashboard	POST	/api/cron/blueprints/instantiate	Mapped UI: Blueprints.kt	Mapped native user action or transport
+Dashboard	POST	/api/cron/fire	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Dashboard	POST	/api/cron/jobs	Reviewed workflow: management/SchedulesFieldOperations.kt	Create a schedule with recurrence, timezone, delivery, model, skills, script, working directory, catch-up and output wrapping.
+Dashboard	POST	/api/cron/jobs/{job_id}/cancel	Mapped UI: OpsApi.kt	Mapped native user action or transport
+Dashboard	POST	/api/cron/jobs/{job_id}/pause	No direct reference	CronScreen enable/disable builds the action segment at runtime
+Dashboard	POST	/api/cron/jobs/{job_id}/resume	No direct reference	CronScreen enable/disable builds the action segment at runtime
+Dashboard	POST	/api/cron/jobs/{job_id}/trigger	Reviewed workflow: ops/OpsApi.kt	Trigger the selected schedule on its owning profile.
+Dashboard	POST	/api/curator/run	Mapped UI: LearningCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/dashboard/agent-plugins/activate	Mapped UI: PluginsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/dashboard/agent-plugins/install	Mapped UI: PluginsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/dashboard/agent-plugins/update-all	Mapped UI: PluginsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/dashboard/agent-plugins/{name:path}/disable	No direct reference	Plugin enable/disable uses a computed action segment
+Dashboard	POST	/api/dashboard/agent-plugins/{name:path}/enable	No direct reference	Plugin enable/disable uses a computed action segment
+Dashboard	POST	/api/dashboard/agent-plugins/{name:path}/update	Mapped UI: PluginsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/dashboard/plugins/{name:path}/visibility	Mapped UI: PluginsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/desktop-plugins/reconcile	No direct reference	Desktop renderer, host integration or terminal surface
+Dashboard	POST	/api/env/reveal	Mapped UI: EnvironmentVariables.kt	Mapped native user action or transport
+Dashboard	POST	/api/files/mkdir	Reviewed workflow: ops/FilesApi.kt	Create the requested directory from Files.
+Dashboard	POST	/api/files/ticket	No direct reference	Native media/attachment or direct authenticated download workflow; transport differs
+Dashboard	POST	/api/files/upload	Reviewed workflow: ops/FilesApi.kt	Create a local file with a data URL. The file picker uses the streaming route for file content and overwrite uploads.
+Dashboard	POST	/api/files/upload-stream	Reviewed workflow: ops/FilesApi.kt	Upload multipart bytes with a known length when available and an explicit overwrite choice. The body can reopen its source on token refresh.
+Dashboard	POST	/api/fs/write-text	Reviewed workflow: ops/FilesApi.kt	Save edited text using the scoped file path and optional chat ID.
+Dashboard	POST	/api/gateway-connections	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway-connections/last-used	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway-connections/launch-mode	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway-connections/{connection_id}/oauth/complete	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway-connections/{connection_id}/oauth/start	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway-connections/{connection_id}/primary	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway-connections/{connection_id}/ssh	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway-connections/{connection_id}/test	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway/drain	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway/migrate	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway/migrate/backends/apply	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway/migrate/backends/restore	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway/restart	Mapped UI: GatewayOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway/start	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/gateway/stop	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/git/branch/switch	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/git/review/commit	Mapped UI: GitOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/git/review/create-pr	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/git/review/pr-list	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/git/review/push	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/git/review/revert	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/git/review/stage	Mapped UI: GitOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/git/review/unstage	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/git/worktree/add	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/git/worktree/remove	Mapped UI: GitCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/health/retirement	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Dashboard	POST	/api/hermes/update	Mapped UI: GatewayOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/local-models/activate	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/local-models/download	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/local-models/download-browsed	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/local-models/download/pause	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/local-models/download/resume	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/local-models/eject	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/local-models/quickstart	Mapped UI: ModelsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/local-models/runtime/install	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/local-models/server	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/local-models/sideload	Mapped UI: ModelsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/mcp/catalog/install	Reviewed workflow: management/ConnectionsFieldOperations.kt	Install a catalog MCP server with environment entries and a selectable initial enabled state.
+Dashboard	POST	/api/mcp/servers	Reviewed workflow: management/ConnectionsFieldOperations.kt	Add an MCP server with command or URL, arguments, environment and bearer credentials.
+Dashboard	POST	/api/mcp/servers/{name}/auth	Reviewed workflow: capabilities/CapabilitiesApi.kt	Start browser authorization for one configured MCP server.
+Dashboard	POST	/api/mcp/servers/{name}/test	Reviewed workflow: capabilities/CapabilitiesApi.kt	Run a connection test for the selected MCP server and display its result.
+Dashboard	POST	/api/memory/providers/{name}/setup	Mapped UI: MemoryOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/memory/providers/{provider}/oauth/start	Mapped UI: MemoryCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/memory/reset	Mapped UI: MemoryCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/messaging/catalog/{name}/install	Mapped UI: PairingCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/messaging/platforms/{platform_id}/test	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/messaging/relay/{platform}/link	Mapped UI: PairingCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/messaging/telegram/onboarding/start	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/messaging/telegram/onboarding/{pairing_id}/apply	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/messaging/whatsapp/onboarding/start	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/messaging/whatsapp/onboarding/{pairing_id}/apply	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/model/set	Reviewed workflow: management/ModelsFieldOperations.kt	Apply model, task, provider, reasoning effort, base URL and explicit confirmation to a scoped target.
+Dashboard	POST	/api/ops/backup	Mapped UI: RecoveryOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/ops/checkpoints/prune	Mapped UI: RecoveryOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/ops/config-migrate	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/ops/debug-share	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/ops/doctor	Mapped UI: RecoveryOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/ops/dump	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/ops/hooks	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/ops/import	Mapped UI: RecoveryOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/ops/import-upload	Mapped UI: Archives.kt	Mapped native user action or transport
+Dashboard	POST	/api/ops/prompt-size	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/ops/security-audit	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/ops/transfer/chunk	No direct reference	Archive transfer UI uses authenticated upload/download; independent chunk relay differs
+Dashboard	POST	/api/ops/transfer/restore	No direct reference	Archive transfer UI uses authenticated upload/download; independent chunk relay differs
+Dashboard	POST	/api/pairing/approve	Mapped UI: PairingCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/pairing/clear-pending	Mapped UI: PairingCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/pairing/revoke	Mapped UI: PairingCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/peer/{path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	POST	/api/plugins/hermes-achievements/rescan	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/hermes-achievements/reset-state	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/boards	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/boards/import	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/boards/{slug}/export	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/boards/{slug}/switch	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/dispatch	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/estimate	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/links	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/profiles/{profile_name}/describe-auto	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/runs/{run_id}/terminate	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/tasks	Reviewed workflow: management/BoardsFieldOperations.kt	Create a Kanban task with project, parents, workspace, execution budget, assignee, skills and model overrides.
+Dashboard	POST	/api/plugins/kanban/tasks/bulk	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/tasks/{task_id}/attachments	Mapped UI: Documents.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/tasks/{task_id}/comments	Reviewed workflow: management/BoardsFieldOperations.kt	Post task comments to the selected board with optional display author.
+Dashboard	POST	/api/plugins/kanban/tasks/{task_id}/decompose	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/tasks/{task_id}/estimate	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/tasks/{task_id}/home-subscribe/{platform}	Mapped UI: BoardsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/tasks/{task_id}/reassign	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/tasks/{task_id}/reclaim	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/plugins/kanban/tasks/{task_id}/specify	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/profiles	Reviewed workflow: management/ProfilesFieldOperations.kt	Create a profile with selected clone source, channels, skills, credentials, provider, model and MCP servers.
+Dashboard	POST	/api/profiles/active	Reviewed workflow: management/ProfilesFieldOperations.kt	Explicitly change the host's active profile from Profiles. Ordinary navigation still uses the locally selected profile.
+Dashboard	POST	/api/profiles/import	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/profiles/sessions/pull-requests	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/profiles/{name}/describe-auto	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/profiles/{name}/export	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/profiles/{name}/open-terminal	No direct reference	Desktop renderer, host integration or terminal surface
+Dashboard	POST	/api/providers/custom-endpoints	Reviewed workflow: management/ModelsFieldOperations.kt	Configure endpoint ID, protocol, discovery, default choice, model list and context length.
+Dashboard	POST	/api/providers/custom-endpoints/validate	Reviewed workflow: management/ModelsFieldOperations.kt	Validate endpoint details before saving, including discovery and supported models.
+Dashboard	POST	/api/providers/custom-endpoints/{endpoint_id}/activate	Mapped UI: ModelsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/providers/oauth/{provider_id}/start	Reviewed workflow: providers/ProvidersApi.kt	Start the chosen provider's device-code flow and present its verification address and code.
+Dashboard	POST	/api/providers/oauth/{provider_id}/submit	Mapped UI: ModelsCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/providers/validate	Reviewed workflow: management/ModelsFieldOperations.kt	Validate credentials in the selected profile. The advanced form also accepts the setup and key-alias fields.
+Dashboard	POST	/api/relay/{connection_id}/{path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	POST	/api/sessions/bulk-delete	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/sessions/import	Mapped UI: Documents.kt	Mapped native user action or transport
+Dashboard	POST	/api/sessions/owner-backfill	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/sessions/prune	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/skills	Reviewed workflow: management/PluginsFieldOperations.kt	Create an installed skill with name, content and optional category in Plugins.
+Dashboard	POST	/api/skills/hub/install	Reviewed workflow: capabilities/CapabilitiesApi.kt	Install a hub skill by identifier.
+Dashboard	POST	/api/skills/hub/uninstall	Reviewed workflow: capabilities/CapabilitiesApi.kt	Remove the installed hub skill by name.
+Dashboard	POST	/api/skills/hub/update	Reviewed workflow: capabilities/CapabilitiesApi.kt	Request hub updates for installed skills and report the server result.
+Dashboard	POST	/api/tools/computer-use/permissions/grant	No direct reference	Desktop renderer, host integration or terminal surface
+Dashboard	POST	/api/tools/toolsets/{name}/post-setup	Reviewed workflow: capabilities/CapabilitiesApi.kt	Start post-setup for a toolset and observe the setup action to completion.
+Dashboard	POST	/api/webapp-access/restart	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/webapp-access/start	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/webapp-access/stop	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	POST	/api/webapp/socket-ticket	Mapped UI: AuthApi.kt	Mapped native user action or transport
+Dashboard	POST	/api/webapp/window-ticket	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	POST	/api/webhooks	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	POST	/api/webhooks/enable	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	POST	/auth/logout	Reviewed workflow: auth/AuthApi.kt	Sign out the current Dashboard session through its authentication client.
+Dashboard	POST	/auth/native/refresh	Reviewed workflow: auth/AuthApi.kt	Rotate refresh credentials and retry authorized requests through the existing session manager.
+Dashboard	POST	/auth/native/token	Reviewed workflow: auth/AuthApi.kt	Exchange the browser authorization code and PKCE verifier for native credentials.
+Dashboard	POST	/auth/password-login	Reviewed workflow: auth/AuthApi.kt	Complete the password sign-in flow using the selected provider and server-issued continuation URL.
+Dashboard	POST	/webapp/window-session	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	PUT	/api/config	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Dashboard	PUT	/api/config/raw	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Dashboard	PUT	/api/cron/jobs/{job_id}	Reviewed workflow: management/SchedulesFieldOperations.kt	Apply a typed JSON updates object to one scheduled job, including fields the basic editor does not expose.
+Dashboard	PUT	/api/curator/paused	Mapped UI: LearningCatalog.kt	Mapped native user action or transport
+Dashboard	PUT	/api/dashboard/font	Mapped UI: DisplayCatalog.kt	Mapped native user action or transport
+Dashboard	PUT	/api/dashboard/plugin-providers	Mapped UI: PluginsCatalog.kt	Mapped native user action or transport
+Dashboard	PUT	/api/dashboard/plugins/auto-update	Mapped UI: PluginsCatalog.kt	Mapped native user action or transport
+Dashboard	PUT	/api/dashboard/theme	Mapped UI: DisplayCatalog.kt	Mapped native user action or transport
+Dashboard	PUT	/api/delegation/backend	Mapped UI: DelegationOperations.kt	Mapped native user action or transport
+Dashboard	PUT	/api/delegation/backends/model_map	Mapped UI: DelegationOperations.kt	Mapped native user action or transport
+Dashboard	PUT	/api/delegation/backends/profile_routes	Mapped UI: DelegationOperations.kt	Mapped native user action or transport
+Dashboard	PUT	/api/env	Reviewed workflow: management/EnvironmentVariables.kt	Save a value through the HTTPS opt-in editor in the bound profile. Provider setup has its own form.
+Dashboard	PUT	/api/learning/node	Mapped UI: LearningCatalog.kt	Mapped native user action or transport
+Dashboard	PUT	/api/mcp/servers	Reviewed workflow: management/ConnectionsFieldOperations.kt	Replace the selected profile's entire MCP server map through a protected JSON field. The operation title states the replacement scope.
+Dashboard	PUT	/api/mcp/servers/{name}/enabled	Reviewed workflow: capabilities/CapabilitiesApi.kt	Enable or disable a named MCP server in the selected profile.
+Dashboard	PUT	/api/memory/provider	Mapped UI: MemoryOperations.kt	Mapped native user action or transport
+Dashboard	PUT	/api/memory/providers/{name}/config	Mapped UI: MemoryOperations.kt	Mapped native user action or transport
+Dashboard	PUT	/api/messaging/platforms/{platform_id}	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	PUT	/api/model/moa	Mapped UI: ModelsCatalog.kt	Mapped native user action or transport
+Dashboard	PUT	/api/plugins/kanban/orchestration	Mapped UI: BoardsOperations.kt	Mapped native user action or transport
+Dashboard	PUT	/api/profiles/{name}/description	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Dashboard	PUT	/api/profiles/{name}/model	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Dashboard	PUT	/api/profiles/{name}/soul	Reviewed workflow: bots/BotAdmin.kt	Save the selected bot's SOUL text.
+Dashboard	PUT	/api/relay/{connection_id}/{path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	PUT	/api/shared-metrics/consent	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Dashboard	PUT	/api/skills/content	Reviewed workflow: management/PluginsFieldOperations.kt	Update an installed skill's content under its selected profile.
+Dashboard	PUT	/api/skills/lock	Mapped UI: PluginsCatalog.kt	Mapped native user action or transport
+Dashboard	PUT	/api/skills/toggle	Reviewed workflow: capabilities/CapabilitiesApi.kt	Toggle a named skill and re-read its enabled state.
+Dashboard	PUT	/api/tools/terminal/backend	Mapped UI: PluginsOperations.kt	Mapped native user action or transport
+Dashboard	PUT	/api/tools/toolsets/{name}	Reviewed workflow: capabilities/CapabilitiesApi.kt	Toggle a toolset and expose any post-setup requirement.
+Dashboard	PUT	/api/tools/toolsets/{name}/env	Reviewed workflow: capabilities/CapabilitiesApi.kt	Save the toolset-specific environment entries through its protected settings form.
+Dashboard	PUT	/api/tools/toolsets/{name}/model	Mapped UI: PluginsOperations.kt	Mapped native user action or transport
+Dashboard	PUT	/api/tools/toolsets/{name}/provider	Reviewed workflow: capabilities/CapabilitiesApi.kt	Select a provider for the indicated tool capability in its owning profile.
+Dashboard	PUT	/api/webhooks/{name}/enabled	Mapped UI: MessagingOperations.kt	Mapped native user action or transport
+Dashboard	WS	/api/audio/speak-stream	Mapped UI: Speech.kt	Mapped native user action or transport
+Dashboard	WS	/api/audio/transcribe-stream	Mapped UI: Speech.kt	Mapped native user action or transport
+Dashboard	WS	/api/console	Mapped UI: DashboardTerminal.kt	Mapped native user action or transport
+Dashboard	WS	/api/display/ws	Mapped UI: BotDisplay.kt	Mapped native user action or transport
+Dashboard	WS	/api/events	No direct reference	Channel publish/subscribe transport for other renderers
+Dashboard	WS	/api/host-terminal	Mapped UI: HostTerminal.kt	Mapped native user action or transport
+Dashboard	WS	/api/plugins/kanban/events	Mapped UI: BoardEvents.kt	Mapped native user action or transport
+Dashboard	WS	/api/pty	Mapped UI: DashboardTerminal.kt	Mapped native user action or transport
+Dashboard	WS	/api/pub	No direct reference	Channel publish/subscribe transport for other renderers
+Dashboard	WS	/api/relay/{connection_id}/{path:path}	No direct reference	Browser, callback or proxy infrastructure
+Dashboard	WS	/api/ws	Reviewed workflow: gateway/GatewaySocket.kt	Open the ticket-authenticated Gateway, negotiate its dialect and route calls, events and server requests to the owning connection.
+Gateway authority override/extension	RPC	a2a.forward	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway authority override/extension	RPC	bot_relay.cancel	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway authority override/extension	RPC	bot_relay.settle	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway authority override/extension	RPC	clarify.respond	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway authority override/extension	RPC	command.observe	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway authority override/extension	RPC	cron.cancel	No direct reference	Scheduled jobs and run status (OpsApi and CronScreen)
+Gateway authority override/extension	RPC	cron.recover	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway authority override/extension	RPC	cron.status	No direct reference	Scheduled jobs and run status (OpsApi and CronScreen)
+Gateway authority override/extension	RPC	cron.submit	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway authority override/extension	RPC	kanban.run	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway authority override/extension	RPC	prompt.cancel	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway authority override/extension	RPC	prompt.receipt	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway authority override/extension	RPC	prompt.replace_queued	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway authority override/extension	RPC	prompt.resolve_unknown	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway authority override/extension	RPC	prompt.steer_queued	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway authority override/extension	RPC	rollback.session_diff	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway authority override/extension	RPC	runtime.describe	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Gateway authority override/extension	RPC	session.account_usage	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway authority override/extension	RPC	session.automation	No direct reference	Chat control read/write and slash commands; low-level CLI automation protocol differs
+Gateway authority override/extension	RPC	session.detach	No direct reference	Closing the chat socket releases its subscription
+Gateway authority override/extension	RPC	session.export	No direct reference	Chat history and stored-session actions (ChatApi, ChatConnection, Documents)
+Gateway authority override/extension	RPC	session.info	Reviewed workflow: management/ChatCatalog.kt	Inspect the current chat's launch settings on the attached socket. A legacy server can supply its latest session.info event.
+Gateway authority override/extension	RPC	session.mutate	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway authority override/extension	RPC	session.prune	No direct reference	Chat history and stored-session actions (ChatApi, ChatConnection, Documents)
+Gateway authority override/extension	RPC	session.stats	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Gateway authority override/extension	RPC	session.transcript	Symbol: management/ScheduledInbox.kt	Scheduled inbox expands a delivered report from paginated stored rows on the authority
+Gateway authority override/extension	RPC	worker.adopt	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway authority override/extension	RPC	worker.persist	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway authority override/extension	RPC	worker.register	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway both	RPC	approval.respond	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway both	RPC	bot_relay.deliver	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway both	RPC	clarify.lock	Mapped UI: ChatCatalog.kt	Batch question card; save or skip one answer, restore locks and retire settled or expired batches
+Gateway both	RPC	config.get	No direct reference	Profile configuration is read through Dashboard REST
+Gateway both	RPC	config.set	Reviewed workflow: chat/ChatConnection.kt	Apply chat settings with the current runtime session and scope. Expensive model selection requires user confirmation.
+Gateway both	RPC	groups.approve	Reviewed workflow: groups/GroupConnection.kt	Respond to the exact room member/task generation and pending request.
+Gateway both	RPC	groups.attachment.download	Reviewed workflow: groups/GroupConnection.kt	Download the attachment belonging to a particular room event.
+Gateway both	RPC	groups.attachment.upload	Reviewed workflow: groups/GroupConnection.kt	Upload supported file, PDF or image bytes with an upload ID, then send the returned manifest.
+Gateway both	RPC	groups.create	Mapped UI: RoomsCatalog.kt	Mapped native user action or transport
+Gateway both	RPC	groups.discard	Reviewed workflow: groups/GroupConnection.kt	Discard a blocked room task using its task and execution generation.
+Gateway both	RPC	groups.peer.invite	Mapped UI: RoomsCatalog.kt	Rooms UI; grant issue, remote member execution, transcript reopening and revocation verified across two Gateways
+Gateway both	RPC	groups.peer.register	Mapped UI: RoomsCatalog.kt	Rooms UI; grant issue, remote member execution, transcript reopening and revocation verified across two Gateways
+Gateway both	RPC	groups.peer.revoke	Mapped UI: RoomsCatalog.kt	Rooms UI; grant issue, remote member execution, transcript reopening and revocation verified across two Gateways
+Gateway both	RPC	groups.retry	Reviewed workflow: groups/GroupConnection.kt	Retry the selected room task with its owner and generation.
+Gateway both	RPC	image.attach_bytes	Reviewed workflow: chat/ChatConnection.kt	Stage image bytes on the current session before submitting the message. The wire accepts equivalent data and filename representations.
+Gateway both	RPC	profiles.list	Reviewed workflow: bots/BotAdmin.kt	Populate the bot roster and optionally fetch session projections for its rows.
+Gateway both	RPC	prompt.submit	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway both	RPC	session.create	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway both	RPC	session.events.since	Mapped UI: ChatConnection.kt	Chat recovery; renew the subscription, restore REST history and snapshot state, fence replay sequences
+Gateway both	RPC	session.interrupt	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway both	RPC	session.list	Reviewed workflow: management/LibraryFieldOperations.kt	Use the title lookup for a canonical Bot Chat. Chat library also exposes the authority picker query, cursor and workspace.
+Gateway both	RPC	session.redirect	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway both	RPC	session.resume	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway both	RPC	session.steer	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway both	RPC	shell.exec	No direct reference	Host shell or desktop browser/preview integration
+Gateway dynamic namespace	NAMESPACE	plugin.{plugin_id}.{name}	No direct reference	Dynamic plugin-defined calls; inventory depends on installed plugins
+Gateway notification	EVENT	agent.print	Reviewed workflow: chat/LiveTranscript.kt	Append the agent's printed text as a chat notice.
+Gateway notification	EVENT	agent.terminal.output	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway notification	EVENT	approval.cancelled	Reviewed workflow: chat/LiveTranscript.kt	Remove only outstanding approval cards whose request IDs were cancelled.
+Gateway notification	EVENT	background.complete	Symbol: chat/LiveTranscript.kt	Chat result card; task identity and original question when supplied
+Gateway notification	EVENT	billing.step_up.verification	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway notification	EVENT	bot_relay.outbox.pending	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway notification	EVENT	browser.progress	Reviewed workflow: chat/LiveTranscript.kt	Show browser progress message and severity in the chat's transient status.
+Gateway notification	EVENT	btw.complete	Symbol: chat/LiveTranscript.kt	Chat result card; task identity and original question when supplied
+Gateway notification	EVENT	connection.request	Reviewed workflow: chat/ChatConnection.kt	Open the connector card for its operation ID, sequence and targets. The Gateway owns its deadline.
+Gateway notification	EVENT	connection.update	Reviewed workflow: chat/ChatConnection.kt	Apply connector changes by operation and sequence. Settlement closes the matching card.
+Gateway notification	EVENT	cron.changed	Reviewed workflow: ui/navigation/OperationsDestinations.kt	Refresh visible schedules after a Gateway invalidation through a lifecycle-bound subscription.
+Gateway notification	EVENT	display.install.done	Reviewed workflow: management/Management.kt	Finish the matching display installation with its code and returned status.
+Gateway notification	EVENT	display.install.log	Reviewed workflow: management/Management.kt	Append install output only when it matches the display installation's profile key.
+Gateway notification	EVENT	display.lease	Reviewed workflow: display/BotDisplay.kt	Update the active display viewer's input lease when its profile key matches.
+Gateway notification	EVENT	display.status	Reviewed workflow: management/ManagementEvents.kt	Refresh Display on status changes and show matching display status fields when the profile key is known.
+Gateway notification	EVENT	error	Reviewed workflow: chat/LiveTranscript.kt	Show an error as a failed reply in its owning live chat.
+Gateway notification	EVENT	free_tier.challenge	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway notification	EVENT	gateway.ready	Reviewed workflow: gateway/GatewaySocket.kt	Negotiate session authority and restore replay state during the socket handshake. Skin declarations apply to the upstream renderer.
+Gateway notification	EVENT	groups.changed	Reviewed workflow: groups/GroupConnection.kt	Re-read the affected room's state and log. Polling also reconciles servers with incomplete broadcast delivery.
+Gateway notification	EVENT	message.complete	Reviewed workflow: chat/ChatConnection.kt	Settle streamed output, retain final reasoning and warnings, show structured failure information and preserve the queue on a paused interrupt.
+Gateway notification	EVENT	message.delta	Reviewed workflow: chat/ChatConnection.kt	Append text by turn, segment and offset. Replay reconciliation removes overlapped bytes before rendering.
+Gateway notification	EVENT	message.interim	Reviewed workflow: chat/LiveTranscript.kt	Seal an interim reply segment once so subsequent text starts the next segment.
+Gateway notification	EVENT	message.reaction	Reviewed workflow: chat/ChatConnection.kt	Update reactions on the durable row identified by the Gateway event.
+Gateway notification	EVENT	message.start	Reviewed workflow: chat/ChatConnection.kt	Begin the live response and release the queued user entry. User-facing start notices are projected from display metadata.
+Gateway notification	EVENT	moa.aggregating	Reviewed workflow: chat/LiveTranscript.kt	Show the current aggregator while reference work is combined.
+Gateway notification	EVENT	moa.phase	Reviewed workflow: chat/LiveTranscript.kt	Show the phase and completed/total reference counts.
+Gateway notification	EVENT	moa.progress	Reviewed workflow: chat/LiveTranscript.kt	Show the label and progress of reference work.
+Gateway notification	EVENT	moa.reference	Symbol: chat/LiveTranscript.kt	Reference model output with label, one-based index and reference count
+Gateway notification	EVENT	notice	Reviewed workflow: chat/LiveTranscript.kt	Render the Gateway's message as a notice in the owning chat.
+Gateway notification	EVENT	notification.clear	Symbol: chat/GatewayNotices.kt	Chat notice panel; shared profile key with per-session claims and account withdrawal
+Gateway notification	EVENT	notification.show	Symbol: chat/GatewayNotices.kt	Chat notice panel; shared profile key with per-session claims and account withdrawal
+Gateway notification	EVENT	onboarding.ended	Reviewed workflow: management/ManagementEvents.kt	Show the onboarding outcome and offer to refresh setup state.
+Gateway notification	EVENT	pairing.changed	Reviewed workflow: management/ManagementEvents.kt	Invalidate the pairing screen so accepted and removed peers can be re-read.
+Gateway notification	EVENT	pane.reveal	Symbol: chat/ChatConnection.kt	The focused chat offers its native file, terminal or chats surface
+Gateway notification	EVENT	pet.changed	Reviewed workflow: management/ManagementEvents.kt	Refresh pet settings and show changes in enabled state, scale, name or spritesheet revision.
+Gateway notification	EVENT	pet.generate.progress	Reviewed workflow: management/PetDrafts.kt	Show the original generating socket's token before the first image. Stop cancels that token on the same socket. Preview bounded PNG candidates by index.
+Gateway notification	EVENT	pet.hatch.progress	Reviewed workflow: management/ManagementEvents.kt	Show hatch stage, detail and completed/total work, then refresh pet status.
+Gateway notification	EVENT	platforms.changed	Reviewed workflow: management/ManagementEvents.kt	Refresh visible messaging platforms and pairing state.
+Gateway notification	EVENT	plugin.card	Symbol: chat/GatewayEventDetails.kt	Display-only plugin card; plugin/card identity, directive and attributes in live and stored history
+Gateway notification	EVENT	preview.close	Symbol: chat/LiveTranscript.kt	Chat offers the file or web target to the user. A matching close withdraws the offer
+Gateway notification	EVENT	preview.open	Symbol: chat/LiveTranscript.kt	Chat offers the file or web target to the user. A matching close withdraws the offer
+Gateway notification	EVENT	preview.restart.complete	Symbol: chat/LiveTranscript.kt	Chat result card; task identity and original question when supplied
+Gateway notification	EVENT	preview.restart.progress	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway notification	EVENT	projects.changed	Reviewed workflow: management/ManagementEvents.kt	Refresh the projects view after a project catalog change.
+Gateway notification	EVENT	reaction	Reviewed workflow: chat/LiveTranscript.kt	Show an unaddressed reaction as transient status. Stored emoji reactions use message.reaction and a row ID.
+Gateway notification	EVENT	reasoning.available	Reviewed workflow: chat/LiveTranscript.kt	Display available reasoning text in the current reply. ANSI renderer instructions belong to the terminal.
+Gateway notification	EVENT	reasoning.delta	Reviewed workflow: chat/LiveTranscript.kt	Append streamed reasoning to the current reply's reasoning section.
+Gateway notification	EVENT	request.cancel	Reviewed workflow: chat/LiveTranscript.kt	Remove the corresponding server request when its ID is cancelled.
+Gateway notification	EVENT	review.summary	Reviewed workflow: chat/LiveTranscript.kt	Display the review text with a localized review-summary label in its chat.
+Gateway notification	EVENT	session.control.update	Reviewed workflow: chat/ChatConnection.kt	Replace the open session-control view with the Gateway's new control projection.
+Gateway notification	EVENT	session.info	Reviewed workflow: chat/ChatConnection.kt	Update the chat's model, settings, usage and running state. Launch information remains available through the attached-session action.
+Gateway notification	EVENT	session.reclaimed	Reviewed workflow: chat/ChatConnection.kt	Match the reclaimed runtime, clear its controls, resume the stored chat on the same socket and refresh its REST history before accepting the replacement runtime's requests.
+Gateway notification	EVENT	session.resume_progress	Reviewed workflow: chat/LiveTranscript.kt	Show the restore phase, status, row count and message while attaching.
+Gateway notification	EVENT	session.title	Reviewed workflow: chat/LiveTranscript.kt	Apply the title to the correct runtime chat and propagate it to its transcript.
+Gateway notification	EVENT	session.usage	Reviewed workflow: chat/LiveTranscript.kt	Present flat and nested usage counters and optional cache, provider and rate-limit information in the usage sheet.
+Gateway notification	EVENT	sessions.changed	Reviewed workflow: ui/bots/BotsViewModel.kt	Invalidate the visible session or bot list and reload its authoritative rows.
+Gateway notification	EVENT	setup.ready	Reviewed workflow: management/ManagementEvents.kt	Show setup readiness, provider selection or retry information and offer a fresh status read.
+Gateway notification	EVENT	skills.changed	Reviewed workflow: management/ManagementEvents.kt	Refresh the selected plugin or skill view when its server data changes.
+Gateway notification	EVENT	skin.changed	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway notification	EVENT	status.update	Reviewed workflow: chat/LiveTranscript.kt	Show the running status and transition the compression indicator on completion.
+Gateway notification	EVENT	subagent.complete	Reviewed workflow: chat/LiveTranscript.kt	Settle the matching delegated agent and retain result, duration, resource counts and file information on its card.
+Gateway notification	EVENT	subagent.progress	Reviewed workflow: chat/LiveTranscript.kt	Update the existing agent's progress and output tail without reopening a completed task.
+Gateway notification	EVENT	subagent.spawn_requested	Reviewed workflow: chat/LiveTranscript.kt	Create one queued card per delegated task, including its batch position and parent identity.
+Gateway notification	EVENT	subagent.start	Reviewed workflow: chat/LiveTranscript.kt	Attach the worker's model, child session and toolset metadata to its queued card.
+Gateway notification	EVENT	subagent.thinking	Reviewed workflow: chat/LiveTranscript.kt	Retain thinking activity on the owning agent card without marking the parent chat busy.
+Gateway notification	EVENT	subagent.tool	Reviewed workflow: chat/LiveTranscript.kt	Update the worker's tool name, count and preview on that worker's card.
+Gateway notification	EVENT	terminal.close	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway notification	EVENT	thinking.delta	Reviewed workflow: chat/LiveTranscript.kt	Show the thinking progress line in the active response.
+Gateway notification	EVENT	tip.show	Reviewed workflow: chat/LiveTranscript.kt	Present the tip's title and text. Selector and side position tooltips in the desktop layout.
+Gateway notification	EVENT	todo.updated	Reviewed workflow: chat/LiveTranscript.kt	Replace the task list by revision. A newer empty list also fences out stale replay.
+Gateway notification	EVENT	tool.complete	Reviewed workflow: chat/LiveTranscript.kt	Show structured results or result_text, duration, diffs, image path, labels and TODO revision on the matching tool.
+Gateway notification	EVENT	tool.generating	Reviewed workflow: chat/LiveTranscript.kt	Show the name of the tool being generated.
+Gateway notification	EVENT	tool.output_risk	Symbol: chat/LiveTranscript.kt	Tool call identified by tool_id; risk level, findings and redaction status
+Gateway notification	EVENT	tool.progress	Reviewed workflow: chat/LiveTranscript.kt	Associate progress with the tool ID and show percentage or completed/total work.
+Gateway notification	EVENT	tool.start	Reviewed workflow: chat/LiveTranscript.kt	Open a tool card with name, arguments or argument text, contextual preview and labels.
+Gateway notification	EVENT	voice.interrupted	Reviewed workflow: chat/LiveTranscript.kt	Clear interrupted voice input status.
+Gateway notification	EVENT	voice.partial	Reviewed workflow: chat/LiveTranscript.kt	Show the current partial voice transcript.
+Gateway notification	EVENT	voice.status	Reviewed workflow: chat/LiveTranscript.kt	Show the active voice state.
+Gateway notification	EVENT	voice.transcript	Reviewed workflow: chat/LiveTranscript.kt	Clear the partial voice status, display final text, and identify a spoken stop, typed stop or repeated silence even when no text is supplied.
+Gateway notification	EVENT	wake.detected	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway runtime notification	EVENT	session.replay_gap	Symbol: chat/ChatConnection.kt	Chat recovery; renew the subscription, restore REST history and snapshot state, fence replay sequences
+Gateway server request	REQUEST	approval	Reviewed workflow: chat/LiveTranscript.kt	Present the subject, risk and authorized choices. Invalid access/network targets are declined and disallowed persistence choices are removed.
+Gateway server request	REQUEST	clarify	Symbol: chat/AuthorityPrompt.kt	Chat question card; partial answers restored; only the issuing command viewer handles an owned plugin question
+Gateway server request	REQUEST	display.install.sudo	Reviewed workflow: management/Management.kt	Ask for sudo only inside the protected dialog for the matching display installation.
+Gateway server request	REQUEST	preview.act	Symbol: chat/ChatConnection.kt	Focused HTML preview supports locating, scrolling, annotations, same-document history and confirmed clicks, typing and keys
+Gateway server request	REQUEST	preview.read	Symbol: chat/ChatConnection.kt	The owning Android chat can answer bounded reads on its focused surface
+Gateway server request	REQUEST	secret	Reviewed workflow: chat/LiveTranscript.kt	Collect the requested environment secret in a protected dialog and answer the original request ID.
+Gateway server request	REQUEST	setup_beat	Reviewed workflow: chat/LiveTranscript.kt	Offer the setup beat's typed answer or written alternative, bound to the original request.
+Gateway server request	REQUEST	sudo	Reviewed workflow: chat/LiveTranscript.kt	Request the sudo value with its command visible in the protected prompt.
+Gateway server request	REQUEST	terminal.read	Symbol: chat/ChatConnection.kt	The owning Android chat can answer bounded reads on its focused surface
+Gateway server request	REQUEST	theme.apply	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway server request	REQUEST	theme.pick	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway server request	REQUEST	tour	Symbol: chat/ChatConnection.kt	Desktop renderer, host integration or terminal surface
+Gateway server request	REQUEST	vault.code	Reviewed workflow: chat/LiveTranscript.kt	Prompt for the one-time vault code using site and hint.
+Gateway server request	REQUEST	vault.save_login	Reviewed workflow: chat/LiveTranscript.kt	Collect the vault login identifier and secret in the protected origin-specific prompt.
+Gateway server request	REQUEST	vault.unlock_prompt	Reviewed workflow: chat/LiveTranscript.kt	Prompt for the selected vault backend or display name and respond to the original request.
+Gateway server request	REQUEST	window.read	Symbol: chat/ChatConnection.kt	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	agents.list	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	approval.pending	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	approval.received	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway standalone	RPC	billing.auto_reload	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	billing.charge	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	billing.charge_status	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	billing.keep_going_on_credits	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	billing.state	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	billing.step_up	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	bot_delivery.list	Mapped UI: DelegationCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	bot_relay.outbox.drain	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway standalone	RPC	bot_relay.reply	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway standalone	RPC	bot_relay.roster.sync	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway standalone	RPC	browser.manage	No direct reference	Host shell or desktop browser/preview integration
+Gateway standalone	RPC	cli.exec	No direct reference	Host shell or desktop browser/preview integration
+Gateway standalone	RPC	client.activity	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway standalone	RPC	client.capabilities	Reviewed workflow: chat/ChatConnection.kt	Advertise the server-request support the Android viewer actually implements when connecting.
+Gateway standalone	RPC	clipboard.paste	No direct reference	Native speech, attachments and file pickers
+Gateway standalone	RPC	command.dispatch	Reviewed workflow: chat/ChatConnection.kt	Dispatch the selected command and arguments on the attached session and display its result or pending question.
+Gateway standalone	RPC	command.resolve	No direct reference	Slash commands use the chat command dispatcher
+Gateway standalone	RPC	commands.catalog	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	complete.path	No direct reference	Native Android resources, file picker and chat command catalog
+Gateway standalone	RPC	complete.slash	No direct reference	Native Android resources, file picker and chat command catalog
+Gateway standalone	RPC	config.show	No direct reference	Profile administration and settings (BotAdmin, ManagementArea)
+Gateway standalone	RPC	connection.respond	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	connectors.accounts	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	connectors.accounts.remove	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	connectors.accounts.rename	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	connectors.catalog	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	connectors.connect	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	connectors.list	Mapped UI: ConnectionsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	connectors.operation.status	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	connectors.operation.wake	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	connectors.policy.get	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	connectors.policy.set	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	connectors.tools	Mapped UI: ConnectionsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	cron.manage	No direct reference	Scheduled jobs and run status (OpsApi and CronScreen)
+Gateway standalone	RPC	delegation.pause	Mapped UI: DelegationOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	delegation.status	Mapped UI: DelegationOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	diagnostics.share_nous	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	display.install	Mapped UI: DisplayCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	display.lease.acquire	Mapped UI: BotDisplay.kt	Mapped native user action or transport
+Gateway standalone	RPC	display.lease.release	Mapped UI: BotDisplay.kt	Mapped native user action or transport
+Gateway standalone	RPC	display.observe	Mapped UI: BotDisplay.kt	Mapped native user action or transport
+Gateway standalone	RPC	display.start	Mapped UI: ManagementArea.kt	Mapped native user action or transport
+Gateway standalone	RPC	display.status	Mapped UI: ManagementArea.kt	Mapped native user action or transport
+Gateway standalone	RPC	display.stop	Mapped UI: ManagementArea.kt	Mapped native user action or transport
+Gateway standalone	RPC	display.switchSandboxImage	Mapped UI: DisplayCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	display.thumbnail	No direct reference	Direct live screen (DisplayViewer)
+Gateway standalone	RPC	file.attach	Reviewed workflow: chat/ChatConnection.kt	Stage a selected file for the current session and reference its returned server path in the submitted message.
+Gateway standalone	RPC	free_tier.ack_notice	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	free_tier.challenge_result	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	free_tier.claim_nudge	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	free_tier.provision	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	free_tier.status	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	gateway.capabilities	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	groups.capabilities	Mapped UI: RoomsCatalog.kt	Profile-bound Rooms menu discovers advertised controls before opening forms
+Gateway standalone	RPC	groups.context	Reviewed workflow: groups/GroupConnection.kt	Edit the room purpose, notes, routing and lead member through its room controls.
+Gateway standalone	RPC	groups.continue	Reviewed workflow: groups/GroupConnection.kt	Continue the selected discussion once it reaches the server's round bound.
+Gateway standalone	RPC	groups.demote	Mapped UI: RoomsCatalog.kt	Capability-gated Rooms controls; verified takeover, preserved log and rejected stale writes on two release hosts
+Gateway standalone	RPC	groups.disband	Reviewed workflow: groups/GroupConnection.kt	Disband the room with a cancellation ID and require a matching tombstone.
+Gateway standalone	RPC	groups.list	Mapped UI: RoomsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	groups.log	Reviewed workflow: groups/GroupConnection.kt	Page the monotonic room log by sequence, reconcile gaps and load history for disbanded rooms when requested.
+Gateway standalone	RPC	groups.promote	Mapped UI: RoomsCatalog.kt	Capability-gated Rooms controls; verified takeover, preserved log and rejected stale writes on two release hosts
+Gateway standalone	RPC	groups.rename	Reviewed workflow: groups/GroupConnection.kt	Rename the room idempotently using its event ID.
+Gateway standalone	RPC	groups.replica_state	Mapped UI: RoomsCatalog.kt	Capability-gated Rooms controls; verified takeover, preserved log and rejected stale writes on two release hosts
+Gateway standalone	RPC	groups.replicate	No direct reference	Gateway replication transport; tested with a real log page and duplicate delivery on a separate stock host
+Gateway standalone	RPC	groups.send	Reviewed workflow: groups/GroupConnection.kt	Send a threaded room message or attachment manifest and reconcile it by event ID.
+Gateway standalone	RPC	groups.state	Reviewed workflow: groups/GroupConnection.kt	Read the complete room projection, including pending actions, driver state and the authority epoch.
+Gateway standalone	RPC	groups.stop	Reviewed workflow: groups/GroupConnection.kt	Stop the room's running work and settle the resulting state.
+Gateway standalone	RPC	handoff.fail	Mapped UI: ConnectionsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	handoff.request	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	handoff.state	Mapped UI: ConnectionsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	i18n.catalog	No direct reference	Native Android resources, file picker and chat command catalog
+Gateway standalone	RPC	i18n.languages	No direct reference	Native Android resources, file picker and chat command catalog
+Gateway standalone	RPC	image.attach	No direct reference	Native speech, attachments and file pickers
+Gateway standalone	RPC	image.detach	Reviewed workflow: chat/ChatConnection.kt	Detach a staged image from the owning chat before submission.
+Gateway standalone	RPC	image.generate	Mapped UI: ModelsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	image.render	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	input.detect_drop	No direct reference	Native speech, attachments and file pickers
+Gateway standalone	RPC	insights.get	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	learning.delete	No direct reference	Profile administration and settings (BotAdmin, ManagementArea)
+Gateway standalone	RPC	learning.detail	Mapped UI: LearningCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	learning.edit	No direct reference	Profile administration and settings (BotAdmin, ManagementArea)
+Gateway standalone	RPC	learning.frames	Mapped UI: LearningCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	llm.oneshot	Mapped UI: ModelsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	machine.facts	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	mcp.catalog	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	mcp.servers.add	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	mcp.servers.list	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	mcp.servers.oauth.callback	No direct reference	Browser, callback or proxy infrastructure
+Gateway standalone	RPC	mcp.servers.oauth.cancel	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	mcp.servers.oauth.poll	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	mcp.servers.oauth.start	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	mcp.servers.remove	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	mcp.servers.set_api_key	Mapped UI: PluginsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	mcp.servers.status	Mapped UI: PluginsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	mcp.servers.test	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	message.react	Reviewed workflow: chat/ChatConnection.kt	Set or clear a reaction on the selected stored row or newest matching role through the active viewer.
+Gateway standalone	RPC	model.disconnect	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	model.options	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	model.save_key	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	onboarding.set_run	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway standalone	RPC	onboarding.skip	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	onboarding.start	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	onboarding.state	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	paste.collapse	No direct reference	Native speech, attachments and file pickers
+Gateway standalone	RPC	pdf.attach	No direct reference	Native speech, attachments and file pickers
+Gateway standalone	RPC	pet.cancel	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	pet.cells	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	pet.disable	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	pet.export	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	pet.gallery	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	pet.generate	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	pet.generate.status	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	pet.hatch	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	pet.info	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	pet.info.meta	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	pet.remove	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	pet.rename	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	pet.scale	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	pet.select	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	pet.thumb	Mapped UI: PetsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	ping	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	plugins.catalog.lookup	Mapped UI: PluginsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	plugins.list	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	plugins.manage	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	preview.restart	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	process.kill	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway standalone	RPC	process.list	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway standalone	RPC	process.stop	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	profiles.configure	Reviewed workflow: management/ProfilesFieldOperations.kt	Configure profile resources, model and UI metadata. The normal title editor also passes the expected metadata revision.
+Gateway standalone	RPC	profiles.create	No direct reference	Profile administration and settings (BotAdmin, ManagementArea)
+Gateway standalone	RPC	profiles.describe	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	profiles.get_asset	Reviewed workflow: ui/bots/BotsViewModel.kt	Read a named bot's avatar through its profile asset projection for the roster.
+Gateway standalone	RPC	profiles.set_asset	Mapped UI: ProfilesCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	project.facts	Mapped UI: ProjectsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.add_folder	Mapped UI: ProjectsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.archive	Mapped UI: ProjectsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.create	Mapped UI: ProjectsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.delete	Mapped UI: ProjectsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.discover_repos	Mapped UI: ProjectsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.for_cwd	Mapped UI: ProjectsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.get	Mapped UI: ProjectsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.list	Mapped UI: ProjectsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.project_sessions	Mapped UI: ProjectsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.record_repos	Mapped UI: ProjectsCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.remove_folder	Mapped UI: ProjectsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.set_active	Mapped UI: ProjectsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.set_primary	Mapped UI: ProjectsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.tree	Mapped UI: ProjectsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	projects.update	Mapped UI: ProjectsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	prompt.background	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	prompt.btw	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	reload.env	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	reload.mcp	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	request.answer	No direct reference	Typed chat request cards
+Gateway standalone	RPC	rollback.diff	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	rollback.list	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	rollback.restore	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	session.activate	No direct reference	Chat history and stored-session actions (ChatApi, ChatConnection, Documents)
+Gateway standalone	RPC	session.active_list	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	session.archive	No direct reference	Chat history and stored-session actions (ChatApi, ChatConnection, Documents)
+Gateway standalone	RPC	session.branch	No direct reference	Chat history and stored-session actions (ChatApi, ChatConnection, Documents)
+Gateway standalone	RPC	session.branch_stored	No direct reference	Chat history and stored-session actions (ChatApi, ChatConnection, Documents)
+Gateway standalone	RPC	session.branch_whole	No direct reference	Chat history and stored-session actions (ChatApi, ChatConnection, Documents)
+Gateway standalone	RPC	session.close	No direct reference	Closing a Talaria chat releases the socket
+Gateway standalone	RPC	session.compress	Reviewed workflow: chat/ChatConnection.kt	Compress the current chat with an optional focus topic.
+Gateway standalone	RPC	session.context_breakdown	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway standalone	RPC	session.control	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	session.control.read	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	session.cwd.set	No direct reference	Chat history and stored-session actions (ChatApi, ChatConnection, Documents)
+Gateway standalone	RPC	session.delete	No direct reference	Chat history and stored-session actions (ChatApi, ChatConnection, Documents)
+Gateway standalone	RPC	session.events.stats	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	session.foreign.import	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	session.foreign.list	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	session.foreign.preview	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	session.history	No direct reference	Chat history and stored-session actions (ChatApi, ChatConnection, Documents)
+Gateway standalone	RPC	session.most_recent	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	session.save	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	session.set_hidden	No direct reference	Chat history and stored-session actions (ChatApi, ChatConnection, Documents)
+Gateway standalone	RPC	session.status	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	session.title	Reviewed workflow: bots/Bots.kt	Set the canonical stored title and handle competing claims when creating a Bot Chat.
+Gateway standalone	RPC	session.undo	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	session.usage	Reviewed workflow: chat/ChatConnection.kt	Fetch the active session's token and context counters for the usage sheet.
+Gateway standalone	RPC	session.workspace.move	Mapped UI: ProjectsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	setup.runtime_check	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	setup.status	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	shared_metrics.desktop_daily	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	shared_metrics.desktop_dislike	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	shared_metrics.desktop_feature_use	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	shared_metrics.desktop_friction	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	shared_metrics.desktop_long_frames	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	shared_metrics.desktop_onboarding	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	shared_metrics.set	No direct reference	Profile administration and settings (BotAdmin, ManagementArea)
+Gateway standalone	RPC	shared_metrics.slash_command	No direct reference	Slash commands use the chat command dispatcher
+Gateway standalone	RPC	shared_metrics.startup_latency	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway standalone	RPC	shared_metrics.status	No direct reference	Profile administration and settings (BotAdmin, ManagementArea)
+Gateway standalone	RPC	shared_metrics.update_run	No direct reference	Peer, scheduler, telemetry or service lifecycle protocol
+Gateway standalone	RPC	skills.manage	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	skills.reload	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	slash.exec	Mapped UI: ChatConnection.kt	Chat command input; authority ask_owner correlates plugin questions to the initiating viewer
+Gateway standalone	RPC	spawn_tree.list	Mapped UI: DelegationCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	spawn_tree.load	Mapped UI: DelegationCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	spawn_tree.save	Mapped UI: DelegationCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	subagent.interrupt	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway standalone	RPC	subagent.list	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway standalone	RPC	subagent.roster	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	subagent.steer	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway standalone	RPC	subagent.tail	Mapped UI: ChatConnection.kt	Mapped native user action or transport
+Gateway standalone	RPC	subscription.change	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	subscription.preview	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	subscription.resume	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	subscription.state	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	subscription.upgrade	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	system.battery	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	terminal.resize	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	tools.configure	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	tools.list	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	tools.show	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	toolsets.list	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	usage.bars	No direct reference	Hermes host or provider portal: account and billing operations are outside Talaria
+Gateway standalone	RPC	vault.add	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	vault.list	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	vault.lock	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	vault.preview.fill	No direct reference	Host shell or desktop browser/preview integration
+Gateway standalone	RPC	vault.remove	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	vault.source.set	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	vault.sources	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	vault.unlock	Mapped UI: ConnectionsOperations.kt	Mapped native user action or transport
+Gateway standalone	RPC	verification.status	Mapped UI: ChatCatalog.kt	Mapped native user action or transport
+Gateway standalone	RPC	voice.record	No direct reference	Native speech, attachments and file pickers
+Gateway standalone	RPC	voice.toggle	No direct reference	Native speech, attachments and file pickers
+Gateway standalone	RPC	voice.tts	No direct reference	Native speech, attachments and file pickers
+Gateway standalone	RPC	wake.feed	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	wake.pause	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	wake.resume	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	wake.start	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	wake.status	No direct reference	Desktop renderer, host integration or terminal surface
+Gateway standalone	RPC	wake.stop	No direct reference	Desktop renderer, host integration or terminal surface
+Main addition	RPC	inbox.list	Symbol: management/ScheduledInbox.kt	Scheduled-run inbox; server unread count, delivery timestamp, run state and shared read state
+Main addition	RPC	inbox.read	Symbol: management/ScheduledInbox.kt	Scheduled-run inbox; server unread count, delivery timestamp, run state and shared read state

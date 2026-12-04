@@ -1,0 +1,137 @@
+package me.zerot2.talaria
+
+import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.compose.setContent
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.content.ContextCompat
+import androidx.test.platform.app.InstrumentationRegistry
+import me.zerot2.talaria.ui.account.NotificationSetup
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+class NotificationSetupTest {
+    private val test = InstrumentationRegistry.getInstrumentation()
+    private val context = test.targetContext
+    private val fixtureLabel = "Notification setup fixture"
+
+    @Test
+    fun choosingNotificationsRequestsPermissionAndOffersOptionalBatterySettingsAfterGrant() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        assumeFalse(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+        )
+        val packageInfo = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+        assertFalse("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" in packageInfo.requestedPermissions.orEmpty())
+        fun fixture(name: String) = object : ContextWrapper(context) {
+            override fun getSharedPreferences(file: String, mode: Int): SharedPreferences =
+                super.getSharedPreferences("notification-setup-test-$name", mode)
+        }
+        val skipped = fixture("skipped")
+        val denied = fixture("denied")
+        val allowed = fixture("allowed")
+        val fixtures = listOf(skipped, denied, allowed)
+        for (source in fixtures) source.getSharedPreferences("preferences", 0).edit().clear().commit()
+
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val prefers = mutableStateOf(Preferences(skipped))
+        val show = mutableStateOf(false)
+        val batterySettings = test.addMonitor(IntentFilter(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), null, true)
+        val automation = test.uiAutomation
+        val service = automation.serviceInfo
+        val originalFlags = service.flags
+        try {
+            service.flags = originalFlags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+            automation.serviceInfo = service
+            test.runOnMainSync {
+                activity.setContent {
+                    Text(fixtureLabel)
+                    NotificationSetup(prefers.value, show.value)
+                }
+            }
+            await { visible(fixtureLabel) }
+            assertFalse(visible(R.string.notification_enable_messages))
+            test.runOnMainSync { show.value = true }
+            click(R.string.notification_later)
+            assertTrue(Preferences(skipped).notificationOfferSeen)
+            test.runOnMainSync { prefers.value = Preferences(skipped) }
+            await { visible(fixtureLabel) }
+            assertFalse(visible(R.string.notification_enable_messages))
+
+            test.runOnMainSync { prefers.value = Preferences(denied) }
+            click(R.string.notification_enable_messages)
+            clickSystemButton("permission_deny_button")
+            await { visible(fixtureLabel) }
+            assertFalse(visible(R.string.notification_enable_messages))
+            assertFalse(visible(R.string.notification_battery_settings))
+
+            test.runOnMainSync { prefers.value = Preferences(allowed) }
+            click(R.string.notification_enable_messages)
+            clickSystemButton("permission_allow_button")
+            click(R.string.notification_open_battery_settings)
+            await { batterySettings.hits > 0 && visible(fixtureLabel) }
+            assertEquals(1, batterySettings.hits)
+            assertFalse(visible(R.string.notification_enable_messages))
+            assertFalse(visible(R.string.notification_battery_settings))
+        } finally {
+            service.flags = originalFlags
+            automation.serviceInfo = service
+            test.removeMonitor(batterySettings)
+            test.runOnMainSync { activity.finish() }
+            for (source in fixtures) source.getSharedPreferences("preferences", 0).edit().clear().commit()
+        }
+    }
+
+    private fun visible(resource: Int): Boolean = visible(context.getString(resource))
+
+    private fun visible(label: String): Boolean = find(test.uiAutomation.rootInActiveWindow) {
+        it.text?.toString() == label
+    } != null
+
+    private fun click(resource: Int) {
+        clickNode { it.text?.toString() == context.getString(resource) }
+    }
+
+    private fun clickSystemButton(id: String) {
+        clickNode { it.viewIdResourceName?.endsWith("/$id") == true }
+    }
+
+    private fun clickNode(matches: (AccessibilityNodeInfo) -> Boolean) {
+        var button: AccessibilityNodeInfo? = null
+        await {
+            button = find(test.uiAutomation.rootInActiveWindow, matches)?.let { node ->
+                generateSequence(node) { it.parent }.firstOrNull { it.isClickable }
+            }
+            button != null
+        }
+        assertTrue(checkNotNull(button).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    private fun find(node: AccessibilityNodeInfo?, matches: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        if (node == null || matches(node)) return node
+        for (index in 0 until node.childCount) find(node.getChild(index), matches)?.let { return it }
+        return null
+    }
+
+    private fun await(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 8_000_000_000
+        while (!condition()) {
+            check(System.nanoTime() < deadline) { "Notification setup did not reach the expected state" }
+            Thread.sleep(50)
+        }
+        test.waitForIdleSync()
+    }
+}

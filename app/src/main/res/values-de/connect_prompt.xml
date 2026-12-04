@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What "Need help connecting?" asks Hermes to do. Keep `hermes dashboard` and `tailscale serve` as written. -->
+<resources>
+    <string name="connect_prompt_intro">Ich möchte Talaria, eine Android-App, mit deinem Hermes-Web-Dashboard (`hermes dashboard`) verbinden. Bitte richte das Dashboard wie unten beschrieben ein. Frag mich vorher, wenn etwas mein Passwort braucht oder Systemeinstellungen ändert, und sag mir am Ende, was du geändert hast.</string>
+    <string name="connect_prompt_start">Starte das Dashboard und sorg dafür, dass es nach einem Neustart dieses Computers von selbst wieder startet.</string>
+    <string name="connect_prompt_running">Das Dashboard sollte schon laufen. Prüfe, ob es läuft und nach einem Neustart dieses Computers von selbst wieder startet.</string>
+    <string name="connect_prompt_new_login">Richte für das Dashboard eine Anmeldung mit Benutzername und Passwort ein. Nenn mir den Benutzernamen und lass mich das Passwort selbst wählen.</string>
+    <string name="connect_prompt_has_login">Das Dashboard hat schon einen Benutzernamen und ein Passwort. Lass die Anmeldung, wie sie ist.</string>
+    <string name="connect_prompt_keep_sign_in">Schalte die Anmeldung nie aus und betreibe das Dashboard nie ohne sie, auch nicht zum Testen.</string>
+    <string name="connect_prompt_secret">Lege ein festes Signaturgeheimnis für Sitzungen fest, damit ich angemeldet bleibe, wenn das Dashboard neu startet.</string>
+    <string name="connect_prompt_tailscale">Mein Handy erreicht diesen Computer über Tailscale. Mach das Dashboard nur im Tailnet erreichbar: unter der Tailscale-Adresse dieses Computers oder über `tailscale serve` für eine https-Adresse.</string>
+    <string name="connect_prompt_wifi">Mein Handy ist im selben WLAN wie dieser Computer. Lass das Dashboard auf der Adresse dieses Computers in diesem Netz lauschen und richte keine Portweiterleitung im Router ein.</string>
+    <string name="connect_prompt_https">Ich habe eine eigene https-Adresse dafür, über einen Reverse Proxy oder Tunnel, den ich selbst verwalte. Sag mir, auf welche lokale Adresse und welchen Port ich sie richten soll.</string>
+    <string name="connect_prompt_no_internet">Öffne den Port des Dashboards nicht zum Internet.</string>
+    <string name="connect_prompt_check">Prüfe, ob die Adresse auch aus dem Netz antwortet, das das Handy nutzt, nicht nur auf diesem Computer.</string>
+    <string name="connect_prompt_report">Wenn es funktioniert, gib mir die Adresse des Dashboards, den Benutzernamen und diesen Link mit beidem eingesetzt und prozentkodiert, zum Öffnen auf dem Handy:</string>
+    <string name="connect_prompt_no_password">Schreib das Passwort nicht in den Link. Ich gebe es in der App ein.</string>
+    <string name="connect_prompt_qr">Zeig denselben Link außerdem als QR-Code, als Bild oder im Terminal gezeichnet, damit ich ihn in der App mit „Code scannen“ scannen kann.</string>
+</resources>

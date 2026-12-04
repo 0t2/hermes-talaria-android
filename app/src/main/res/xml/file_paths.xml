@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only folders the app hands files out of, each one file at a time, for reading or writing as granted. -->
+<paths>
+    <!-- Immutable copies shared with recipient apps. -->
+    <cache-path name="snapshots" path="shared-snapshots/" />
+    <!-- Where the camera app writes a photo being taken. -->
+    <cache-path name="camera" path="camera/" />
+</paths>

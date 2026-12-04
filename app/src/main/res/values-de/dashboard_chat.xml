@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_console">Hermes-Konsole</string>
+    <string name="dashboard_console_command">Befehl</string>
+    <string name="dashboard_console_run">Ausführen</string>
+    <string name="dashboard_console_confirm">Befehl bestätigen</string>
+    <string name="dashboard_tui">Hermes-TUI</string>
+    <string name="dashboard_terminal_failed">Verbindung zum Dashboard-Terminal fehlgeschlagen.</string>
+    <string name="chat_terminal_agent_access">Der Agent in diesem Chat kann das Terminal lesen, solange es geöffnet ist.</string>
+    <string name="chat_pane_sessions">Chats öffnen</string>
+    <string name="attach_video_camera">Video aufnehmen</string>
+    <string name="attach_video_preparing">Video wird vorbereitet…</string>
+    <string name="attach_video_failed">Die Aufnahme konnte nicht verarbeitet werden.</string>
+    <string name="attach_video_slots">Entferne einen Anhang, bevor du ein Video hinzufügst.</string>
+</resources>

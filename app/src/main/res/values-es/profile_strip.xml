@@ -1,0 +1,5 @@
+<resources>
+    <string name="profile_overview">Resumen del perfil</string>
+    <string name="profile_move_earlier">Mover hacia el principio</string>
+    <string name="profile_move_later">Mover hacia el final</string>
+</resources>
