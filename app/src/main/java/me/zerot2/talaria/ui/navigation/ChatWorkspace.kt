@@ -1,8 +1,12 @@
 package me.zerot2.talaria.ui.navigation
 
+import androidx.compose.runtime.produceState
+import me.zerot2.talaria.auth.HermesException
+import android.widget.Toast
+import me.zerot2.talaria.ui.components.LocalChatProfileTitles
+import me.zerot2.talaria.ui.components.BotChoices
 import me.zerot2.talaria.gateway.GatewaySocket
 import me.zerot2.talaria.ui.components.EmptyState
-import me.zerot2.talaria.ui.components.LocalChatProfile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -78,17 +82,15 @@ import me.zerot2.talaria.ui.CombinedChatsRoute
 import me.zerot2.talaria.ui.DashboardsRoute
 import me.zerot2.talaria.ui.FilesRoute
 import me.zerot2.talaria.ui.MoveChatRoute
-import me.zerot2.talaria.ui.chats.ProjectsListScreen
-import me.zerot2.talaria.ui.chats.chatTitle
+import me.zerot2.talaria.ui.ProjectFolderRoute
+import me.zerot2.talaria.ui.chats.ProjectAction
+import me.zerot2.talaria.ui.chats.ProjectDialogs
+import me.zerot2.talaria.ui.chats.ProjectFilter
+import me.zerot2.talaria.ui.chats.ChatProject
 import me.zerot2.talaria.ui.PaneStores
 import me.zerot2.talaria.ui.ProvidersRoute
-import me.zerot2.talaria.ui.chats.CategorizedChat
-import me.zerot2.talaria.ui.chats.ChatCategories
-import me.zerot2.talaria.ui.chats.ChatCategoriesDialog
-import me.zerot2.talaria.ui.chats.ChatCategoryPicker
 import me.zerot2.talaria.ui.chats.ChatListScreen
 import me.zerot2.talaria.ui.chats.ChatListViewModel
-import me.zerot2.talaria.ui.chats.ProfileChats
 import me.zerot2.talaria.ui.TranscriptRoute
 import me.zerot2.talaria.ui.transcript.PinnedConversation
 import me.zerot2.talaria.ui.transcript.PinnedRepliesDialog
@@ -108,16 +110,12 @@ internal fun ChatWorkspace(
     paneAsked: ChatPane?,
     onPaneOpened: (ChatPane) -> Unit,
     onOpenChat: (String, String) -> Unit,
+    /** Starts a new chat in a folder at once; in Hermes' default folder with null. */
     onNewChat: (String?) -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val account = dash.session.accountScope
-    val categories = remember(dash.id, account) { ChatCategories(context, dash.id, account) }
-    DisposableEffect(categories) {
-        val unwatch = categories.watch()
-        onDispose(unwatch)
-    }
     val openPinned: (PinnedConversation, String?) -> Unit = { pin, reply ->
         navController.navigate(TranscriptRoute(pin.chat, pin.title, pin.profile, dashboardId = dash.id, dashboardAccount = account, pinnedReply = reply))
     }
@@ -127,17 +125,34 @@ internal fun ChatWorkspace(
         DisposableEffect(pins) { onDispose(pins.watch()) }
         PinnedRepliesDialog(pins, onOpen = openPinned) { showPins = false }
     }
-    var showCategories by remember(categories) { mutableStateOf(false) }
-    var categoryChat by remember(categories, profile) { mutableStateOf<CategorizedChat?>(null) }
-    val categoryProfile = LocalChatProfile.current.ifEmpty { profile }
-    if (showCategories) ChatCategoriesDialog(categories, dash, close = { showCategories = false }) { chat, title ->
-        showCategories = false
-        navController.navigate(TranscriptRoute(chat.id, title, profile = chat.profile))
-    }
-    categoryChat?.let { ChatCategoryPicker(categories, dash, it) { categoryChat = null } }
     val largeScreen = LocalConfiguration.current.smallestScreenWidthDp >= 600
-    var grouped by rememberSaveable(dash.id, profile) { mutableStateOf(false) }
-    LaunchedEffect(searchAsked) { if (searchAsked) grouped = false }
+    // The list shows one bot's chats; the portrait at the top right says which and switches to another.
+    val botNames by produceState(emptyList<String>(), dash, profile) {
+        value = try {
+            dash.settings.profiles().map { it.name }.distinct()
+        } catch (_: HermesException) {
+            emptyList()
+        }
+    }
+    val titles = LocalChatProfileTitles.current
+    val switched = stringResource(R.string.bot_switched)
+    val bots = if (botNames.size < 2) null else {
+        val inUse = profile.ifEmpty { botNames.firstOrNull { it == "default" } ?: botNames.first() }
+        BotChoices(inUse, botNames, titles) { name ->
+            scope.launch {
+                dash.session.setProfile(name)
+                Toast.makeText(context, switched.format(titles[name]?.trim()?.ifEmpty { null } ?: name), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    // Hermes' projects for the profile in use: the chips over the list, and which one is chosen.
+    val projects = chatListProjects(dash, profile.ifEmpty { null })
+    // Read when the list opens and again for each bot switched to: resuming the screen does not happen on a switch.
+    LaunchedEffect(projects) { projects.loadOnce() }
+    var projectAsked by remember(projects) { mutableStateOf<Pair<ProjectAction, ChatProject>?>(null) }
+    ProjectDialogs(projects, projectAsked, onDone = { projectAsked = null }) {
+        navController.navigate(ProjectFolderRoute(profile.ifEmpty { null }))
+    }
     // How many panes share a wide window: the list and a chat, and a third for a second chat when the
     // window is wide enough for three. The list can be hidden from the rail, or by dragging its edge
     // until it is narrow. Set from what is open, one frame behind.
@@ -299,12 +314,6 @@ internal fun ChatWorkspace(
                             activeSessions = { other, rows, start ->
                                 activeChats(dash.session, dash.socketHttp, other ?: profile.ifEmpty { null }, rows, approvalStart = start)
                             },
-                            // Every bot's chats in one list: the user keeps to one bot and picks another per chat.
-                            otherBots = {
-                                val inUse = profile.ifEmpty { dash.settings.ownProfile() }
-                                dash.settings.profiles().map { it.name }.distinct().filter { it != inUse }
-                                    .map { name -> ProfileChats(name, ChatApi(dash.dashboard) { name }, dash.session.dataScope(name)) }
-                            },
                             onListed = { chats ->
                                 ChatShortcuts.publish(context, whose, chats)
                                 ChatsWidget.refresh(context)
@@ -313,63 +322,65 @@ internal fun ChatWorkspace(
                         )
                     }
                     val onMove = { id: String -> navController.navigate(MoveChatRoute(profile.ifEmpty { null }, id)) }
-                    if (grouped) key(dash.id, profile) {
-                        val untitled = stringResource(R.string.chat_untitled)
-                        ProjectsListScreen(
-                            model = chatProjectsViewModel(dash, profile.ifEmpty { null }),
-                            onBack = { grouped = false },
-                            onOpen = { row ->
-                                chats.opened(row)
-                                onOpenChat(row.id, chatTitle(row, untitled))
-                            },
-                            onMove = onMove,
-                            onNewChat = onNewChat,
-                            selectedId = shown?.sessionId,
-                            detailOpen = shown != null,
-                        )
-                    } else {
-                        ChatListScreen(
-                            viewModel = chats,
-                            onOpenMatch = { id, title, query ->
-                                navController.navigate(TranscriptRoute(id, title, findQuery = query))
-                            },
-                            onOpen = onOpenChat,
-                            onOpenOtherBot = { id, title, bot -> navController.navigate(TranscriptRoute(id, title, profile = bot)) },
-                            onProjects = { grouped = true },
-                            onMove = { onMove(it.id) },
-                            onCategories = { showCategories = true },
-                            onPinnedReplies = { showPins = true },
-                            onCategorize = { categoryChat = CategorizedChat(categoryProfile, it.id) },
-                            onNewChat = { onNewChat(null) },
-                            searchAsked = searchAsked,
-                            onSearchOpened = onSearchOpened,
-                            selectedId = shown?.sessionId,
-                            // Another window of the app with that chat in it, which the system puts beside this one where it can.
-                            onNewWindow = if (largeScreen) {
-                                { id, title ->
-                                    context.startActivity(
-                                        ChatWindowTarget(dash.id, dash.session.accountScope, profile, id, title).intent(context),
-                                    )
+                    ChatListScreen(
+                        viewModel = chats,
+                        onOpenMatch = { id, title, query ->
+                            navController.navigate(TranscriptRoute(id, title, findQuery = query))
+                        },
+                        onOpen = onOpenChat,
+                        onOpenOtherBot = { id, title, bot -> navController.navigate(TranscriptRoute(id, title, profile = bot)) },
+                        onMove = { onMove(it.id) },
+                        onPinnedReplies = { showPins = true },
+                        // In a project the new chat works in its folder; on every chat, in the default project's.
+                        onNewChat = { onNewChat(projects.newChatFolder) },
+                        projects = ProjectFilter(
+                            chips = projects.chips,
+                            defaultId = projects.activeId,
+                            selected = projects.selected,
+                            chats = projects.selectedChats,
+                            onSelect = projects::select,
+                            onNew = { projects.openSheet() },
+                            onAction = { action, project ->
+                                when (action) {
+                                    ProjectAction.Edit -> projects.openSheet(project)
+                                    ProjectAction.SetDefault -> projects.setDefault(project)
+                                    ProjectAction.UnsetDefault -> projects.setDefault(project, makeDefault = false)
+                                    else -> projectAsked = action to project
                                 }
-                            } else {
-                                null
                             },
-                            onOpenBeside = if (twoPanes && shown != null) {
-                                { id, title -> besideAsked = ChatPane(id, title, profile) }
-                            } else {
-                                null
-                            },
-                            // With several dashboards saved, the list says whose chats these are.
-                            dashboardName = dashboardName,
-                            onDashboards = { navController.navigate(DashboardsRoute) },
-                            onSearchEarlier = { words ->
-                                navController.navigate(CombinedChatsRoute(dash.id, account, profile, words))
-                            },
-                            onCombinedChats = if (dashboardName == null) null else {
-                                { navController.navigate(CombinedChatsRoute()) }
-                            },
-                        )
-                    }
+                            loaded = projects.loaded,
+                        ),
+                        onRefreshProjects = { projects.refresh() },
+                        bots = bots,
+                        onChatGone = projects::forget,
+                        searchAsked = searchAsked,
+                        onSearchOpened = onSearchOpened,
+                        selectedId = shown?.sessionId,
+                        // Another window of the app with that chat in it, which the system puts beside this one where it can.
+                        onNewWindow = if (largeScreen) {
+                            { id, title ->
+                                context.startActivity(
+                                    ChatWindowTarget(dash.id, dash.session.accountScope, profile, id, title).intent(context),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onOpenBeside = if (twoPanes && shown != null) {
+                            { id, title -> besideAsked = ChatPane(id, title, profile) }
+                        } else {
+                            null
+                        },
+                        // With several dashboards saved, the list says whose chats these are.
+                        dashboardName = dashboardName,
+                        onDashboards = { navController.navigate(DashboardsRoute) },
+                        onSearchEarlier = { words ->
+                            navController.navigate(CombinedChatsRoute(dash.id, account, profile, words))
+                        },
+                        onCombinedChats = if (dashboardName == null) null else {
+                            { navController.navigate(CombinedChatsRoute()) }
+                        },
+                    )
                     if (listEdge) PaneBoundary(Modifier.align(Alignment.CenterEnd), left, minimum..(right - minimum),
                         direction, pixelWidth, firstEdge, onCollapse = { setListHidden(true) })
                   }

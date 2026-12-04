@@ -68,8 +68,6 @@
     <string name="chats_today">Today</string>
     <string name="chats_earlier">Earlier</string>
     <string name="new_chat_bot_prompt">What should %1$s do?</string>
-    <string name="new_chat_bot_change">Use another bot</string>
-    <string name="new_chat_bot_current">In use</string>
     <string name="appearance_accent">Theme accent</string>
     <string name="theme_default">Talaria navy and gold</string>
     <string name="theme_wallpaper">Wallpaper colours</string>
@@ -358,6 +356,8 @@
     <string name="files_file">File</string>
     <string name="notify_channel_replies">Replies</string>
     <string name="notify_channel_watching">Waiting for a reply</string>
+    <string name="notify_channel_requests">Needs your answer</string>
+    <string name="notify_channel_requests_about">When the agent waits for you: a command to allow or a question to answer.</string>
     <string name="notify_watching">Waiting for Hermes to finish replying</string>
     <string name="notify_reply_done">Hermes has replied.</string>
     <string name="notify_needs_answer">Hermes is waiting for your answer.</string>
@@ -1039,17 +1039,20 @@
     <string name="agent_instruction">Instruction for this agent</string>
     <string name="agent_not_available">Hermes no longer has this agent or its output.</string>
 
-    <string name="chat_projects">Browse by project</string>
+    <string name="project_all">All</string>
+    <string name="project_new">New project</string>
+    <string name="project_archive_action">Archive project</string>
+    <string name="project_delete_action">Delete project</string>
+    <string name="project_name">Project name</string>
+    <string name="project_folder_hint">Hermes works in the folder you pick.</string>
+    <string name="project_archive_title">Archive “%1$s”?</string>
+    <string name="project_archive_body">Its chats stay in Hermes, and the project can be restored later.</string>
+    <string name="project_delete_title">Delete “%1$s”?</string>
+    <string name="project_delete_body">Only the project is deleted. Its chats and the folders on the host stay.</string>
     <string name="project_unassigned">No project</string>
     <string name="project_chats_empty">No chats in this project</string>
     <string name="projects_empty">No projects available</string>
     <string name="chat_move_project">Move to project</string>
-    <string name="project_choose">Choose a project</string>
-    <string name="workspace_choose">New chat workspace</string>
-    <string name="workspace_default">Start with the Hermes default</string>
-    <string name="workspace_default_hint_at">Now %1$s. This is the folder the Hermes dashboard was started from. To fix it elsewhere, start the dashboard from that folder, or set terminal.cwd in Hermes.</string>
-    <string name="workspace_default_hint">The folder the Hermes dashboard was started from. To fix it elsewhere, start the dashboard from that folder, or set terminal.cwd in Hermes.</string>
-    <string name="workspace_start_here">Start chat in this folder</string>
     <string name="workspace_move_detail">Hermes will use %1$s as the working directory for this conversation.</string>
     <string name="pet_draft_progress">Generation %1$s · candidate previews %2$d/%3$d</string>
     <string name="pet_candidate">Candidate %1$d</string>
@@ -1057,10 +1060,6 @@
     <string name="gateway_drop_detail">%1$s · %2$s · connected for %3$d s</string>
     <string name="room_slash_literal">Everyone in the room will see this slash command as a message.</string>
     <string name="board_placement_failed">Task %1$s was created. Refresh the board to see its current lane and move it from there.</string>
-    <string name="workspace_preference">Default workspace for new chats</string>
-    <string name="workspace_ask">Ask every time</string>
-    <string name="workspace_remember">Always use this folder for new chats</string>
-    <string name="workspace_set_fixed">Set as default folder</string>
     <string name="bot_details">Bot details</string>
     <string name="group_former_member">This member is no longer in the room.</string>
     <string name="bot_details_for">Bot details for %1$s</string>
@@ -1331,4 +1330,24 @@
         <item quantity="one">%1$d problem</item>
         <item quantity="other">%1$d problems</item>
     </plurals>
+    <string name="project_default">Default project</string>
+    <string name="project_default_set">Make default project</string>
+    <string name="project_default_unset">Stop using as default</string>
+    <string name="project_default_hint">New chats start here when no project is chosen.</string>
+    <string name="project_default_none">None (use the default folder)</string>
+    <string name="project_edit">Edit project</string>
+    <string name="project_folder">Folder</string>
+    <string name="project_folder_choose">Choose folder</string>
+    <string name="project_folder_use">Use this folder</string>
+    <string name="project_create">Create</string>
+    <string name="projects_loading">Loading projects</string>
+    <string name="bot_switch">Bot: %1$s. Tap to switch.</string>
+    <string name="bot_in_use">In use</string>
+    <string name="bot_switched">Switched to %1$s</string>
+    <string name="start_in">Start in %1$s</string>
+    <string name="start_in_title">Start in</string>
+    <string name="start_in_projects">Projects</string>
+    <string name="start_in_default_folder">Default folder</string>
+    <string name="start_in_other">Other folder…</string>
+    <string name="start_in_hint">New chats start in the default project, or in the default folder when there is none. Set the default project in the project menu or in Settings.</string>
 </resources>

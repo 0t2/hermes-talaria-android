@@ -1,18 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="chat_categories">Categorie chat</string>
-    <string name="chat_category_move">Assegna categoria</string>
-    <string name="chat_category_none">Senza categoria</string>
-    <string name="chat_category_new">Nuova categoria</string>
-    <string name="chat_category_rename">Rinomina categoria</string>
-    <string name="chat_category_name">Nome categoria</string>
-    <string name="chat_category_duplicate">Esiste già una categoria con questo nome.</string>
-    <string name="chat_category_delete">Elimina categoria</string>
-    <string name="chat_category_delete_body">Rimuovere «%1$s» e le sue assegnazioni? Le chat rimangono in Hermes.</string>
-    <string name="chat_category_up">Sposta in alto</string>
-    <string name="chat_category_down">Sposta in basso</string>
-    <string name="chat_category_empty">Tieni premuta una chat per aggiungerla qui.</string>
-    <string name="chat_category_unavailable">Questa chat non è disponibile.</string>
     <string name="web_preview_click_review">Fare clic su «%1$s» in questa anteprima?</string>
     <string name="web_preview_click_confirm">Fai clic sull’elemento</string>
     <string name="attach_files_preparing">Preparazione degli allegati…</string>

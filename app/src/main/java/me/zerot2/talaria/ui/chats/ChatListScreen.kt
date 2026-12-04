@@ -34,6 +34,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import me.zerot2.talaria.ui.components.EmptyState
+import me.zerot2.talaria.ui.components.BotChoices
+import me.zerot2.talaria.ui.components.BotSwitchButton
 import me.zerot2.talaria.ui.components.PlaceholderLine
 import me.zerot2.talaria.ui.components.SkeletonRows
 import androidx.compose.foundation.combinedClickable
@@ -100,6 +102,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
@@ -163,10 +166,7 @@ class ChatListActions(
     val onPin: (SessionRow, Boolean) -> Unit = { _, _ -> },
     val onArchive: (SessionRow, Boolean) -> Unit = { _, _ -> },
     val onDelete: (SessionRow) -> Unit = {},
-    val onProjects: () -> Unit = {},
     val onMove: (SessionRow) -> Unit = {},
-    val onCategories: (() -> Unit)? = null,
-    val onCategorize: ((SessionRow) -> Unit)? = null,
     val onDismissError: () -> Unit = {},
     val onNewWindow: ((SessionRow) -> Unit)? = null,
     val onOpenBeside: ((SessionRow) -> Unit)? = null,
@@ -177,10 +177,13 @@ internal fun ChatListScreen(
     viewModel: ChatListViewModel,
     onOpen: (id: String, title: String) -> Unit,
     onNewChat: () -> Unit,
-    onProjects: () -> Unit,
     onMove: (SessionRow) -> Unit,
-    onCategories: (() -> Unit)? = null,
-    onCategorize: ((SessionRow) -> Unit)? = null,
+    /** The project chips; null leaves them out. */
+    projects: ProjectFilter? = null,
+    /** Reads the projects again, with the list: on a pull, or on coming back. */
+    onRefreshProjects: () -> Unit = {},
+    /** A chat was archived or deleted from the list, so the chosen project hides it too. */
+    onChatGone: (String) -> Unit = {},
     onOpenMatch: (id: String, title: String, query: String) -> Unit = { id, title, _ -> onOpen(id, title) },
     onSearchEarlier: ((String) -> Unit)? = null,
     /** Goes up each time the search is asked for from the keyboard. */
@@ -199,6 +202,8 @@ internal fun ChatListScreen(
     onPinnedReplies: (() -> Unit)? = null,
     /** Opens a chat of another bot than the one in use, under that bot's profile. */
     onOpenOtherBot: ((id: String, title: String, profile: String) -> Unit)? = null,
+    /** The bots to switch between from the list; null with only one. */
+    bots: BotChoices? = null,
 ) {
     LaunchedEffect(searchAsked) {
         if (searchAsked) {
@@ -218,21 +223,26 @@ internal fun ChatListScreen(
         }
     }
     // Coming back from a chat or from the background: the list may have changed meanwhile.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh(byUser = false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refresh(byUser = false)
+        onRefreshProjects()
+    }
     val untitled = stringResource(R.string.chat_untitled)
     // One set of actions for as long as nothing they lead to changes: a new set each time would redraw the whole list with it.
-    val actions = remember(viewModel, onOpen, onOpenOtherBot, onOpenMatch, onSearchEarlier, onNewChat, onProjects, onMove, onCategories, onCategorize, onNewWindow, onOpenBeside, untitled) {
+    val refreshProjects by rememberUpdatedState(onRefreshProjects)
+    val chatGone by rememberUpdatedState(onChatGone)
+    val actions = remember(viewModel, onOpen, onOpenOtherBot, onOpenMatch, onSearchEarlier, onNewChat, onMove, onNewWindow, onOpenBeside, untitled) {
         ChatListActions(
-                onRefresh = { viewModel.refresh(byUser = true) },
+                onRefresh = {
+                    viewModel.refresh(byUser = true)
+                    refreshProjects()
+                },
                 onLoadMore = viewModel::loadMore,
                 onOpen = onOpen,
                 onOpenMatch = onOpenMatch,
                 onSearchEarlier = onSearchEarlier,
                 onNewChat = onNewChat,
-                onProjects = onProjects,
                 onMove = onMove,
-                onCategories = onCategories,
-                onCategorize = onCategorize,
                 onShowArchived = viewModel::showArchived,
                 onShowPlatforms = viewModel::showPlatforms,
                 onSource = viewModel::showSource,
@@ -243,8 +253,14 @@ internal fun ChatListScreen(
                 onQuery = viewModel::setQuery,
                 onRename = viewModel::rename,
                 onPin = viewModel::setPinned,
-                onArchive = viewModel::setArchived,
-                onDelete = viewModel::delete,
+                onArchive = { chat, archived ->
+                    viewModel.setArchived(chat, archived)
+                    if (archived) chatGone(chat.id)
+                },
+                onDelete = { chat ->
+                    viewModel.delete(chat)
+                    chatGone(chat.id)
+                },
                 onDismissError = viewModel::dismissActionError,
                 onNewWindow = onNewWindow?.let { open -> { chat -> open(chat.id, chatTitle(chat, untitled)) } },
                 onOpenBeside = onOpenBeside?.let { open -> { chat -> open(chat.id, chatTitle(chat, untitled)) } },
@@ -253,12 +269,14 @@ internal fun ChatListScreen(
     ChatListContent(
         state = viewModel.state,
         actions = actions,
+        projects = projects,
         selectedId = selectedId,
         dashboardName = dashboardName,
         onDashboards = onDashboards,
         onCombinedChats = onCombinedChats,
         onPinnedReplies = onPinnedReplies,
         ownList = viewModel.listState,
+        bots = bots,
         onOpenChat = { chat ->
             viewModel.opened(chat)
             val owner = viewModel.state.owners[chat.id]
@@ -277,9 +295,9 @@ private val ATTACHMENT_MARKERS = Regex(
     """@(?:image|file):\S*|\[(?:screenshot|image|audio)]|@(?:i(?:m(?:a(?:ge?)?)?)?|f(?:i(?:le?)?)?):?\.{3}$""",
 )
 
-/** A message preview on one line, without the markers the server stores for attachments. */
+/** A message preview on one line, without the markers the server stores for attachments or the reply's Markdown marks. */
 internal fun cleanPreview(preview: String): String =
-    preview.replace(ATTACHMENT_MARKERS, " ").replace(WHITESPACE, " ").trim()
+    me.zerot2.talaria.chat.plainPreview(preview.replace(ATTACHMENT_MARKERS, " ").replace(WHITESPACE, " "))
 
 private val WHITESPACE = Regex("\\s+")
 
@@ -295,6 +313,9 @@ internal fun ChatListContent(
     onPinnedReplies: (() -> Unit)? = null,
     /** Where the user's own chats are scrolled to; it outlives the tab. */
     ownList: LazyListState = rememberLazyListState(),
+    projects: ProjectFilter? = null,
+    /** The bots to switch between, by the portrait at the top right; null with only one. */
+    bots: BotChoices? = null,
     onOpenChat: (SessionRow) -> Unit,
 ) {
     var selected by remember { mutableStateOf<SessionRow?>(null) }
@@ -305,6 +326,26 @@ internal fun ChatListContent(
     // Away from the user's own chats: at the archived ones, or at those of the messaging platforms.
     val aside = state.archived || state.platforms
     val leaveAside = { if (state.archived) actions.onShowArchived(false) else actions.onShowPlatforms(false) }
+    // The project chips belong to the user's own chats, not to the archive or the platforms.
+    val filter = projects?.takeUnless { aside }
+    val chosen = filter?.selected
+    // The chosen project's chats, each as the list knows it where it has it (pinned or renamed just now), else as Hermes grouped it.
+    val listed = remember(state, chosen, filter?.chats) {
+        if (chosen == null) state else {
+            val known = state.chats.associateBy { it.id }
+            val rows = filter.chats?.map { known[it.id] ?: it }?.filter { !it.archived }
+                ?.sortedWith(compareByDescending<SessionRow> { it.pinned }.thenByDescending { it.lastActive ?: it.startedAt })
+            state.copy(chats = rows.orEmpty(), loaded = rows != null, loadingMore = false)
+        }
+    }
+    // Another project starts at the top of its chats; coming back to the tab keeps the place.
+    val lastChosen = remember { mutableStateOf(chosen?.id) }
+    LaunchedEffect(chosen?.id) {
+        if (lastChosen.value != chosen?.id) {
+            lastChosen.value = chosen?.id
+            ownList.scrollToItem(0)
+        }
+    }
     BackHandler(enabled = searching || aside) {
         if (searching) actions.onQuery(null) else leaveAside()
     }
@@ -350,25 +391,34 @@ internal fun ChatListContent(
             val direction = LocalLayoutDirection.current
             // On the chats themselves the list runs under the status bar; under a bar (archive, platforms) it does not.
             val top = if (aside) 0.dp else innerPadding.calculateTopPadding()
-            Chats(state, actions, selectedId, onOpenChat, onLongPress = { selected = it }, topInset = top, ownList = ownList,
+            val home: (@Composable () -> Unit)? = if (aside) null else {
+                {
+                    HomeActions(
+                        onSearch = { actions.onQuery("") },
+                        project = chosen,
+                        onNewProject = filter?.onNew,
+                        onProjectAction = filter?.onAction,
+                        defaultProject = filter?.defaultId,
+                        onArchived = { actions.onShowArchived(true) },
+                        onPlatforms = { actions.onShowPlatforms(true) },
+                        onDashboards = onDashboards,
+                        onCombinedChats = onCombinedChats,
+                        onPinnedReplies = onPinnedReplies,
+                        bots = bots,
+                    )
+                }
+            }
+            // With projects to choose from, search and the menu sit at the end of the chips instead of on a heading.
+            // The chips stand from the start, with placeholders until the projects are read, so the list does not move under them.
+            val chips: (@Composable () -> Unit)? = filter?.let { { ProjectChips(it, home) } }
+            Chats(listed, actions, selectedId, onOpenChat, onLongPress = { selected = it }, topInset = top, ownList = ownList,
+                header = chips,
+                emptyText = if (chosen != null) R.string.project_chats_empty else null,
                 modifier = Modifier.padding(
                     start = innerPadding.calculateStartPadding(direction), end = innerPadding.calculateEndPadding(direction),
                     top = innerPadding.calculateTopPadding() - top, bottom = innerPadding.calculateBottomPadding(),
                 ),
-                homeActions = if (aside) null else {
-                    {
-                        HomeActions(
-                            onSearch = { actions.onQuery("") },
-                            onProjects = actions.onProjects,
-                            onCategories = actions.onCategories,
-                            onArchived = { actions.onShowArchived(true) },
-                            onPlatforms = { actions.onShowPlatforms(true) },
-                            onDashboards = onDashboards,
-                            onCombinedChats = onCombinedChats,
-                            onPinnedReplies = onPinnedReplies,
-                        )
-                    }
-                })
+                homeActions = home.takeIf { chips == null })
         }
     }
 
@@ -397,7 +447,6 @@ internal fun ChatListContent(
             actions.onOpenBeside?.takeIf { chat.id != selectedId }?.let { open -> action(R.string.chat_open_beside) { open(chat) } }
             actions.onNewWindow?.let { open -> action(R.string.chat_new_window) { open(chat) } }
             action(if (chat.pinned) R.string.chat_unpin else R.string.chat_pin) { actions.onPin(chat, !chat.pinned) }
-            actions.onCategorize?.let { file -> action(R.string.chat_category_move) { file(chat) } }
             action(R.string.chat_move_project) { actions.onMove(chat) }
             action(R.string.chat_rename) { renaming = chat }
             action(if (state.archived) R.string.chat_unarchive else R.string.chat_archive) {
@@ -463,14 +512,19 @@ internal fun ChatListContent(
 @Composable
 private fun HomeActions(
     onSearch: () -> Unit,
-    onProjects: () -> Unit,
-    onCategories: (() -> Unit)?,
+    /** The project the list shows; its entries come first in the menu. */
+    project: ChatProject?,
+    onNewProject: (() -> Unit)?,
+    onProjectAction: ((ProjectAction, ChatProject) -> Unit)?,
+    /** The ID of the default project. */
+    defaultProject: String?,
     onArchived: () -> Unit,
     onPlatforms: () -> Unit,
     onDashboards: () -> Unit,
     modifier: Modifier = Modifier,
     onCombinedChats: (() -> Unit)?,
     onPinnedReplies: (() -> Unit)?,
+    bots: BotChoices? = null,
 ) {
     Box(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -479,21 +533,15 @@ private fun HomeActions(
             }
             Box {
                 var menu by remember { mutableStateOf(false) }
-                IconButton(onClick = { menu = true }, modifier = Modifier.padding(end = Spacing.extraSmall)) {
+                IconButton(onClick = { menu = true }, modifier = Modifier.padding(end = if (bots == null) Spacing.extraSmall else 0.dp)) {
                     Icon(painterResource(R.drawable.ic_more), stringResource(R.string.action_more))
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_projects)) },
-                        onClick = {
+                    if (project != null && onProjectAction != null) ProjectMenuItems(project, project.id == defaultProject, onProjectAction, divider = true) { menu = false }
+                    onNewProject?.let { create ->
+                        DropdownMenuItem(text = { Text(stringResource(R.string.project_new)) }, onClick = {
                             menu = false
-                            onProjects()
-                        },
-                    )
-                    onCategories?.let { open ->
-                        DropdownMenuItem(text = { Text(stringResource(R.string.chat_categories)) }, onClick = {
-                            menu = false
-                            open()
+                            create()
                         })
                     }
                     DropdownMenuItem(
@@ -527,6 +575,7 @@ private fun HomeActions(
                     )
                 }
             }
+            bots?.let { BotSwitchButton(it, Modifier.padding(end = Spacing.extraSmall)) }
         }
     }
 }
@@ -594,9 +643,6 @@ private fun SearchResults(
                 val title = hit.title?.takeIf { it.isNotBlank() } ?: untitled
                 AppListItem(
                     modifier = Modifier.clickable { onOpen(hit.sessionId, title, searchJumpText(hit.snippet, state.query.orEmpty())) },
-                    leadingContent = {
-                        ChatAvatar()
-                    },
                     headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(hit.snippet.replace(Regex("\\s+"), " ").trim(), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     trailingContent = { Text(relativeTime(hit.lastActive ?: hit.started)) },
@@ -639,6 +685,10 @@ private fun Chats(
     modifier: Modifier = Modifier,
     /** Search and the menu, drawn at the end of the first heading in place of a bar. */
     homeActions: (@Composable () -> Unit)? = null,
+    /** Drawn above everything else in the list: the project chips. */
+    header: (@Composable () -> Unit)? = null,
+    /** What an empty list says instead of the usual words. */
+    emptyText: Int? = null,
     /** The status bar's height: the list scrolls under it, which frosts over the chats. */
     topInset: Dp = 0.dp,
     /** Where the user's own chats are scrolled to; it outlives the tab. */
@@ -719,6 +769,7 @@ private fun Chats(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = topInset, bottom = Spacing.large),
         ) {
+            if (header != null) item(key = "projects", contentType = "projects") { header() }
             // What waits on the user: one card across the list, or several side by side in a row that scrolls sideways.
             if (waiting.isNotEmpty()) item(key = "needs-you", contentType = "needs-you") {
                 NeedsYou(waiting, state, actions, onOpenChat, avatars = avatars, trailing = homeActions)
@@ -736,7 +787,7 @@ private fun Chats(
                 rows.isEmpty() -> item {
                     EmptyState(
                         text = state.error?.let { errorText(it) }
-                            ?: stringResource(if (filter != null) R.string.chat_activity_empty else if (state.archived) R.string.chats_archived_empty else if (state.platforms) R.string.chats_platforms_empty else R.string.chats_empty),
+                            ?: stringResource(emptyText ?: if (filter != null) R.string.chat_activity_empty else if (state.archived) R.string.chats_archived_empty else if (state.platforms) R.string.chats_platforms_empty else R.string.chats_empty),
                         modifier = Modifier.fillParentMaxWidth().fillParentMaxHeight(),
                         icon = R.drawable.ic_chat,
                         action = if (state.error != null) {

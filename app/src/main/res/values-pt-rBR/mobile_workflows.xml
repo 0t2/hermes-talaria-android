@@ -1,18 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="chat_categories">Categorias de conversa</string>
-    <string name="chat_category_move">Mover para categoria</string>
-    <string name="chat_category_none">Sem categoria</string>
-    <string name="chat_category_new">Nova categoria</string>
-    <string name="chat_category_rename">Renomear categoria</string>
-    <string name="chat_category_name">Nome da categoria</string>
-    <string name="chat_category_duplicate">Já existe uma categoria com esse nome.</string>
-    <string name="chat_category_delete">Excluir categoria</string>
-    <string name="chat_category_delete_body">Remover “%1$s” e suas atribuições? As conversas continuam no Hermes.</string>
-    <string name="chat_category_up">Mover para cima</string>
-    <string name="chat_category_down">Mover para baixo</string>
-    <string name="chat_category_empty">Toque e segure uma conversa para adicioná-la aqui.</string>
-    <string name="chat_category_unavailable">Esta conversa está indisponível.</string>
     <string name="web_preview_click_review">Clicar em “%1$s” nesta prévia?</string>
     <string name="web_preview_click_confirm">Clicar no elemento</string>
     <string name="attach_files_preparing">Preparando anexos…</string>

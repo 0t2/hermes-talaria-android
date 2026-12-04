@@ -64,8 +64,6 @@
     <string name="chats_today">今天</string>
     <string name="chats_earlier">更早</string>
     <string name="new_chat_bot_prompt">要请 %1$s 做什么？</string>
-    <string name="new_chat_bot_change">换一个 Bot</string>
-    <string name="new_chat_bot_current">使用中</string>
     <string name="appearance_accent">主题配色</string>
     <string name="theme_default">Talaria 蓝金</string>
     <string name="theme_wallpaper">壁纸配色</string>
@@ -353,6 +351,8 @@
     <string name="files_file">文件</string>
     <string name="notify_channel_replies">回复</string>
     <string name="notify_channel_watching">等待回复中</string>
+    <string name="notify_channel_requests">需要你处理</string>
+    <string name="notify_channel_requests_about">agent 在等你：需要你允许命令，或回答问题。</string>
     <string name="notify_watching">正在等 Hermes 回复完成</string>
     <string name="notify_reply_done">Hermes 已回复。</string>
     <string name="notify_needs_answer">Hermes 正在等你的回答。</string>
@@ -1023,17 +1023,20 @@
     <string name="agent_instruction">给这个代理的指示</string>
     <string name="agent_not_available">Hermes 已无法取得此代理或其输出。</string>
 
-    <string name="chat_projects">依项目浏览</string>
+    <string name="project_all">全部</string>
+    <string name="project_new">新项目</string>
+    <string name="project_archive_action">归档项目</string>
+    <string name="project_delete_action">删除项目</string>
+    <string name="project_name">项目名称</string>
+    <string name="project_folder_hint">Hermes 会在你选择的文件夹中工作。</string>
+    <string name="project_archive_title">归档“%1$s”？</string>
+    <string name="project_archive_body">对话会保留在 Hermes 中，之后也可以恢复此项目。</string>
+    <string name="project_delete_title">删除“%1$s”？</string>
+    <string name="project_delete_body">只会删除项目，对话和主机上的文件夹都会保留。</string>
     <string name="project_unassigned">未归类</string>
     <string name="project_chats_empty">这个项目还没有对话</string>
     <string name="projects_empty">目前没有可选的项目</string>
     <string name="chat_move_project">移至其他项目</string>
-    <string name="project_choose">选择项目</string>
-    <string name="workspace_choose">新对话的工作目录</string>
-    <string name="workspace_default">使用 Hermes 默认目录打开对话</string>
-    <string name="workspace_default_hint_at">目前是 %1$s。这是 Hermes 控制台启动时所在的文件夹；要固定在别处，请从那个文件夹启动控制台，或在 Hermes 设置 terminal.cwd。</string>
-    <string name="workspace_default_hint">也就是 Hermes 控制台启动时所在的文件夹；要固定在别处，请从那个文件夹启动控制台，或在 Hermes 设置 terminal.cwd。</string>
-    <string name="workspace_start_here">在这个目录打开对话</string>
     <string name="workspace_move_detail">移动后，Hermes 会使用 %1$s 作为这个对话的工作目录。</string>
     <string name="pet_draft_progress">生成作业 %1$s · 已取得 %2$d／%3$d 个候选造型</string>
     <string name="pet_candidate">候选造型 %1$d</string>
@@ -1041,10 +1044,6 @@
     <string name="gateway_drop_detail">%1$s · %2$s · 已连接 %3$d 秒</string>
     <string name="room_slash_literal">房间成员会看到这段斜线命令的原文。</string>
     <string name="board_placement_failed">任务 %1$s 已创建。刷新看板后即可查看任务所在的列，并从该列移动任务。</string>
-    <string name="workspace_preference">新对话的默认工作目录</string>
-    <string name="workspace_ask">每次询问</string>
-    <string name="workspace_remember">以后固定使用这个目录</string>
-    <string name="workspace_set_fixed">设为固定目录</string>
     <string name="bot_details">机器人详细数据</string>
     <string name="group_former_member">这位成员已不在群组中。</string>
     <string name="bot_details_for">%1$s 的机器人详细数据</string>
@@ -1308,4 +1307,24 @@
     <plurals name="board_warnings">
         <item quantity="other">%1$d 个问题</item>
     </plurals>
+    <string name="project_default">默认项目</string>
+    <string name="project_default_set">设为默认项目</string>
+    <string name="project_default_unset">取消默认项目</string>
+    <string name="project_default_hint">未选择项目时，新对话会从这里开始。</string>
+    <string name="project_default_none">无（使用默认文件夹）</string>
+    <string name="project_edit">编辑项目</string>
+    <string name="project_folder">文件夹</string>
+    <string name="project_folder_choose">选择文件夹</string>
+    <string name="project_folder_use">使用此文件夹</string>
+    <string name="project_create">创建</string>
+    <string name="projects_loading">正在加载项目</string>
+    <string name="bot_switch">Bot：%1$s，点按切换</string>
+    <string name="bot_in_use">使用中</string>
+    <string name="bot_switched">已切换到 %1$s</string>
+    <string name="start_in">开始于 %1$s</string>
+    <string name="start_in_title">开始于</string>
+    <string name="start_in_projects">项目</string>
+    <string name="start_in_default_folder">默认文件夹</string>
+    <string name="start_in_other">其他文件夹…</string>
+    <string name="start_in_hint">新对话会从默认项目开始；没有默认项目就用默认文件夹。默认项目可在项目菜单或设置中调整。</string>
 </resources>

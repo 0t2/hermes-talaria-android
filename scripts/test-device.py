@@ -167,22 +167,25 @@ class DeviceTests(unittest.TestCase):
         choose_home("tab_chats")
         node(TEXT["action_more"])
 
-    def test_fixed_workspace_survives_restart_and_can_be_reset(self):
-        click("chat_new")
-        click("workspace_remember")
-        click("workspace_start_here")
-        node(TEXT["action_send"])
-        self.restart_at_home()
+    def test_new_chat_starts_at_once_and_can_change_where(self):
+        # A tap starts the chat in the default project, or Hermes' default folder when there is none.
         click("chat_new")
         node(TEXT["action_send"])
+        # Until the first message, the empty chat says where it starts, and a tap changes it.
+        tap(node(TEXT["start_in"].split("%")[0].strip(), text_contains=True))
+        node(TEXT["start_in_title"])
+        node(TEXT["start_in_default_folder"])
+        click("start_in_other")
+        node(TEXT["project_folder_use"])
+        shell("input", "keyevent", "KEYCODE_BACK")
+        node(TEXT["action_send"])
         self.restart_at_home()
+        # The default project is a setting of the profile, beside its other settings.
         click("tab_settings")
         tap(scroll_to(TEXT["profile_title"]))
-        tap(scroll_to(TEXT["workspace_preference"]))
-        click("workspace_ask")
-        self.restart_at_home()
-        click("chat_new")
-        node(TEXT["workspace_choose"])
+        tap(scroll_to(TEXT["project_default"]))
+        node(TEXT["project_default_none"])
+        shell("input", "keyevent", "KEYCODE_BACK")
 
     def test_title_and_menu_open_bot_details_and_editors(self):
         self.open_fixture()
@@ -247,6 +250,19 @@ class DeviceTests(unittest.TestCase):
         click("action_more")
         click("chats_archived")
         node(TEXT["chats_archived_empty"])
+
+    def test_new_project_from_chat_list(self):
+        # The chats' menu opens the project sheet: a name, a folder on the host picked on a screen of its own, and the default.
+        click("action_more")
+        click("project_new")
+        node(TEXT["project_name"])
+        node(TEXT["project_default_set"])
+        click("project_folder_choose")
+        node(TEXT["project_folder_use"])
+        shell("input", "keyevent", "KEYCODE_BACK")
+        node(TEXT["project_name"])
+        click("action_cancel")
+        node(TEXT["chat_new"])
 
     def test_schedules_boards_files_and_capabilities(self):
         for destination in ["cron_title", "board_title", "files_title", "caps_title"]:
@@ -344,8 +360,8 @@ class DeviceTests(unittest.TestCase):
         launch("-a", "android.intent.action.SEND", "-t", "text/plain",
                "--es", "android.intent.extra.TEXT", "Talaria QA share", "-p", PACKAGE)
         node(TEXT["share_title"])
+        # A shared text starts a chat at once, where new chats start; the chat can change it before sending.
         click("chat_new")
-        click("workspace_default")
         node("Talaria QA share")
         node(TEXT["action_send"])
 

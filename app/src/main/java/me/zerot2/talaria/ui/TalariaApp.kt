@@ -171,10 +171,15 @@ fun TalariaApp(launch: Launch? = null, windowContent: (@Composable () -> Unit)? 
         }
     }
 
-    fun newChat(projectPath: String? = null, incoming: String? = null, inPlace: Boolean = false) {
-        val fixed = active?.let { container.dashboards.record(it.id)?.chatWorkspaces?.get(profileInUse) }
-        navController.navigate(WorkspaceRoute(profileInUse.ifEmpty { null }, projectPath ?: fixed,
-            useFixed = fixed != null, incoming = incoming, inPlace = inPlace)) { launchSingleTop = true }
+    /** Starts a new chat in the default project's folder, else in Hermes' default folder; the chat can change it until its first message. */
+    fun newChat(incoming: String? = null, inPlace: Boolean = false) {
+        navController.navigate(WorkspaceRoute(profileInUse.ifEmpty { null }, incoming = incoming, inPlace = inPlace)) { launchSingleTop = true }
+    }
+
+    /** Starts a new chat in [folder] at once, once it is known to be there still; in Hermes' default folder when null. */
+    fun startChat(folder: String?) {
+        if (folder == null) openChat(null, "", fresh = UUID.randomUUID().toString())
+        else navController.navigate(WorkspaceRoute(profileInUse.ifEmpty { null }, folder, useFixed = true)) { launchSingleTop = true }
     }
 
     // A connect link or a scanned code, until the user has answered it; then what it says, until the form has taken it.
@@ -297,7 +302,7 @@ fun TalariaApp(launch: Launch? = null, windowContent: (@Composable () -> Unit)? 
                         paneAsked = paneAsked,
                         onPaneOpened = { opened -> if (paneAsked == opened) paneAsked = null },
                         onOpenChat = { id, title -> openChat(id, title) },
-                        onNewChat = { path -> newChat(path) },
+                        onNewChat = { folder -> startChat(folder) },
                     )
                 } }
             }

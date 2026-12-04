@@ -483,6 +483,13 @@ Size M to L, with tests against `FakeGateway`. Replying with a new message to a 
 the same machinery (`connection.send` instead of `answer`) and comes almost free once this exists.
 Recommendation: ship the three cheap actions first.
 
+**Channels.** Three notification channels: **Replies** (`replies`, default importance) for finished
+replies and background activity; **Needs your answer** (`requests`, high importance) for a pending
+approval or question in a chat (`postRequest`) and an approval waiting in a group chat; and
+**Waiting for a reply** (`watching`, low) for the ongoing watch. Requests have a channel of their own
+so that the system's Do Not Disturb or Modes can let only them through; the app keeps no quiet hours
+of its own. A note that replaces a request after it is answered (`postNote`) goes back on Replies.
+
 **Lock screen.** Reply notifications show reply text. Set `VISIBILITY_PRIVATE` with a public version
 that says only "Hermes has replied", so the user's "hide sensitive content" setting is honoured.
 

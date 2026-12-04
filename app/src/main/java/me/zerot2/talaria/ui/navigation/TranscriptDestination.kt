@@ -8,10 +8,18 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import java.util.UUID
 import me.zerot2.talaria.auth.HermesException
-import me.zerot2.talaria.gateway.RpcException
-import me.zerot2.talaria.bots.BotAdmin
-import me.zerot2.talaria.ui.transcript.LocalNewChatBots
-import me.zerot2.talaria.ui.transcript.NewChatBots
+import me.zerot2.talaria.ui.transcript.LocalNewChatStart
+import me.zerot2.talaria.ui.transcript.NewChatStart
+import me.zerot2.talaria.ui.transcript.StartInSheet
+import me.zerot2.talaria.ui.transcript.startPlace
+import me.zerot2.talaria.ui.WorkspaceRoute
+import me.zerot2.talaria.ui.components.LocalChatProfileTitles
+import me.zerot2.talaria.R
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
@@ -61,33 +69,47 @@ internal fun NavGraphBuilder.transcriptDestination(
         }
         val own = route.profile
         ChatDashboardContent(container, own ?: profileInUse, target = target) { dash ->
-          // A new chat goes to the bot in use; until its first message it can be given to another.
-          val bots by produceState<List<String>>(emptyList(), dash, route.sessionId) {
-              if (route.sessionId == null && target == null) value = try {
-                  dash.settings.profiles().map { it.name }.distinct()
-              } catch (_: HermesException) {
-                  emptyList()
+          // A new chat goes to the bot in use. Until its first message, where it starts can be changed.
+          val fresh = route.sessionId == null && target == null && own == null
+          val projects = if (fresh) chatListProjects(dash, profileInUse.ifEmpty { null }) else null
+          var choosingStart by rememberSaveable(route.fresh) { mutableStateOf(false) }
+          fun startIn(cwd: String?) {
+              choosingStart = false
+              if (cwd == route.cwd) return
+              navController.navigate(route.copy(fresh = UUID.randomUUID().toString(), cwd = cwd,
+                  workspaceOwner = cwd?.let { profileInUse })) { popUpTo<TranscriptRoute> { inclusive = true } }
+          }
+          // A folder picked on the screen "Other folder…" opens.
+          val picked by entry.savedStateHandle.getStateFlow<String?>(START_FOLDER, null).collectAsState()
+          LaunchedEffect(picked) {
+              picked?.let {
+                  entry.savedStateHandle[START_FOLDER] = null
+                  startIn(it)
               }
           }
-          // The names the user gave the bots; until they arrive, or if they cannot, the profiles' own.
-          val titles by produceState<Map<String, String>>(emptyMap(), dash, bots) {
-              if (bots.size >= 2) value = try {
-                  BotAdmin(dash.dashboard, dash.session, dash.socketHttp).titles()
-              } catch (_: HermesException) {
-                  emptyMap()
-              } catch (_: RpcException) {
-                  // A server that cannot list the bots just now, or an older one: the profiles' own names.
-                  emptyMap()
+          val titles = LocalChatProfileTitles.current
+          val newChatStart = projects?.let { model ->
+              LaunchedEffect(model) { model.loadOnce() }
+              val name = profileInUse.ifEmpty { dash.session.profile.orEmpty() }
+              NewChatStart(
+                  bot = titles[name]?.trim()?.ifEmpty { null } ?: name.ifEmpty { stringResource(R.string.app_name) },
+                  place = startPlace(model, route.cwd),
+              ) { choosingStart = true }
+          }
+          if (choosingStart && projects != null) {
+              val defaultFolder by produceState<String?>(null, dash) {
+                  value = try {
+                      FilesApi(dash.dashboard) { profileInUse.ifEmpty { null } }.defaultFolder()
+                  } catch (_: HermesException) {
+                      null
+                  }
               }
+              StartInSheet(projects, route.cwd, defaultFolder, onChoose = ::startIn, onOther = {
+                  choosingStart = false
+                  navController.navigate(WorkspaceRoute(profileInUse.ifEmpty { null }, route.cwd, pick = true))
+              }, onDismiss = { choosingStart = false })
           }
-          val home = profileInUse.ifEmpty { bots.firstOrNull { it == "default" } ?: bots.firstOrNull().orEmpty() }
-          val newChatBots = if (route.sessionId != null || bots.size < 2) null else NewChatBots(
-              current = own?.ifEmpty { null } ?: home, choices = bots, titles = titles,
-          ) { name ->
-              navController.navigate(route.copy(profile = name.takeIf { it != home }, fresh = UUID.randomUUID().toString(),
-                  cwd = null, workspaceOwner = null)) { popUpTo<TranscriptRoute> { inclusive = true } }
-          }
-          CompositionLocalProvider(LocalNewChatBots provides newChatBots) {
+          CompositionLocalProvider(LocalNewChatStart provides newChatStart) {
             // By the chat, not by the place in the stack: a notification, a link or a share for another chat
             // takes this place, and must get that chat's own state, never this one's.
             val which = botChatKey(dash, route.sessionId, route.profile, route.fresh)
@@ -230,3 +252,6 @@ internal fun PlainChat(
     TranscriptScreen(dashboard = dash.id, speech = remember(dash, which, owner) { Speech(dash.dashboard, dash.session, dash.socketHttp, owner) }, viewModel = model, onBack = onBack, onOpenChat = onOpenChat, onOpenFolder = onOpenFolder, onAddKey = onAddKey, onOpenPinnedChat = onOpenPinnedChat, pinnedReply = pinnedReply, findQuery = findQuery,
         allowAutoRead = allowAutoRead, onPaneFocused = onPaneFocused)
 }
+
+/** Where the folder picker leaves the folder it was asked for, on the new chat that asked. */
+internal const val START_FOLDER = "start_folder"

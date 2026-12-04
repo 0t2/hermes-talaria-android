@@ -64,8 +64,6 @@
     <string name="chats_today">Oggi</string>
     <string name="chats_earlier">Prima</string>
     <string name="new_chat_bot_prompt">Cosa deve fare %1$s?</string>
-    <string name="new_chat_bot_change">Usa un altro bot</string>
-    <string name="new_chat_bot_current">In uso</string>
     <string name="appearance_accent">Colore principale del tema</string>
     <string name="theme_default">Blu marino e oro Talaria</string>
     <string name="theme_wallpaper">Colori dello sfondo</string>
@@ -354,6 +352,8 @@
     <string name="files_file">File</string>
     <string name="notify_channel_replies">Risposte</string>
     <string name="notify_channel_watching">In attesa di risposta</string>
+    <string name="notify_channel_requests">Serve la tua risposta</string>
+    <string name="notify_channel_requests_about">Quando l’agente ti aspetta: consentire un comando o rispondere a una domanda.</string>
     <string name="notify_watching">In attesa che Hermes finisca di rispondere</string>
     <string name="notify_reply_done">Hermes ha risposto.</string>
     <string name="notify_needs_answer">Hermes attende la tua risposta.</string>
@@ -1046,17 +1046,20 @@
     <string name="agent_instruction">Istruzioni per questo agente</string>
     <string name="agent_not_available">L’agente e il suo output non sono più disponibili su Hermes.</string>
 
-    <string name="chat_projects">Sfoglia per progetto</string>
+    <string name="project_all">Tutti</string>
+    <string name="project_new">Nuovo progetto</string>
+    <string name="project_archive_action">Archivia progetto</string>
+    <string name="project_delete_action">Elimina progetto</string>
+    <string name="project_name">Nome del progetto</string>
+    <string name="project_folder_hint">Hermes lavora nella cartella che scegli.</string>
+    <string name="project_archive_title">Archiviare “%1$s”?</string>
+    <string name="project_archive_body">Le chat restano in Hermes e il progetto si può ripristinare in seguito.</string>
+    <string name="project_delete_title">Eliminare “%1$s”?</string>
+    <string name="project_delete_body">Viene eliminato solo il progetto. Le chat e le cartelle sull’host restano.</string>
     <string name="project_unassigned">Nessun progetto</string>
     <string name="project_chats_empty">Nessuna chat in questo progetto</string>
     <string name="projects_empty">Nessun progetto disponibile</string>
     <string name="chat_move_project">Sposta nel progetto</string>
-    <string name="project_choose">Scegli un progetto</string>
-    <string name="workspace_choose">Area di lavoro della nuova chat</string>
-    <string name="workspace_default">Inizia con l’impostazione predefinita di Hermes</string>
-    <string name="workspace_default_hint_at">Ora: %1$s. È la cartella da cui è stata avviata la dashboard Hermes. Per usarne un’altra, avvia la dashboard da quella cartella o imposta terminal.cwd in Hermes.</string>
-    <string name="workspace_default_hint">La cartella da cui è stata avviata la dashboard Hermes. Per usarne un’altra, avvia la dashboard da quella cartella o imposta terminal.cwd in Hermes.</string>
-    <string name="workspace_start_here">Avvia la chat in questa cartella</string>
     <string name="workspace_move_detail">Hermes userà %1$s come cartella di lavoro per questa conversazione.</string>
     <string name="pet_draft_progress">Generazione %1$s · anteprime delle proposte %2$d/%3$d</string>
     <string name="pet_candidate">Proposta %1$d</string>
@@ -1064,10 +1067,6 @@
     <string name="gateway_drop_detail">%1$s · %2$s · durata della connessione: %3$d s</string>
     <string name="room_slash_literal">Tutti nella stanza vedranno questo comando con barra come un messaggio.</string>
     <string name="board_placement_failed">Attività %1$s creata. Aggiorna la bacheca per vedere in quale colonna si trova e spostarla da lì.</string>
-    <string name="workspace_preference">Area di lavoro predefinita per le nuove chat</string>
-    <string name="workspace_ask">Chiedi ogni volta</string>
-    <string name="workspace_remember">Usa sempre questa cartella per le nuove chat</string>
-    <string name="workspace_set_fixed">Imposta come cartella predefinita</string>
     <string name="bot_details">Dettagli del bot</string>
     <string name="group_former_member">Questo membro non è più nella stanza.</string>
     <string name="bot_details_for">Dettagli del bot %1$s</string>
@@ -1337,4 +1336,24 @@
         <item quantity="one">%1$d problema</item>
         <item quantity="other">%1$d problemi</item>
     </plurals>
+    <string name="project_default">Progetto predefinito</string>
+    <string name="project_default_set">Imposta come progetto predefinito</string>
+    <string name="project_default_unset">Rimuovi come predefinito</string>
+    <string name="project_default_hint">Le nuove chat iniziano qui quando non è scelto alcun progetto.</string>
+    <string name="project_default_none">Nessuno (usa la cartella predefinita)</string>
+    <string name="project_edit">Modifica progetto</string>
+    <string name="project_folder">Cartella</string>
+    <string name="project_folder_choose">Scegli cartella</string>
+    <string name="project_folder_use">Usa questa cartella</string>
+    <string name="project_create">Crea</string>
+    <string name="projects_loading">Caricamento progetti</string>
+    <string name="bot_switch">Bot: %1$s. Tocca per cambiare.</string>
+    <string name="bot_in_use">In uso</string>
+    <string name="bot_switched">Passato a %1$s</string>
+    <string name="start_in">Inizia in %1$s</string>
+    <string name="start_in_title">Inizia in</string>
+    <string name="start_in_projects">Progetti</string>
+    <string name="start_in_default_folder">Cartella predefinita</string>
+    <string name="start_in_other">Altra cartella…</string>
+    <string name="start_in_hint">Le nuove chat iniziano nel progetto predefinito o, se non c’è, nella cartella predefinita. Il progetto predefinito si sceglie dal menu del progetto o nelle Impostazioni.</string>
 </resources>
