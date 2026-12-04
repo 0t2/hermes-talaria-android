@@ -50,14 +50,20 @@ internal data class TranscriptRoute(
 internal data class WorkspaceRoute(
     val profile: String?,
     val start: String? = null,
+    /** Starts in [start] at once, unless it is gone. Without it, and without [pick], the default project's folder. */
     val useFixed: Boolean = false,
-    val settings: Boolean = false,
+    /** Only picks a folder, for the new chat underneath, which starts over in it. */
+    val pick: Boolean = false,
     val incoming: String? = null,
     val inPlace: Boolean = false,
 )
 
 @Serializable
 internal data class MoveChatRoute(val profile: String?, val chatId: String)
+
+/** Picks the folder for the project sheet over the chat list. */
+@Serializable
+internal data class ProjectFolderRoute(val profile: String?)
 
 @Serializable
 internal data object BotsRoute

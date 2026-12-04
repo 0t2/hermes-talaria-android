@@ -71,7 +71,11 @@ class TalariaApplication : Application(), Configuration.Provider {
         container = AppContainer(this)
         ChatNotifications.createChannels(this)
         container.appScope.launch {
-            withContext(Dispatchers.IO) { container.dropUnscopedFiles() }
+            withContext(Dispatchers.IO) {
+                container.dropUnscopedFiles()
+                // Chat categories were kept on this phone only; projects in Hermes took their place.
+                deleteSharedPreferences("chat-categories")
+            }
             container.dashboards.restore(askWhich = container.preferences.askAtLaunch)
         }
         container.appScope.launch {

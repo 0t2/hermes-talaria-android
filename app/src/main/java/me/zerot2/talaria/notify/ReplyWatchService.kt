@@ -293,7 +293,7 @@ class ReplyWatchService : Service() {
                 read = parseState(socket.call("groups.state", buildJsonObject { put("room_id", roomId) })) ?: return
                 val name = read.room.name.ifBlank { title }
                 read.driver?.actions?.filterIsInstance<PendingAction.Approval>()?.firstOrNull { asked.add(it.requestId) }?.let {
-                    ChatNotifications.post(this, on.id, roomId, name, getString(R.string.notify_room_needs_answer), room = true)
+                    ChatNotifications.post(this, on.id, roomId, name, getString(R.string.notify_room_needs_answer), room = true, needsAnswer = true)
                 }
                 if (read.driver?.busy != true || System.currentTimeMillis() > deadline) break
                 delay(ROOM_POLL_MILLIS)

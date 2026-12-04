@@ -12,7 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import me.zerot2.talaria.ui.dashboards.DashboardSwitcher
-import me.zerot2.talaria.ui.WorkspaceRoute
+import me.zerot2.talaria.ui.chats.DefaultProjectSetting
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -160,17 +160,13 @@ internal fun NavGraphBuilder.accountDestination(
                 preferences = container.preferences,
                 modelSettings = modelSettings,
                 hostUploads = hostUploads,
-                workFolder = ready.records[dash.id]?.chatWorkspaces?.get(account.profile),
+                defaultProject = { DefaultProjectSetting(chatListProjects(dash, whose)) },
                 actions = SettingsPageActions(
                     onProviders = { navController.navigate(ProvidersRoute(whose)) },
                     onHelperModels = { navController.navigate(HelperModelsRoute(whose)) },
                     onProfileInfo = { navController.navigate(ProfileInfoRoute(whose)) },
                     onNewBot = { navController.navigate(BotManageRoute(null, "")) },
                     onPage = { navController.navigate(SettingsPageRoute(it.name)) },
-                    onWorkFolder = {
-                        val fixed = ready.records[dash.id]?.chatWorkspaces?.get(account.profile)
-                        navController.navigate(WorkspaceRoute(whose, fixed, settings = true))
-                    },
                     onLockChanged = { container.appLock.settingChanged() },
                     onTitlesOutside = { showTitles ->
                         if (showTitles) {

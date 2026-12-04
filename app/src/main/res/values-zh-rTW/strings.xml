@@ -81,8 +81,6 @@
     <string name="chats_today">今天</string>
     <string name="chats_earlier">更早</string>
     <string name="new_chat_bot_prompt">要請 %1$s 做什麼？</string>
-    <string name="new_chat_bot_change">換一個 Bot</string>
-    <string name="new_chat_bot_current">使用中</string>
     <string name="appearance_accent">主題配色</string>
     <string name="theme_default">Talaria 藍金</string>
     <string name="theme_wallpaper">桌布配色</string>
@@ -370,6 +368,8 @@
     <string name="files_file">檔案</string>
     <string name="notify_channel_replies">回覆</string>
     <string name="notify_channel_watching">等待回覆中</string>
+    <string name="notify_channel_requests">需要你處理</string>
+    <string name="notify_channel_requests_about">agent 在等你：要你允許指令，或回答問題。</string>
     <string name="notify_watching">正在等 Hermes 回覆完成</string>
     <string name="notify_reply_done">Hermes 已回覆。</string>
     <string name="notify_needs_answer">Hermes 正在等你的回答。</string>
@@ -1040,17 +1040,20 @@
     <string name="agent_instruction">給這個代理的指示</string>
     <string name="agent_not_available">Hermes 已無法取得此代理或其輸出。</string>
 
-    <string name="chat_projects">依專案瀏覽</string>
+    <string name="project_all">全部</string>
+    <string name="project_new">新專案</string>
+    <string name="project_archive_action">封存專案</string>
+    <string name="project_delete_action">刪除專案</string>
+    <string name="project_name">專案名稱</string>
+    <string name="project_folder_hint">Hermes 會在你選的資料夾裡工作。</string>
+    <string name="project_archive_title">封存「%1$s」？</string>
+    <string name="project_archive_body">對話會留在 Hermes，之後也可以還原這個專案。</string>
+    <string name="project_delete_title">刪除「%1$s」？</string>
+    <string name="project_delete_body">只會刪除專案，對話和主機上的資料夾都會保留。</string>
     <string name="project_unassigned">未歸類</string>
     <string name="project_chats_empty">這個專案還沒有對話</string>
     <string name="projects_empty">目前沒有可選的專案</string>
     <string name="chat_move_project">移至其他專案</string>
-    <string name="project_choose">選擇專案</string>
-    <string name="workspace_choose">新對話的工作目錄</string>
-    <string name="workspace_default">使用 Hermes 預設目錄開啟對話</string>
-    <string name="workspace_default_hint_at">目前是 %1$s。這是 Hermes dashboard 啟動時所在的資料夾；要固定在別處，請從那個資料夾啟動 dashboard，或在 Hermes 設定 terminal.cwd。</string>
-    <string name="workspace_default_hint">也就是 Hermes dashboard 啟動時所在的資料夾；要固定在別處，請從那個資料夾啟動 dashboard，或在 Hermes 設定 terminal.cwd。</string>
-    <string name="workspace_start_here">在這個目錄開啟對話</string>
     <string name="workspace_move_detail">移動後，Hermes 會使用 %1$s 作為這個對話的工作目錄。</string>
     <string name="pet_draft_progress">生成作業 %1$s · 已取得 %2$d／%3$d 個候選造型</string>
     <string name="pet_candidate">候選造型 %1$d</string>
@@ -1058,10 +1061,6 @@
     <string name="gateway_drop_detail">%1$s · %2$s · 已連線 %3$d 秒</string>
     <string name="room_slash_literal">房間成員會看到這段斜線指令的原文。</string>
     <string name="board_placement_failed">已建立任務 %1$s。請重新整理看板，從任務所在欄位移動它。</string>
-    <string name="workspace_preference">新對話的預設工作目錄</string>
-    <string name="workspace_ask">每次詢問</string>
-    <string name="workspace_remember">以後固定使用這個目錄</string>
-    <string name="workspace_set_fixed">設為固定目錄</string>
     <string name="bot_details">Bot 詳細資料</string>
     <string name="group_former_member">這位成員已不在群組中。</string>
     <string name="bot_details_for">%1$s 的 Bot 詳細資料</string>
@@ -1323,4 +1322,24 @@
     <plurals name="board_warnings">
         <item quantity="other">%1$d 個問題</item>
     </plurals>
+    <string name="project_default">預設專案</string>
+    <string name="project_default_set">設為預設專案</string>
+    <string name="project_default_unset">取消預設專案</string>
+    <string name="project_default_hint">沒有選擇專案時，新對話會從這裡開始。</string>
+    <string name="project_default_none">無（使用預設資料夾）</string>
+    <string name="project_edit">編輯專案</string>
+    <string name="project_folder">資料夾</string>
+    <string name="project_folder_choose">選擇資料夾</string>
+    <string name="project_folder_use">使用這個資料夾</string>
+    <string name="project_create">建立</string>
+    <string name="projects_loading">正在載入專案</string>
+    <string name="bot_switch">Bot：%1$s，點一下切換</string>
+    <string name="bot_in_use">使用中</string>
+    <string name="bot_switched">已切換到 %1$s</string>
+    <string name="start_in">開始於 %1$s</string>
+    <string name="start_in_title">開始於</string>
+    <string name="start_in_projects">專案</string>
+    <string name="start_in_default_folder">預設資料夾</string>
+    <string name="start_in_other">其他資料夾…</string>
+    <string name="start_in_hint">新對話會從預設專案開始；沒有預設專案就用預設資料夾。預設專案可在專案選單或設定中調整。</string>
 </resources>

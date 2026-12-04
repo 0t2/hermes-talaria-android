@@ -506,13 +506,3 @@ compression and file preparation use the 16 MiB Webapp limit. Files larger
 than the 10 MiB inline budget are staged through `POST /api/chat/file-upload`
 and attached using the returned path and receipt. A standalone Dashboard
 uses the 10 MiB inline budget. Camera files are cleaned up after preparation.
-
-## Chat categories
-
-Open Chats → More → Chat categories to create, rename, reorder or delete
-categories. Long-press a chat and choose File under category to assign it,
-move it or clear the assignment. One category can contain chats from several
-profiles. Opening a categorized chat uses its original profile. The editor and category list resolve the latest Hermes continuation and carry the assignment forward when compression creates a new ID. Independent branches keep their own assignments. Names,
-ordering and assignments stay on this device, scoped to the Dashboard and
-signed-in account. Deleting a category removes its assignments and leaves
-the original conversations on Hermes.

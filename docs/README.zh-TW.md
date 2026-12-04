@@ -139,7 +139,7 @@ Talaria 已經完成當初設定的目標，因此進入維護模式：以修正
 
 ## 致謝
 
-Talaria 移植自 kaishi00 開發的 iOS 用戶端 [hermes-conduit](https://github.com/kaishi00/hermes-conduit)，名稱取自 Hermes 腳上那雙帶翼的涼鞋。[Hermes Agent](https://github.com/NousResearch/hermes-agent) 由 Nous Research 開發。
+Talaria 參考 kaishi00 的 iOS 客戶端 [hermes-conduit](https://github.com/kaishi00/hermes-conduit) 設計，並對照 Hermes 原生 API 從零實作。名稱取自 Hermes 的飛翼涼鞋。[Hermes Agent](https://github.com/NousResearch/hermes-agent) 由 Nous Research 開發。
 
 ## 授權
 
