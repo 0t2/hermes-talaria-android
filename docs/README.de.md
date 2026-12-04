@@ -38,6 +38,19 @@ Kein zusätzlicher Server: Die App meldet sich bei dem Dashboard an, das Sie ber
 > [!NOTE]
 > Talaria ist ein inoffizieller Client. Die App wird von Nous Research weder entwickelt noch unterstützt oder empfohlen.
 
+<p align="center">
+  <img src="images/screenshots/chats.png" width="24%" alt="Chat list with a pinned chat and an unread one">
+  <img src="images/screenshots/chat.png" width="24%" alt="A reply with a table">
+  <img src="images/screenshots/whiteboard.png" width="24%" alt="An HTML page the agent made, previewed in the chat">
+  <img src="images/screenshots/group.png" width="24%" alt="A group chat with three bots">
+</p>
+<p align="center">
+  <img src="images/screenshots/bots.png" width="24%" alt="The Bots tab">
+  <img src="images/screenshots/board.png" width="24%" alt="A Kanban board">
+  <img src="images/screenshots/icons.png" width="24%" alt="Pictures from the agent as an album">
+  <img src="images/screenshots/dark.png" width="24%" alt="A chat in the dark theme">
+</p>
+
 ## Funktionen
 
 ### Chat

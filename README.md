@@ -38,6 +38,19 @@ No extra server: it signs in to the dashboard you already run.
 > [!NOTE]
 > Talaria is an unofficial client. It is not made, endorsed or supported by Nous Research.
 
+<p align="center">
+  <img src="docs/images/screenshots/chats.png" width="24%" alt="Chat list with a pinned chat and an unread one">
+  <img src="docs/images/screenshots/chat.png" width="24%" alt="A reply with a table">
+  <img src="docs/images/screenshots/whiteboard.png" width="24%" alt="An HTML page the agent made, previewed in the chat">
+  <img src="docs/images/screenshots/group.png" width="24%" alt="A group chat with three bots">
+</p>
+<p align="center">
+  <img src="docs/images/screenshots/bots.png" width="24%" alt="The Bots tab">
+  <img src="docs/images/screenshots/board.png" width="24%" alt="A Kanban board">
+  <img src="docs/images/screenshots/icons.png" width="24%" alt="Pictures from the agent as an album">
+  <img src="docs/images/screenshots/dark.png" width="24%" alt="A chat in the dark theme">
+</p>
+
 ## Features
 
 ### Chat
