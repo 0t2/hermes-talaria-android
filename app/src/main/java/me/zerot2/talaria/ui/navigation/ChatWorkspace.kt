@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -138,8 +139,8 @@ internal fun ChatWorkspace(
     var grouped by rememberSaveable(dash.id, profile) { mutableStateOf(false) }
     LaunchedEffect(searchAsked) { if (searchAsked) grouped = false }
     // How many panes share a wide window: the list and a chat, and a third for a second chat when the
-    // window is wide enough for three. The list can be hidden while a chat is open, from the rail.
-    // Set from what is open, one frame behind.
+    // window is wide enough for three. The list can be hidden from the rail, or by dragging its edge
+    // until it is narrow. Set from what is open, one frame behind.
     val window = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
     var chatOpen by remember { mutableStateOf(false) }
     var secondOpen by remember { mutableStateOf(false) }
@@ -147,7 +148,7 @@ internal fun ChatWorkspace(
     val roomForThree = LocalConfiguration.current.screenWidthDp >= THREE_PANES_WIDTH
     val panes = when {
         window.maxHorizontalPartitions < 2 -> window.maxHorizontalPartitions
-        else -> (if (secondOpen && roomForThree) 3 else 2) - (if (listHidden && chatOpen) 1 else 0)
+        else -> (if (secondOpen && roomForThree) 3 else 2) - (if (listHidden) 1 else 0)
     }
     val navigator = rememberListDetailPaneScaffoldNavigator<ChatPane>(
         // Material's 24dp gap reads as a thick bar between panes; 8dp still leaves room for the grip.
@@ -171,17 +172,34 @@ internal fun ChatWorkspace(
         else -> null
     }?.takeIf { it.owner == profile }
     val beside = top?.takeIf { it.pane == ListDetailPaneScaffoldRole.Extra }?.contentKey?.takeIf { it.owner == profile && shown != null }
+    // A chat pane is on top, possibly with no chat in it: hiding the list with none open shows the
+    // pane that asks for one, as wide as the window.
+    val paneOnTop = top?.pane == ListDetailPaneScaffoldRole.Detail || top?.pane == ListDetailPaneScaffoldRole.Extra
     SideEffect {
         chatOpen = shown != null
         secondOpen = beside != null
     }
-    // The rail's control shows or hides the list beside an open chat.
+    // Back from that empty pane leaves nothing to hide the list beside.
+    LaunchedEffect(listHidden, paneOnTop) { if (listHidden && !paneOnTop) listHidden = false }
+    val setListHidden: (Boolean) -> Unit = { hide ->
+        scope.launch {
+            if (hide && !paneOnTop) navigator.navigateTo(ListDetailPaneScaffoldRole.Detail)
+            // The empty pane is only a stand-in for the list being away.
+            if (!hide && top?.pane == ListDetailPaneScaffoldRole.Detail && top?.contentKey == null) {
+                navigator.navigateBack(BackNavigationBehavior.PopLatest)
+            }
+            listHidden = hide
+        }
+    }
+    // The rail keeps the control it was given; it must act on what is open now.
+    val toggleList by rememberUpdatedState { setListHidden(!listHidden) }
+    // The rail's control shows or hides the list, whenever there is room for it beside a chat.
     val railHeader = LocalRailHeader.current
-    val canHideList = window.maxHorizontalPartitions >= 2 && shown != null
+    val canHideList = window.maxHorizontalPartitions >= 2
     DisposableEffect(railHeader, canHideList) {
         railHeader?.content = if (!canHideList) null else {
             {
-                IconButton(onClick = { listHidden = !listHidden }) {
+                IconButton(onClick = { toggleList() }) {
                     Icon(painterResource(R.drawable.ic_sidebar), stringResource(if (listHidden) R.string.pane_list_show else R.string.pane_list_hide))
                 }
             }
@@ -246,20 +264,24 @@ internal fun ChatWorkspace(
     // window's, which follows the system's dark mode even when Talaria is drawn light.
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val directive = navigator.scaffoldDirective
-        val three = beside != null && directive.maxHorizontalPartitions >= 3 && directive.excludedBounds.isEmpty()
-        val available = (maxWidth - directive.horizontalPartitionSpacerSize * 2).coerceAtLeast(1.dp)
+        val resizable = directive.excludedBounds.isEmpty()
+        val three = beside != null && directive.maxHorizontalPartitions >= 3 && resizable
+        // The list beside one chat or two has an edge of its own: dragged far enough, it folds away.
+        val listEdge = resizable && !listHidden && directive.maxHorizontalPartitions >= 2
+        val gaps = if (three) 2 else 1
+        val available = (maxWidth - directive.horizontalPartitionSpacerSize * gaps).coerceAtLeast(1.dp)
         val pixelWidth = with(LocalDensity.current) { available.toPx() }
         val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
         val minimum = (200.dp / available).coerceIn(0.12f, 0.30f)
         val firstEdge = rememberSaveable { mutableFloatStateOf(0.28f) }
         val secondEdge = rememberSaveable { mutableFloatStateOf(0.64f) }
         val left = firstEdge.floatValue.coerceIn(minimum, 1f - 2 * minimum)
-        val right = secondEdge.floatValue.coerceIn(left + minimum, 1f - minimum)
-        val resizable = directive.excludedBounds.isEmpty()
+        val right = if (three) secondEdge.floatValue.coerceIn(left + minimum, 1f - minimum) else 1f
         NavigableListDetailPaneScaffold(
             navigator = navigator,
-            paneExpansionState = expansion.takeIf { resizable },
-            paneExpansionDragHandle = if (three || !resizable) null else { handle ->
+            // Material's own handle is left for two chats side by side, with the list hidden.
+            paneExpansionState = expansion.takeIf { resizable && !listEdge },
+            paneExpansionDragHandle = if (listEdge || !resizable) null else { handle ->
                 // The touch target stays 48dp wide; only a thin line is drawn in its middle.
                 Box(
                     Modifier.paneExpansionDraggable(handle, 48.dp, remember { MutableInteractionSource() }),
@@ -268,7 +290,7 @@ internal fun ChatWorkspace(
             },
             defaultBackBehavior = BackNavigationBehavior.PopLatest,
             listPane = {
-                AnimatedPane(if (three) Modifier.preferredWidth(available * left) else Modifier) {
+                AnimatedPane(if (listEdge) Modifier.preferredWidth(available * left) else Modifier) {
                   Box(Modifier.fillMaxSize()) {
                     // Kept across tabs: coming back shows the list and its previews at once.
                     val chats = viewModel(keptOwner(dash), key = "chats:${dash.id}:$account:$profile") {
@@ -348,8 +370,8 @@ internal fun ChatWorkspace(
                             },
                         )
                     }
-                    if (three) PaneBoundary(Modifier.align(Alignment.CenterEnd), left, minimum..(right - minimum),
-                        direction, pixelWidth, firstEdge)
+                    if (listEdge) PaneBoundary(Modifier.align(Alignment.CenterEnd), left, minimum..(right - minimum),
+                        direction, pixelWidth, firstEdge, onCollapse = { setListHidden(true) })
                   }
                 }
             },
@@ -388,14 +410,33 @@ private fun PaneBoundary(
     direction: Float,
     pixelWidth: Float,
     edge: MutableFloatState,
+    onCollapse: (() -> Unit)? = null,
 ) {
     val label = stringResource(R.string.pane_resize)
+    // Where the finger would put the edge, past the narrowest the pane can be.
+    val pulled = remember { mutableFloatStateOf(0f) }
+    val before = remember { mutableFloatStateOf(0f) }
     val drag = rememberDraggableState { change ->
-        edge.floatValue = (edge.floatValue.coerceIn(bounds) + change * direction / pixelWidth).coerceIn(bounds)
+        pulled.floatValue += change * direction / pixelWidth
+        edge.floatValue = pulled.floatValue.coerceIn(bounds)
     }
     Box(
         modifier.fillMaxHeight().width(24.dp)
-            .draggable(drag, Orientation.Horizontal)
+            .draggable(
+                drag,
+                Orientation.Horizontal,
+                onDragStarted = {
+                    pulled.floatValue = edge.floatValue.coerceIn(bounds)
+                    before.floatValue = pulled.floatValue
+                },
+                // Let go well past the narrowest width, the pane folds away, to come back as wide as it was.
+                onDragStopped = {
+                    if (onCollapse != null && pulled.floatValue < bounds.start * COLLAPSE_AT) {
+                        edge.floatValue = before.floatValue
+                        onCollapse()
+                    }
+                },
+            )
             .semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(position, bounds)
@@ -420,3 +461,6 @@ private fun PaneGrip() {
 private const val THREE_PANES_WIDTH = 1000
 
 private val PANE_GAP = 8.dp
+
+/** How far past its narrowest width, as a share of it, the list is dragged before it folds away. */
+private const val COLLAPSE_AT = 0.6f

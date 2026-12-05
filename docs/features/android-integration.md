@@ -375,11 +375,16 @@ emulator before deciding. The hinge is avoided by the scaffold.
 taking the window's. The window allows three panes from the large width class (1200 dp, a tablet
 held sideways), but a third pane is only for a second chat: without one the list and the chat share
 the window, so nothing is left empty. With a second chat open and a window at least 1000 dp wide,
-the list stays beside the two chats. While a chat is open, a button at the top of the rail
-(`RailHeader` in `HomeTabs.kt`) hides the list and shows it again; hidden, one chat fills the window,
-or two share it. The scaffold moves to a new arrangement only when it navigates, so a change in the
-number of panes alone is passed to `MutableThreePaneScaffoldState.animateTo`. The resize grip is a
-4 dp line inside a 48 dp touch target.
+the list stays beside the two chats. Whenever the window has room for two panes, a button at the top
+of the rail (`RailHeader` in `HomeTabs.kt`) hides the list and shows it again; hidden, one chat fills
+the window, or two share it. With no chat open, hiding the list navigates to an empty detail pane,
+which back or showing the list removes. The list's edge is the app's own `PaneBoundary` beside one
+chat or two: let go more than 40% past its narrowest width, the list folds away and later comes back
+as wide as it was. Material's anchored handle is kept only between two chats with the list hidden.
+The scaffold moves to a new arrangement only when it navigates, so a change in the number of panes
+alone is passed to `MutableThreePaneScaffoldState.animateTo`. Panes are 8 dp apart, over the app's
+background rather than the window's, which follows the system's dark mode even when Talaria is drawn
+light. The resize grip is a 4 dp line inside a 24 to 48 dp touch target.
 
 Alternative considered: move the whole graph to Navigation 3 and its list-detail scene strategy. It
 is the newer design, but it rewrites every route in `TalariaApp.kt`. Not needed for this step.
