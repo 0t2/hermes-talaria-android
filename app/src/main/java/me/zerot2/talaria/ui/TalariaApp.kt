@@ -291,10 +291,11 @@ fun TalariaApp(launch: Launch? = null, windowContent: (@Composable () -> Unit)? 
                 )
             }
             dashboardsDestination(navController, container, ready)
-            composable<ChatsRoute> {
+            composable<ChatsRoute> { entry ->
                 HomeFrame(HomeTab.Chats, ::openTab) { ChatDashboardContent(container, profileInUse) { dash ->
                     ChatWorkspace(
                         navController, container, dash, profileInUse,
+                        results = entry.savedStateHandle,
                         dashboardName = ready.records[dash.id]?.name?.takeIf { ready.list.size > 1 },
                         twoPanes = twoPanes,
                         searchAsked = searchAsked,

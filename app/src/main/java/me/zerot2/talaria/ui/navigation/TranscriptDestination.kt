@@ -13,6 +13,7 @@ import me.zerot2.talaria.ui.transcript.NewChatStart
 import me.zerot2.talaria.ui.transcript.StartInSheet
 import me.zerot2.talaria.ui.transcript.startPlace
 import me.zerot2.talaria.ui.WorkspaceRoute
+import me.zerot2.talaria.ui.chats.ChatProjectsViewModel
 import me.zerot2.talaria.ui.components.LocalChatProfileTitles
 import me.zerot2.talaria.R
 import androidx.compose.runtime.collectAsState
@@ -72,10 +73,7 @@ internal fun NavGraphBuilder.transcriptDestination(
           // A new chat goes to the bot in use. Until its first message, where it starts can be changed.
           val fresh = route.sessionId == null && target == null && own == null
           val projects = if (fresh) chatListProjects(dash, profileInUse.ifEmpty { null }) else null
-          var choosingStart by rememberSaveable(route.fresh) { mutableStateOf(false) }
           fun startIn(cwd: String?) {
-              choosingStart = false
-              if (cwd == route.cwd) return
               navController.navigate(route.copy(fresh = UUID.randomUUID().toString(), cwd = cwd,
                   workspaceOwner = cwd?.let { profileInUse })) { popUpTo<TranscriptRoute> { inclusive = true } }
           }
@@ -84,30 +82,13 @@ internal fun NavGraphBuilder.transcriptDestination(
           LaunchedEffect(picked) {
               picked?.let {
                   entry.savedStateHandle[START_FOLDER] = null
-                  startIn(it)
+                  if (it != route.cwd) startIn(it)
               }
           }
-          val titles = LocalChatProfileTitles.current
           val newChatStart = projects?.let { model ->
-              LaunchedEffect(model) { model.loadOnce() }
-              val name = profileInUse.ifEmpty { dash.session.profile.orEmpty() }
-              NewChatStart(
-                  bot = titles[name]?.trim()?.ifEmpty { null } ?: name.ifEmpty { stringResource(R.string.app_name) },
-                  place = startPlace(model, route.cwd),
-              ) { choosingStart = true }
-          }
-          if (choosingStart && projects != null) {
-              val defaultFolder by produceState<String?>(null, dash) {
-                  value = try {
-                      FilesApi(dash.dashboard) { profileInUse.ifEmpty { null } }.defaultFolder()
-                  } catch (_: HermesException) {
-                      null
-                  }
-              }
-              StartInSheet(projects, route.cwd, defaultFolder, onChoose = ::startIn, onOther = {
-                  choosingStart = false
+              newChatStart(dash, profileInUse, model, route.cwd, route.fresh, onStart = ::startIn) {
                   navController.navigate(WorkspaceRoute(profileInUse.ifEmpty { null }, route.cwd, pick = true))
-              }, onDismiss = { choosingStart = false })
+              }
           }
           CompositionLocalProvider(LocalNewChatStart provides newChatStart) {
             // By the chat, not by the place in the stack: a notification, a link or a share for another chat
@@ -256,3 +237,46 @@ internal fun PlainChat(
 
 /** Where the folder picker leaves the folder it was asked for, on the new chat that asked. */
 internal const val START_FOLDER = "start_folder"
+
+/**
+ * "Start in" for a new chat of the bot in use, and its sheet while it is open: the profile's projects, Hermes'
+ * default folder, and [onOther] for a folder picked on a screen of its own. [onStart] starts the chat over in the
+ * place chosen; it is not called for the place the chat already has.
+ *
+ * @param key tells one new chat from the next, so the sheet of one is not left open on the next
+ */
+@Composable
+internal fun newChatStart(
+    dash: Dashboard,
+    profile: String,
+    projects: ChatProjectsViewModel,
+    cwd: String?,
+    key: Any?,
+    onStart: (String?) -> Unit,
+    onOther: () -> Unit,
+): NewChatStart {
+    var choosing by rememberSaveable(key) { mutableStateOf(false) }
+    LaunchedEffect(projects) { projects.loadOnce() }
+    if (choosing) {
+        val defaultFolder by produceState<String?>(null, dash, profile) {
+            value = try {
+                FilesApi(dash.dashboard) { profile.ifEmpty { null } }.defaultFolder()
+            } catch (_: HermesException) {
+                null
+            }
+        }
+        StartInSheet(projects, cwd, defaultFolder, onChoose = { chosen ->
+            choosing = false
+            if (chosen != cwd) onStart(chosen)
+        }, onOther = {
+            choosing = false
+            onOther()
+        }, onDismiss = { choosing = false })
+    }
+    val titles = LocalChatProfileTitles.current
+    val name = profile.ifEmpty { dash.session.profile.orEmpty() }
+    return NewChatStart(
+        bot = titles[name]?.trim()?.ifEmpty { null } ?: name.ifEmpty { stringResource(R.string.app_name) },
+        place = startPlace(projects, cwd),
+    ) { choosing = true }
+}

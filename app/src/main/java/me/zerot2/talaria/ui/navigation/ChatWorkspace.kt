@@ -67,6 +67,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import kotlinx.coroutines.launch
 import java.util.UUID
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.SavedStateHandle
+import me.zerot2.talaria.ui.WorkspaceRoute
+import me.zerot2.talaria.ui.transcript.LocalNewChatStart
 import kotlinx.coroutines.flow.first
 import me.zerot2.talaria.AppContainer
 import androidx.compose.material3.Icon
@@ -104,6 +108,8 @@ internal fun ChatWorkspace(
     container: AppContainer,
     dash: Dashboard,
     profile: String,
+    /** Where a screen opened from here leaves its answer: the folder picked for a new chat's "Start in". */
+    results: SavedStateHandle,
     dashboardName: String?,
     twoPanes: Boolean,
     searchAsked: Boolean,
@@ -253,9 +259,56 @@ internal fun ChatWorkspace(
     // With no chat chosen, the pane beside the list is a new chat, ready to be written in, where the
     // + button would start one. Opening a chat lets it go: the next time, it is a new one again.
     var draftId by rememberSaveable(dash.id, profile) { mutableStateOf(UUID.randomUUID().toString()) }
-    val draftFolder = projects.newChatFolder
+    // Where "Start in" moved the new chat, if it did; else it follows the chosen or default project.
+    var draftMoved by rememberSaveable(dash.id, profile) { mutableStateOf(false) }
+    var draftMovedTo by rememberSaveable(dash.id, profile) { mutableStateOf<String?>(null) }
+    val draftFolder = if (draftMoved) draftMovedTo else projects.newChatFolder
     val draft = ChatPane(null, "", profile, fresh = "draft:$draftId:${draftFolder.orEmpty()}", cwd = draftFolder)
-    LaunchedEffect(shown?.key) { if (shown != null) draftId = UUID.randomUUID().toString() }
+    LaunchedEffect(shown?.key) {
+        if (shown != null) {
+            draftId = UUID.randomUUID().toString()
+            draftMoved = false
+        }
+    }
+    // Choosing a chip is choosing where the next chat starts, over what "Start in" said before.
+    var draftChip by rememberSaveable(dash.id, profile) { mutableStateOf(projects.selectedId) }
+    LaunchedEffect(projects.selectedId) {
+        if (draftChip != projects.selectedId) {
+            draftChip = projects.selectedId
+            draftMoved = false
+        }
+    }
+    /** Starts the new chat in [pane] over in [cwd], in the same place: the draft beside the list, or a pane of its own. */
+    fun startPaneIn(pane: ChatPane, cwd: String?) {
+        if (pane.key == draft.key) {
+            draftMoved = true
+            draftMovedTo = cwd
+            draftId = UUID.randomUUID().toString()
+            return
+        }
+        val moved = pane.copy(fresh = UUID.randomUUID().toString(), cwd = cwd)
+        scope.launch {
+            if (pane.key == beside?.key) {
+                navigator.navigateBack(BackNavigationBehavior.PopLatest)
+                navigator.navigateTo(ListDetailPaneScaffoldRole.Extra, moved)
+            } else {
+                while (navigator.currentDestination?.pane in setOf(ListDetailPaneScaffoldRole.Detail, ListDetailPaneScaffoldRole.Extra)) {
+                    if (!navigator.navigateBack(BackNavigationBehavior.PopLatest)) break
+                }
+                navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, moved)
+            }
+        }
+    }
+    // A folder picked on the screen "Other folder…" opens, for the new chat that asked.
+    var pickingFor by rememberSaveable(dash.id, profile) { mutableStateOf<String?>(null) }
+    val picked by results.getStateFlow<String?>(START_FOLDER, null).collectAsState()
+    LaunchedEffect(picked) {
+        val folder = picked ?: return@LaunchedEffect
+        results[START_FOLDER] = null
+        val asking = listOfNotNull(draft.takeIf { shown == null }, shown, beside).firstOrNull { it.key == pickingFor }
+        pickingFor = null
+        if (asking != null && folder != asking.cwd) startPaneIn(asking, folder)
+    }
     // After the screen shows the chats now selected: one shown before has left, and its state can go.
     val keptDraft = draft.key.takeIf { shown == null }
     LaunchedEffect(shown?.key, beside?.key, keptDraft) { stores.keepOnly(setOfNotNull(shown?.key, beside?.key, keptDraft)) }
@@ -270,7 +323,14 @@ internal fun ChatWorkspace(
                     override val viewModelStore = store
                 }
             }
-            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+            // A new chat of the bot in use: until its first message, where it starts can be changed.
+            val start = if (pane.sessionId == null && pane.owner == profile) {
+                newChatStart(dash, profile, projects, pane.cwd, pane.key, onStart = { startPaneIn(pane, it) }) {
+                    pickingFor = pane.key
+                    navController.navigate(WorkspaceRoute(profile.ifEmpty { null }, pane.cwd, pick = true))
+                }
+            } else null
+            CompositionLocalProvider(LocalViewModelStoreOwner provides owner, LocalNewChatStart provides start) {
                 PlainChat(
                     container, dash, pane.sessionId, pane.title, pane.incoming, pane.key, initialCwd = pane.cwd,
                     // One step: closing the second chat leaves the first where it is.

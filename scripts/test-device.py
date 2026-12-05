@@ -187,6 +187,23 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["project_default_none"])
         shell("input", "keyevent", "KEYCODE_BACK")
 
+    def test_new_chat_beside_the_list_can_change_where_it_starts(self):
+        # On a wide window the new chat opens beside the list, with the same "Start in" as on a screen of its own.
+        try:
+            shell("wm", "size", "2400x1600")
+            click("chat_new")
+            node(TEXT["action_send"])
+            tap(node(TEXT["start_in"].split("%")[0].strip(), text_contains=True))
+            node(TEXT["start_in_title"])
+            click("start_in_other")
+            node(TEXT["project_folder_use"])
+            shell("input", "keyevent", "KEYCODE_BACK")
+            # Back from the picker, the list and the new chat beside it are where they were.
+            node(TEXT["action_more"])
+            node(TEXT["start_in"].split("%")[0].strip(), text_contains=True)
+        finally:
+            shell("wm", "size", "reset")
+
     def test_title_and_menu_open_bot_details_and_editors(self):
         self.open_fixture()
         node(TEXT["web_diagram"])
