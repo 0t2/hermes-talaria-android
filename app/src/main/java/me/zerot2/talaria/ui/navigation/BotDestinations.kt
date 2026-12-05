@@ -28,6 +28,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.util.UUID
 import androidx.lifecycle.viewmodel.compose.viewModel
+import me.zerot2.talaria.ui.VoiceRoute
+import me.zerot2.talaria.ui.PaneStores
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -166,8 +170,9 @@ internal fun RoomChat(container: AppContainer, dash: Dashboard, roomId: String, 
 }
 
 /**
- * The Bots tab. On a window wide enough for two panes, a group chat opens beside the list, and with
- * none open the pane beside it starts a new one; on a narrower one, a room is a screen of its own.
+ * The Bots tab. On a window wide enough for two panes, a bot's chat or a group chat opens beside the
+ * list, and with none open the pane beside it starts a new group chat; on a narrower one, each is a
+ * screen of its own.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
@@ -175,32 +180,47 @@ private fun BotsWorkspace(navController: NavHostController, container: AppContai
     val model = rosterViewModel(dash)
     val groups = model.state.groups
     val window = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
-    val wide = window.maxHorizontalPartitions >= 2 && window.excludedBounds.isEmpty() &&
-        groups.supported && (groups.canCreate || groups.rooms.isNotEmpty())
-    var roomId by rememberSaveable(dash.id) { mutableStateOf<String?>(null) }
-    var roomName by rememberSaveable(dash.id) { mutableStateOf("") }
+    val wide = window.maxHorizontalPartitions >= 2 && window.excludedBounds.isEmpty()
+    // What is open beside the list: a room ("room", its id and name) or a bot's chat ("bot", the
+    // chat's id, the bot's title and profile, and what tells a new topic from the next).
+    var kind by rememberSaveable(dash.id) { mutableStateOf<String?>(null) }
+    var openId by rememberSaveable(dash.id) { mutableStateOf<String?>(null) }
+    var openTitle by rememberSaveable(dash.id) { mutableStateOf("") }
+    var openProfile by rememberSaveable(dash.id) { mutableStateOf("") }
+    var openFresh by rememberSaveable(dash.id) { mutableStateOf<String?>(null) }
     // A new room form of its own each time one is made, so the next starts empty.
     var formId by rememberSaveable(dash.id) { mutableStateOf(UUID.randomUUID().toString()) }
-    val open: (String, String) -> Unit = { id, name ->
-        roomId = id
-        roomName = name
+    fun show(what: String?, id: String? = null, title: String = "", profile: String = "", fresh: String? = null) {
+        kind = what
+        openId = id
+        openTitle = title
+        openProfile = profile
+        openFresh = fresh
     }
     val list = @Composable {
         BotsScreen(
             viewModel = model,
-            onOpen = { bot, sessionId -> navController.navigate(TranscriptRoute(sessionId, bot.title, bot.profile)) },
-            onOpenRoom = { room -> if (wide) open(room.id, room.name) else navController.navigate(GroupRoute(room.id, room.name)) },
-            onNewRoom = { if (wide) roomId = null else navController.navigate(NewGroupRoute) },
+            onOpen = { bot, sessionId ->
+                if (wide) show("bot", sessionId, bot.title, bot.profile)
+                else navController.navigate(TranscriptRoute(sessionId, bot.title, bot.profile))
+            },
+            onOpenRoom = { room -> if (wide) show("room", room.id, room.name) else navController.navigate(GroupRoute(room.id, room.name)) },
+            onNewRoom = { if (wide) show(null) else navController.navigate(NewGroupRoute) },
             onManage = { bot -> navController.navigate(BotManageRoute(bot?.profile, bot?.title.orEmpty())) },
-            selectedRoom = roomId.takeIf { wide },
+            selectedRoom = openId.takeIf { wide && kind == "room" },
+            selectedBot = openProfile.takeIf { wide && kind == "bot" },
         )
     }
     if (!wide) {
         list()
         return
     }
-    // Back from an open room shows the new room form beside the list again.
-    BackHandler(enabled = roomId != null) { roomId = null }
+    // Back from what is open shows the pane's starting point again.
+    BackHandler(enabled = kind != null) { show(null) }
+    val stores = viewModel { PaneStores() }
+    val account = dash.session.accountScope
+    val chatKey = if (kind == "bot") botChatKey(dash, openId, openProfile, openFresh) else null
+    LaunchedEffect(chatKey) { stores.keepOnly(chatKey) }
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val available = (maxWidth - PANE_GAP).coerceAtLeast(1.dp)
         val pixelWidth = with(LocalDensity.current) { available.toPx() }
@@ -215,21 +235,52 @@ private fun BotsWorkspace(navController: NavHostController, container: AppContai
             }
             Spacer(Modifier.width(PANE_GAP))
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                val id = roomId
+                val id = openId
                 when {
-                    id != null -> key(id) { RoomChat(container, dash, id, roomName, onBack = { roomId = null }) }
-                    groups.canCreate -> key(formId) {
+                    kind == "room" && id != null -> key(id) { RoomChat(container, dash, id, openTitle, onBack = { show(null) }) }
+                    kind == "bot" && chatKey != null -> key(chatKey) {
+                        // The chat's state lives as long as it stays open here, as a chat beside the chat list does.
+                        val store = remember { stores.storeFor(chatKey) }
+                        val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
+                        val profile = openProfile
+                        CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                            BotChat(
+                                container, dash, profile, id, openTitle, chatKey,
+                                onBack = { show(null) },
+                                onAddKey = { navController.navigate(ProvidersRoute(profile)) },
+                                onOpenPinnedChat = { pin, reply ->
+                                    navController.navigate(TranscriptRoute(pin.chat, pin.title, pin.profile, dashboardId = dash.id, dashboardAccount = account, pinnedReply = reply))
+                                },
+                                chrome = ChatChrome(
+                                    onCall = { container.preferences.chooseVoiceBot(profile); navController.navigate(VoiceRoute) },
+                                    onNewTopic = { show("bot", null, openTitle, profile, UUID.randomUUID().toString()) },
+                                ),
+                            )
+                        }
+                    }
+                    groups.supported && groups.canCreate -> key(formId) {
                         NewGroupScreen(
                             viewModel = viewModel(key = "new-room:${dash.id}:$formId") { NewGroupViewModel(dash.session, dash.socketHttp) },
                             onCreated = { room ->
                                 formId = UUID.randomUUID().toString()
-                                open(room.id, room.name)
+                                show("room", room.id, room.name)
                             },
                             onBack = null,
                         )
                     }
-                    // Nothing to open and no room to make: the first room, as the server lists them.
-                    else -> groups.rooms.firstOrNull()?.let { first -> LaunchedEffect(first.id) { open(first.id, first.name) } }
+                    // Not known yet whether a room can be made: nothing, rather than a guess that the form then replaces.
+                    groups.capabilities == null -> Unit
+                    // No room can be made: the most recent chat, a room's or a bot's, rather than an empty pane.
+                    else -> {
+                        val room = groups.rooms.firstOrNull()
+                        val bot = model.state.bots.firstOrNull { it.chat != null }
+                        LaunchedEffect(room?.id, bot?.profile) {
+                            when {
+                                room != null -> show("room", room.id, room.name)
+                                bot != null -> model.open(bot) { chat -> show("bot", chat, bot.title, bot.profile) }
+                            }
+                        }
+                    }
                 }
             }
         }

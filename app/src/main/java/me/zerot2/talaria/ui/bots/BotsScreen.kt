@@ -97,6 +97,8 @@ fun BotsScreen(
     onManage: (Bot?) -> Unit = {},
     /** The room open beside the list, marked in it. */
     selectedRoom: String? = null,
+    /** The profile of the bot whose chat is open beside the list, marked in it. */
+    selectedBot: String? = null,
 ) {
     LifecycleStartEffect(viewModel) {
         viewModel.setActive(true)
@@ -119,6 +121,7 @@ fun BotsScreen(
         previewPending = viewModel::previewPending,
         loadPreview = viewModel::loadPreview,
         selectedRoom = selectedRoom,
+        selectedBot = selectedBot,
     )
 }
 
@@ -142,6 +145,7 @@ private fun BotsContent(
     previewPending: (Bot) -> Boolean = { false },
     loadPreview: suspend (Bot) -> Unit = {},
     selectedRoom: String? = null,
+    selectedBot: String? = null,
 ) {
     val previewLimit = remember { kotlinx.coroutines.sync.Semaphore(3) }
     val appearance = LocalAppearance.current
@@ -261,18 +265,8 @@ private fun BotsContent(
                                         onClick = { onOpenRoom(room) },
                                         onLongClick = if (canDisband) ({ menu = true }) else null,
                                         onLongClickLabel = if (canDisband) stringResource(R.string.action_more) else null,
-                                    ).then(if (open) Modifier.semantics { selected = true } else Modifier)
-                                        // Classic draws the open row as a rounded card, as the chat list does.
-                                        .then(if (open && LocalAppearance.current == AppAppearance.Classic) Modifier.padding(horizontal = Spacing.small).clip(RoundedCornerShape(16.dp)) else Modifier),
-                                    // The room open beside the list, in the grey the chat list marks its open chat with.
-                                    colors = ListItemDefaults.colors(
-                                        containerColor = when {
-                                            !open -> Color.Transparent
-                                            LocalAppearance.current == AppAppearance.Classic -> ClassicFinish.controlFill
-                                            LocalAppearance.current.look != null -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                            else -> MaterialTheme.colorScheme.secondaryContainer
-                                        },
-                                    ),
+                                    ).openRow(open),
+                                    colors = openRowColors(open),
                                     leadingContent = {
                                         Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape), contentAlignment = Alignment.Center) {
                                             Icon(painterResource(R.drawable.ic_group), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
@@ -327,6 +321,7 @@ private fun BotsContent(
                                     unread = bot.unread(state.seen, lastWasMine = latest?.mine == true),
                                     activity = state.activity[bot.profile],
                                     onClick = { onOpen(bot) }, onManage = { onManage(bot) }, onPin = { onPin(bot, !bot.pinned) },
+                                    open = bot.profile == selectedBot,
                                 )
                                 if (dividers) HorizontalDivider(Modifier.padding(start = 76.dp, end = 16.dp), thickness = .5.dp)
                             }
@@ -418,6 +413,7 @@ private fun BotRow(
     onClick: () -> Unit,
     onManage: () -> Unit = {},
     onPin: () -> Unit = {},
+    open: Boolean = false,
 ) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
@@ -452,7 +448,8 @@ private fun BotRow(
         modifier = Modifier.combinedClickable(
             enabled = !opening, onClick = onClick, onLongClick = { menu = true },
             onLongClickLabel = stringResource(R.string.action_more),
-        ),
+        ).openRow(open),
+        colors = openRowColors(open),
         leadingContent = {
             Box {
                 BotAvatar(bot.profile, bot.color, bot.title, 44.dp, image = avatar, textStyle = MaterialTheme.typography.titleMedium)
@@ -530,3 +527,22 @@ private fun BotsPreview() {
         )
     }
 }
+
+/** Marks the row of what is open beside the list; Classic draws it as a rounded card, as the chat list does. */
+@Composable
+private fun Modifier.openRow(open: Boolean): Modifier = if (!open) this else {
+    semantics { selected = true }.then(
+        if (LocalAppearance.current == AppAppearance.Classic) Modifier.padding(horizontal = Spacing.small).clip(RoundedCornerShape(16.dp)) else Modifier,
+    )
+}
+
+/** The grey the chat list marks its open chat with. */
+@Composable
+private fun openRowColors(open: Boolean) = ListItemDefaults.colors(
+    containerColor = when {
+        !open -> Color.Transparent
+        LocalAppearance.current == AppAppearance.Classic -> ClassicFinish.controlFill
+        LocalAppearance.current.look != null -> MaterialTheme.colorScheme.surfaceContainerHighest
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    },
+)
