@@ -1175,6 +1175,8 @@
     <string name="voice_earpiece">Écouteur</string>
     <string name="voice_audio_output_unavailable">Ce périphérique audio est indisponible.</string>
     <string name="pane_resize">Redimensionner les colonnes de chat</string>
+    <string name="pane_list_hide">Masquer la liste des chats</string>
+    <string name="pane_list_show">Afficher la liste des chats</string>
     <string name="chat_activity_approval">En attente d’approbation</string>
     <string name="combined_history_search">Rechercher dans les anciens échanges</string>
     <string name="combined_history_stop">Arrêter la recherche</string>

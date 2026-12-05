@@ -1153,6 +1153,8 @@
     <string name="voice_earpiece">受話口</string>
     <string name="voice_audio_output_unavailable">このオーディオ機器は利用できません。</string>
     <string name="pane_resize">チャットの列幅を調整</string>
+    <string name="pane_list_hide">チャット一覧を隠す</string>
+    <string name="pane_list_show">チャット一覧を表示</string>
     <string name="chat_activity_approval">承認待ち</string>
     <string name="combined_history_search">以前の履歴を検索</string>
     <string name="combined_history_stop">検索を停止</string>

@@ -1153,6 +1153,8 @@
     <string name="voice_earpiece">수화기</string>
     <string name="voice_audio_output_unavailable">이 오디오 기기를 사용할 수 없습니다.</string>
     <string name="pane_resize">대화 열 너비 조정</string>
+    <string name="pane_list_hide">대화 목록 숨기기</string>
+    <string name="pane_list_show">대화 목록 표시</string>
     <string name="chat_activity_approval">승인 대기 중</string>
     <string name="combined_history_search">이전 기록 검색</string>
     <string name="combined_history_stop">검색 중지</string>

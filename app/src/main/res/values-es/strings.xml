@@ -1175,6 +1175,8 @@
     <string name="voice_earpiece">Auricular</string>
     <string name="voice_audio_output_unavailable">Ese dispositivo de audio no está disponible.</string>
     <string name="pane_resize">Cambiar el ancho de las columnas del chat</string>
+    <string name="pane_list_hide">Ocultar la lista de chats</string>
+    <string name="pane_list_show">Mostrar la lista de chats</string>
     <string name="chat_activity_approval">Pendiente de aprobación</string>
     <string name="combined_history_search">Buscar en el historial anterior</string>
     <string name="combined_history_stop">Detener la búsqueda</string>

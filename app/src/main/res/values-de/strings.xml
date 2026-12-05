@@ -1164,6 +1164,8 @@
     <string name="voice_earpiece">Hörer</string>
     <string name="voice_audio_output_unavailable">Dieses Audiogerät ist nicht verfügbar.</string>
     <string name="pane_resize">Chat-Spaltenbreite ändern</string>
+    <string name="pane_list_hide">Chatliste ausblenden</string>
+    <string name="pane_list_show">Chatliste einblenden</string>
     <string name="chat_activity_approval">Wartet auf Freigabe</string>
     <string name="combined_history_search">Älteren Verlauf durchsuchen</string>
     <string name="combined_history_stop">Suche beenden</string>

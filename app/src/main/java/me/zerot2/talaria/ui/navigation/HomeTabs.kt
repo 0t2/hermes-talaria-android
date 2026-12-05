@@ -11,6 +11,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.ripple
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -135,6 +136,13 @@ internal class TabReselect {
 
 internal val LocalTabReselect = compositionLocalOf<TabReselect?> { null }
 
+/** A control the screen on show puts at the top of the rail, such as the chat list's show and hide. */
+internal class RailHeader {
+    var content by mutableStateOf<(@Composable () -> Unit)?>(null)
+}
+
+internal val LocalRailHeader = compositionLocalOf<RailHeader?> { null }
+
 /** The minimal interface is on: the top-level screens are shown without the tabs. */
 internal val LocalMinimalMode = compositionLocalOf { false }
 
@@ -156,6 +164,7 @@ internal fun HomeFrame(current: HomeTab, onSelect: (HomeTab) -> Unit, bare: Bool
     val classic = LocalAppearance.current == AppAppearance.Classic
     val accent = MaterialTheme.colorScheme.primary
     val reselect = remember(current) { TabReselect() }
+    val railHeader = remember(current) { RailHeader() }
     val hidden = LocalHiddenTabs.current
     val shown = HomeTab.entries.filter { it !in hidden || it == current }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -164,7 +173,10 @@ internal fun HomeFrame(current: HomeTab, onSelect: (HomeTab) -> Unit, bare: Bool
         // remembers and saves then survives a change of width, as on turning the phone.
         Row(Modifier.fillMaxSize()) {
             AnimatedVisibility(rail && !bare) {
-                NavigationRail(containerColor = if (classic) MaterialTheme.colorScheme.surface else NavigationRailDefaults.ContainerColor) {
+                NavigationRail(
+                    containerColor = if (classic) MaterialTheme.colorScheme.surface else NavigationRailDefaults.ContainerColor,
+                    header = railHeader.content?.let { control -> { control() } },
+                ) {
                     for (tab in shown) {
                         NavigationRailItem(
                             selected = tab == current,
@@ -193,7 +205,7 @@ internal fun HomeFrame(current: HomeTab, onSelect: (HomeTab) -> Unit, bare: Bool
                     rail -> WindowInsets.systemBars.only(WindowInsetsSides.Start)
                     else -> WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
                 }
-                Box(Modifier.weight(1f).consumeWindowInsets(taken)) { CompositionLocalProvider(LocalTabReselect provides reselect, content = content) }
+                Box(Modifier.weight(1f).consumeWindowInsets(taken)) { CompositionLocalProvider(LocalTabReselect provides reselect, LocalRailHeader provides railHeader, content = content) }
                 AnimatedVisibility(!rail && !bare) {
                     // Icons alone, as each is plain enough to know by sight; the name is read out and shown on a long press.
                     val dock = RoundedCornerShape(28.dp)

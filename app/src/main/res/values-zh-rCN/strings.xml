@@ -1158,6 +1158,8 @@
     <string name="voice_earpiece">听筒</string>
     <string name="voice_audio_output_unavailable">此音频设备不可用。</string>
     <string name="pane_resize">调整聊天列宽</string>
+    <string name="pane_list_hide">收起对话列表</string>
+    <string name="pane_list_show">展开对话列表</string>
     <string name="chat_activity_approval">等待批准</string>
     <string name="combined_history_search">搜索较早记录</string>
     <string name="combined_history_stop">停止搜索</string>

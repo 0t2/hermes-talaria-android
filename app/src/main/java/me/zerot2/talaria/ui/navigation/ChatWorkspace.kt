@@ -23,6 +23,7 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.AnimatedPane
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.layout.MutableThreePaneScaffoldState
 import androidx.compose.material3.adaptive.layout.PaneExpansionAnchor
 import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
 import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
@@ -62,6 +63,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import kotlinx.coroutines.launch
 import me.zerot2.talaria.AppContainer
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.res.painterResource
 import me.zerot2.talaria.R
 import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.chat.activeChats
@@ -133,13 +137,28 @@ internal fun ChatWorkspace(
     val largeScreen = LocalConfiguration.current.smallestScreenWidthDp >= 600
     var grouped by rememberSaveable(dash.id, profile) { mutableStateOf(false) }
     LaunchedEffect(searchAsked) { if (searchAsked) grouped = false }
-    // A third pane is only for a second chat. Without one, a wide window is shared by the list and the
-    // chat rather than leaving a third of it empty. Set from what is open, one frame behind.
+    // How many panes share a wide window: the list and a chat, and a third for a second chat when the
+    // window is wide enough for three. The list can be hidden while a chat is open, from the rail.
+    // Set from what is open, one frame behind.
     val window = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+    var chatOpen by remember { mutableStateOf(false) }
     var secondOpen by remember { mutableStateOf(false) }
+    var listHidden by rememberSaveable { mutableStateOf(false) }
+    val roomForThree = LocalConfiguration.current.screenWidthDp >= THREE_PANES_WIDTH
+    val panes = when {
+        window.maxHorizontalPartitions < 2 -> window.maxHorizontalPartitions
+        else -> (if (secondOpen && roomForThree) 3 else 2) - (if (listHidden && chatOpen) 1 else 0)
+    }
     val navigator = rememberListDetailPaneScaffoldNavigator<ChatPane>(
-        scaffoldDirective = if (secondOpen || window.maxHorizontalPartitions <= 2) window else window.copy(maxHorizontalPartitions = 2),
+        scaffoldDirective = if (panes == window.maxHorizontalPartitions) window else window.copy(maxHorizontalPartitions = panes),
     )
+    // The scaffold moves to a new arrangement when it navigates, not when only the number of panes
+    // changed (a second chat opened, the list hidden); that change is carried to it here.
+    val arrangement = navigator.scaffoldValue
+    LaunchedEffect(arrangement) {
+        val state = navigator.scaffoldState as? MutableThreePaneScaffoldState ?: return@LaunchedEffect
+        if (state.targetState != arrangement && !state.isPredictiveBackInProgress) state.animateTo(arrangement)
+    }
     val stores = viewModel { PaneStores() }
     // The chat beside the list, if one is selected and it is one of this profile's. A second chat can
     // be opened beside the first: the two then share the window, and the list is a step back.
@@ -151,7 +170,23 @@ internal fun ChatWorkspace(
         else -> null
     }?.takeIf { it.owner == profile }
     val beside = top?.takeIf { it.pane == ListDetailPaneScaffoldRole.Extra }?.contentKey?.takeIf { it.owner == profile && shown != null }
-    SideEffect { secondOpen = beside != null }
+    SideEffect {
+        chatOpen = shown != null
+        secondOpen = beside != null
+    }
+    // The rail's control shows or hides the list beside an open chat.
+    val railHeader = LocalRailHeader.current
+    val canHideList = window.maxHorizontalPartitions >= 2 && shown != null
+    DisposableEffect(railHeader, canHideList) {
+        railHeader?.content = if (!canHideList) null else {
+            {
+                IconButton(onClick = { listHidden = !listHidden }) {
+                    Icon(painterResource(R.drawable.ic_sidebar), stringResource(if (listHidden) R.string.pane_list_show else R.string.pane_list_hide))
+                }
+            }
+        }
+        onDispose { railHeader?.content = null }
+    }
     // The first chat is remembered while the second is on top of it.
     SideEffect { if (top?.pane != ListDetailPaneScaffoldRole.Extra) first = top?.takeIf { it.pane == ListDetailPaneScaffoldRole.Detail }?.contentKey }
     var besideAsked by remember { mutableStateOf<ChatPane?>(null) }
@@ -222,12 +257,11 @@ internal fun ChatWorkspace(
             navigator = navigator,
             paneExpansionState = expansion.takeIf { resizable },
             paneExpansionDragHandle = if (three || !resizable) null else { handle ->
+                // The touch target stays 48dp wide; only a thin line is drawn in its middle.
                 Box(
-                    Modifier
-                        .paneExpansionDraggable(handle, 48.dp, remember { MutableInteractionSource() })
-                        .size(width = 6.dp, height = 36.dp)
-                        .background(MaterialTheme.colorScheme.outline, CircleShape),
-                )
+                    Modifier.paneExpansionDraggable(handle, 48.dp, remember { MutableInteractionSource() }),
+                    contentAlignment = Alignment.Center,
+                ) { PaneGrip() }
             },
             defaultBackBehavior = BackNavigationBehavior.PopLatest,
             listPane = {
@@ -369,6 +403,15 @@ private fun PaneBoundary(
             },
         contentAlignment = Alignment.CenterEnd,
     ) {
-        Box(Modifier.size(width = 6.dp, height = 36.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
+        PaneGrip()
     }
 }
+
+/** The mark that shows where panes can be resized: a short, thin line. */
+@Composable
+private fun PaneGrip() {
+    Box(Modifier.size(width = 4.dp, height = 28.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
+}
+
+/** The window width, in dp, from which a second chat opens beside the list and the first. */
+private const val THREE_PANES_WIDTH = 1000

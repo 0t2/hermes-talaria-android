@@ -1175,6 +1175,8 @@
     <string name="voice_earpiece">Fone do telefone</string>
     <string name="voice_audio_output_unavailable">Esse dispositivo de áudio não está disponível.</string>
     <string name="pane_resize">Redimensionar colunas da conversa</string>
+    <string name="pane_list_hide">Ocultar lista de conversas</string>
+    <string name="pane_list_show">Mostrar lista de conversas</string>
     <string name="chat_activity_approval">Aguardando aprovação</string>
     <string name="combined_history_search">Pesquisar no histórico antigo</string>
     <string name="combined_history_stop">Parar pesquisa</string>

@@ -1175,6 +1175,8 @@
     <string name="voice_earpiece">Earpiece</string>
     <string name="voice_audio_output_unavailable">That audio device is unavailable.</string>
     <string name="pane_resize">Resize chat columns</string>
+    <string name="pane_list_hide">Hide chat list</string>
+    <string name="pane_list_show">Show chat list</string>
     <string name="chat_activity_approval">Needs approval</string>
     <string name="combined_history_search">Search older history</string>
     <string name="combined_history_stop">Stop search</string>

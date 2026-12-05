@@ -1175,6 +1175,8 @@
     <string name="voice_earpiece">聽筒</string>
     <string name="voice_audio_output_unavailable">無法使用這個音訊裝置。</string>
     <string name="pane_resize">調整聊天欄寬</string>
+    <string name="pane_list_hide">收合對話清單</string>
+    <string name="pane_list_show">展開對話清單</string>
     <string name="chat_activity_approval">等待核准</string>
     <string name="combined_history_search">搜尋較舊紀錄</string>
     <string name="combined_history_stop">停止搜尋</string>

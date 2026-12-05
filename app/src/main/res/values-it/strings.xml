@@ -1181,6 +1181,8 @@
     <string name="voice_earpiece">Ricevitore</string>
     <string name="voice_audio_output_unavailable">Il dispositivo audio non è disponibile.</string>
     <string name="pane_resize">Ridimensiona le colonne della chat</string>
+    <string name="pane_list_hide">Nascondi l’elenco delle chat</string>
+    <string name="pane_list_show">Mostra l’elenco delle chat</string>
     <string name="chat_activity_approval">In attesa di approvazione</string>
     <string name="combined_history_search">Cerca nella cronologia precedente</string>
     <string name="combined_history_stop">Interrompi ricerca</string>

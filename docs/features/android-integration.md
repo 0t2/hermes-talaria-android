@@ -371,6 +371,16 @@ Two panes start at the expanded width class (840 dp). Many foldables are narrowe
 unfolded in portrait. Try `calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth` on a foldable
 emulator before deciding. The hinge is avoided by the scaffold.
 
+**How many panes, as built.** `ChatWorkspace` sets the navigator's directive itself rather than
+taking the window's. The window allows three panes from the large width class (1200 dp, a tablet
+held sideways), but a third pane is only for a second chat: without one the list and the chat share
+the window, so nothing is left empty. With a second chat open and a window at least 1000 dp wide,
+the list stays beside the two chats. While a chat is open, a button at the top of the rail
+(`RailHeader` in `HomeTabs.kt`) hides the list and shows it again; hidden, one chat fills the window,
+or two share it. The scaffold moves to a new arrangement only when it navigates, so a change in the
+number of panes alone is passed to `MutableThreePaneScaffoldState.animateTo`. The resize grip is a
+4 dp line inside a 48 dp touch target.
+
 Alternative considered: move the whole graph to Navigation 3 and its list-detail scene strategy. It
 is the newer design, but it rewrites every route in `TalariaApp.kt`. Not needed for this step.
 
