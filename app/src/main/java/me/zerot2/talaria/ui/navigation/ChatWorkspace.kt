@@ -150,7 +150,8 @@ internal fun ChatWorkspace(
         else -> (if (secondOpen && roomForThree) 3 else 2) - (if (listHidden && chatOpen) 1 else 0)
     }
     val navigator = rememberListDetailPaneScaffoldNavigator<ChatPane>(
-        scaffoldDirective = if (panes == window.maxHorizontalPartitions) window else window.copy(maxHorizontalPartitions = panes),
+        // Material's 24dp gap reads as a thick bar between panes; 8dp still leaves room for the grip.
+        scaffoldDirective = window.copy(maxHorizontalPartitions = panes, horizontalPartitionSpacerSize = PANE_GAP),
     )
     // The scaffold moves to a new arrangement when it navigates, not when only the number of panes
     // changed (a second chat opened, the list hidden); that change is carried to it here.
@@ -241,7 +242,9 @@ internal fun ChatWorkspace(
         listOf(0.28f, 0.38f, 0.5f, 0.62f, 0.72f).map { PaneExpansionAnchor.Proportion(it) }
     }
     val expansion = rememberPaneExpansionState(navigator.scaffoldValue, expansionAnchors)
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // The gap between panes shows what is behind them: paint the app's own background there, not the
+    // window's, which follows the system's dark mode even when Talaria is drawn light.
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val directive = navigator.scaffoldDirective
         val three = beside != null && directive.maxHorizontalPartitions >= 3 && directive.excludedBounds.isEmpty()
         val available = (maxWidth - directive.horizontalPartitionSpacerSize * 2).coerceAtLeast(1.dp)
@@ -415,3 +418,5 @@ private fun PaneGrip() {
 
 /** The window width, in dp, from which a second chat opens beside the list and the first. */
 private const val THREE_PANES_WIDTH = 1000
+
+private val PANE_GAP = 8.dp
