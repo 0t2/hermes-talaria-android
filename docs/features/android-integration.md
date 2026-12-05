@@ -379,7 +379,8 @@ the list stays beside the two chats. Whenever the window has room for two panes,
 of the rail (`RailHeader` in `HomeTabs.kt`) hides the list and shows it again; hidden, one chat fills
 the window, or two share it. With no chat chosen, the pane beside the list is a new chat in the
 folder the + button would use, ready to be written in; opening a chat lets it go, and the next one
-is new again. Hiding the list with none chosen navigates to a stand-in detail destination, which
+is new again. "Open beside" is offered then too: the new chat becomes the first chat and the one
+chosen opens beside it. Hiding the list with none chosen navigates to a stand-in detail destination, which
 back or showing the list removes, once two panes are back so the list never spans the window. The list's edge is the app's own `PaneBoundary` beside one
 chat or two: let go more than 40% past its narrowest width, the list folds away and later comes back
 as wide as it was. Material's anchored handle is kept only between two chats with the list hidden.

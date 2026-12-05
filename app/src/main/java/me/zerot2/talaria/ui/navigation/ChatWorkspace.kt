@@ -382,8 +382,20 @@ internal fun ChatWorkspace(
                         } else {
                             null
                         },
-                        onOpenBeside = if (twoPanes && shown != null) {
-                            { id, title -> besideAsked = ChatPane(id, title, profile) }
+                        // Beside the open chat, or beside the new chat when none is: that one then
+                        // becomes the first chat, so the two stand side by side as any two do.
+                        onOpenBeside = if (twoPanes) {
+                            { id, title ->
+                                val second = ChatPane(id, title, profile)
+                                if (shown != null) {
+                                    besideAsked = second
+                                } else {
+                                    scope.launch {
+                                        navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, draft)
+                                        besideAsked = second
+                                    }
+                                }
+                            }
                         } else {
                             null
                         },
