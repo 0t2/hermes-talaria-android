@@ -677,7 +677,6 @@
     <string name="widget_sample_one">이번 주 계획</string>
     <string name="widget_sample_two">빌드 수정</string>
     <string name="widget_sample_three">논문 메모</string>
-    <string name="pane_pick_chat">채팅을 선택하거나 새 채팅을 시작하세요.</string>
     <string name="chat_new_window">새 창에서 열기</string>
     <string name="error_local_network">Talaria에 이 서버가 있는 로컬 네트워크에 접근할 권한이 없습니다. Android 앱 설정의 권한에서 허용한 후 다시 시도하세요.</string>
     <string name="dashboards_title">대시보드</string>

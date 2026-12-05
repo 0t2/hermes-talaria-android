@@ -6,7 +6,6 @@ import android.widget.Toast
 import me.zerot2.talaria.ui.components.LocalChatProfileTitles
 import me.zerot2.talaria.ui.components.BotChoices
 import me.zerot2.talaria.gateway.GatewaySocket
-import me.zerot2.talaria.ui.components.EmptyState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
@@ -45,6 +43,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -67,6 +66,8 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import kotlinx.coroutines.launch
+import java.util.UUID
+import kotlinx.coroutines.flow.first
 import me.zerot2.talaria.AppContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -198,12 +199,18 @@ internal fun ChatWorkspace(
     LaunchedEffect(listHidden, paneOnTop) { if (listHidden && !paneOnTop) listHidden = false }
     val setListHidden: (Boolean) -> Unit = { hide ->
         scope.launch {
-            if (hide && !paneOnTop) navigator.navigateTo(ListDetailPaneScaffoldRole.Detail)
-            // The empty pane is only a stand-in for the list being away.
-            if (!hide && top?.pane == ListDetailPaneScaffoldRole.Detail && top?.contentKey == null) {
-                navigator.navigateBack(BackNavigationBehavior.PopLatest)
+            if (hide) {
+                if (!paneOnTop) navigator.navigateTo(ListDetailPaneScaffoldRole.Detail)
+                listHidden = true
+            } else {
+                // Two panes first, and only then the empty pane taken away: in one pane, taking it away
+                // would show the list across the window for a moment before it shrank back.
+                listHidden = false
+                if (top?.pane == ListDetailPaneScaffoldRole.Detail && top?.contentKey == null) {
+                    snapshotFlow { navigator.scaffoldDirective.maxHorizontalPartitions }.first { it >= 2 }
+                    navigator.navigateBack(BackNavigationBehavior.PopLatest)
+                }
             }
-            listHidden = hide
         }
     }
     // The rail keeps the control it was given; it must act on what is open now.
@@ -243,12 +250,19 @@ internal fun ChatWorkspace(
         navigator.navigateTo(ListDetailPaneScaffoldRole.Extra, asked)
         if (besideAsked == asked) besideAsked = null
     }
+    // With no chat chosen, the pane beside the list is a new chat, ready to be written in, where the
+    // + button would start one. Opening a chat lets it go: the next time, it is a new one again.
+    var draftId by rememberSaveable(dash.id, profile) { mutableStateOf(UUID.randomUUID().toString()) }
+    val draftFolder = projects.newChatFolder
+    val draft = ChatPane(null, "", profile, fresh = "draft:$draftId:${draftFolder.orEmpty()}", cwd = draftFolder)
+    LaunchedEffect(shown?.key) { if (shown != null) draftId = UUID.randomUUID().toString() }
     // After the screen shows the chats now selected: one shown before has left, and its state can go.
-    LaunchedEffect(shown?.key, beside?.key) { stores.keepOnly(setOfNotNull(shown?.key, beside?.key)) }
+    val keptDraft = draft.key.takeIf { shown == null }
+    LaunchedEffect(shown?.key, beside?.key, keptDraft) { stores.keepOnly(setOfNotNull(shown?.key, beside?.key, keptDraft)) }
     var focusedPane by remember(shown?.key, beside?.key) { mutableStateOf((beside ?: shown)?.key) }
     /** A chat in a pane, with state of its own for as long as it stays there. */
     @Composable
-    fun PaneChat(pane: ChatPane) {
+    fun PaneChat(pane: ChatPane, canGoBack: Boolean = true) {
         key(pane.key) {
             val store = remember { stores.storeFor(pane.key) }
             val owner = remember(store) {
@@ -260,7 +274,9 @@ internal fun ChatWorkspace(
                 PlainChat(
                     container, dash, pane.sessionId, pane.title, pane.incoming, pane.key, initialCwd = pane.cwd,
                     // One step: closing the second chat leaves the first where it is.
-                    onBack = { scope.launch { navigator.navigateBack(BackNavigationBehavior.PopLatest) } },
+                    onBack = if (!canGoBack) null else {
+                        { scope.launch { navigator.navigateBack(BackNavigationBehavior.PopLatest) } }
+                    },
                     onOpenChat = onOpenChat,
                     onOpenFolder = { folder -> navController.navigate(FilesRoute(folder)) },
                     onAddKey = { navController.navigate(ProvidersRoute(profile.ifEmpty { null })) },
@@ -390,11 +406,7 @@ internal fun ChatWorkspace(
                 AnimatedPane(if (three) Modifier.preferredWidth(available * (right - left)) else Modifier) {
                   Box(Modifier.fillMaxSize()) {
                     if (shown == null) {
-                        Surface(Modifier.fillMaxSize()) {
-                            Box(contentAlignment = Alignment.Center) {
-                                EmptyState(stringResource(R.string.pane_pick_chat), icon = R.drawable.ic_chat)
-                            }
-                        }
+                        PaneChat(draft, canGoBack = false)
                     } else {
                         PaneChat(shown)
                     }

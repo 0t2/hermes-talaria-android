@@ -697,7 +697,6 @@
     <string name="widget_sample_one">規劃這一週</string>
     <string name="widget_sample_two">修好建置</string>
     <string name="widget_sample_three">論文筆記</string>
-    <string name="pane_pick_chat">選一個對話，或開一個新的。</string>
     <string name="chat_new_window">在新視窗開啟</string>
     <string name="error_local_network">Talaria 未獲准連線到區域網路上的裝置，而這台伺服器就在區域網路上。請到 Android 的應用程式設定「權限」中允許，再試一次。</string>
     <string name="dashboards_title">Dashboard 清單</string>

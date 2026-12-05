@@ -145,7 +145,7 @@ internal fun TranscriptScreen(
     dashboard: String,
     speech: me.zerot2.talaria.voice.Speech,
     viewModel: TranscriptViewModel,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onOpenChat: ((id: String, title: String) -> Unit)? = null,
     /** Opens the file browser at a folder; null where there is none to go to. */
     onOpenFolder: ((path: String) -> Unit)? = null,
@@ -515,7 +515,7 @@ internal fun TranscriptScreen(
                         when (pane) {
                             "files" -> viewModel.openArtifacts()
                             "terminal" -> tui = true
-                            "sessions" -> onBack()
+                            "sessions" -> onBack?.invoke()
                         }
                     }) { Text(stringResource(when (pane) {
                         "files" -> R.string.artifacts_title
@@ -667,7 +667,7 @@ private fun TranscriptContent(
 
     onProcesses: (() -> Unit)? = null,
     onTerminal: (() -> Unit)? = null,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
 ) {
     // Typing a slash first means a command: fetch what there is to offer.
     val typingCommand = draft.startsWith("/") && !draft.any { it.isWhitespace() }
@@ -722,7 +722,7 @@ private fun TranscriptContent(
                         }
                     },
                     navigationIcon = {
-                        if (chrome?.home == true) chrome.onMenu?.let { MenuButton(it) } else AppBackButton(onBack)
+                        if (chrome?.home == true) chrome.onMenu?.let { MenuButton(it) } else onBack?.let { AppBackButton(it) }
                     },
                     actions = {
                         chrome?.onCall?.let { CallButton(it) }

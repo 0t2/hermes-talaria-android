@@ -691,7 +691,6 @@
     <string name="widget_sample_one">Pianifica la settimana</string>
     <string name="widget_sample_two">Correggi la build</string>
     <string name="widget_sample_three">Appunti sull’articolo</string>
-    <string name="pane_pick_chat">Scegli una chat o iniziane una nuova.</string>
     <string name="chat_new_window">Apri in una nuova finestra</string>
     <string name="error_local_network">Talaria non ha il permesso di raggiungere i dispositivi sulla rete locale, dove si trova il server. Concedi il permesso nelle impostazioni Android dell’app, alla voce Autorizzazioni, poi riprova.</string>
     <string name="dashboards_title">Dashboard</string>

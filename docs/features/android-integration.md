@@ -377,8 +377,10 @@ held sideways), but a third pane is only for a second chat: without one the list
 the window, so nothing is left empty. With a second chat open and a window at least 1000 dp wide,
 the list stays beside the two chats. Whenever the window has room for two panes, a button at the top
 of the rail (`RailHeader` in `HomeTabs.kt`) hides the list and shows it again; hidden, one chat fills
-the window, or two share it. With no chat open, hiding the list navigates to an empty detail pane,
-which back or showing the list removes. The list's edge is the app's own `PaneBoundary` beside one
+the window, or two share it. With no chat chosen, the pane beside the list is a new chat in the
+folder the + button would use, ready to be written in; opening a chat lets it go, and the next one
+is new again. Hiding the list with none chosen navigates to a stand-in detail destination, which
+back or showing the list removes, once two panes are back so the list never spans the window. The list's edge is the app's own `PaneBoundary` beside one
 chat or two: let go more than 40% past its narrowest width, the list folds away and later comes back
 as wide as it was. Material's anchored handle is kept only between two chats with the list hidden.
 The scaffold moves to a new arrangement only when it navigates, so a change in the number of panes

@@ -677,7 +677,6 @@
     <string name="widget_sample_one">今週の計画</string>
     <string name="widget_sample_two">ビルドを修正</string>
     <string name="widget_sample_three">論文のメモ</string>
-    <string name="pane_pick_chat">チャットを選ぶか、新しいチャットを始めてください。</string>
     <string name="chat_new_window">新しいウィンドウで開く</string>
     <string name="error_local_network">サーバーがあるローカルネットワークへのアクセスが Talaria に許可されていません。Android のアプリ設定にある「権限」で許可してから、もう一度お試しください。</string>
     <string name="dashboards_title">ダッシュボード</string>

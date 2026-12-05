@@ -224,7 +224,8 @@ internal fun PlainChat(
     which: String,
     initialCwd: String? = null,
     fixedProfile: String? = null,
-    onBack: () -> Unit,
+    /** Null for a chat with nowhere to go back to, as the new chat beside the list. */
+    onBack: (() -> Unit)?,
     onOpenChat: (id: String, title: String) -> Unit,
     onOpenFolder: ((path: String) -> Unit)?,
     onAddKey: (() -> Unit)?,

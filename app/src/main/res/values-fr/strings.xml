@@ -687,7 +687,6 @@
     <string name="widget_sample_one">Planifier la semaine</string>
     <string name="widget_sample_two">Réparer la compilation</string>
     <string name="widget_sample_three">Notes sur l’article</string>
-    <string name="pane_pick_chat">Choisissez une discussion ou créez-en une.</string>
     <string name="chat_new_window">Ouvrir dans une nouvelle fenêtre</string>
     <string name="error_local_network">Talaria n’est pas autorisée à accéder aux appareils de votre réseau local, où se trouve ce serveur. Accordez-lui cet accès dans les paramètres Android de l’application, sous Autorisations, puis réessayez.</string>
     <string name="dashboards_title">Tableaux de bord</string>

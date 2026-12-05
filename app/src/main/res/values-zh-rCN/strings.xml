@@ -680,7 +680,6 @@
     <string name="widget_sample_one">规划这一周</string>
     <string name="widget_sample_two">修好建置</string>
     <string name="widget_sample_three">论文笔记</string>
-    <string name="pane_pick_chat">选一个对话，或开一个新的。</string>
     <string name="chat_new_window">在新窗口打开</string>
     <string name="error_local_network">Talaria 未获准连接到局域网上的设备，而这台服务器就在局域网上。请到 Android 的应用设置“权限”中允许，再试一次。</string>
     <string name="dashboards_title">控制台列表</string>

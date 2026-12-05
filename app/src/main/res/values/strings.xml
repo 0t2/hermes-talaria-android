@@ -690,7 +690,6 @@
     <string name="widget_sample_one">Plan the week</string>
     <string name="widget_sample_two">Fix the build</string>
     <string name="widget_sample_three">Notes on the paper</string>
-    <string name="pane_pick_chat">Pick a chat, or start a new one.</string>
     <string name="chat_new_window">Open in new window</string>
     <string name="error_local_network">Talaria is not allowed to reach devices on your local network, which is where this server is. Allow it in Android\'s settings for the app, under Permissions, then try again.</string>
     <string name="dashboards_title">Dashboards</string>

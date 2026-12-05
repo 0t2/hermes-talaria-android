@@ -682,7 +682,6 @@
     <string name="widget_sample_one">Woche planen</string>
     <string name="widget_sample_two">Build reparieren</string>
     <string name="widget_sample_three">Notizen zum Artikel</string>
-    <string name="pane_pick_chat">Wählen Sie einen Chat aus oder beginnen Sie einen neuen.</string>
     <string name="chat_new_window">In neuem Fenster öffnen</string>
     <string name="error_local_network">Talaria darf Geräte im lokalen Netzwerk, in dem sich dieser Server befindet, nicht erreichen. Erteilen Sie in den Android-App-Einstellungen unter „Berechtigungen“ Zugriff und versuchen Sie es erneut.</string>
     <string name="dashboards_title">Dashboards</string>
