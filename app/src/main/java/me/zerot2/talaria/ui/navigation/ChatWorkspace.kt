@@ -426,7 +426,7 @@ internal fun ChatWorkspace(
 }
 
 @Composable
-private fun PaneBoundary(
+internal fun PaneBoundary(
     modifier: Modifier,
     position: Float,
     bounds: ClosedFloatingPointRange<Float>,
@@ -476,14 +476,14 @@ private fun PaneBoundary(
 
 /** The mark that shows where panes can be resized: a short, thin line. */
 @Composable
-private fun PaneGrip() {
+internal fun PaneGrip() {
     Box(Modifier.size(width = 4.dp, height = 28.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
 }
 
 /** The window width, in dp, from which a second chat opens beside the list and the first. */
 private const val THREE_PANES_WIDTH = 1000
 
-private val PANE_GAP = 8.dp
+internal val PANE_GAP = 8.dp
 
 /** How far past its narrowest width, as a share of it, the list is dragged before it folds away. */
 private const val COLLAPSE_AT = 0.6f

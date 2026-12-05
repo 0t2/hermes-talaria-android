@@ -1,5 +1,32 @@
 package me.zerot2.talaria.ui.navigation
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import java.util.UUID
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -56,13 +83,7 @@ internal fun NavGraphBuilder.botDestinations(
 ) {
     composable<BotsRoute> {
         HomeFrame(HomeTab.Bots, openTab) { DashboardContent(container) { dash ->
-            BotsScreen(
-                viewModel = rosterViewModel(dash),
-                onOpen = { bot, sessionId -> navController.navigate(TranscriptRoute(sessionId, bot.title, bot.profile)) },
-                onOpenRoom = { room -> navController.navigate(GroupRoute(room.id, room.name)) },
-                onNewRoom = { navController.navigate(NewGroupRoute) },
-                onManage = { bot -> navController.navigate(BotManageRoute(bot?.profile, bot?.title.orEmpty())) },
-            )
+            BotsWorkspace(navController, container, dash)
         } }
     }
     botManagementDestination(navController, container)
@@ -141,5 +162,76 @@ internal fun RoomChat(container: AppContainer, dash: Dashboard, roomId: String, 
             },
             onBack = onBack,
         )
+    }
+}
+
+/**
+ * The Bots tab. On a window wide enough for two panes, a group chat opens beside the list, and with
+ * none open the pane beside it starts a new one; on a narrower one, a room is a screen of its own.
+ */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+private fun BotsWorkspace(navController: NavHostController, container: AppContainer, dash: Dashboard) {
+    val model = rosterViewModel(dash)
+    val groups = model.state.groups
+    val window = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+    val wide = window.maxHorizontalPartitions >= 2 && window.excludedBounds.isEmpty() &&
+        groups.supported && (groups.canCreate || groups.rooms.isNotEmpty())
+    var roomId by rememberSaveable(dash.id) { mutableStateOf<String?>(null) }
+    var roomName by rememberSaveable(dash.id) { mutableStateOf("") }
+    // A new room form of its own each time one is made, so the next starts empty.
+    var formId by rememberSaveable(dash.id) { mutableStateOf(UUID.randomUUID().toString()) }
+    val open: (String, String) -> Unit = { id, name ->
+        roomId = id
+        roomName = name
+    }
+    val list = @Composable {
+        BotsScreen(
+            viewModel = model,
+            onOpen = { bot, sessionId -> navController.navigate(TranscriptRoute(sessionId, bot.title, bot.profile)) },
+            onOpenRoom = { room -> if (wide) open(room.id, room.name) else navController.navigate(GroupRoute(room.id, room.name)) },
+            onNewRoom = { if (wide) roomId = null else navController.navigate(NewGroupRoute) },
+            onManage = { bot -> navController.navigate(BotManageRoute(bot?.profile, bot?.title.orEmpty())) },
+            selectedRoom = roomId.takeIf { wide },
+        )
+    }
+    if (!wide) {
+        list()
+        return
+    }
+    // Back from an open room shows the new room form beside the list again.
+    BackHandler(enabled = roomId != null) { roomId = null }
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val available = (maxWidth - PANE_GAP).coerceAtLeast(1.dp)
+        val pixelWidth = with(LocalDensity.current) { available.toPx() }
+        val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+        val minimum = (280.dp / available).coerceIn(0.15f, 0.40f)
+        val edge = rememberSaveable { mutableFloatStateOf(0.34f) }
+        val left = edge.floatValue.coerceIn(minimum, 1f - minimum)
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.width(available * left).fillMaxHeight()) {
+                list()
+                PaneBoundary(Modifier.align(Alignment.CenterEnd), left, minimum..(1f - minimum), direction, pixelWidth, edge)
+            }
+            Spacer(Modifier.width(PANE_GAP))
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                val id = roomId
+                when {
+                    id != null -> key(id) { RoomChat(container, dash, id, roomName, onBack = { roomId = null }) }
+                    groups.canCreate -> key(formId) {
+                        NewGroupScreen(
+                            viewModel = viewModel(key = "new-room:${dash.id}:$formId") { NewGroupViewModel(dash.session, dash.socketHttp) },
+                            onCreated = { room ->
+                                formId = UUID.randomUUID().toString()
+                                open(room.id, room.name)
+                            },
+                            onBack = null,
+                        )
+                    }
+                    // Nothing to open and no room to make: the first room, as the server lists them.
+                    else -> groups.rooms.firstOrNull()?.let { first -> LaunchedEffect(first.id) { open(first.id, first.name) } }
+                }
+            }
+        }
     }
 }

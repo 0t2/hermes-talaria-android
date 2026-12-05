@@ -9,7 +9,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import me.zerot2.talaria.chat.ChatActivity
 import me.zerot2.talaria.ui.chats.SearchBar
@@ -67,6 +70,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import me.zerot2.talaria.ui.components.BotAvatar
 import me.zerot2.talaria.ui.theme.LocalAppearance
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import me.zerot2.talaria.ui.theme.ClassicFinish
+import me.zerot2.talaria.ui.theme.AppAppearance
 import me.zerot2.talaria.ui.components.PlaceholderLine
 import me.zerot2.talaria.ui.components.SkeletonRows
 import me.zerot2.talaria.ui.errorText
@@ -88,6 +95,8 @@ fun BotsScreen(
     onNewRoom: () -> Unit,
     /** Opens the page where a bot is managed; null for a new bot. */
     onManage: (Bot?) -> Unit = {},
+    /** The room open beside the list, marked in it. */
+    selectedRoom: String? = null,
 ) {
     LifecycleStartEffect(viewModel) {
         viewModel.setActive(true)
@@ -109,6 +118,7 @@ fun BotsScreen(
         previewOf = viewModel::previewOf,
         previewPending = viewModel::previewPending,
         loadPreview = viewModel::loadPreview,
+        selectedRoom = selectedRoom,
     )
 }
 
@@ -131,6 +141,7 @@ private fun BotsContent(
     previewOf: (Bot) -> me.zerot2.talaria.chat.VisibleChatPreview? = { null },
     previewPending: (Bot) -> Boolean = { false },
     loadPreview: suspend (Bot) -> Unit = {},
+    selectedRoom: String? = null,
 ) {
     val previewLimit = remember { kotlinx.coroutines.sync.Semaphore(3) }
     val appearance = LocalAppearance.current
@@ -243,12 +254,24 @@ private fun BotsContent(
                                         },
                                     )
                                 }
+                                val open = room.id == selectedRoom
                                 AppListItem(
                                     // A long press offers to disband the room, when the server can.
                                     modifier = Modifier.combinedClickable(
                                         onClick = { onOpenRoom(room) },
                                         onLongClick = if (canDisband) ({ menu = true }) else null,
                                         onLongClickLabel = if (canDisband) stringResource(R.string.action_more) else null,
+                                    ).then(if (open) Modifier.semantics { selected = true } else Modifier)
+                                        // Classic draws the open row as a rounded card, as the chat list does.
+                                        .then(if (open && LocalAppearance.current == AppAppearance.Classic) Modifier.padding(horizontal = Spacing.small).clip(RoundedCornerShape(16.dp)) else Modifier),
+                                    // The room open beside the list, in the grey the chat list marks its open chat with.
+                                    colors = ListItemDefaults.colors(
+                                        containerColor = when {
+                                            !open -> Color.Transparent
+                                            LocalAppearance.current == AppAppearance.Classic -> ClassicFinish.controlFill
+                                            LocalAppearance.current.look != null -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                            else -> MaterialTheme.colorScheme.secondaryContainer
+                                        },
                                     ),
                                     leadingContent = {
                                         Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape), contentAlignment = Alignment.Center) {

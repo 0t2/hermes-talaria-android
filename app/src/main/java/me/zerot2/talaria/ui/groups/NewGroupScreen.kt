@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,19 +38,21 @@ import me.zerot2.talaria.ui.theme.Spacing
 /** Picks two to six of this Hermes's bots and puts them in a new group chat. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewGroupScreen(viewModel: NewGroupViewModel, onCreated: (Room) -> Unit, onBack: () -> Unit) {
+/** @param onBack null where there is nowhere to go back to, as in the pane beside the bots */
+fun NewGroupScreen(viewModel: NewGroupViewModel, onCreated: (Room) -> Unit, onBack: (() -> Unit)?) {
     val candidates = viewModel.candidates
     Scaffold(
         topBar = {
             AppTopBar(
                 title = { Text(stringResource(R.string.group_new)) },
                 navigationIcon = {
-                    AppBackButton(onBack)
+                    onBack?.let { AppBackButton(it) }
                 },
             )
         },
         bottomBar = {
-            Column(Modifier.padding(horizontal = Spacing.large, vertical = Spacing.medium)) {
+            // Above the gesture bar, wherever the screen is shown.
+            Column(Modifier.navigationBarsPadding().padding(horizontal = Spacing.large, vertical = Spacing.medium)) {
                 viewModel.error?.takeIf { candidates != null }?.let {
                     Text(errorText(it), Modifier.padding(bottom = Spacing.small), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }

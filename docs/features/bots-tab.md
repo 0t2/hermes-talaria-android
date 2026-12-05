@@ -31,6 +31,14 @@ below, tested in `BotListTest`. The protocol is in [../api/06-bots-groups.md](..
   `groups.capabilities.methods` lists `groups.disband`. It asks first, as the room's own menu does,
   then calls `groups.disband` and takes the row away once the tombstone comes back. A refusal is
   shown in the dialog. Hermes has no way to delete a room: a disbanded room keeps its log on the server.
+- **Two panes on a wide window.** Where the window has room for two panes (`calculatePaneScaffoldDirective`,
+  as the chat list uses) and the server has group chats, `BotsWorkspace` in `BotDestinations.kt` puts
+  the list on the left and a group chat beside it, 8 dp apart over the app's background. A tapped room
+  opens there and is marked in the list in the grey the chat list uses for its open chat; with none open,
+  the pane is the new group chat form, without a back arrow, and the room it creates opens in its place.
+  Back from a room shows the form again. The list's edge drags like the chat list's (`PaneBoundary`),
+  from 280 dp. The open room is saved with the screen. A bot's chat still opens as a screen of its own,
+  and on a narrow window everything does, as before.
 - **New bot.** Bots are made from Settings, on the Profile page ("New bot"), so a long list of bots
   never pushes the way to start a group chat out of reach. The page reads the profiles again when the
   user comes back to it.
@@ -56,6 +64,8 @@ below, tested in `BotListTest`. The protocol is in [../api/06-bots-groups.md](..
   says why.
 
 ## Still to check on a device
+
+- The two panes on the tablet: a room beside the list, the form after back, and the list's edge.
 
 - The spinner and approval line while a bot answers, and while a Kanban worker runs.
 - Pinning from the phone shows on Hermes Desktop, and the other way round.
