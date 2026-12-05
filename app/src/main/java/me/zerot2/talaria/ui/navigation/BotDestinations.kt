@@ -169,10 +169,23 @@ internal fun RoomChat(container: AppContainer, dash: Dashboard, roomId: String, 
     }
 }
 
+/** What is open beside the Bots list: a room, or a bot's chat. Saved with the screen, so plain values only. */
+private data class BotsPane(
+    /** "room" or "bot". */
+    val kind: String,
+    /** The room's id, or the bot's chat; null for a new topic. */
+    val id: String?,
+    val title: String,
+    val profile: String = "",
+    /** Tells one new topic from the next. */
+    val fresh: String? = null,
+) : java.io.Serializable
+
 /**
  * The Bots tab. On a window wide enough for two panes, a bot's chat or a group chat opens beside the
  * list, and with none open the pane beside it starts a new group chat; on a narrower one, each is a
- * screen of its own.
+ * screen of its own. A long press opens a second chat, a bot's or a room's, beside the first: the list
+ * stays where there is room for three panes, and steps aside where there is not.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
@@ -181,89 +194,109 @@ private fun BotsWorkspace(navController: NavHostController, container: AppContai
     val groups = model.state.groups
     val window = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
     val wide = window.maxHorizontalPartitions >= 2 && window.excludedBounds.isEmpty()
-    // What is open beside the list: a room ("room", its id and name) or a bot's chat ("bot", the
-    // chat's id, the bot's title and profile, and what tells a new topic from the next).
-    var kind by rememberSaveable(dash.id) { mutableStateOf<String?>(null) }
-    var openId by rememberSaveable(dash.id) { mutableStateOf<String?>(null) }
-    var openTitle by rememberSaveable(dash.id) { mutableStateOf("") }
-    var openProfile by rememberSaveable(dash.id) { mutableStateOf("") }
-    var openFresh by rememberSaveable(dash.id) { mutableStateOf<String?>(null) }
+    var first by rememberSaveable(dash.id) { mutableStateOf<BotsPane?>(null) }
+    var second by rememberSaveable(dash.id) { mutableStateOf<BotsPane?>(null) }
     // A new room form of its own each time one is made, so the next starts empty.
     var formId by rememberSaveable(dash.id) { mutableStateOf(UUID.randomUUID().toString()) }
-    fun show(what: String?, id: String? = null, title: String = "", profile: String = "", fresh: String? = null) {
-        kind = what
-        openId = id
-        openTitle = title
-        openProfile = profile
-        openFresh = fresh
+    fun BotsPane.key() = if (kind == "bot") botChatKey(dash, id, profile, fresh) else "room:$id"
+    fun show(pane: BotsPane?) {
+        first = pane
+        if (pane != null && pane.key() == second?.key()) second = null
+    }
+    fun showBeside(pane: BotsPane) {
+        // The same chat twice would be two copies of one conversation: it stays where it is.
+        if (pane.key() == first?.key()) return
+        second = pane
     }
     val list = @Composable {
         BotsScreen(
             viewModel = model,
             onOpen = { bot, sessionId ->
-                if (wide) show("bot", sessionId, bot.title, bot.profile)
+                if (wide) show(BotsPane("bot", sessionId, bot.title, bot.profile))
                 else navController.navigate(TranscriptRoute(sessionId, bot.title, bot.profile))
             },
-            onOpenRoom = { room -> if (wide) show("room", room.id, room.name) else navController.navigate(GroupRoute(room.id, room.name)) },
+            onOpenRoom = { room -> if (wide) show(BotsPane("room", room.id, room.name)) else navController.navigate(GroupRoute(room.id, room.name)) },
             onNewRoom = { if (wide) show(null) else navController.navigate(NewGroupRoute) },
             onManage = { bot -> navController.navigate(BotManageRoute(bot?.profile, bot?.title.orEmpty())) },
-            selectedRoom = openId.takeIf { wide && kind == "room" },
-            selectedBot = openProfile.takeIf { wide && kind == "bot" },
+            selectedRooms = if (wide) listOfNotNull(first, second).filter { it.kind == "room" }.mapNotNull { it.id }.toSet() else emptySet(),
+            selectedBots = if (wide) listOfNotNull(first, second).filter { it.kind == "bot" }.map { it.profile }.toSet() else emptySet(),
+            onOpenBeside = if (wide) ({ bot, sessionId -> showBeside(BotsPane("bot", sessionId, bot.title, bot.profile)) }) else null,
+            onOpenRoomBeside = if (wide) ({ room -> showBeside(BotsPane("room", room.id, room.name)) }) else null,
         )
     }
     if (!wide) {
         list()
         return
     }
-    // Back from what is open shows the pane's starting point again.
-    BackHandler(enabled = kind != null) { show(null) }
+    // Back closes the second chat first, then shows the pane's starting point again.
+    BackHandler(enabled = first != null || second != null) {
+        if (second != null) second = null else show(null)
+    }
     val stores = viewModel { PaneStores() }
     val account = dash.session.accountScope
-    val chatKey = if (kind == "bot") botChatKey(dash, openId, openProfile, openFresh) else null
-    LaunchedEffect(chatKey) { stores.keepOnly(chatKey) }
+    val chatKeys = listOfNotNull(first, second).filter { it.kind == "bot" }.map { it.key() }.toSet()
+    LaunchedEffect(chatKeys) { stores.keepOnly(chatKeys) }
+
+    /** A room or a bot's chat in a pane; [onClose] closes it, [onReplace] puts another in its place. */
+    @Composable
+    fun OpenPane(pane: BotsPane, onClose: () -> Unit, onReplace: (BotsPane) -> Unit) {
+        val id = pane.id
+        if (pane.kind == "room" && id != null) {
+            key(id) { RoomChat(container, dash, id, pane.title, onBack = onClose) }
+            return
+        }
+        val chatKey = pane.key()
+        key(chatKey) {
+            // The chat's state lives as long as it stays open here, as a chat beside the chat list does.
+            val store = remember { stores.storeFor(chatKey) }
+            val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
+            val profile = pane.profile
+            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                BotChat(
+                    container, dash, profile, id, pane.title, chatKey,
+                    onBack = onClose,
+                    onAddKey = { navController.navigate(ProvidersRoute(profile)) },
+                    onOpenPinnedChat = { pin, reply ->
+                        navController.navigate(TranscriptRoute(pin.chat, pin.title, pin.profile, dashboardId = dash.id, dashboardAccount = account, pinnedReply = reply))
+                    },
+                    chrome = ChatChrome(
+                        onCall = { container.preferences.chooseVoiceBot(profile); navController.navigate(VoiceRoute) },
+                        onNewTopic = { onReplace(pane.copy(id = null, fresh = UUID.randomUUID().toString())) },
+                    ),
+                )
+            }
+        }
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        val available = (maxWidth - PANE_GAP).coerceAtLeast(1.dp)
+        val beside = second
+        // With a second chat, the list keeps its place only where three panes fit; otherwise the two chats share the window.
+        val listShown = beside == null || maxWidth >= THREE_PANES
+        val gaps = (if (listShown) 1 else 0) + (if (beside != null) 1 else 0)
+        val available = (maxWidth - PANE_GAP * gaps).coerceAtLeast(1.dp)
         val pixelWidth = with(LocalDensity.current) { available.toPx() }
         val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
         val minimum = (280.dp / available).coerceIn(0.15f, 0.40f)
         val edge = rememberSaveable { mutableFloatStateOf(0.34f) }
-        val left = edge.floatValue.coerceIn(minimum, 1f - minimum)
+        val left = if (beside != null) edge.floatValue.coerceIn(minimum, maxOf(minimum, 0.34f)) else edge.floatValue.coerceIn(minimum, 1f - minimum)
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(available * left).fillMaxHeight()) {
-                list()
-                PaneBoundary(Modifier.align(Alignment.CenterEnd), left, minimum..(1f - minimum), direction, pixelWidth, edge)
+            if (listShown) {
+                Box(Modifier.width(available * left).fillMaxHeight()) {
+                    list()
+                    PaneBoundary(Modifier.align(Alignment.CenterEnd), left, minimum..(1f - minimum), direction, pixelWidth, edge)
+                }
+                Spacer(Modifier.width(PANE_GAP))
             }
-            Spacer(Modifier.width(PANE_GAP))
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                val id = openId
+                val open = first
                 when {
-                    kind == "room" && id != null -> key(id) { RoomChat(container, dash, id, openTitle, onBack = { show(null) }) }
-                    kind == "bot" && chatKey != null -> key(chatKey) {
-                        // The chat's state lives as long as it stays open here, as a chat beside the chat list does.
-                        val store = remember { stores.storeFor(chatKey) }
-                        val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
-                        val profile = openProfile
-                        CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                            BotChat(
-                                container, dash, profile, id, openTitle, chatKey,
-                                onBack = { show(null) },
-                                onAddKey = { navController.navigate(ProvidersRoute(profile)) },
-                                onOpenPinnedChat = { pin, reply ->
-                                    navController.navigate(TranscriptRoute(pin.chat, pin.title, pin.profile, dashboardId = dash.id, dashboardAccount = account, pinnedReply = reply))
-                                },
-                                chrome = ChatChrome(
-                                    onCall = { container.preferences.chooseVoiceBot(profile); navController.navigate(VoiceRoute) },
-                                    onNewTopic = { show("bot", null, openTitle, profile, UUID.randomUUID().toString()) },
-                                ),
-                            )
-                        }
-                    }
+                    open != null -> OpenPane(open, onClose = { show(null) }, onReplace = { show(it) })
                     groups.supported && groups.canCreate -> key(formId) {
                         NewGroupScreen(
                             viewModel = viewModel(key = "new-room:${dash.id}:$formId") { NewGroupViewModel(dash.session, dash.socketHttp) },
                             onCreated = { room ->
                                 formId = UUID.randomUUID().toString()
-                                show("room", room.id, room.name)
+                                show(BotsPane("room", room.id, room.name))
                             },
                             onBack = null,
                         )
@@ -276,13 +309,22 @@ private fun BotsWorkspace(navController: NavHostController, container: AppContai
                         val bot = model.state.bots.firstOrNull { it.chat != null }
                         LaunchedEffect(room?.id, bot?.profile) {
                             when {
-                                room != null -> show("room", room.id, room.name)
-                                bot != null -> model.open(bot) { chat -> show("bot", chat, bot.title, bot.profile) }
+                                room != null -> show(BotsPane("room", room.id, room.name))
+                                bot != null -> model.open(bot) { chat -> show(BotsPane("bot", chat, bot.title, bot.profile)) }
                             }
                         }
                     }
                 }
             }
+            if (beside != null) {
+                Spacer(Modifier.width(PANE_GAP))
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    OpenPane(beside, onClose = { second = null }, onReplace = { second = it })
+                }
+            }
         }
     }
 }
+
+/** How wide a window must be to keep the Bots list beside two chats. */
+private val THREE_PANES = 1100.dp

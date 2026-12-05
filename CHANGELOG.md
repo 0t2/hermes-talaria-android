@@ -15,6 +15,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- On a tablet or wide window, the Bots tab can show two chats side by side: long-press a bot or a group chat and choose "Open beside the open chat".
 - A notification channel of its own, "Needs your answer", for when the agent waits for you to allow a command or answer a question. In Android's Do Not Disturb settings you can let only these through, and they pop up on screen.
 - New project, from the chat list's menu or the + after the chips: a name, a folder on the Hermes host, and whether it is the default project. The same sheet edits a project or deletes it.
 - Default project, Hermes' own active project for the profile. Set it from the project menu, the project sheet, or Settings › Profile; every device sees the same one.

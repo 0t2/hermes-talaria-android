@@ -248,6 +248,25 @@ class DeviceTests(unittest.TestCase):
         node("alice")
         node("bob")
 
+    def test_two_bot_chats_side_by_side_on_a_wide_window(self):
+        # On a wide window a tapped bot opens beside the list, and a long press opens a second beside the first.
+        try:
+            shell("wm", "size", "2560x1600")
+            click("bots_title")
+            tap(node("alice"))
+            node(TEXT["action_send"])
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", node("bob").get("bounds")))
+            shell("input", "swipe", (x1 + x2) // 2, (y1 + y2) // 2, (x1 + x2) // 2, (y1 + y2) // 2, 800)
+            click("chat_open_beside")
+            deadline = time.monotonic() + 18
+            while sum(n.get("content-desc") == TEXT["action_send"] or n.get("text") == TEXT["action_send"] for n in tree()) < 2:
+                self.assertLess(time.monotonic(), deadline, "Two chats side by side")
+            # Back closes the second chat and leaves the first.
+            shell("input", "keyevent", "KEYCODE_BACK")
+            node(TEXT["action_send"])
+        finally:
+            shell("wm", "size", "reset")
+
     def test_account_and_dashboard(self):
         click("tab_settings")
         # The dashboard's card in Settings leads to the account page: who is signed in, where, and the connection.
@@ -521,7 +540,8 @@ class DeviceTests(unittest.TestCase):
             shell("cmd", "locale", "set-app-locales", PACKAGE, "--locales", "zh-TW")
             translations = ET.parse(ROOT / "app/src/main/res/values-zh-rTW/strings.xml").getroot()
             node(translations.find("string[@name='action_more']").text)
-            node(translations.find("string[@name='pane_pick_chat']").text)
+            # Beside the list stands a new chat, ready to be written in.
+            node(translations.find("string[@name='action_send']").text)
         finally:
             shell("wm", "size", "reset")
             shell("cmd", "locale", "set-app-locales", PACKAGE, "--locales", "en-US")

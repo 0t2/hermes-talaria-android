@@ -41,6 +41,11 @@ below, tested in `BotListTest`. The protocol is in [../api/06-bots-groups.md](..
   made, it opens the most recent room, else the most recent bot's chat. Back shows the starting point
   again. The list's edge drags like the chat list's (`PaneBoundary`), from 280 dp. What is open is saved
   with the screen. On a narrow window a bot's chat and a room are screens of their own, as before.
+- **Two chats side by side.** On a wide window a long press on a bot's row or a room's row offers
+  "Open beside the open chat", which opens it in a second pane beside the first, so a bot's chat and a
+  group chat, or two of either, can be read at once. Both rows are marked. The list stays on the left
+  where the window is at least 1100 dp wide; on a narrower one the two chats share the window. Back
+  closes the second chat first. The same chat is never opened in both panes.
 - **New bot.** Bots are made from Settings, on the Profile page ("New bot"), so a long list of bots
   never pushes the way to start a group chat out of reach. The page reads the profiles again when the
   user comes back to it.

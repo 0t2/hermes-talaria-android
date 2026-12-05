@@ -95,10 +95,14 @@ fun BotsScreen(
     onNewRoom: () -> Unit,
     /** Opens the page where a bot is managed; null for a new bot. */
     onManage: (Bot?) -> Unit = {},
-    /** The room open beside the list, marked in it. */
-    selectedRoom: String? = null,
-    /** The profile of the bot whose chat is open beside the list, marked in it. */
-    selectedBot: String? = null,
+    /** The rooms open beside the list, marked in it. */
+    selectedRooms: Set<String> = emptySet(),
+    /** The profiles of the bots whose chats are open beside the list, marked in it. */
+    selectedBots: Set<String> = emptySet(),
+    /** Opens a bot's chat beside the one open; null where there is no room for a second. */
+    onOpenBeside: ((Bot, sessionId: String) -> Unit)? = null,
+    /** Opens a room beside the chat open; null where there is no room for a second. */
+    onOpenRoomBeside: ((Room) -> Unit)? = null,
 ) {
     LifecycleStartEffect(viewModel) {
         viewModel.setActive(true)
@@ -120,8 +124,10 @@ fun BotsScreen(
         previewOf = viewModel::previewOf,
         previewPending = viewModel::previewPending,
         loadPreview = viewModel::loadPreview,
-        selectedRoom = selectedRoom,
-        selectedBot = selectedBot,
+        selectedRooms = selectedRooms,
+        selectedBots = selectedBots,
+        onOpenBeside = onOpenBeside?.let { beside -> { bot -> viewModel.open(bot) { id -> beside(bot, id) } } },
+        onOpenRoomBeside = onOpenRoomBeside,
     )
 }
 
@@ -144,8 +150,10 @@ private fun BotsContent(
     previewOf: (Bot) -> me.zerot2.talaria.chat.VisibleChatPreview? = { null },
     previewPending: (Bot) -> Boolean = { false },
     loadPreview: suspend (Bot) -> Unit = {},
-    selectedRoom: String? = null,
-    selectedBot: String? = null,
+    selectedRooms: Set<String> = emptySet(),
+    selectedBots: Set<String> = emptySet(),
+    onOpenBeside: ((Bot) -> Unit)? = null,
+    onOpenRoomBeside: ((Room) -> Unit)? = null,
 ) {
     val previewLimit = remember { kotlinx.coroutines.sync.Semaphore(3) }
     val appearance = LocalAppearance.current
@@ -250,7 +258,14 @@ private fun BotsContent(
                             // The menu opens over the row it belongs to.
                             Box {
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    DropdownMenuItem(
+                                    if (onOpenRoomBeside != null) DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.chat_open_beside)) },
+                                        onClick = {
+                                            menu = false
+                                            onOpenRoomBeside(room)
+                                        },
+                                    )
+                                    if (canDisband) DropdownMenuItem(
                                         text = { Text(stringResource(R.string.group_disband), color = MaterialTheme.colorScheme.error) },
                                         onClick = {
                                             menu = false
@@ -258,13 +273,14 @@ private fun BotsContent(
                                         },
                                     )
                                 }
-                                val open = room.id == selectedRoom
+                                val open = room.id in selectedRooms
+                                val hasMenu = canDisband || onOpenRoomBeside != null
                                 AppListItem(
-                                    // A long press offers to disband the room, when the server can.
+                                    // A long press offers to open the room beside the chat open, and to disband it when the server can.
                                     modifier = Modifier.combinedClickable(
                                         onClick = { onOpenRoom(room) },
-                                        onLongClick = if (canDisband) ({ menu = true }) else null,
-                                        onLongClickLabel = if (canDisband) stringResource(R.string.action_more) else null,
+                                        onLongClick = if (hasMenu) ({ menu = true }) else null,
+                                        onLongClickLabel = if (hasMenu) stringResource(R.string.action_more) else null,
                                     ).openRow(open),
                                     colors = openRowColors(open),
                                     leadingContent = {
@@ -321,7 +337,8 @@ private fun BotsContent(
                                     unread = bot.unread(state.seen, lastWasMine = latest?.mine == true),
                                     activity = state.activity[bot.profile],
                                     onClick = { onOpen(bot) }, onManage = { onManage(bot) }, onPin = { onPin(bot, !bot.pinned) },
-                                    open = bot.profile == selectedBot,
+                                    onOpenBeside = onOpenBeside?.let { beside -> { beside(bot) } },
+                                    open = bot.profile in selectedBots,
                                 )
                                 if (dividers) HorizontalDivider(Modifier.padding(start = 76.dp, end = 16.dp), thickness = .5.dp)
                             }
@@ -413,11 +430,20 @@ private fun BotRow(
     onClick: () -> Unit,
     onManage: () -> Unit = {},
     onPin: () -> Unit = {},
+    /** Opens the bot's chat beside the one open; null where there is no room for a second. */
+    onOpenBeside: (() -> Unit)? = null,
     open: Boolean = false,
 ) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        if (onOpenBeside != null) DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_open_beside)) },
+            onClick = {
+                menu = false
+                onOpenBeside()
+            },
+        )
         DropdownMenuItem(
             text = { Text(stringResource(if (bot.pinned) R.string.chat_unpin else R.string.chat_pin)) },
             onClick = {
