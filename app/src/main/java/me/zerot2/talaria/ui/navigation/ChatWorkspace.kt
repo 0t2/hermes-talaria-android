@@ -19,7 +19,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.AnimatedPane
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
 import androidx.compose.material3.adaptive.layout.PaneExpansionAnchor
 import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
@@ -131,7 +133,13 @@ internal fun ChatWorkspace(
     val largeScreen = LocalConfiguration.current.smallestScreenWidthDp >= 600
     var grouped by rememberSaveable(dash.id, profile) { mutableStateOf(false) }
     LaunchedEffect(searchAsked) { if (searchAsked) grouped = false }
-    val navigator = rememberListDetailPaneScaffoldNavigator<ChatPane>()
+    // A third pane is only for a second chat. Without one, a wide window is shared by the list and the
+    // chat rather than leaving a third of it empty. Set from what is open, one frame behind.
+    val window = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+    var secondOpen by remember { mutableStateOf(false) }
+    val navigator = rememberListDetailPaneScaffoldNavigator<ChatPane>(
+        scaffoldDirective = if (secondOpen || window.maxHorizontalPartitions <= 2) window else window.copy(maxHorizontalPartitions = 2),
+    )
     val stores = viewModel { PaneStores() }
     // The chat beside the list, if one is selected and it is one of this profile's. A second chat can
     // be opened beside the first: the two then share the window, and the list is a step back.
@@ -143,6 +151,7 @@ internal fun ChatWorkspace(
         else -> null
     }?.takeIf { it.owner == profile }
     val beside = top?.takeIf { it.pane == ListDetailPaneScaffoldRole.Extra }?.contentKey?.takeIf { it.owner == profile && shown != null }
+    SideEffect { secondOpen = beside != null }
     // The first chat is remembered while the second is on top of it.
     SideEffect { if (top?.pane != ListDetailPaneScaffoldRole.Extra) first = top?.takeIf { it.pane == ListDetailPaneScaffoldRole.Detail }?.contentKey }
     var besideAsked by remember { mutableStateOf<ChatPane?>(null) }
