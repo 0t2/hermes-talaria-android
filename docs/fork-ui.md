@@ -8,12 +8,12 @@ Choose **Appearance** on the sign-in screen or under Settings → General. In Se
 
 | Appearance | Inbox and conversation |
 | --- | --- |
+| Airy (default) | Hairline cards, generous corners and a periwinkle accent. |
 | Material | Material 3 baseline colours and corners. |
-| Classic (default) | Warm paper or dark graphite, softly outlined controls, tonal message bubbles and full-width assistant replies. |
+| Classic | Warm paper or dark graphite, softly outlined controls, tonal message bubbles and full-width assistant replies. |
 | Studio | Square panels, orange accents, ink-coloured outgoing messages and plain replies. |
-| Airy | Hairline cards, generous corners and a periwinkle accent. |
 
-The day and night pickers share `AppAppearance.offered`. A saved appearance outside this list resolves to Classic. To add an appearance, add an enum entry and include it in `offered`, supply the English and Traditional Chinese labels, and define its colours and shapes. [Looks.kt](../app/src/main/java/me/zerot2/talaria/ui/theme/Looks.kt) configures the shapes and typography for Material, Studio (`ZeroT2`) and Airy. Their palettes are defined in [HandColors.kt](../app/src/main/java/me/zerot2/talaria/ui/theme/HandColors.kt).
+The day and night pickers share `AppAppearance.offered` and show its order, the default first. `AppAppearance.Default` is what a new install wears, and what a saved appearance outside this list resolves to. To add an appearance, add an enum entry and include it in `offered`, supply the English and Traditional Chinese labels, and define its colours and shapes. [Looks.kt](../app/src/main/java/me/zerot2/talaria/ui/theme/Looks.kt) configures the shapes and typography for Material, Studio (`ZeroT2`) and Airy. Their palettes are defined in [HandColors.kt](../app/src/main/java/me/zerot2/talaria/ui/theme/HandColors.kt).
 
 All appearances keep conversations free of portraits, including the title, waiting indicator and message rows. Chat list rows use the Hermes profile’s avatar when available. Opening a bot from the roster uses that bot’s profile regardless of the profile selected for the inbox.
 
@@ -29,7 +29,7 @@ Tap the conversation title or choose **Bot details** from its menu to open the b
 
 Choose **Color theme** on the same page to change the accent. Talaria navy, the fork's own palette, is the Classic default. Ocean blue, Forest green and Terracotta are available in every appearance. On Android 12 and later, Wallpaper colours applies the system accent to each appearance and the home-screen widget. Classic and Material use the full system palette. Material chooses it by default on Android 12 and later.
 
-Edit the preset hues in [AppPalette.kt](../app/src/main/java/me/zerot2/talaria/ui/theme/AppPalette.kt). [AppStyle.kt](../app/src/main/java/me/zerot2/talaria/ui/theme/AppStyle.kt) holds the app's palette: navy on warm paper, with gold for what is selected or current. Edit `lightColors` and `darkColors` together, and set every role you rely on: rows are transparent and show the page (`background`) or the card they lie on (`surfaceContainerLow`). Set `useDynamicColors` to `true` to make the wallpaper's colours the default on Android 12 and later. Change `window_background` in [values](../app/src/main/res/values/colors.xml) and [values-night](../app/src/main/res/values-night/colors.xml) along with `background`, so that starting the app does not flash another colour. The example below gives the app a green accent and tints its background, primary buttons, outgoing messages and widget button.
+Edit the preset hues in [AppPalette.kt](../app/src/main/java/me/zerot2/talaria/ui/theme/AppPalette.kt). [AppStyle.kt](../app/src/main/java/me/zerot2/talaria/ui/theme/AppStyle.kt) holds the app's palette: navy on warm paper, with gold for what is selected or current. Edit `lightColors` and `darkColors` together, and set every role you rely on: rows are transparent and show the page (`background`) or the card they lie on (`surfaceContainerLow`). Set `useDynamicColors` to `true` to make the wallpaper's colours the default on Android 12 and later. The window the app starts in is painted before any appearance is read, so `window_background` in [values](../app/src/main/res/values/colors.xml) and [values-night](../app/src/main/res/values-night/colors.xml) holds the page colour of the default appearance. Change it along with that appearance's `background`, or when you make another appearance the default, so that starting the app does not flash another colour. The example below gives the app a green accent and tints its background, primary buttons, outgoing messages and widget button.
 
 ```kotlin
 val lightColors = lightColorScheme(

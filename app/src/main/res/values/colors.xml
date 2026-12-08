@@ -4,6 +4,6 @@
     <color name="launcher_accent">#B5483A</color>
     <color name="shortcut_background">#FF3F5AA9</color>
     <color name="shortcut_foreground">#FFFFFFFF</color>
-    <!-- The page colour of AppStyle.lightColors; values-night has the dark one. -->
-    <color name="window_background">#F7F5F1</color>
+    <!-- The page colour of the default appearance by day (airyColors in HandColors.kt); values-night has the dark one. -->
+    <color name="window_background">#FFFFFF</color>
 </resources>
