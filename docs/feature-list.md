@@ -123,7 +123,10 @@ The full list, for people who want the detail. The [README](../README.md) has th
   while a reply is being waited for; and, when Hermes waits for you, the answer itself. A command to
   approve offers "Allow once" (after unlocking) and "Deny", and only when the whole command fits in the
   notification; a question with up to three short answers offers them, an open question a field to type
-  in. Allowing for longer, several questions at once and passwords need the chat.
+  in. Allowing for longer, several questions at once and passwords need the chat. On Android 9 to 11,
+  where a button cannot ask for the phone to be unlocked, "Allow once" and a question's answers are not
+  offered: the notification opens the chat.
+
   Notifications are grouped under one summary; tapping the summary opens the list of notifications
   and leaves the others where they are. The **bell** at the top of the Chats tab opens the same
   list: what waits for you now (requests to answer, unread reports of every bot shown, unread

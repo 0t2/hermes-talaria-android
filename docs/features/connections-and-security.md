@@ -516,7 +516,10 @@ container, and a pass on the emulator (API 36).
   and the sign-in page are covered in one place. The scanner is started by Play services and marks it
   by hand.
 - **The app's own 401 rule has one exception**: a 401 with no body at all (the answer to a `HEAD`) is
-  taken for Hermes's. It only leads to a renewal, and the renewal is where a proxy is told apart.
+  taken for Hermes's. It only leads to a renewal, and the renewal is where a proxy is told apart:
+  when Hermes renews the session and the new token gets the same bodiless 401, `Session.authorized`
+  throws `RefusedByProxy` and keeps the session.
+
   `POST /auth/native/refresh`, the one call that ends a session, never takes a 401 without a JSON
   `detail` for Hermes's.
 

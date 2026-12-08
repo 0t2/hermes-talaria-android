@@ -268,7 +268,11 @@ class MemoryDashboardStore(var all: SavedDashboards = SavedDashboards()) : Dashb
         return all
     }
 
+    /** Runs in the middle of every write, where sealing and the disk take their time. */
+    var whileWriting: () -> Unit = {}
+
     override fun write(all: SavedDashboards) {
+        whileWriting()
         this.all = all
         writes++
     }

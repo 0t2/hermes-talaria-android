@@ -1,5 +1,7 @@
 package me.zerot2.talaria.notify
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import me.zerot2.talaria.cache.DiskCache
 import me.zerot2.talaria.chat.SessionRow
@@ -53,6 +55,14 @@ fun Seen.withSeen(rows: List<SessionRow>): Seen =
  */
 fun Seen.withSeenNow(id: String, now: Double): Seen = copy(chats = (chats + (id to now + CLOCK_MARGIN_SECONDS)).newest())
 
+/**
+ * This, with what a check has just told the user about: [told] is what the check read a moment
+ * ago with the chats it announced marked. A chat seen since that read (it was on screen, or a
+ * push announced it) keeps the later mark, and watching began when it first did.
+ */
+fun Seen.withTold(told: Seen): Seen =
+    copy(since = minOf(since, told.since), chats = (chats + told.chats.mapValues { (id, at) -> maxOf(at, chats[id] ?: at) }).newest())
+
 private fun Map<String, Double>.newest(): Map<String, Double> =
     if (size <= MAX_TRACKED) this else entries.sortedByDescending { it.value }.take(MAX_TRACKED).associate { it.toPair() }
 
@@ -65,9 +75,13 @@ private const val MAX_TRACKED = 400
  * watching simply starts again from that moment, and nothing old is announced.
  */
 class SeenStore(private val cache: DiskCache, private val nowSeconds: () -> Double = { System.currentTimeMillis() / 1000.0 }) {
+    // One change at a time: a chat marked from the screen, by a push or by a check must not undo another's mark.
+    private val changes = Mutex()
+
     suspend fun read(scope: String): Seen = cache.read(scope, KEY, Seen.serializer()) ?: Seen(since = nowSeconds())
 
-    suspend fun update(scope: String, change: (Seen) -> Seen) {
+    /** Replaces what is kept with [change] of it. [change] is given what is kept now, and must build on that. */
+    suspend fun update(scope: String, change: (Seen) -> Seen) = changes.withLock {
         cache.write(scope, KEY, Seen.serializer(), change(read(scope)))
     }
 

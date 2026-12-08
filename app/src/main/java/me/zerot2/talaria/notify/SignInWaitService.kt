@@ -29,7 +29,11 @@ class SignInWaitService : Service() {
             .setOngoing(true)
             .build()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        } catch (_: IllegalStateException) {
+            // Refused, as starting it can be: the sign-in still works when the user is quick, or comes back to the app.
+        }
         // Stopping before startForeground ran would crash the app, so a stop that came early
         // waits for this point.
         if (wanted) running = this else stopSelf()

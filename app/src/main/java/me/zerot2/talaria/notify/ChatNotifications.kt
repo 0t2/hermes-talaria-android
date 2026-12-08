@@ -28,6 +28,8 @@ import me.zerot2.talaria.chat.PendingRequest
 import me.zerot2.talaria.integration.shortcutId
 import me.zerot2.talaria.integration.LaunchExtras
 import me.zerot2.talaria.integration.internalChatComponent
+import me.zerot2.talaria.push.ShownChat
+import me.zerot2.talaria.push.showsPush
 
 /** Notifications about chats. Tapping one opens its chat. */
 object ChatNotifications {
@@ -255,17 +257,12 @@ object ChatNotifications {
         Uri.Builder().scheme("talaria-notification").authority("conversation").appendPath(dashboard)
             .appendPath(if (room) "room" else "chat").appendPath(profile.orEmpty()).appendPath(chatId).build().toString()
 
-    /** Whether chat [chatId] got a notification within [withinMillis]: whoever comes second with the same news stays quiet. */
-    fun justPosted(context: Context, dashboard: String, chatId: String, profile: String?, withinMillis: Long): Boolean {
+    /** The notification chat [chatId] shows now, for whoever comes second to decide whether it has news: see [showsPush]. Null for none. */
+    fun shown(context: Context, dashboard: String, chatId: String, profile: String?): ShownChat? {
         val tag = notificationTag(dashboard, chatId, profile, false)
         val now = System.currentTimeMillis()
-        return context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.tag == tag && now - it.postTime in 0 until withinMillis }
-    }
-
-    /** Whether chat [chatId] shows a request now: one posted with its answers on it is not replaced by one without. */
-    fun asksNow(context: Context, dashboard: String, chatId: String, profile: String?): Boolean {
-        val tag = notificationTag(dashboard, chatId, profile, false)
-        return context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.tag == tag && it.notification.channelId == CHANNEL_REQUESTS }
+        return context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.tag == tag }
+            ?.let { ShownChat(asks = it.notification.channelId == CHANNEL_REQUESTS, ageMillis = now - it.postTime) }
     }
 
     fun cancel(context: Context, dashboard: String, chatId: String, profile: String?) {

@@ -320,10 +320,8 @@ class Push(
         if (scope.isEmpty()) return
         // A chat of the profile in use is told as the check tells it; another profile's as a bot's own chat is.
         val shownFor = if (own) session.profile.orEmpty() else route.profile
-        // The app itself was following this reply (it was asked for from here) and has just said so.
-        if (ChatNotifications.justPosted(app, on.id, route.sessionId, shownFor, TWICE_MILLIS)) return
-        // The app's own watch shows a request with its answers on it; a push knows only that there is one.
-        if (needsAnswer && ChatNotifications.asksNow(app, on.id, route.sessionId, shownFor)) return
+        // Not when the chat's notification says the same already; a request over a reply, or a reply over a request, is news.
+        if (!showsPush(needsAnswer, ChatNotifications.shown(app, on.id, route.sessionId, shownFor), TWICE_MILLIS)) return
         on.seen.sawChat(scope, route.sessionId)
         val title = RecentChats.read(on.cache, scope)?.firstOrNull { it.id == route.sessionId }?.label()?.ifBlank { null } ?: route.title
         val words = ChatNotifications.plain(route.text)

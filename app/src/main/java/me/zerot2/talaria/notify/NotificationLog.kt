@@ -149,6 +149,13 @@ class NotificationLog(
     /** False while the file could not be read: nothing is written over it until it can. */
     private var loaded = false
 
+    /**
+     * What was asked to go while the file could not be read, in the order asked: done to what
+     * the file holds once it is read, so that nothing forgotten, cleared or hidden comes back
+     * with it. Guarded by [writes].
+     */
+    private val asked = ArrayList<(List<Note>) -> List<Note>>()
+
     /** Reads what was kept. Call once. */
     fun start() = change { it }
 
@@ -160,23 +167,28 @@ class NotificationLog(
     }
 
     /** Dashboard [dashboard] was signed out of, or removed: nothing of it stays. */
-    fun forget(dashboard: String) = change { all -> all.filter { it.dashboard != dashboard } }
+    fun forget(dashboard: String) = change(takesAway = true) { all -> all.filter { it.dashboard != dashboard } }
 
     /** The user asked for notifications to hide their words: the ones kept lose theirs. */
-    fun hideWords() = change(::withoutWords)
+    fun hideWords() = change(takesAway = true, ::withoutWords)
 
     /** Forgets the notes about [subjects] ([Note.subject]): the user cleared them from the list. */
-    fun remove(subjects: Set<String>) = change { all -> all.filter { it.subject !in subjects } }
+    fun remove(subjects: Set<String>) = change(takesAway = true) { all -> all.filter { it.subject !in subjects } }
 
-    private fun change(change: (List<Note>) -> List<Note>) = scope.launch {
+    /** @param takesAway [change] removes notes or words: it must also hold for what an unread file turns out to keep */
+    private fun change(takesAway: Boolean = false, change: (List<Note>) -> List<Note>) = scope.launch {
         writes.withLock {
             val before = kept.value
             if (!loaded) {
                 val read = withContext(io) { store.read() }
                 if (read != null) {
+                    val old = asked.fold(read) { notes, late -> late(notes) }
+                    asked.clear()
                     // What this run noted before the file could be read is kept with it.
-                    kept.value = trimmed(kept.value + read.filter { old -> kept.value.none { it.subject == old.subject } }, now())
+                    kept.value = trimmed(kept.value + old.filter { held -> kept.value.none { it.subject == held.subject } }, now())
                     loaded = true
+                } else if (takesAway) {
+                    asked += change
                 }
             }
             val next = trimmed(change(kept.value), now())

@@ -666,6 +666,62 @@ class ChatConnectionTest {
     }
 
     @Test
+    fun aMessageWhoseAnswerWasLostWaitsUntilTheTranscriptCanBeReadAgain() {
+        dropsTheFirstAnswer(resumeIdle)
+        // The reply is over by the time the chat is attached to again, and the transcript cannot be read just then:
+        // nothing says whether the server has the message, so it is neither kept as sent nor handed back.
+        var reads = 0
+        val asked = ArrayList<Int>()
+        val chat = ChatConnection(
+            fixture.session, newHttpClient(), "K", reload = { ++reads > 2 }, retryDelaysMillis = listOf(20),
+            newestRow = { 7 }, sentSince = { _, _ -> asked += reads; true },
+        )
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            chat.send("hello")
+            assertEquals("asked only of a transcript that was read", listOf(3), asked)
+            assertEquals("attached to again until the transcript could be read", 4, gateway.connections.get())
+            assertEquals("sent once, and not again by itself", 1, gateway.calls("prompt.submit").size)
+            assertEquals(Link.Ready, chat.state.value.link)
+        }
+    }
+
+    @Test
+    fun aMessageTheServerNeverHadIsHandedBackOnlyOnceTheTranscriptWasReadAgain() {
+        dropsTheFirstAnswer(resumeIdle)
+        var reads = 0
+        val chat = ChatConnection(
+            fixture.session, newHttpClient(), "K", reload = { ++reads > 1 }, retryDelaysMillis = listOf(20),
+            newestRow = { 7 }, sentSince = { _, _ -> false },
+        )
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            try {
+                chat.send("hello")
+                fail("Expected the lost answer to be reported")
+            } catch (_: me.zerot2.talaria.auth.HermesException) {
+            }
+            assertEquals(2, reads)
+            assertEquals(3, gateway.connections.get())
+            assertTrue(chat.state.value.live.items.isEmpty())
+        }
+    }
+
+    @Test
+    fun aMessageTheServerIsAnsweringNeedsNoTranscriptToBeKept() {
+        dropsTheFirstAnswer("""{"session_id":"S1","session_key":"K","running":true,"inflight":{"user":"hello","assistant":"","streaming":true}}""")
+        reloadWorks = false
+        val chat = connection("K")
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            chat.send("hello")
+            assertEquals(2, gateway.connections.get())
+            assertEquals(1, gateway.calls("prompt.submit").size)
+            assertTrue(chat.state.value.live.running)
+        }
+    }
+
+    @Test
     fun aMessageTheServerNeverHadIsHandedBackAndGoesUnderTheSameIdWhenSentAgain() {
         gateway.readyPayload = """{"session_authority":true}"""
         val idle = """{"session_id":"K","stored_session_id":"K","execution_generation":4,"authority_epoch":1,"running":false}"""

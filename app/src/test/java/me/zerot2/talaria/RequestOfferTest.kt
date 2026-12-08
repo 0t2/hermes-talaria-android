@@ -54,9 +54,18 @@ class RequestOfferTest {
     @Test
     fun oneQuestionWithAFewShortAnswersGetsButtons() {
         val request = question(choices = listOf("main", "develop"))
-        assertEquals(RequestOffer.Choices("Which branch?", listOf("main", "develop")), offerFor(request, canRequireUnlock = false))
+        assertEquals(RequestOffer.Choices("Which branch?", listOf("main", "develop")), offerFor(request, canRequireUnlock = true))
         assertTrue(acceptsFromNotification(request, "main"))
         assertFalse(acceptsFromNotification(request, "release"))
+    }
+
+    @Test
+    fun withoutAWayToAskForTheLockAQuestionsAnswersAreNotButtons() {
+        // A button answers at one touch, on a locked phone too: the question is shown, and the chat answers it.
+        val request = question(choices = listOf("main", "develop"))
+        assertEquals(RequestOffer.OpenOnly("Which branch?"), offerFor(request, canRequireUnlock = false))
+        // Typing an answer is still offered: Android asks for the lock before a field in a notification can be typed into.
+        assertEquals(RequestOffer.Text("Which branch?"), offerFor(question(), canRequireUnlock = false))
     }
 
     @Test

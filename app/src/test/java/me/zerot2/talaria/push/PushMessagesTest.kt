@@ -160,6 +160,42 @@ class PushMessagesTest {
         assertFalse(isProfileInUse("alice", "default"))
     }
 
+    private val minute = 60_000L
+
+    @Test
+    fun aPushAboutAChatThatShowsNothingIsShown() {
+        assertTrue(showsPush(needsAnswer = false, shown = null, twiceMillis = minute))
+        assertTrue(showsPush(needsAnswer = true, shown = null, twiceMillis = minute))
+    }
+
+    @Test
+    fun aReplyAnnouncedAMomentAgoIsNotAnnouncedAgainByItsPush() {
+        assertFalse(showsPush(needsAnswer = false, shown = ShownChat(asks = false, ageMillis = 0), twiceMillis = minute))
+        assertFalse(showsPush(needsAnswer = false, shown = ShownChat(asks = false, ageMillis = minute - 1), twiceMillis = minute))
+        // An older notification is about an earlier reply: this one is news.
+        assertTrue(showsPush(needsAnswer = false, shown = ShownChat(asks = false, ageMillis = minute), twiceMillis = minute))
+        // Shown in the future, by a clock that was set back since: no reason to keep anything back.
+        assertTrue(showsPush(needsAnswer = false, shown = ShownChat(asks = false, ageMillis = -5_000), twiceMillis = minute))
+    }
+
+    @Test
+    fun thatTheAgentWaitsIsToldOverAReplyHoweverFresh() {
+        assertTrue(showsPush(needsAnswer = true, shown = ShownChat(asks = false, ageMillis = 2_000), twiceMillis = minute))
+        assertTrue(showsPush(needsAnswer = true, shown = ShownChat(asks = false, ageMillis = 10 * minute), twiceMillis = minute))
+    }
+
+    @Test
+    fun aRequestShownWithItsAnswersIsNotReplacedByOneWithout() {
+        assertFalse(showsPush(needsAnswer = true, shown = ShownChat(asks = true, ageMillis = 2_000), twiceMillis = minute))
+        assertFalse(showsPush(needsAnswer = true, shown = ShownChat(asks = true, ageMillis = 10 * minute), twiceMillis = minute))
+    }
+
+    @Test
+    fun aReplyTakesThePlaceOfARequestThatWasAnsweredElsewhere() {
+        assertTrue(showsPush(needsAnswer = false, shown = ShownChat(asks = true, ageMillis = 2_000), twiceMillis = minute))
+        assertTrue(showsPush(needsAnswer = false, shown = ShownChat(asks = true, ageMillis = 10 * minute), twiceMillis = minute))
+    }
+
     private fun report(id: String, unread: Boolean = true) =
         InboxEntry(sessionId = id, jobId = "job", title = "Morning brief", preview = "All quiet.", deliveredAt = 1_000.0, running = false, unread = unread)
 

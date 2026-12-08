@@ -63,6 +63,7 @@ import me.zerot2.talaria.notify.ChatNotifications
 import me.zerot2.talaria.notify.Note
 import me.zerot2.talaria.notify.NoteKind
 import me.zerot2.talaria.notify.NotificationLog
+import me.zerot2.talaria.notify.isAttentionFailure
 import me.zerot2.talaria.notify.readAttention
 import me.zerot2.talaria.ui.components.BackBar
 import me.zerot2.talaria.ui.components.EmptyState
@@ -96,9 +97,9 @@ internal class AttentionViewModel(
         reading = viewModelScope.launch {
             state = try {
                 AttentionState(readAttention(dash, untitled))
-            } catch (e: HermesException) {
-                state.copy(refreshing = false, error = e)
-            } catch (e: RpcException) {
+            } catch (e: Exception) {
+                // A damaged chat store or an answer Hermes does not send is shown as any failed read is.
+                if (!isAttentionFailure(e)) throw e
                 state.copy(refreshing = false, error = e)
             }
         }
@@ -302,7 +303,7 @@ internal fun NotificationsScreen(
                     items(recent, key = { "r:${it.subject}" }) { note ->
                         NotificationRow(
                             note.kind, note.title, note.text, owner = "", at = note.at, waiting = false,
-                            onOpen = { onOpen(note.kind, note.profile.ifEmpty { null }, note.target, note.title, note.room) },
+                            onOpen = { onOpen(note.kind, noteProfile(note), note.target, note.title, note.room) },
                         )
                     }
                 }
@@ -367,6 +368,14 @@ internal fun attentionViewModel(container: me.zerot2.talaria.AppContainer, dash:
         key = "attention:${dash.id}:${dash.session.dataScope}",
     ) { AttentionViewModel(context, dash, container.notificationLog, untitled) }
 }
+
+/**
+ * The profile a note's notification opened its chat or inbox with, for the list to open the same
+ * one. A chat's note names its profile, the dashboard's own as an empty name: that stays the
+ * dashboard's own, whichever profile is in use by now. A report's note with no name is of the
+ * inbox of the profile in use, as its notification is.
+ */
+internal fun noteProfile(note: Note): String? = if (note.kind == NoteKind.Report) note.profile.ifEmpty { null } else note.profile
 
 /** Where a notification leads: a report to its inbox, a room to the group chat, anything else to its chat. */
 internal fun attentionRoute(kind: NoteKind, profile: String?, target: String, title: String, room: Boolean): Any = when {

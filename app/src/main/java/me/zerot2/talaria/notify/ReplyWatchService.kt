@@ -82,10 +82,16 @@ class ReplyWatchService : Service() {
         val id = if (on != null && chat != null) Target(on, chat, profile.orEmpty()) else null
         val room = intent?.getBooleanExtra(ChatNotifications.EXTRA_ROOM, false) == true
         // A service started as "foreground" must show its notification at once, whatever it then does.
-        ServiceCompat.startForeground(
-            this, ONGOING_ID, ongoing(),
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
-        )
+        try {
+            ServiceCompat.startForeground(
+                this, ONGOING_ID, ongoing(),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
+            )
+        } catch (_: IllegalStateException) {
+            // Android refuses once a day's allowance for this kind of service is used up (Android 15),
+            // or when the app is too far in the background. The start is still served: an answer typed
+            // into a notification is sent, and what Android then cuts short the periodic check finds.
+        }
         when {
             // The dashboard was signed out of, or removed: nothing of it is followed any more.
             intent?.action == ACTION_FORGET -> watching.keys.filter { it.dashboard == on }.forEach { watching.remove(it)?.cancel() }
@@ -244,8 +250,7 @@ class ReplyWatchService : Service() {
                 }.first { it == null || settled(it) }
             } ?: return
             if (state.link != Link.Ready) return
-            // A bot's chat goes by the bot's name, not by the title its session carries.
-            val name = if (profile != null) title else state.live.title ?: title
+            val name = watchedTitle(profile, title, state.live.title)
             val waiting = state.live.pending.firstOrNull()
             if (waiting != null) {
                 ChatNotifications.postRequest(this, on.id, id, name, selected.orEmpty(), waiting)
@@ -458,6 +463,17 @@ class ReplyWatchService : Service() {
         }
     }
 }
+
+/**
+ * What a followed chat is called in the notification that ends the watch.
+ *
+ * @param profile the profile the watch was started for, or null when it named none
+ * @param title what the chat was called when the user left it: for a bot's chat the bot's name,
+ *   which stays, not the title its session carries; blank for a chat too new to have had one
+ * @param live the title the session has by now, if the connection was told one
+ */
+internal fun watchedTitle(profile: String?, title: String, live: String?): String =
+    if (profile != null) title.ifBlank { live.orEmpty() } else live ?: title
 
 /** A little over what `prompt.submit` itself waits for its answer. */
 private const val SUBMIT_WAIT_MILLIS = 200_000L

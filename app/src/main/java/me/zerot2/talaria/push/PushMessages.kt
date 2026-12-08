@@ -147,6 +147,34 @@ fun routePush(preview: PushPreview): PushRoute {
 private val REQUEST_KINDS = setOf("approval", "clarify")
 
 /**
+ * The notification a chat shows when a push about that chat arrives.
+ *
+ * @param asks it says that the agent waits for the user
+ * @param ageMillis how long ago it was shown, by this device's clock
+ */
+data class ShownChat(val asks: Boolean, val ageMillis: Long)
+
+/**
+ * Whether a pushed notification about a chat is shown over [shown], what the chat shows already
+ * (null: nothing). It is kept back only where it would say the same thing a second time:
+ *
+ * - a reply, when a reply was announced within [twiceMillis]: the app itself was following that
+ *   reply, or found it by its own check, and has just said so;
+ * - a request, while a request is shown: the app's own watch shows one with its answers on it,
+ *   and a push knows only that there is one.
+ *
+ * News of the other kind is always shown, however fresh the notification it replaces: the agent
+ * has come to wait after a reply was announced, or the request still shown was answered
+ * elsewhere and the reply to it is there.
+ */
+fun showsPush(needsAnswer: Boolean, shown: ShownChat?, twiceMillis: Long): Boolean = when {
+    shown == null -> true
+    needsAnswer -> !shown.asks
+    shown.asks -> true
+    else -> shown.ageMillis !in 0 until twiceMillis
+}
+
+/**
  * Whether [pushed], the profile a notification names, is the one the dashboard is used as:
  * [selected], or the one Hermes itself runs as when none was picked.
  */

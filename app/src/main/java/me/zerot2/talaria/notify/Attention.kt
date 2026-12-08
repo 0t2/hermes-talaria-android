@@ -12,6 +12,7 @@ import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.bots.Bot
 import me.zerot2.talaria.chat.ChatActivity
 import me.zerot2.talaria.chat.ChatApi
+import me.zerot2.talaria.chat.ChatStoreUnavailable
 import me.zerot2.talaria.chat.SessionRow
 import me.zerot2.talaria.chat.activeChats
 import me.zerot2.talaria.chat.activity
@@ -116,13 +117,21 @@ internal fun attention(
 }
 
 /**
+ * Whether [e] is one of the ways a part of [readAttention] fails to be read: Hermes out of reach
+ * or refusing, a chat store that is damaged, or an answer that is not what Hermes sends. Anything
+ * else is a fault of the app's own, and is not kept quiet.
+ */
+internal fun isAttentionFailure(e: Exception): Boolean =
+    e is HermesException || e is RpcException || e is ChatStoreUnavailable || e is IllegalArgumentException
+
+/**
  * Reads what waits for the user on [on]: the inbox of the profile in use and of every bot shown,
  * the chats of the profile in use and of the other bots with those that wait for an answer, and
  * the bots' own chats. Whether another bot's chat waits is asked of a gateway that serves that bot
  * too; one that does not says nothing, and the chat is then listed by its unread flag alone.
  * One part failing leaves the others: the result is then [Attention.partial].
  *
- * @throws HermesException when nothing could be read at all
+ * @throws Exception one that [isAttentionFailure] holds for, when nothing could be read at all
  */
 internal suspend fun readAttention(on: Dashboard, untitled: String = ""): Attention {
     val session = on.session
@@ -131,7 +140,8 @@ internal suspend fun readAttention(on: Dashboard, untitled: String = ""): Attent
     var failure: Exception? = null
     val chats = try {
         ChatApi(on.dashboard) { selected }.sessions(offset = 0).sessions
-    } catch (e: HermesException) {
+    } catch (e: Exception) {
+        if (!isAttentionFailure(e)) throw e
         partial = true
         failure = e
         emptyList()
@@ -151,20 +161,17 @@ internal suspend fun readAttention(on: Dashboard, untitled: String = ""): Attent
         } finally {
             socket.close()
         }
-    } catch (e: HermesException) {
-        if (failure != null) throw e
-        partial = true
-    } catch (_: RpcException) {
-        if (failure != null) throw failure
+    } catch (e: Exception) {
+        if (!isAttentionFailure(e)) throw e
+        // Neither the chats nor the inboxes: that Hermes cannot be reached says more than what the chats failed with.
+        failure?.let { first -> throw if (e is HermesException) e else first }
         partial = true
     }
     val waiting = if (chats.isEmpty()) emptySet() else try {
         val live = activeChats(session, on.socketHttp, selected, chats)
         chats.filter { live.activity(it).let { doing -> doing == ChatActivity.NeedsApproval || doing == ChatActivity.Waiting } }.mapTo(HashSet()) { it.id }
-    } catch (_: HermesException) {
-        partial = true
-        emptySet()
-    } catch (_: RpcException) {
+    } catch (e: Exception) {
+        if (!isAttentionFailure(e)) throw e
         partial = true
         emptySet()
     }
@@ -176,16 +183,16 @@ internal suspend fun readAttention(on: Dashboard, untitled: String = ""): Attent
             async {
                 val rows = try {
                     ChatApi(on.dashboard) { bot.profile }.sessions(offset = 0).sessions
-                } catch (_: HermesException) {
+                } catch (e: Exception) {
+                    if (!isAttentionFailure(e)) throw e
                     return@async null
                 }
                 val asks = if (rows.isEmpty()) emptySet() else try {
                     val live = sockets.withPermit { activeChats(session, on.socketHttp, bot.profile, rows) }
                     rows.filter { live.activity(it).let { doing -> doing == ChatActivity.NeedsApproval || doing == ChatActivity.Waiting } }.mapTo(HashSet()) { it.id }
-                } catch (_: HermesException) {
-                    emptySet()
-                } catch (_: RpcException) {
-                    // A gateway that does not serve this bot (`profile_mismatch`).
+                } catch (e: Exception) {
+                    if (!isAttentionFailure(e)) throw e
+                    // Among them a gateway that does not serve this bot (`profile_mismatch`).
                     emptySet()
                 }
                 Triple(bot.profile, rows, asks)

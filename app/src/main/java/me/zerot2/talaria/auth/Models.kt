@@ -109,8 +109,13 @@ sealed class HermesException(message: String, cause: Throwable? = null) : Except
     /** Too many sign-in attempts from this address (10 per minute). */
     class RateLimited : HermesException("Too many sign-in attempts")
 
-    /** The tokens are no longer accepted; a new sign-in is needed. */
-    class SessionExpired : HermesException("The session expired")
+    /**
+     * The tokens are no longer accepted; a new sign-in is needed.
+     *
+     * @param unsaid the 401 had no body, so nothing in it says that Hermes sent it: reason enough
+     *   to renew the session, and none to end one that Hermes has just renewed
+     */
+    class SessionExpired(val unsaid: Boolean = false) : HermesException("The session expired")
 
     /** The dashboard's sign-in backend is down. Not a sign-out: keep the tokens and retry later. */
     class ProviderUnavailable(val detail: String?) : HermesException("Sign-in provider unavailable: $detail")

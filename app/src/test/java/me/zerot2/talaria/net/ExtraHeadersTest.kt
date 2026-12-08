@@ -103,6 +103,21 @@ class ExtraHeadersTest {
     }
 
     @Test
+    fun a401WithNoBodyRightAfterHermesRenewedTheSessionDoesNotEndIt() = runBlocking {
+        val dash = dashboards.signIn(secure.address, secure.username, secure.password)
+        secure.api["/api/x"] = { FakeDashboard.json(200, "{}") }
+        // A proxy that guards one path and says nothing in its refusal, as Caddy's does; the rest reaches Hermes.
+        secure.routes["/api/guarded"] = { mockwebserver3.MockResponse.Builder().code(401).addHeader("WWW-Authenticate", "Basic").build() }
+        val refreshes = secure.count("/auth/native/refresh")
+        val failed = runCatching { dash.dashboard.get("/api/guarded") }.exceptionOrNull()
+        assertTrue(failed.toString(), failed is HermesException.RefusedByProxy)
+        assertEquals("an answer that says nothing may be Hermes's own, so the session was renewed once", refreshes + 1, secure.count("/auth/native/refresh"))
+        assertTrue(dash.session.state.value is SessionState.SignedIn)
+        assertTrue(store.all.dashboards.single().tokens != null)
+        assertEquals(200, dash.dashboard.get("/api/x").status)
+    }
+
+    @Test
     fun headersNeverTravelInTheClearOrToAnotherServer() = runBlocking {
         plain.api["/api/x"] = { FakeDashboard.json(200, "{}") }
         // Typed for a dashboard reached over plain http: kept, and never sent.

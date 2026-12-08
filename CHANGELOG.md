@@ -36,12 +36,18 @@ Every change a user would notice is listed here, newest first. The format follow
 - Chat list previews no longer show Markdown marks such as `#`, `**` or table pipes.
 - In tables of up to three columns, a column is kept wide enough for its longest word, so a time like 9:30–11:00 no longer breaks in the middle.
 - A reply that finished just as the connection came back, or just as the chat was opened, no longer stays cut short until the chat is opened again.
-- A message sent as the connection dropped is no longer put back into the field when Hermes had in fact taken it, where sending it again made two of it. It stays in the chat until Talaria is connected again and has checked; only a message Hermes never received comes back to be sent again. If Talaria is closed before it has checked, it checks the next time the chat is opened, so the message is not lost either way.
+- A message sent as the connection dropped is no longer put back into the field when Hermes had in fact taken it, where sending it again made two of it. It stays in the chat until Talaria is connected again and has checked, and where the chat cannot be read back just then it tries again rather than decide; only a message Hermes never received comes back to be sent again. If Talaria is closed before it has checked, it checks the next time the chat is opened, so the message is not lost either way.
 - Discarding an unconfirmed message in a group chat you were removed from no longer closes the app.
 - If Android's Keystore does not answer when Talaria starts, signing in again no longer replaces the dashboards that were saved, and real-time notifications are no longer turned off for them.
 - The "Waiting for Hermes to finish replying" notification no longer stays behind after you reply from a notification to a dashboard that has been signed out.
-- On Android 12 and later, answering a question of the agent's from a notification asks for the phone to be unlocked first, as replying and allowing a command already did. Refusing a command still works on a locked phone.
+- On Android 12 and later, answering a question of the agent's from a notification asks for the phone to be unlocked first, as replying and allowing a command already did. Refusing a command still works on a locked phone. On Android 9 to 11, where a notification's button cannot ask for that, the answers to a question are no longer buttons on its notification: tap it to answer in the chat.
 - Tapping an answer on a question that had just been settled no longer closes the app, and neither does an event from Hermes that Talaria does not expect: the chat reconnects instead.
+- When you leave a new chat before it has a title, the notification that its reply is done now carries the title Hermes gave it meanwhile, not the app's name.
+- A reply you read in the app while a background check was running is no longer announced afterwards.
+- Talaria no longer closes when Android refuses to let it keep waiting for a reply in the background, as Android 15 does once the app has done so for six hours in a day.
+- A proxy in front of Hermes that turns a request away with an empty "401" just as the session was renewed no longer signs you out.
+- Talaria no longer stops responding while Android's Keystore is slow to save the dashboards.
+
 
 ### Removed
 

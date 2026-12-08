@@ -29,10 +29,12 @@ internal const val SOONEST_MILLIS = 5_000L
 
 /** A run that was due longer ago than this and has not started is not waited for: its scheduler is not running. */
 internal const val OVERDUE_MILLIS = 10 * 60_000L
-
 /** After a wake-up that left a run still going, another one this much later, [MAX_AGAIN] times at most. */
 internal const val AGAIN_MILLIS = WAKE_FLOOR_MILLIS
 internal const val MAX_AGAIN = 2
+
+/** Two alarms within this long are the two set for one moment. */
+internal const val TWIN_MILLIS = 30_000L
 
 /**
  * What the device keeps about one dashboard's scheduled tasks, to plan a wake-up without the network.
@@ -137,7 +139,21 @@ internal fun taken(plan: ReportPlan, now: Long): ReportPlan {
 }
 
 /**
+ * [known] after a run due at [next] was read from a list that may hold one profile's tasks only:
+ * it is waited for when it is due before the one known, and what else is known stands.
+ */
+internal fun withRun(known: ReportPlan?, next: Long): ReportPlan =
+    if (known?.nextRun != null && known.nextRun <= next) known else (known ?: ReportPlan()).copy(nextRun = next)
+
+/**
+ * Whether an alarm at [now] is the other of the two set for one moment, the first of which woke
+ * the device at [lastWake]. A clock set back leaves [lastWake] in the future, and then it is not.
+ */
+internal fun isTwin(now: Long, lastWake: Long): Boolean = now - lastWake in 0 until TWIN_MILLIS
+
+/**
  * The plan after the tasks were read at [now].
+
  *
  * @param before the plan until now
  * @param unsettled a run is still going, or its report is not filed yet

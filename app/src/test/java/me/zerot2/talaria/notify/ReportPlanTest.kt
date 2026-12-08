@@ -145,8 +145,27 @@ class ReportPlanTest {
         assertNull("left to the periodic check", plan.again)
         assertEquals(nine + 60 * minute, plan.nextRun)
         // Once it is over the count starts anew.
-        assertEquals(ReportPlan(nextRun = nine + 60 * minute), learned(plan, next, unsettled = false, now = nine + 20 * minute, spent = false))
-        // A look that is not a wake-up's last asks for another without using one up.
+        assertEquals(ReportPlan(nextRun = nine + 60 * minute), learned(plan, next, unsettled = false, now = nine + 20 * minute, spent = false))        // A look that is not a wake-up's last asks for another without using one up.
         assertEquals(0, learned(ReportPlan(), next, unsettled = true, now = nine, spent = false).tries)
     }
+
+    @Test
+    fun aRunReadFromOneProfilesTasksIsWaitedForOnlyWhenItComesFirst() {
+        assertEquals(ReportPlan(nextRun = nine), withRun(null, nine))
+        assertEquals(ReportPlan(nextRun = nine), withRun(ReportPlan(), nine))
+        val known = ReportPlan(nextRun = nine + 10 * minute, again = nine + minute, tries = 1)
+        assertEquals("an earlier run takes its place, and the second look stands", known.copy(nextRun = nine), withRun(known, nine))
+        assertEquals("a later one may be another bot's: the one known stands", known, withRun(known, nine + 20 * minute))
+        assertEquals(known, withRun(known, nine + 10 * minute))
+    }
+
+    @Test
+    fun theSecondOfTwoAlarmsSetForOneMomentDoesNotWakeAgain() {
+        assertTrue(isTwin(now = nine, lastWake = nine))
+        assertTrue(isTwin(now = nine + TWIN_MILLIS - 1, lastWake = nine))
+        assertFalse(isTwin(now = nine + TWIN_MILLIS, lastWake = nine))
+        assertFalse("never woken", isTwin(now = nine, lastWake = 0))
+        assertFalse("a clock set back does not hold the next wake-up", isTwin(now = nine, lastWake = nine + minute))
+    }
+
 }
