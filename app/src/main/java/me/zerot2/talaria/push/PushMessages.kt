@@ -31,6 +31,7 @@ data class PushPairing(val installId: String, val previewKey: String, val relayU
  * A notification as Hermes sealed it for this phone.
  *
  * @param kind what the notification is about, as the relay was told: `delivery`, `reply`, `approval`, …
+ *   The one field that was not sealed: see [openPush]
  * @param subtitle for a scheduled run, the task's name
  * @param profile the Hermes profile it comes from; `default` for the one Hermes runs as
  * @param source where the turn began; `cron` for a scheduled run
@@ -53,8 +54,12 @@ private class SealedMeta(val profile: String = "", @SerialName("session_id") val
  * with its words sealed (AES-256-GCM; the first twelve bytes are the nonce, and the pairing's id
  * is bound in). Which profile it is from is inside, so each pairing is tried.
  *
- * Only what was sealed is believed. The rest of the message could have been written by anyone
- * who knows the endpoint.
+ * The words, the profile, the chat and the source are believed because they were sealed. The
+ * kind is not sealed: the connector puts it beside the seal, and it is taken from there. Whoever
+ * can write to this registration could hand a sealed notification over under another kind, or
+ * hand an old one over again, since nothing sealed says when it was made. [routePush] therefore
+ * lets the kind decide no more than which of two notifications is shown, and a scheduled run
+ * must also be named as one by the sealed source.
  *
  * @return null when [content] is not such a message, or none of [pairings] opens it
  */

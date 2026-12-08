@@ -81,19 +81,29 @@ data class PushFile(val dashboards: Map<String, PushSetup> = emptyMap())
  * Both calls do blocking I/O.
  */
 class PushStore(private val file: File, private val sealer: Sealer) {
-    fun read(): PushFile {
-        if (!file.exists()) return PushFile()
+    /**
+     * The file is there and the last [read] could not open it. Until one can, [write] leaves it
+     * alone: what the caller holds does not have what the file has.
+     */
+    @Volatile
+    var unread = false
+        private set
+
+    /** @return what is kept; null when the Keystore did not answer, and the file is left for a later read */
+    fun read(): PushFile? {
+        if (!file.exists()) return PushFile().also { unread = false }
         return try {
-            HermesJson.decodeFromString<PushFile>(sealer.open(file.readBytes()).decodeToString())
+            HermesJson.decodeFromString<PushFile>(sealer.open(file.readBytes()).decodeToString()).also { unread = false }
         } catch (_: SealerUnavailable) {
-            // The Keystore did not answer: the file is left for the next start.
-            PushFile()
+            unread = true
+            null
         } catch (e: Exception) {
             // A lost key (device restore, cleared credentials) or a damaged file: start with nothing.
             if (e is GeneralSecurityException || e is IOException || e is SerializationException ||
                 e is IllegalArgumentException || e is IndexOutOfBoundsException
             ) {
                 file.delete()
+                unread = false
                 PushFile()
             } else {
                 throw e
@@ -101,9 +111,12 @@ class PushStore(private val file: File, private val sealer: Sealer) {
         }
     }
 
-    /** @return false when storage or the Keystore failed: what is kept in memory still works until the app is closed */
+    /**
+     * @return false when storage or the Keystore failed, or the file was not read yet ([unread]):
+     *   what is kept in memory still works until the app is closed
+     */
     fun write(all: PushFile): Boolean =
-        try {
+        if (unread) false else try {
             val sealed = sealer.seal(HermesJson.encodeToString(PushFile.serializer(), all).encodeToByteArray())
             // Write beside the file and rename, so a crash never leaves half a file.
             val temp = File(file.parentFile, file.name + ".tmp")

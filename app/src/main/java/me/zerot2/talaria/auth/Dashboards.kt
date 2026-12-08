@@ -61,6 +61,13 @@ class Dashboards(
     private var built = emptyList<Dashboard>()
     private val recordStores = mutableMapOf<String, RecordStore>()
 
+    /**
+     * The saved file is there and could not be read at start. Until it has been, nothing is
+     * written: what this run holds would replace every dashboard saved before it.
+     */
+    @Volatile
+    private var unread = false
+
     /** The dashboard on screen, if the list was read and one is chosen. */
     val active: Dashboard? get() = (state.value as? DashboardsState.Ready)?.active
 
@@ -82,6 +89,8 @@ class Dashboards(
             withContext(io) { store.read() }
         } catch (_: SealerUnavailable) {
             // Shown signed out this time; the file is untouched, so the next start can read it.
+            // So can this run, before it changes anything: see [readLate].
+            unread = true
             SavedDashboards()
         }
         val known = loaded.dashboards.filter { it.id.isNotEmpty() }
@@ -91,6 +100,37 @@ class Dashboards(
         }
         synchronized(lock) { file = loaded.copy(dashboards = known, activeId = chosen) }
         built = known.map { build(it) }
+        publish()
+    }
+
+    /**
+     * Reads the saved dashboards after all, when the start could not: called before every change,
+     * so that none replaces a file nobody has seen. What is read joins what this run holds; a
+     * dashboard signed in to meanwhile keeps its new login. While the file still cannot be read,
+     * changes stay in memory and the file stays as it is. Call with [mutex] held.
+     */
+    private suspend fun readLate() {
+        if (!unread) return
+        val loaded = try {
+            withContext(io) { store.read() }
+        } catch (_: SealerUnavailable) {
+            return
+        }
+        val saved = synchronized(lock) {
+            val held = file
+            val saved = loaded.dashboards.filter { old ->
+                old.id.isNotEmpty() && held.dashboards.none { it.id == old.id || (it.address == old.address && it.username == old.username) }
+            }
+            val all = held.copy(
+                dashboards = saved + held.dashboards,
+                activeId = held.activeId ?: loaded.activeId?.takeIf { id -> saved.any { it.id == id } } ?: saved.firstOrNull()?.id,
+            )
+            unread = false
+            // With nothing of this run's to add, the file is left as it was read.
+            if (held.dashboards.isEmpty()) file = all else write(all)
+            saved
+        }
+        built = saved.map { build(it) } + built
         publish()
     }
 
@@ -117,6 +157,8 @@ class Dashboards(
         signInWith(address, headers, into) { it.signInWithBrowser(address, show) }
 
     private suspend fun signInWith(address: ServerAddress, headers: List<ExtraHeader>?, into: String?, run: suspend (Session) -> Unit): Dashboard {
+        // First, so that a dashboard saved before is signed in to again, not added a second time.
+        mutex.withLock { readLate() }
         // Browser callbacks can arrive after another window has signed out, changed headers, or removed the account.
         val (known, loginVersions) = synchronized(lock) {
             val row = into?.let { record(it) ?: throw HermesException.SessionExpired() }
@@ -177,6 +219,7 @@ class Dashboards(
 
     /** Shows dashboard [id]. Null shows none: the user is to pick. */
     suspend fun activate(id: String?) = mutex.withLock {
+        readLate()
         synchronized(lock) {
             if (id != null && file.dashboards.none { it.id == id }) return@withLock
             if (file.activeId != id) write(file.copy(activeId = id))
@@ -190,6 +233,7 @@ class Dashboards(
 
     /** Replaces the extra headers sent to dashboard [id]. Its connections are made anew, with them. */
     suspend fun setHeaders(id: String, headers: List<ExtraHeader>) = mutex.withLock {
+        readLate()
         byId(id)?.session?.retire() ?: return@withLock
         val record = synchronized(lock) {
             val known = file.dashboards.firstOrNull { it.id == id } ?: return@withLock
@@ -206,6 +250,7 @@ class Dashboards(
      * @return false when the server could not be told, and the login stays valid there until it runs out
      */
     suspend fun signOut(id: String): Boolean = mutex.withLock {
+        readLate()
         val revoked = signOutLocked(id)
         publish()
         revoked
@@ -223,6 +268,7 @@ class Dashboards(
 
     /** Signs out of dashboard [id] and forgets it altogether. */
     suspend fun remove(id: String): Boolean = mutex.withLock {
+        readLate()
         val revoked = signOutLocked(id)
         synchronized(lock) {
             recordStores.remove(id)
@@ -235,6 +281,7 @@ class Dashboards(
     }
 
     private suspend fun change(id: String, change: (Saved) -> Saved) = mutex.withLock {
+        readLate()
         synchronized(lock) {
             if (file.dashboards.none { it.id == id }) return@withLock
             write(file.copy(dashboards = file.dashboards.map { if (it.id == id) change(it) else it }))
@@ -257,6 +304,8 @@ class Dashboards(
     /** Replaces what is kept, in memory and on disk. Call with [lock] held. */
     private fun write(next: SavedDashboards) {
         file = next
+        // The file holds dashboards this run has not seen: it keeps them. See [readLate].
+        if (unread) return
         try {
             store.write(next)
         } catch (_: IOException) {

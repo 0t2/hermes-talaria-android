@@ -81,10 +81,11 @@ class GatewaySocket private constructor() {
     /**
      * Calls [method] and waits for its reply. Replies can arrive out of order; this matches by id.
      *
+     * @param onSent told once the call is on its way: a failure after that says nothing about whether the server took it
      * @throws RpcException when the server answers with an error
      * @throws HermesException.Unreachable when the connection is gone or no reply came in time
      */
-    suspend fun call(method: String, params: JsonObject = EMPTY, timeoutMillis: Long = 30_000): JsonObject {
+    suspend fun call(method: String, params: JsonObject = EMPTY, timeoutMillis: Long = 30_000, onSent: () -> Unit = {}): JsonObject {
         val id = nextId.getAndIncrement()
         val reply = CompletableDeferred<JsonObject>()
         calls[id] = reply
@@ -97,6 +98,7 @@ class GatewaySocket private constructor() {
                 put("params", params)
             }
             if (!socket.send(frame.toString())) throw closedBy ?: gone("The chat connection is closed")
+            onSent()
             return withTimeoutOrNull(timeoutMillis) { reply.await() }
                 ?: throw gone("No reply to $method in time")
         } finally {

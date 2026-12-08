@@ -77,7 +77,13 @@ class Push(
     private suspend fun kept(): PushFile = file.filterNotNull().first()
 
     private suspend fun change(id: String, change: (PushSetup?) -> PushSetup?): PushSetup? = writes.withLock {
-        val now = kept()
+        var now = kept()
+        // The file could not be read at start: once more before anything is decided by what it
+        // holds, or written over it. What this run has set since has the last word.
+        if (store.unread) withContext(io) { store.read() }?.let { late ->
+            now = readLate(late, now)
+            file.value = now
+        }
         val next = change(now.dashboards[id])
         val all = PushFile(if (next == null) now.dashboards - id else now.dashboards + (id to next))
         if (all != now) {
@@ -93,7 +99,8 @@ class Push(
      * is paired on the way. Call once.
      */
     fun start() = scope.launch {
-        file.value = withContext(io) { store.read() }
+        // Unreadable just now is shown as nothing kept; [change] reads again before it changes anything.
+        file.value = withContext(io) { store.read() } ?: PushFile()
         dashboards.state.first { it is DashboardsState.Ready }
         for ((id, setup) in kept().dashboards) if (setup.enabled) register(id)
     }
@@ -255,6 +262,8 @@ class Push(
                 problem = if (keyless) PushProblem.NoKeys else known.problem.takeIf { it !in REGISTRATION_PROBLEMS })
         }
         if (setup?.enabled != true) {
+            // Nobody knows whether it is on: the file that says so cannot be read. The registration stays.
+            if (store.unread) return@launch
             // Turned off, or its dashboard removed, while the distributor was answering.
             UnifiedPush.unregister(app, instance)
             return@launch
@@ -334,6 +343,9 @@ class Push(
         val REGISTRATION_PROBLEMS = setOf(PushProblem.NoDistributor, PushProblem.RegistrationFailed, PushProblem.DistributorNeedsUser, PushProblem.NoKeys)
     }
 }
+
+/** What the file turned out to hold, read after the start could not, under what was set since. */
+internal fun readLate(late: PushFile, held: PushFile) = PushFile(late.dashboards + held.dashboards)
 
 /**
  * What the distributor app tells Talaria: an endpoint, a message, a registration that failed or

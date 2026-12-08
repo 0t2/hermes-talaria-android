@@ -320,6 +320,12 @@ class LiveTranscript {
         }
     }
 
+    /**
+     * Takes back a message the server turned out not to have, after the chat was attached to
+     * again: whether a reply runs is by then what the server said, and is left alone.
+     */
+    fun withdraw(key: String) = drop(setOf(key))
+
     /** The server no longer has the live session; nothing more will arrive for the open turn. */
     fun connectionLost() {
         turnReplies.clear()

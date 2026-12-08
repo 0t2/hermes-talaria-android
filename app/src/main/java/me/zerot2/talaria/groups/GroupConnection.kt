@@ -464,10 +464,18 @@ class GroupConnection(
      * Gives up on the unconfirmed message after one more look at the log.
      *
      * @return the words to put back into the composer, or null when the message turned out to be posted
+     * @throws HermesException when the look could not be had; the message stays unconfirmed
      */
     suspend fun discardSend(): String? {
         val pending = intent ?: return null
-        socket?.let { read(it) }
+        try {
+            socket?.let { read(it) }
+        } catch (e: Gone) {
+            // The room is not there to be looked at any more: said as [run] says it, which ends
+            // with its next read. The words still go back.
+            update { it.copy(link = GroupLink.Gone(e.refusal), capabilities = null, driver = null) }
+            wake.trySend(Unit)
+        }
         if (intent == null) return null
         journal.clear(scope, roomId)
         intent = null

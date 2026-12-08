@@ -247,6 +247,34 @@ class GroupConnectionTest {
     }
 
     @Test
+    fun givingUpOnAMessageInARoomTheUserWasTakenOutOfHandsTheWordsBackAndEndsTheConnection() {
+        journal.entries["me\nr1"] = JournalEntry.Pending(SendIntent("r1", "id-1", "maybe sent", "id-1", attempts = 1))
+        val removed = java.util.concurrent.atomic.AtomicBoolean()
+        gateway.handler.let { base ->
+            gateway.handler = { method, params ->
+                if (removed.get() && method == "groups.state") throw FakeRpcError(4001, "permission_denied", """{"reason":"permission_denied"}""")
+                base(method, params)
+            }
+        }
+        val room = connection()
+        runBlocking {
+            val loop = launch { room.run() }
+            try {
+                room.await("ready") { it.link == GroupLink.Ready && it.unconfirmed != null }
+                removed.set(true)
+                // The last look at the log is refused: that is news about the room, not a failure of the tap.
+                assertEquals("maybe sent", room.discardSend())
+                assertEquals("permission_denied", (room.state.value.link as GroupLink.Gone).refusal.reason)
+                assertNull(room.state.value.unconfirmed)
+                assertTrue(journal.entries.isEmpty())
+                withTimeout(5_000) { loop.join() }
+            } finally {
+                loop.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
     fun aMessageThatCannotBeRecordedIsNotSent() {
         journal.failWrites = true
         val room = connection()

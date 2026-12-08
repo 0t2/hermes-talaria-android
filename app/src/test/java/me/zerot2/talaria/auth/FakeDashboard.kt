@@ -257,7 +257,16 @@ class SignedInFixture(val dashboard: FakeDashboard = FakeDashboard()) {
 class MemoryDashboardStore(var all: SavedDashboards = SavedDashboards()) : DashboardStore {
     var writes = 0
 
-    override fun read(): SavedDashboards = all
+    /** How many reads still fail the way a Keystore that does not answer makes them fail. */
+    var unreadable = 0
+
+    override fun read(): SavedDashboards {
+        if (unreadable > 0) {
+            unreadable--
+            throw SealerUnavailable(IllegalStateException("The Keystore did not answer"))
+        }
+        return all
+    }
 
     override fun write(all: SavedDashboards) {
         this.all = all

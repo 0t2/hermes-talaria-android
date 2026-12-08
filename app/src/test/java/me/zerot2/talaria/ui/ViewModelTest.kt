@@ -126,6 +126,62 @@ class ViewModelTest {
         }
     }
 
+    /** A chat whose server drops the connection instead of answering the first message. */
+    private fun chatThatLosesTheAnswer(taken: Boolean): Pair<FakeGateway, TranscriptViewModel> {
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        val sent = java.util.concurrent.atomic.AtomicBoolean()
+        dashboard.api["/api/sessions/K/messages"] = {
+            val arrived = if (taken && sent.get()) """,{"id":4,"role":"user","content":"Are you there?"}""" else ""
+            FakeDashboard.json(200, """{"session_id":"K","messages":[{"id":2,"role":"user","content":"Original words"},
+                {"id":3,"role":"assistant","content":"Original reply"}$arrived]}""")
+        }
+        gateway.handler = { method, _ -> when (method) {
+            "session.resume" -> """{"session_id":"S1","session_key":"K","running":false}"""
+            "prompt.submit" -> """{"status":"streaming"}""".also {
+                sent.set(true)
+                gateway.drop()
+            }
+            else -> "{}"
+        } }
+        return gateway to TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+    }
+
+    @Test fun aMessageWhoseAnswerWasLostStaysSentWhenTheTranscriptHasIt() {
+        val (gateway, model) = chatThatLosesTheAnswer(taken = true)
+        model.setActive(true)
+        try {
+            waitUntil("the chat is ready") { model.state.link == Link.Ready && model.state.items.any { it.key == "m3" } }
+            model.draft = "Are you there?"
+            model.send()
+            waitUntil("the chat is attached to again") { gateway.connections.get() == 2 && model.state.link == Link.Ready }
+            waitUntil("the stored message is shown") { model.state.items.any { it.key == "m4" } }
+            // Not handed back: sent again from the field it would be there twice.
+            assertEquals("", model.draft)
+            assertNull(model.state.actionError)
+            assertEquals(1, model.state.items.count { it is UserItem && it.text == "Are you there?" })
+            assertEquals(1, gateway.calls("prompt.submit").size)
+        } finally {
+            model.setActive(false)
+        }
+    }
+
+    @Test fun aMessageWhoseAnswerWasLostComesBackToTheFieldWhenTheServerNeverHadIt() {
+        val (gateway, model) = chatThatLosesTheAnswer(taken = false)
+        model.setActive(true)
+        try {
+            waitUntil("the chat is ready") { model.state.link == Link.Ready && model.state.items.any { it.key == "m3" } }
+            model.draft = "Are you there?"
+            model.send()
+            waitUntil("the words are handed back") { model.draft == "Are you there?" && model.state.actionError != null }
+            assertEquals("only after the chat was attached to again", 2, gateway.connections.get())
+            assertTrue(model.state.actionError is HermesException)
+            waitUntil("the message is taken back") { model.state.items.none { it is UserItem && it.text == "Are you there?" } }
+            assertEquals(1, gateway.calls("prompt.submit").size)
+        } finally {
+            model.setActive(false)
+        }
+    }
+
     @Test fun retryRefusesAChangedLatestReplyBeforeAnyMutation() {
         val gateway = FakeGateway().also { dashboard.gateway = it }
         val first = """{"session_id":"S1","session_key":"K","running":false,"messages":[

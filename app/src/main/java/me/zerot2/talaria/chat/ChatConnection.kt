@@ -96,6 +96,9 @@ class Reacted(val rowId: Long?, val reactions: List<Reaction>)
  * @param profile the Hermes profile the chat belongs to, or null for the dashboard's own
  * @param reload re-reads the stored transcript of the given stored id; returns false when it failed
  * @param reloadOnAttach false when the caller has just read the transcript itself
+ * @param newestRow the id of the newest stored row the caller holds, or 0
+ * @param sentSince whether the stored transcript, as last read, has a message of the user's with
+ *   this text in a row after the given one: what settles a send the server never answered
  */
 class ChatConnection(
     private val session: Session,
@@ -111,6 +114,8 @@ class ChatConnection(
     reloadOnAttach: Boolean = false,
     private val retryDelaysMillis: List<Long> = listOf(1_000, 2_000, 5_000, 10_000, 30_000),
     private val initialCwd: String? = null,
+    private val newestRow: () -> Long = { 0 },
+    private val sentSince: (row: Long, text: String) -> Boolean = { _, _ -> false },
 ) {
     internal var windowRequest: (suspend (String, JsonObject) -> JsonObject?)? = null
     internal var revealPane: ((String) -> Unit)? = null
@@ -149,12 +154,12 @@ class ChatConnection(
     private var generation = 0L
 
     /** Route authority session calls to the same profile as create/resume, including follow-up controls. */
-    private suspend fun GatewaySocket.chatCall(method: String, params: JsonObject, timeoutMillis: Long = 30_000): JsonObject {
+    private suspend fun GatewaySocket.chatCall(method: String, params: JsonObject, timeoutMillis: Long = 30_000, onSent: () -> Unit = {}): JsonObject {
         val selected = profile()
         val scoped = if (hello.sessionAuthority && selected != null && "profile" !in params) {
             JsonObject(params + ("profile" to JsonPrimitive(selected)))
         } else params
-        return call(method, scoped, timeoutMillis)
+        return call(method, scoped, timeoutMillis, onSent)
     }
 
     /** The highest event number applied for [runtimeId]; anything at or below it was seen already. */
@@ -169,11 +174,56 @@ class ChatConnection(
     /** Completed by the first `session.info` event after attaching: the agent is ready for settings. */
     private var agentBuilt = CompletableDeferred<Unit>()
 
+    /** What became of a message that left and was never answered. */
+    private enum class Fate {
+        /** The server has it: the send succeeded after all. */
+        Taken,
+
+        /** The chat was attached to again and the server has no trace of it. */
+        NotTaken,
+
+        /** Nobody could ask: the connection was given up. */
+        Unknown,
+    }
+
+    /**
+     * A message whose `prompt.submit` left and was never answered: the server may have taken it or
+     * not (docs/api/02-chat-streaming.md, section 7), so it is neither taken back nor sent again
+     * until the next attach has told.
+     *
+     * @param after the newest stored row held when it was sent
+     */
+    private class Unconfirmed(val key: String, val prompt: String, val after: Long, val wasRunning: Boolean) {
+        val fate = CompletableDeferred<Fate>()
+    }
+
+    private var unconfirmed: Unconfirmed? = null
+
+    /**
+     * The words and the submission id of the last message that left without an answer. The same
+     * words sent again go under the same id, so that a gateway that knows ids takes them once.
+     */
+    private var resend: Pair<String, String>? = null
+
+    /** [run] is going: only then does an attach follow a lost connection. */
+    private var looping = false
+
     /**
      * Connects and stays connected, reconnecting with a growing delay, until cancelled or until
      * the connection cannot work at all (signed out, unsupported server, chat gone).
      */
     suspend fun run() {
+        looping = true
+        try {
+            stayConnected()
+        } finally {
+            looping = false
+            // No attach will tell any more: the words go back to whoever sent them.
+            unconfirmed?.fate?.complete(Fate.Unknown)
+        }
+    }
+
+    private suspend fun stayConnected() {
         var attempt = 0
         while (true) {
             publish(Link.Connecting)
@@ -231,6 +281,10 @@ class ChatConnection(
                     return
                 }
                 e
+            } catch (e: Exception) {
+                // An event or a snapshot this code did not expect. The app must not end over it:
+                // the connection is made anew, which reads the stored transcript again.
+                e
             } finally {
                 lastSessionInfo = null
                 socket = null
@@ -277,6 +331,10 @@ class ChatConnection(
         }
         var key: String? = null
         val staged = ArrayList<String>()
+        // The frame that hands the message over went out: from then on a failure may be a lost answer.
+        var left = false
+        // The chat was attached to again while this waited: the live state is the server's by now.
+        var reattached = false
         try {
             if (runtimeId == null) {
                 if (storedId == null) create(socket) else resume(socket)
@@ -302,34 +360,60 @@ class ChatConnection(
                 SendMode.Steer -> UserTag.Steered
                 SendMode.Redirect -> UserTag.Redirected
             }
-            key = live.addUser(shownAs ?: text, staged, names, meant, attached.map { it.paths.firstOrNull() })
+            val bubble = live.addUser(shownAs ?: text, staged, names, meant, attached.map { it.paths.firstOrNull() })
+            key = bubble
             publish()
             val prompt = (listOf(text) + references).filter { it.isNotEmpty() }.joinToString("\n")
-            val submission = UUID.randomUUID().toString()
+            val submission = resend?.takeIf { it.first == prompt }?.second ?: UUID.randomUUID().toString()
+            val after = newestRow()
+            val onSent: () -> Unit = { left = true }
             val media = JsonArray(staged.zip(images).map { (path, image) ->
                 buildJsonObject {
                     put("path", path)
                     put("mime", if (image.bytes.firstOrNull() == 0x89.toByte()) "image/png" else "image/jpeg")
                 }
             })
-            val taken = when (way) {
-                SendMode.Auto -> withSession(socket) { submit(socket, prompt, submission, media, wasRunning, queued = false, spoken = spoken) }
-                SendMode.Queue -> withSession(socket) { submit(socket, prompt, submission, media, wasRunning, queued = true) }
-                // When the agent cannot take it that way (the reply just ended, or it is between steps),
-                // the words become an ordinary message, waiting if a reply is still running.
-                SendMode.Steer, SendMode.Redirect ->
-                    correct(socket, way, prompt) ?: withSession(socket) { submit(socket, prompt, submission, media, wasRunning, queued = live.isRunning) }
+            val taken = try {
+                when (way) {
+                    SendMode.Auto -> withSession(socket) { submit(socket, prompt, submission, media, wasRunning, queued = false, spoken = spoken, onSent = onSent) }
+                    SendMode.Queue -> withSession(socket) { submit(socket, prompt, submission, media, wasRunning, queued = true, onSent = onSent) }
+                    // When the agent cannot take it that way (the reply just ended, or it is between steps),
+                    // the words become an ordinary message, waiting if a reply is still running.
+                    SendMode.Steer, SendMode.Redirect ->
+                        correct(socket, way, prompt, onSent)
+                            ?: withSession(socket) { submit(socket, prompt, submission, media, wasRunning, queued = live.isRunning, onSent = onSent) }
+                }
+            } catch (e: HermesException) {
+                if (!left) throw e
+                // It left and no answer came back: the server may have it all the same. Taking it
+                // back now could make two of it when the user sends it again; the next attach says
+                // which it was.
+                resend = prompt to submission
+                when (fate(socket, Unconfirmed(bubble, prompt, after, wasRunning))) {
+                    Fate.Taken -> {
+                        resend = null
+                        publish()
+                        return
+                    }
+                    Fate.NotTaken -> reattached = true
+                    Fate.Unknown -> Unit
+                }
+                throw e
             }
-            live.retag(key, taken)
+            resend = null
+            live.retag(bubble, taken)
             publish()
         } catch (e: Exception) {
             if (e !is HermesException && e !is RpcException) throw e
-            key?.let { live.sendFailed(it, wasRunning) }
+            // A refusal is an answer: these words were not taken, and sent again they are a new message.
+            if (e is RpcException) resend = null
+            key?.let { if (reattached) live.withdraw(it) else live.sendFailed(it, wasRunning) }
             publish()
             // Staged pictures must not ride along with whatever is sent next.
+            val current = this.socket ?: socket
             for (path in staged) {
                 try {
-                    socket.chatCall("image.detach", buildJsonObject {
+                    current.chatCall("image.detach", buildJsonObject {
                         put("session_id", runtimeId)
                         put("path", path)
                     })
@@ -339,6 +423,43 @@ class ChatConnection(
             }
             throw e
         }
+    }
+
+    /**
+     * Waits for the next attach to tell what became of [sent]. The socket is closed for it, so
+     * that one follows also when the connection only went quiet.
+     */
+    private suspend fun fate(socket: GatewaySocket, sent: Unconfirmed): Fate {
+        if (!looping) return Fate.Unknown
+        unconfirmed = sent
+        socket.close()
+        // Attached again already, on another socket, before this was known to be waited for.
+        this.socket?.takeIf { it !== socket && link == Link.Ready }?.close()
+        try {
+            return sent.fate.await()
+        } finally {
+            if (unconfirmed === sent) unconfirmed = null
+        }
+    }
+
+    /**
+     * Settles a send that was never answered, now that the server's own account of the chat was
+     * read again: the message is the turn in progress, a correction to it, waiting in the queue,
+     * or a stored row that was not there before. Otherwise the server never had it.
+     */
+    private fun settleUnconfirmed(snapshot: JsonObject, reloaded: Boolean) {
+        val sent = unconfirmed ?: return
+        unconfirmed = null
+        val words = splitAttachments(sent.prompt).text.trim()
+        fun same(text: String?) = text != null && (text == sent.prompt || splitAttachments(text).text.trim() == words)
+        val inflight = snapshot["inflight"] as? JsonObject
+        // A reply that was already running has a prompt of its own, which may read the same.
+        val opened = snapshot.bool("running") == true && !sent.wasRunning && same(inflight?.string("user"))
+        val corrected = (inflight?.get("corrections") as? JsonArray).orEmpty().any { same((it as? JsonPrimitive)?.content) }
+        val waiting = same((snapshot["queued"] as? JsonObject)?.string("user")) ||
+            (snapshot["pending"] as? JsonArray).orEmpty().any { same((it as? JsonObject)?.string("text")) }
+        val taken = opened || corrected || waiting || (reloaded && sentSince(sent.after, words))
+        sent.fate.complete(if (taken) Fate.Taken else Fate.NotTaken)
     }
 
     /** Runs a call that names the live session; if the server forgot the session, attaches again, once. */
@@ -492,7 +613,7 @@ class ChatConnection(
         val method = action.route
         if (method == "clarify.lock") {
             val request = live.snapshot().pending.filterIsInstance<ClarifyRequest>().single { it.id == values["request_id"] }
-            return lockAnswer(request, values.getValue("question_id"), values["answer"]?.ifEmpty { null })
+            return lockAnswer(request, values.getValue("question_id"), values["answer"]?.ifEmpty { null }) ?: JsonObject(emptyMap())
         }
         if (method == "session.control.read") sessionControls.value = null
         val inputs = action.prepare(values, null).body
@@ -630,10 +751,16 @@ class ChatConnection(
         publish()
     }
 
-    internal suspend fun lockAnswer(request: ClarifyRequest, question: String, answer: String?): JsonObject {
+    /**
+     * Saves the answer to one question of a clarify request, or skips it with null.
+     *
+     * @return the server's answer, or null when the request no longer waits here: answered or
+     *   withdrawn a moment ago, with the card still on screen
+     */
+    internal suspend fun lockAnswer(request: ClarifyRequest, question: String, answer: String?): JsonObject? {
         require(request.generation == null && request.questions.any { it.qid == question })
-        require(live.snapshot().pending.any { it is ClarifyRequest && it.id == request.id && it.owner == request.owner })
-        require(request.owner == null || request.owner in commandOwners)
+        if (live.snapshot().pending.none { it is ClarifyRequest && it.id == request.id && it.owner == request.owner }) return null
+        if (request.owner != null && request.owner !in commandOwners) return null
         val connected = socket ?: throw HermesException.Unreachable(IOException("Not connected"))
         val result = connected.chatCall("clarify.lock", buildJsonObject {
             put("request_id", request.id)
@@ -703,23 +830,29 @@ class ChatConnection(
         publish()
     }
 
-    /** Attaches to the chat: re-reads its stored transcript, then takes over the live state. */
+    /**
+     * Attaches to the chat: subscribes to its events, re-reads its stored transcript, then takes
+     * over the live state.
+     */
     private suspend fun attach(socket: GatewaySocket, snapshotOnly: Boolean = false) {
         val stored = storedId
         if (stored == null) {
             // A chat that does not exist yet. Once it does, what the caller read before covers
             // none of it: every later attach must read the stored transcript.
             reloadOnAttach = true
+            // Nor is there anything to ask the server about by name.
+            unconfirmed?.fate?.complete(Fate.Unknown)
             return
         }
-        // An overflow retires the subscription. Subscribe before reading history so the new
-        // socket queue covers anything committed during that read.
+        // Subscribe before reading history, on a new connection as after an overflow, which retires
+        // the subscription: this socket's queue then covers anything committed during that read.
+        // Read first, a reply that ended before the subscription would be cut short in what was
+        // read, and nothing would say so: the snapshot reports an idle chat.
         val recovering = recoveryDue || snapshotOnly
-        val attached = if (recovering) resume(socket) else null
+        val snapshot = resume(socket)
         val reloaded = if (reloadOnAttach || recovering) reload(stored) else true
         reloadOnAttach = true
         if (recovering && !reloaded) throw HermesException.Unreachable(IOException("Could not restore chat history"))
-        val snapshot = attached ?: resume(socket)
         val requests = (snapshot["open_requests"] as? JsonArray).orEmpty().mapNotNull { element ->
             val request = element as? JsonObject ?: return@mapNotNull null
             val id = request.string("id") ?: return@mapNotNull null
@@ -784,6 +917,8 @@ class ChatConnection(
         } catch (_: RpcException) {
             // A server without the list: an agent's card then appears with its next event.
         }
+        // Last, so that whoever waits for it goes on with the chat attached.
+        settleUnconfirmed(snapshot, reloaded)
     }
 
     private suspend fun readReplay(socket: GatewaySocket, epoch: String, after: Long): List<Inbound.Event>? {
@@ -1278,7 +1413,10 @@ class ChatConnection(
      *
      * @param queued hold it for the next turn whatever the server would otherwise do
      */
-    private suspend fun submit(socket: GatewaySocket, text: String, submission: String, media: JsonArray, wasRunning: Boolean, queued: Boolean, spoken: SpokenTurn? = null): UserTag {
+    private suspend fun submit(
+        socket: GatewaySocket, text: String, submission: String, media: JsonArray, wasRunning: Boolean, queued: Boolean,
+        spoken: SpokenTurn? = null, onSent: () -> Unit = {},
+    ): UserTag {
         val result = socket.chatCall(
             "prompt.submit",
             buildJsonObject {
@@ -1297,6 +1435,7 @@ class ChatConnection(
                 }
             },
             timeoutMillis = 180_000,
+            onSent = onSent,
         )
         if (socket.hello.sessionAuthority) {
             (result["execution_generation"] as? JsonPrimitive)?.longOrNull?.let { generation = maxOf(generation, it) }
@@ -1317,7 +1456,7 @@ class ChatConnection(
      *
      * @return how the server took it, or null when it did not take it this way at all
      */
-    private suspend fun correct(socket: GatewaySocket, way: SendMode, text: String): UserTag? {
+    private suspend fun correct(socket: GatewaySocket, way: SendMode, text: String, onSent: () -> Unit = {}): UserTag? {
         val steer = way == SendMode.Steer
         val result = try {
             socket.chatCall(
@@ -1327,6 +1466,7 @@ class ChatConnection(
                     put("text", text)
                     if (socket.hello.sessionAuthority) put("execution_generation", generation)
                 },
+                onSent = onSent,
             )
         } catch (e: RpcException) {
             // The agent cannot be steered or redirected right now, or the server forgot the chat.
@@ -1373,8 +1513,11 @@ class ChatConnection(
                     if (frame.sessionId.isNotEmpty() && frame.sessionId == runtimeId) {
                         if (storedId == null && socket.hello.sessionAuthority) storedId = frame.sessionId
                         recoveryDue = true
+                        // Not ready meanwhile, as for a reclaimed session: a message sent during the
+                        // attach would be shown and then dropped with everything else seen live.
+                        publish(Link.Connecting)
                         attach(socket)
-                        publish()
+                        publish(Link.Ready)
                     }
                     return
                 }

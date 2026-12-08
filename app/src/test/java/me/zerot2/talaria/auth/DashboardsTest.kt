@@ -65,6 +65,53 @@ class DashboardsTest {
     }
 
     @Test
+    fun whatCouldNotBeReadAtStartIsReadBeforeTheFirstChangeAndKept() = runBlocking {
+        val first = dashboards.signIn(a.address, a.username, a.password)
+        // The next start: the Keystore does not answer, and the app shows itself signed out.
+        store.unreadable = 1
+        val later = registry().also { it.restore() }
+        assertTrue((later.state.value as DashboardsState.Ready).list.isEmpty())
+
+        val second = later.signIn(b.address, b.username, b.password)
+        val shown = later.state.value as DashboardsState.Ready
+        assertEquals("the dashboard saved before is back beside the new one", setOf(first.id, second.id), shown.records.keys)
+        assertTrue(later.byId(first.id)!!.session.state.value is SessionState.SignedIn)
+        assertSame(second, later.active)
+        assertEquals(setOf(first.id, second.id), store.all.dashboards.map { it.id }.toSet())
+
+        // Signing in to the one saved before is that row again, not a second one.
+        store.unreadable = 1
+        val again = registry().also { it.restore() }
+        val same = again.signIn(a.address, a.username, a.password)
+        assertEquals(first.id, same.id)
+        assertEquals(2, store.all.dashboards.size)
+    }
+
+    @Test
+    fun whileTheSavedFileCannotBeReadNothingIsWrittenOverIt() = runBlocking {
+        val first = dashboards.signIn(a.address, a.username, a.password)
+        val saved = store.all
+        val writes = store.writes
+        store.unreadable = Int.MAX_VALUE
+        val later = registry().also { it.restore() }
+
+        // The new sign-in works for this run, and stays in memory.
+        val second = later.signIn(b.address, b.username, b.password)
+        assertSame(second, later.active)
+        later.rename(second.id, "Beta")
+        assertEquals("Beta", later.record(second.id)!!.name)
+        assertSame(saved, store.all)
+        assertEquals(writes, store.writes)
+
+        // Once the file can be read, the next change saves both.
+        store.unreadable = 0
+        later.setNotify(second.id, false)
+        assertEquals(setOf(first.id, second.id), store.all.dashboards.map { it.id }.toSet())
+        assertEquals("Beta", store.all.dashboards.first { it.id == second.id }.name)
+        assertEquals(setOf(first.id, second.id), (later.state.value as DashboardsState.Ready).list.map { it.id }.toSet())
+    }
+
+    @Test
     fun aFailedSignInKeepsNothing() = runBlocking {
         val failed = runCatching { dashboards.signIn(a.address, a.username, "wrong") }.exceptionOrNull()
         assertTrue(failed is HermesException.InvalidCredentials)
