@@ -27,5 +27,6 @@ class PreviewTextTest {
     @Test fun wordsThatLookLikeMarksStay() {
         assertEquals("snake_case and #1 and a > b and 5 - 3", plainPreview("snake_case and #1 and a > b and 5 - 3"))
         assertEquals("C# is fine", plainPreview("C# is fine"))
+        assertEquals("2*3 is 6 and a*b too", plainPreview("2*3 is **6** and a*b too"))
     }
 }

@@ -15,13 +15,16 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
-- On a tablet or wide window, the Bots tab can show two chats side by side: long-press a bot or a group chat and choose "Open beside the open chat".
+- On a tablet or wide window, a second chat opened beside the first no longer pushes the chat list away where the window is at least 1000 dp wide. A button at the top of the side rail hides and shows the list, and dragging the list's edge far enough folds it away.
+- With no chat chosen on a wide window, the pane beside the list is a new chat, ready to be written in.
+- On a tablet or wide window, the Bots tab opens a bot's chat or a group chat beside the list; with nothing open, the pane beside it starts a new group chat. Long-press a bot or a group chat and choose "Open beside the open chat" to have two side by side.
 - A notification channel of its own, "Needs your answer", for when the agent waits for you to allow a command or answer a question. In Android's Do Not Disturb settings you can let only these through, and they pop up on screen.
 - New project, from the chat list's menu or the + after the chips: a name, a folder on the Hermes host, and whether it is the default project. The same sheet edits a project or deletes it.
 - Default project, Hermes' own active project for the profile. Set it from the project menu, the project sheet, or Settings › Profile; every device sees the same one.
 
 ### Fixed
 
+- On a wide window, the gap between the list and the chat no longer shows as a black bar when Talaria is light and the phone is dark.
 - Chat list previews no longer show Markdown marks such as `#`, `**` or table pipes.
 - In tables of up to three columns, a column is kept wide enough for its longest word, so a time like 9:30–11:00 no longer breaks in the middle.
 

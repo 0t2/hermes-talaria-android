@@ -1,6 +1,9 @@
 package me.zerot2.talaria.ui.navigation
 
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -215,6 +218,8 @@ internal fun PlainChat(
     findQuery: String? = null,
     allowAutoRead: Boolean = true,
     onPaneFocused: () -> Unit = {},
+    /** Told once, when a new chat has its first message or reply. */
+    onStarted: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current.applicationContext
     val media = LocalMediaLoader.current
@@ -231,6 +236,11 @@ internal fun PlainChat(
     // What was shared to this chat, or came with a link: taken once, into the message field.
     LaunchedEffect(incoming) { incoming?.let(container.inbox::take)?.let(model::accept) }
     LaunchedEffect(sessionId) { sessionId?.let { ChatShortcuts.used(context, scope, it) } }
+    val started by rememberUpdatedState(onStarted)
+    LaunchedEffect(model) {
+        snapshotFlow { model.state.items.isNotEmpty() || model.state.running }.first { it }
+        started?.invoke()
+    }
     TranscriptScreen(dashboard = dash.id, speech = remember(dash, which, owner) { Speech(dash.dashboard, dash.session, dash.socketHttp, owner) }, viewModel = model, onBack = onBack, onOpenChat = onOpenChat, onOpenFolder = onOpenFolder, onAddKey = onAddKey, onOpenPinnedChat = onOpenPinnedChat, pinnedReply = pinnedReply, findQuery = findQuery,
         allowAutoRead = allowAutoRead, onPaneFocused = onPaneFocused)
 }

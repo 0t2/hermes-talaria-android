@@ -228,8 +228,12 @@ private fun BotsWorkspace(navController: NavHostController, container: AppContai
         list()
         return
     }
-    // Back closes the second chat first, then shows the pane's starting point again.
-    BackHandler(enabled = first != null || second != null) {
+    // Where no room can be made, the pane starts with the latest chat, once: what the user then closes stays closed.
+    val noForm = groups.capabilities != null && !(groups.supported && groups.canCreate)
+    var latestShown by rememberSaveable(dash.id) { mutableStateOf(false) }
+    // Back closes the second chat first, then shows the pane's starting point again. Without a form to go back
+    // to, back leaves the tab as it would on a phone.
+    BackHandler(enabled = second != null || (first != null && !noForm)) {
         if (second != null) second = null else show(null)
     }
     val stores = viewModel { PaneStores() }
@@ -278,12 +282,14 @@ private fun BotsWorkspace(navController: NavHostController, container: AppContai
         val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
         val minimum = (280.dp / available).coerceIn(0.15f, 0.40f)
         val edge = rememberSaveable { mutableFloatStateOf(0.34f) }
-        val left = if (beside != null) edge.floatValue.coerceIn(minimum, maxOf(minimum, 0.34f)) else edge.floatValue.coerceIn(minimum, 1f - minimum)
+        // Beside two chats the list is at most a third of the window, and its edge drags only that far.
+        val widest = if (beside != null) maxOf(minimum, 0.34f) else 1f - minimum
+        val left = edge.floatValue.coerceIn(minimum, widest)
         Row(Modifier.fillMaxSize()) {
             if (listShown) {
                 Box(Modifier.width(available * left).fillMaxHeight()) {
                     list()
-                    PaneBoundary(Modifier.align(Alignment.CenterEnd), left, minimum..(1f - minimum), direction, pixelWidth, edge)
+                    PaneBoundary(Modifier.align(Alignment.CenterEnd), left, minimum..widest, direction, pixelWidth, edge)
                 }
                 Spacer(Modifier.width(PANE_GAP))
             }
@@ -304,10 +310,11 @@ private fun BotsWorkspace(navController: NavHostController, container: AppContai
                     // Not known yet whether a room can be made: nothing, rather than a guess that the form then replaces.
                     groups.capabilities == null -> Unit
                     // No room can be made: the most recent chat, a room's or a bot's, rather than an empty pane.
-                    else -> {
+                    !latestShown -> {
                         val room = groups.rooms.firstOrNull()
                         val bot = model.state.bots.firstOrNull { it.chat != null }
                         LaunchedEffect(room?.id, bot?.profile) {
+                            if (room != null || bot != null) latestShown = true
                             when {
                                 room != null -> show(BotsPane("room", room.id, room.name))
                                 bot != null -> model.open(bot) { chat -> show(BotsPane("bot", chat, bot.title, bot.profile)) }

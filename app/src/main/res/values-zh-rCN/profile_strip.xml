@@ -1,5 +1,0 @@
-<resources>
-    <string name="profile_overview">配置文件总览</string>
-    <string name="profile_move_earlier">向前移动</string>
-    <string name="profile_move_later">向后移动</string>
-</resources>

@@ -1,5 +1,0 @@
-<resources>
-    <string name="profile_overview">Vue d’ensemble du profil</string>
-    <string name="profile_move_earlier">Avancer</string>
-    <string name="profile_move_later">Reculer</string>
-</resources>

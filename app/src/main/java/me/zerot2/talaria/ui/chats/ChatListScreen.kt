@@ -200,8 +200,6 @@ internal fun ChatListScreen(
     onDashboards: () -> Unit = {},
     onCombinedChats: (() -> Unit)? = null,
     onPinnedReplies: (() -> Unit)? = null,
-    /** Opens a chat of another bot than the one in use, under that bot's profile. */
-    onOpenOtherBot: ((id: String, title: String, profile: String) -> Unit)? = null,
     /** The bots to switch between from the list; null with only one. */
     bots: BotChoices? = null,
 ) {
@@ -231,7 +229,7 @@ internal fun ChatListScreen(
     // One set of actions for as long as nothing they lead to changes: a new set each time would redraw the whole list with it.
     val refreshProjects by rememberUpdatedState(onRefreshProjects)
     val chatGone by rememberUpdatedState(onChatGone)
-    val actions = remember(viewModel, onOpen, onOpenOtherBot, onOpenMatch, onSearchEarlier, onNewChat, onMove, onNewWindow, onOpenBeside, untitled) {
+    val actions = remember(viewModel, onOpen, onOpenMatch, onSearchEarlier, onNewChat, onMove, onNewWindow, onOpenBeside, untitled) {
         ChatListActions(
                 onRefresh = {
                     viewModel.refresh(byUser = true)
@@ -279,9 +277,7 @@ internal fun ChatListScreen(
         bots = bots,
         onOpenChat = { chat ->
             viewModel.opened(chat)
-            val owner = viewModel.state.owners[chat.id]
-            if (owner != null && onOpenOtherBot != null) onOpenOtherBot(chat.id, chatTitle(chat, untitled), owner)
-            else onOpen(chat.id, chatTitle(chat, untitled))
+            onOpen(chat.id, chatTitle(chat, untitled))
         },
     )
 }
@@ -721,8 +717,6 @@ private fun Chats(
             if (filter == null) state.chats else state.chats.filter { state.activity[it.id] == filter }
         }
         val aside = state.archived || state.platforms
-        // A portrait tells chats apart only once another bot's chats are among them.
-        val avatars = state.owners.isNotEmpty()
         // Worked out when the list changes, never while it scrolls.
         val waiting = remember(state.chats, state.activity, state.connections, aside, state.activityAvailable) {
             if (aside) emptyList()
@@ -772,7 +766,7 @@ private fun Chats(
             if (header != null) item(key = "projects", contentType = "projects") { header() }
             // What waits on the user: one card across the list, or several side by side in a row that scrolls sideways.
             if (waiting.isNotEmpty()) item(key = "needs-you", contentType = "needs-you") {
-                NeedsYou(waiting, state, actions, onOpenChat, avatars = avatars, trailing = homeActions)
+                NeedsYou(waiting, state, actions, onOpenChat, trailing = homeActions)
             }
             // With no heading to sit on (loading, empty, an error), search and the menu get a row of their own.
             if (homeActions != null && waiting.isEmpty() && (sections.isEmpty() || !state.loaded || rows.isEmpty())) item(key = "home-actions") {
@@ -830,16 +824,14 @@ private fun Chats(
                         val summary = listOfNotNull(activity, preview ?: chat.preview.takeIf(String::isNotBlank).takeUnless { pending })
                             .joinToString(" · ").takeIf(String::isNotEmpty)
                         Column {
-                            OwnedBy(state.owners[chat.id]) {
-                                SwipeableChatRow(
-                                    chat = chat, preview = summary, previewLoading = pending && activity == null, selected = chat.id == selectedId, archived = state.archived, swipes = swipes,
-                                    avatar = avatars, showPin = aside, running = running,
-                                    onOpen = { onOpenChat(chat) }, onMore = { onLongPress(chat) },
-                                    onPin = { actions.onPin(chat, !chat.pinned) }, onArchive = { actions.onArchive(chat, !state.archived) },
-                                )
-                            }
+                            SwipeableChatRow(
+                                chat = chat, preview = summary, previewLoading = pending && activity == null, selected = chat.id == selectedId, archived = state.archived, swipes = swipes,
+                                avatar = false, showPin = aside, running = running,
+                                onOpen = { onOpenChat(chat) }, onMore = { onLongPress(chat) },
+                                onPin = { actions.onPin(chat, !chat.pinned) }, onArchive = { actions.onArchive(chat, !state.archived) },
+                            )
                             if (appearance.hasRowDividers) {
-                                HorizontalDivider(Modifier.padding(start = if (avatars) 78.dp else 16.dp, end = 16.dp), thickness = .5.dp)
+                                HorizontalDivider(Modifier.padding(start = 16.dp, end = 16.dp), thickness = .5.dp)
                             }
                         }
                     }
@@ -1039,13 +1031,6 @@ private fun RunningDot() {
     )
 }
 
-/** A chat of another bot draws that bot's initial and colour rather than the portrait of the bot in use. */
-@Composable
-private fun OwnedBy(owner: String?, content: @Composable () -> Unit) {
-    if (owner == null) content()
-    else CompositionLocalProvider(LocalChatProfile provides owner, LocalChatAvatar provides null, content = content)
-}
-
 /** A section's heading, small and in the accent colour as on the Bots tab, with [action] at its end. */
 @Composable
 private fun ShelfHeading(text: String, action: (@Composable () -> Unit)? = null) {
@@ -1080,21 +1065,21 @@ private fun daySections(rows: List<SessionRow>): List<Pair<Int, List<SessionRow>
  * in a row that scrolls sideways, so however many there are they take one card's height.
  */
 @Composable
-private fun NeedsYou(chats: List<SessionRow>, state: ChatListState, actions: ChatListActions, onOpen: (SessionRow) -> Unit, avatars: Boolean,
+private fun NeedsYou(chats: List<SessionRow>, state: ChatListState, actions: ChatListActions, onOpen: (SessionRow) -> Unit,
     trailing: (@Composable () -> Unit)? = null) {
     ShelfHeading(stringResource(R.string.chats_needs_you) + " · " + chats.size, trailing)
     Spacer(Modifier.height(Spacing.small))
     if (chats.size == 1) {
-        NeedsYouCard(chats.single(), state, actions, onOpen, avatars, Modifier.fillMaxWidth().padding(horizontal = Spacing.large))
+        NeedsYouCard(chats.single(), state, actions, onOpen, Modifier.fillMaxWidth().padding(horizontal = Spacing.large))
     } else {
         LazyRow(contentPadding = PaddingValues(horizontal = Spacing.large), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(chats, key = { it.id }) { chat -> NeedsYouCard(chat, state, actions, onOpen, avatars, Modifier.width(300.dp)) }
+            items(chats, key = { it.id }) { chat -> NeedsYouCard(chat, state, actions, onOpen, Modifier.width(300.dp)) }
         }
     }
 }
 
 @Composable
-private fun NeedsYouCard(chat: SessionRow, state: ChatListState, actions: ChatListActions, onOpen: (SessionRow) -> Unit, avatars: Boolean, modifier: Modifier) {
+private fun NeedsYouCard(chat: SessionRow, state: ChatListState, actions: ChatListActions, onOpen: (SessionRow) -> Unit, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val look = LocalAppearance.current.look
     val shape = look?.shapes?.large ?: RoundedCornerShape(20.dp)
@@ -1114,7 +1099,6 @@ private fun NeedsYouCard(chat: SessionRow, state: ChatListState, actions: ChatLi
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (avatars) OwnedBy(state.owners[chat.id]) { ChatAvatar(Modifier.size(18.dp)) }
                 Spacer(Modifier.size(8.dp).background(if (approval || connection != null) colors.error else colors.primary, CircleShape))
                 val kind = when {
                     approval || connection == null -> stringResource((state.activity[chat.id] ?: ChatActivity.Waiting).label())

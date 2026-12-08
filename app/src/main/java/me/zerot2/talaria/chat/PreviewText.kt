@@ -16,7 +16,8 @@ private val HEADING = Regex("""(^|\s)#{1,6}(?=\s|$)""")
 private val QUOTE = Regex("""^>+(?=\s)""")
 private val RULE = Regex("""(^|\s)(?:-{3,}|\*{3,}|_{3,})(?=\s|$)""")
 private val BULLET = Regex("""(^|\s)[*+](?=\s)""")
-private val EMPHASIS = Regex("""\*+|~~|`+|(?<![\p{L}\p{N}])__+|__+(?![\p{L}\p{N}])""")
+// Asterisks between letters or digits are words, as in 2*3, not emphasis.
+private val EMPHASIS = Regex("""(?<![\p{L}\p{N}])\*+|\*+(?![\p{L}\p{N}])|~~|`+|(?<![\p{L}\p{N}])__+|__+(?![\p{L}\p{N}])""")
 private val CELLS = Regex("""\s*\|[\s|]*""")
 private val SPACES = Regex("""\s+""")
 

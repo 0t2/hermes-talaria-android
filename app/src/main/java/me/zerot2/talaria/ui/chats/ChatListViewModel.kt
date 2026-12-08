@@ -67,14 +67,9 @@ data class ChatListState(
     val activityAvailable: Boolean = false,
     val activityFilter: ChatActivity? = null,
     val activity: Map<String, ChatActivity> = emptyMap(),
-    /** The profile of each chat that belongs to another bot than the one in use; absent for the bot in use. */
-    val owners: Map<String, String> = emptyMap(),
     /** Chats that asked for a connection the user left unanswered, as their chat recorded it. */
     val connections: Map<String, PendingConnection> = emptyMap(),
 )
-
-/** Another bot's chats, listed together with those of the bot in use. */
-internal class ProfileChats(val profile: String, val api: ChatApi, val scope: String = "")
 
 /**
  * @param cache where the last list is kept between launches, with [scope] naming whose list it is
@@ -86,8 +81,6 @@ internal class ChatListViewModel(
     private val seen: SeenStore? = null,
     /** Reads which of the given chats are running or waiting; the profile is null for the bot in use. */
     private val activeSessions: (suspend (String?, List<SessionRow>, Int) -> List<ActiveChatSession>)? = null,
-    /** The other bots whose chats the list also shows; null shows only those of the bot in use. */
-    private val otherBots: (suspend () -> List<ProfileChats>)? = null,
     /** Called with the list each time it was read afresh: what is shown outside the app follows it. */
     private val onListed: (List<SessionRow>) -> Unit = {},
     /** Opens a connection to the gateway to hear its change events; null leaves the list to polling alone. */
@@ -103,12 +96,6 @@ internal class ChatListViewModel(
     private var search: Job? = null
     private var nextOffset = 0
     private var total = 0
-    private var others: List<ProfileChats> = emptyList()
-    /** For each other bot, where its next page starts; a bot whose chats are all read is absent. */
-    private var otherOffsets: Map<String, Int> = emptyMap()
-
-    private fun apiFor(chat: SessionRow): ChatApi =
-        state.owners[chat.id]?.let { owner -> others.firstOrNull { it.profile == owner }?.api } ?: api
     /** [failed]: the read did not succeed; the list's own preview stands in, and the next look tries again. */
     private data class PreviewRead(val lastActive: Double?, val messageCount: Int, val value: VisibleChatPreview?, val failed: Boolean = false) {
         fun matches(chat: SessionRow) = lastActive == chat.lastActive && messageCount == chat.messageCount
@@ -132,7 +119,7 @@ internal class ChatListViewModel(
         if (previews[chat.id]?.let { it.matches(chat) && !it.failed } == true) return
         previewLimit.withPermit {
             val read = try {
-                PreviewRead(chat.lastActive, chat.messageCount, apiFor(chat).latestPreview(chat.id))
+                PreviewRead(chat.lastActive, chat.messageCount, api.latestPreview(chat.id))
             } catch (_: HermesException) {
                 PreviewRead(chat.lastActive, chat.messageCount, null, failed = true)
             }
@@ -208,21 +195,8 @@ internal class ChatListViewModel(
         val reader = activeSessions ?: return
         if (state.archived || state.platforms) return
         val chats = state.chats
-        val owners = state.owners
         val rows = try {
-            val mine = reader(null, chats.filter { it.id !in owners }, approvalStart)
-            val theirs = others.flatMap { bot ->
-                val rows = chats.filter { owners[it.id] == bot.profile }
-                if (rows.isEmpty()) emptyList() else try {
-                    reader(bot.profile, rows, approvalStart)
-                } catch (_: HermesException) {
-                    emptyList()
-                } catch (_: RpcException) {
-                    emptyList()
-                }
-            }
-            approvalStart += APPROVAL_CHECK_BATCH
-            mine + theirs
+            reader(null, chats, approvalStart).also { approvalStart += APPROVAL_CHECK_BATCH }
         } catch (_: HermesException) {
             null
         } catch (_: RpcException) {
@@ -235,13 +209,11 @@ internal class ChatListViewModel(
         state = state.copy(activityAvailable = rows != null, activity = activityById(state.chats), connections = connections())
     }
 
-    /** The unanswered connection cards that the chats of every bot listed recorded. */
+    /** The unanswered connection cards that the chats listed recorded. */
     private suspend fun connections(): Map<String, PendingConnection> {
         val cache = cache ?: return emptyMap()
         val ids = state.chats.mapTo(HashSet()) { it.id }
-        return (listOf(scope) + others.map { it.scope }.filter(String::isNotEmpty)).distinct()
-            .flatMap { PendingConnectionStore.read(cache, it).entries }
-            .filter { it.key in ids }.associate { it.key to it.value }
+        return PendingConnectionStore.read(cache, scope).filterKeys { it in ids }
     }
 
     private fun activityById(chats: List<SessionRow>) =
@@ -281,9 +253,8 @@ internal class ChatListViewModel(
                     // The user is looking at these: the background check need not announce them.
                     seen?.sawList(scope, mine)
                 }
-                val (theirs, owners) = if (!archived && !platforms) otherFirstPages() else emptyList<SessionRow>() to emptyMap()
-                val chats = merged(mine + theirs)
-                state.copy(chats = chats, owners = owners, error = null, sources = sourcesWith(chats, platforms, source), activity = activityById(chats))
+                val chats = mine
+                state.copy(chats = chats, error = null, sources = sourcesWith(chats, platforms, source), activity = activityById(chats))
             } catch (e: HermesException) {
                 state.copy(error = e)
             } catch (e: ChatStoreUnavailable) {
@@ -294,20 +265,19 @@ internal class ChatListViewModel(
 
     /** Reads the next page, if there is one. Called as the list nears its end. */
     fun loadMore() {
-        if (job?.isActive == true || !state.loaded || (nextOffset >= total && otherOffsets.isEmpty())) return
+        if (job?.isActive == true || !state.loaded || nextOffset >= total) return
         state = state.copy(loadingMore = true)
         val archived = state.archived
         val platforms = state.platforms
         val source = state.source
         job = viewModelScope.launch {
             state = try {
-                val page = if (nextOffset < total) listed(nextOffset, archived, platforms, source).also {
+                val page = listed(nextOffset, archived, platforms, source).also {
                     nextOffset += ChatApi.SESSION_PAGE_SIZE
                     total = it.total
-                }.sessions else emptyList()
-                val (theirs, owners) = if (!archived && !platforms) otherNextPages() else emptyList<SessionRow>() to emptyMap()
-                val chats = merged(state.chats + page + theirs)
-                state.copy(chats = chats, owners = state.owners + owners, error = null, sources = sourcesWith(page, platforms, source), activity = activityById(chats))
+                }.sessions
+                val chats = arrange(state.chats + page)
+                state.copy(chats = chats, error = null, sources = sourcesWith(page, platforms, source), activity = activityById(chats))
             } catch (e: HermesException) {
                 state.copy(error = e)
             } catch (e: ChatStoreUnavailable) {
@@ -375,20 +345,20 @@ internal class ChatListViewModel(
         }
     }
 
-    fun rename(chat: SessionRow, title: String) = change { apiFor(chat).rename(chat.id, title.trim()) }
+    fun rename(chat: SessionRow, title: String) = change { api.rename(chat.id, title.trim()) }
 
-    fun setPinned(chat: SessionRow, pinned: Boolean) = change { apiFor(chat).setPinned(chat.id, pinned) }
+    fun setPinned(chat: SessionRow, pinned: Boolean) = change { api.setPinned(chat.id, pinned) }
 
-    fun setArchived(chat: SessionRow, archived: Boolean) = change { apiFor(chat).setArchived(chat.id, archived) }
+    fun setArchived(chat: SessionRow, archived: Boolean) = change { api.setArchived(chat.id, archived) }
 
-    fun delete(chat: SessionRow) = change { apiFor(chat).delete(chat.id) }
+    fun delete(chat: SessionRow) = change { api.delete(chat.id) }
 
     /** Opening an unread chat marks it read. A failure only leaves the mark in place. */
     fun opened(chat: SessionRow) {
         if (!chat.unread) return
         viewModelScope.launch {
             try {
-                apiFor(chat).markRead(chat.id)
+                api.markRead(chat.id)
             } catch (_: HermesException) {
             }
         }
@@ -413,54 +383,6 @@ internal class ChatListViewModel(
 
     /** Pinned chats repeat on every page, so duplicates are dropped; pinned ones go first. */
     private fun arrange(rows: List<SessionRow>): List<SessionRow> = arranged(rows)
-
-    /** The chats of every bot in one list: most recently active first, pinned ones before the rest. */
-    private fun merged(rows: List<SessionRow>): List<SessionRow> =
-        if (others.isEmpty()) arrange(rows) else arrange(rows.sortedByDescending { it.lastActive ?: it.startedAt })
-
-    /**
-     * The first page of each other bot. A bot that cannot be read is left out of this read rather than
-     * failing the list: the chats of the bot in use come first.
-     */
-    private suspend fun otherFirstPages(): Pair<List<SessionRow>, Map<String, String>> {
-        val reader = otherBots ?: return emptyList<SessionRow>() to emptyMap()
-        others = try {
-            reader()
-        } catch (_: HermesException) {
-            others
-        }
-        otherOffsets = others.associate { it.profile to 0 }
-        return otherNextPages()
-    }
-
-    private suspend fun otherNextPages(): Pair<List<SessionRow>, Map<String, String>> = coroutineScope {
-        val pages = others.filter { it.profile in otherOffsets }.map { bot ->
-            async {
-                val offset = otherOffsets.getValue(bot.profile)
-                bot to try {
-                    bot.api.listed(offset, archived = false, sources = ChatSources.OWN_QUERY)
-                } catch (_: HermesException) {
-                    null
-                } catch (_: ChatStoreUnavailable) {
-                    null
-                }
-            }
-        }.awaitAll()
-        val next = otherOffsets.toMutableMap()
-        val rows = mutableListOf<SessionRow>()
-        val owners = mutableMapOf<String, String>()
-        for ((bot, page) in pages) {
-            if (page == null) continue
-            val offset = next.getValue(bot.profile) + ChatApi.SESSION_PAGE_SIZE
-            if (offset < page.total) next[bot.profile] = offset else next.remove(bot.profile)
-            for (row in page.sessions) {
-                rows += row
-                owners[row.id] = bot.profile
-            }
-        }
-        otherOffsets = next
-        rows to owners
-    }
 
     private companion object {
         const val MIN_QUERY_LENGTH = 2

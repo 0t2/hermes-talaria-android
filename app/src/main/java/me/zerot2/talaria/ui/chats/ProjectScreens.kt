@@ -144,7 +144,7 @@ internal fun ProjectChips(filter: ProjectFilter, trailing: (@Composable () -> Un
                     before += width + Spacing.small
                 }
             }
-            for (project in filter.chips) {
+            for (project in filter.chips) key(project.id) {
                 var menu by remember { mutableStateOf(false) }
                 val isDefault = project.id == filter.defaultId
                 Box {

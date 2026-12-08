@@ -262,16 +262,26 @@ internal fun ChatWorkspace(
     // Where "Start in" moved the new chat, if it did; else it follows the chosen or default project.
     var draftMoved by rememberSaveable(dash.id, profile) { mutableStateOf(false) }
     var draftMovedTo by rememberSaveable(dash.id, profile) { mutableStateOf<String?>(null) }
-    val draftFolder = if (draftMoved) draftMovedTo else projects.newChatFolder
+    // Once its first message is on its way the new chat keeps its folder: a chip chosen or a default project
+    // read afterwards must not swap the conversation for an empty one.
+    var draftStarted by rememberSaveable(dash.id, profile) { mutableStateOf(false) }
+    var draftStartedIn by rememberSaveable(dash.id, profile) { mutableStateOf<String?>(null) }
+    val draftFolder = when {
+        draftStarted -> draftStartedIn
+        draftMoved -> draftMovedTo
+        else -> projects.newChatFolder
+    }
     val draft = ChatPane(null, "", profile, fresh = "draft:$draftId:${draftFolder.orEmpty()}", cwd = draftFolder)
     LaunchedEffect(shown?.key) {
         if (shown != null) {
             draftId = UUID.randomUUID().toString()
             draftMoved = false
+            draftStarted = false
         }
     }
-    // Choosing a chip is choosing where the next chat starts, over what "Start in" said before.
-    var draftChip by rememberSaveable(dash.id, profile) { mutableStateOf(projects.selectedId) }
+    // Choosing a chip is choosing where the next chat starts, over what "Start in" said before. Not saved: after
+    // the process is restored, the chip is not, and a "Start in" restored with the draft must stay.
+    var draftChip by remember(dash.id, profile) { mutableStateOf(projects.selectedId) }
     LaunchedEffect(projects.selectedId) {
         if (draftChip != projects.selectedId) {
             draftChip = projects.selectedId
@@ -287,8 +297,9 @@ internal fun ChatWorkspace(
             return
         }
         val moved = pane.copy(fresh = UUID.randomUUID().toString(), cwd = cwd)
+        val second = beside
         scope.launch {
-            if (pane.key == beside?.key) {
+            if (pane.key == second?.key) {
                 navigator.navigateBack(BackNavigationBehavior.PopLatest)
                 navigator.navigateTo(ListDetailPaneScaffoldRole.Extra, moved)
             } else {
@@ -296,6 +307,8 @@ internal fun ChatWorkspace(
                     if (!navigator.navigateBack(BackNavigationBehavior.PopLatest)) break
                 }
                 navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, moved)
+                // The chat beside it stays where it was.
+                if (second != null) navigator.navigateTo(ListDetailPaneScaffoldRole.Extra, second)
             }
         }
     }
@@ -305,7 +318,7 @@ internal fun ChatWorkspace(
     LaunchedEffect(picked) {
         val folder = picked ?: return@LaunchedEffect
         results[START_FOLDER] = null
-        val asking = listOfNotNull(draft.takeIf { shown == null }, shown, beside).firstOrNull { it.key == pickingFor }
+        val asking = if (pickingFor == DRAFT && shown == null) draft else listOfNotNull(shown, beside).firstOrNull { it.key == pickingFor }
         pickingFor = null
         if (asking != null && folder != asking.cwd) startPaneIn(asking, folder)
     }
@@ -326,7 +339,7 @@ internal fun ChatWorkspace(
             // A new chat of the bot in use: until its first message, where it starts can be changed.
             val start = if (pane.sessionId == null && pane.owner == profile) {
                 newChatStart(dash, profile, projects, pane.cwd, pane.key, onStart = { startPaneIn(pane, it) }) {
-                    pickingFor = pane.key
+                    pickingFor = if (pane.key == draft.key) DRAFT else pane.key
                     navController.navigate(WorkspaceRoute(profile.ifEmpty { null }, pane.cwd, pick = true))
                 }
             } else null
@@ -343,6 +356,10 @@ internal fun ChatWorkspace(
                     onOpenPinnedChat = openPinned,
                     allowAutoRead = focusedPane == pane.key,
                     onPaneFocused = { focusedPane = pane.key },
+                    onStarted = if (pane.key == draft.key) ({
+                        draftStarted = true
+                        draftStartedIn = pane.cwd
+                    }) else null,
                 )
             }
         }
@@ -404,7 +421,6 @@ internal fun ChatWorkspace(
                             navController.navigate(TranscriptRoute(id, title, findQuery = query))
                         },
                         onOpen = onOpenChat,
-                        onOpenOtherBot = { id, title, bot -> navController.navigate(TranscriptRoute(id, title, profile = bot)) },
                         onMove = { onMove(it.id) },
                         onPinnedReplies = { showPins = true },
                         // In a project the new chat works in its folder; on every chat, in the default project's.
@@ -559,3 +575,6 @@ internal val PANE_GAP = 8.dp
 
 /** How far past its narrowest width, as a share of it, the list is dragged before it folds away. */
 private const val COLLAPSE_AT = 0.6f
+
+/** Marks the new chat beside the list as the one that asked for a folder: its key changes with its folder. */
+private const val DRAFT = "draft"
