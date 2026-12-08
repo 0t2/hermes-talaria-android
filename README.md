@@ -102,9 +102,56 @@ The APKs on GitHub and the app on Google Play are signed with the same key, so y
 
 ## Getting started
 
+**TL;DR:** start the dashboard on your Hermes host, type its address into Talaria, sign in. Or give [the prompt below](#let-your-hermes-set-it-up) to your Hermes: it works out which address your phone can reach and hands you a link to tap.
+
 1. On your Hermes host, start the dashboard: `hermes dashboard` (port 9119 by default). Set up your profiles, models and provider accounts there first.
 2. In Talaria, enter the dashboard's address, such as `http://100.64.0.1:9119` on a tailnet, and sign in.
 3. Not sure of the address? "Need help connecting?" in the app writes a prompt to give Hermes, which can then hand you a `talaria://connect` link or QR code.
+
+### Real-time notifications (optional)
+
+**TL;DR:** Talaria notifies you without any setup, a few minutes late. For notifications within seconds, install the [Talaria Notify](https://github.com/0t2/hermes-talaria-notify) plugin on Hermes and the [ntfy](https://ntfy.sh) app on the phone, then turn on Settings, Notifications, Real-time notifications.
+
+No Google service is involved. The push goes through the public `ntfy.sh`, or through an ntfy server of your own, such as one inside your tailnet. The plugin's README has both, with a worked example and a prompt for your Hermes.
+
+### Let your Hermes set it up
+
+**TL;DR:** paste this into a chat with your Hermes, in the dashboard or a terminal. It checks your setup, recommends how your phone should reach it, and gives you a link that opens Talaria with the address filled in.
+
+```text
+Help me connect the Talaria Android app to this Hermes. Read the README at
+https://github.com/0t2/hermes-talaria-android first ("Getting started"), then work
+through the steps below. Ask me before anything that changes this machine outside Hermes.
+
+1. Check, and tell me what you found:
+   - your Hermes version, and whether you run on the host or inside a Docker container;
+   - whether the dashboard is running, on which address and port (9119 by default),
+     and whether a sign-in is set up for it;
+   - whether the gateway's Webapp is on (`webapp.enabled`) and on which port. The
+     inbox of scheduled reports is served there, not by the dashboard;
+   - this machine's addresses: on the local network, on a tailnet (`tailscale status`),
+     and behind a reverse proxy with HTTPS if one runs here.
+
+2. Recommend how my phone should reach Hermes, in two or three sentences that name
+   what you found in step 1, and wait for my answer:
+   - Tailscale: the machine's tailnet address. Recommend it when this machine is on a
+     tailnet; ask whether my phone is on the same one. It works away from home.
+   - The same Wi-Fi: the machine's local address. Recommend it when there is no
+     Tailscale and I only use the app at home. It is plain http.
+   - HTTPS on a domain of my own: recommend it when a reverse proxy with a certificate
+     already runs here.
+   Never suggest opening the port to the internet without sign-in and HTTPS.
+
+3. Once I have chosen, make sure the address answers from this machine, then give me:
+   - the address to type into Talaria;
+   - the same as a link I can tap on the phone:
+     talaria://connect?url=<the address, URL-encoded>&username=<my user name>
+     Never put a password in the link.
+
+4. Tell me that Talaria notifies me a few minutes late without any further setup, and
+   ask whether I want notifications within seconds. If I do, follow the prompt in the
+   README at https://github.com/0t2/hermes-talaria-notify.
+```
 
 ### Where new chats start
 
