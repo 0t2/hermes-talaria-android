@@ -25,7 +25,7 @@ import org.junit.Test
 class PushMessagesTest {
     // Made up for the test: a key of 32 bytes and a pairing id, as Hermes answers a pairing with.
     private val key = ByteArray(32) { (it * 7 + 3).toByte() }
-    private val pairing = PushPairing(installId = "a1b2c3d4e5f6", previewKey = Base64.getEncoder().encodeToString(key), relayUrl = "http://127.0.0.1:8377/t/x")
+    private val pairing = PushPairing(installId = "a1b2c3d4e5f6", previewKey = Base64.getEncoder().encodeToString(key), relayUrl = "http://127.0.0.1:8377/p/default")
 
     /** A notification as the connector plugin seals it: the words inside, the kind and the session outside. */
     private fun sealed(
@@ -68,32 +68,6 @@ class PushMessagesTest {
                 }
             }
         }.toString().encodeToByteArray()
-    }
-
-    @Test
-    fun theTargetIsUnpaddedBase64UrlOfTheEndpointAndItsKeys() {
-        val target = pushTarget("https://ntfy.sh/upAbc123?up=1", "BPublicKey-_", "AuthSecret_-")
-        assertFalse("no padding, and nothing a path cannot hold", target.contains('=') || target.contains('+') || target.contains('/'))
-        val read = Json.decodeFromString<JsonObject>(Base64.getUrlDecoder().decode(target).decodeToString())
-        assertEquals(setOf("v", "e", "p", "a"), read.keys)
-        assertEquals(1, read.getValue("v").jsonPrimitive.int)
-        assertEquals("https://ntfy.sh/upAbc123?up=1", read.getValue("e").jsonPrimitive.content)
-        assertEquals("BPublicKey-_", read.getValue("p").jsonPrimitive.content)
-        assertEquals("AuthSecret_-", read.getValue("a").jsonPrimitive.content)
-    }
-
-    @Test
-    fun theRelayAddressCarriesTheTargetAndIsOneHermesAccepts() {
-        assertEquals("http://127.0.0.1:8377/t/abc", relayUrl("http://127.0.0.1:8377", "abc"))
-        assertEquals("http://127.0.0.1:8377/t/abc", relayUrl(" http://127.0.0.1:8377/ ", "abc"))
-        assertEquals("https://relay.example.org/push/t/abc", relayUrl("https://relay.example.org/push", "abc"))
-        assertEquals("http://localhost:8377/t/abc", relayUrl("http://localhost:8377", "abc"))
-        // Hermes takes plain HTTP on its own host only.
-        assertNull(relayUrl("http://192.168.1.20:8377", "abc"))
-        assertNull(relayUrl("http://relay.example.org", "abc"))
-        assertNull(relayUrl("https://user:secret@relay.example.org", "abc"))
-        assertNull(relayUrl("https://relay.example.org/?x=1", "abc"))
-        assertNull(relayUrl("not an address", "abc"))
     }
 
     @Test

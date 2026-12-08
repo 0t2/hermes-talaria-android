@@ -10,59 +10,19 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import me.zerot2.talaria.net.HermesJson
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-
-/** Where the relay listens on the Hermes host unless the user says otherwise. */
-const val DEFAULT_RELAY = "http://127.0.0.1:8377"
-
-/**
- * Where the relay is to send what Hermes hands it, as it travels in the relay address the app
- * pairs with: this phone's push endpoint and the two Web Push keys of its registration.
- *
- * @param p256dh the registration's public key, unpadded base64url
- * @param auth the registration's auth secret, unpadded base64url
- * @return unpadded base64url of `{"v":1,"e":…,"p":…,"a":…}`
- */
-fun pushTarget(endpoint: String, p256dh: String, auth: String): String =
-    Base64.getUrlEncoder().withoutPadding().encodeToString(
-        buildJsonObject {
-            put("v", 1)
-            put("e", endpoint)
-            put("p", p256dh)
-            put("a", auth)
-        }.toString().encodeToByteArray(),
-    )
-
-/**
- * The address Hermes is given for the relay at [relay], carrying [target].
- *
- * @return null when Hermes would refuse [relay]: it takes `https://`, or `http://` on the host itself
- */
-fun relayUrl(relay: String, target: String): String? {
-    val base = relay.trim().trimEnd('/').toHttpUrlOrNull() ?: return null
-    if (base.query != null || base.fragment != null || base.username.isNotEmpty() || base.password.isNotEmpty()) return null
-    if (!base.isHttps && base.host !in LOOPBACK) return null
-    return base.newBuilder().addPathSegment("t").addPathSegment(target).build().toString()
-}
-
-/** Whether Hermes would take [relay] as the relay's address. */
-fun isUsableRelay(relay: String): Boolean = relayUrl(relay, "x") != null
-
-private val LOOPBACK = setOf("127.0.0.1", "localhost", "::1")
 
 /**
  * What one pairing of a profile left on the phone.
  *
- * @param installId names the pairing; part of what a preview is sealed with
+ * @param installId names the profile's pairing; part of what a preview is sealed with
  * @param previewKey opens the previews Hermes seals, base64
- * @param relayUrl the relay address the profile was paired with: another one means the endpoint changed since
+ * @param relayUrl the relay on the Hermes host the profile was paired with
+ * @param registration marks what the phone was registered with for the profile ([PushPairer.mark]): another mark means the endpoint changed since
  */
 @Serializable
-data class PushPairing(val installId: String, val previewKey: String, val relayUrl: String) {
-    // The key and the address (which holds the endpoint) must never reach a log through string formatting.
+data class PushPairing(val installId: String, val previewKey: String, val relayUrl: String, val registration: String = "") {
+    // The key must never reach a log through string formatting.
     override fun toString(): String = "PushPairing(installId=${installId.take(8)}…)"
 }
 

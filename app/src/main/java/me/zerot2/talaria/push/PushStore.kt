@@ -26,11 +26,23 @@ enum class PushProblem {
     /** Hermes has no mobile connector plugin (it comes with Hermes 0.23.6). */
     PluginMissing,
 
+    /** The Talaria Notify plugin is not installed on Hermes. */
+    NotifyMissing,
+
+    /** Talaria Notify is older than this app can talk to. */
+    NotifyOutdated,
+
+    /** Talaria Notify is newer than this app can talk to. */
+    AppOutdated,
+
+    /** Talaria Notify is installed and its relay does not run: nothing is sent on until the gateway runs. */
+    RelayDown,
+
+    /** The distributor's endpoint is not `https://`, and Talaria Notify was not told to send to such. */
+    InsecureEndpoint,
+
     /** The dashboard could not be reached, or refused. */
     Unreachable,
-
-    /** Hermes takes only `https://`, or `http://` on its own host, for the relay. */
-    RelayAddress,
 
     /** Hermes refused to pair one profile or more. */
     PairingFailed,
@@ -39,7 +51,7 @@ enum class PushProblem {
 /**
  * Real-time notifications for one dashboard, as kept on the phone.
  *
- * @param relay the relay's address as the Hermes host reaches it
+ * @param device names this installation to the dashboard's Hermes; made once, and kept while the feature is off
  * @param endpoint where the distributor takes messages for this dashboard; null until it has said
  * @param pairings by Hermes profile, what pairing it left here
  * @param elsewhere profiles whose pairing was found replaced by another device's: left alone until the user says otherwise
@@ -47,7 +59,7 @@ enum class PushProblem {
 @Serializable
 data class PushSetup(
     val enabled: Boolean = false,
-    val relay: String = DEFAULT_RELAY,
+    val device: String = "",
     val endpoint: String? = null,
     val p256dh: String? = null,
     val auth: String? = null,
