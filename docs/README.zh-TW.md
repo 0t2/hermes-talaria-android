@@ -39,16 +39,16 @@
 > Talaria 是非官方用戶端，並非由 Nous Research 開發、背書或提供支援。
 
 <p align="center">
-  <img src="images/screenshots/chats.png" width="24%" alt="Chat list with a pinned chat and an unread one">
-  <img src="images/screenshots/chat.png" width="24%" alt="A reply with a table">
-  <img src="images/screenshots/whiteboard.png" width="24%" alt="An HTML page the agent made, previewed in the chat">
-  <img src="images/screenshots/group.png" width="24%" alt="A group chat with three bots">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="images/screenshots/chats-dark.png"><img src="images/screenshots/chats.png" width="24%" alt="Chat list with a pinned chat and an unread one"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="images/screenshots/chat-dark.png"><img src="images/screenshots/chat.png" width="24%" alt="A reply with a table"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="images/screenshots/whiteboard-dark.png"><img src="images/screenshots/whiteboard.png" width="24%" alt="An HTML page the agent made, previewed in the chat"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="images/screenshots/group-dark.png"><img src="images/screenshots/group.png" width="24%" alt="A group chat with three bots"></picture>
 </p>
 <p align="center">
-  <img src="images/screenshots/bots.png" width="24%" alt="The Bots tab">
-  <img src="images/screenshots/board.png" width="24%" alt="A Kanban board">
-  <img src="images/screenshots/icons.png" width="24%" alt="Pictures from the agent as an album">
-  <img src="images/screenshots/dark.png" width="24%" alt="A chat in the dark theme">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="images/screenshots/bots-dark.png"><img src="images/screenshots/bots.png" width="24%" alt="The Bots tab"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="images/screenshots/board-dark.png"><img src="images/screenshots/board.png" width="24%" alt="A Kanban board"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="images/screenshots/icons-dark.png"><img src="images/screenshots/icons.png" width="24%" alt="Pictures from the agent as an album"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="images/screenshots/checkout-dark.png"><img src="images/screenshots/checkout.png" width="24%" alt="A bug report the agent wrote from a screenshot"></picture>
 </p>
 
 ## 功能

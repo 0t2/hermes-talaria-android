@@ -39,16 +39,16 @@ No extra server: it signs in to the dashboard you already run.
 > Talaria is an unofficial client. It is not made, endorsed or supported by Nous Research.
 
 <p align="center">
-  <img src="docs/images/screenshots/chats.png" width="24%" alt="Chat list with a pinned chat and an unread one">
-  <img src="docs/images/screenshots/chat.png" width="24%" alt="A reply with a table">
-  <img src="docs/images/screenshots/whiteboard.png" width="24%" alt="An HTML page the agent made, previewed in the chat">
-  <img src="docs/images/screenshots/group.png" width="24%" alt="A group chat with three bots">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/chats-dark.png"><img src="docs/images/screenshots/chats.png" width="24%" alt="Chat list with a pinned chat and an unread one"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/chat-dark.png"><img src="docs/images/screenshots/chat.png" width="24%" alt="A reply with a table"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/whiteboard-dark.png"><img src="docs/images/screenshots/whiteboard.png" width="24%" alt="An HTML page the agent made, previewed in the chat"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/group-dark.png"><img src="docs/images/screenshots/group.png" width="24%" alt="A group chat with three bots"></picture>
 </p>
 <p align="center">
-  <img src="docs/images/screenshots/bots.png" width="24%" alt="The Bots tab">
-  <img src="docs/images/screenshots/board.png" width="24%" alt="A Kanban board">
-  <img src="docs/images/screenshots/icons.png" width="24%" alt="Pictures from the agent as an album">
-  <img src="docs/images/screenshots/dark.png" width="24%" alt="A chat in the dark theme">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/bots-dark.png"><img src="docs/images/screenshots/bots.png" width="24%" alt="The Bots tab"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/board-dark.png"><img src="docs/images/screenshots/board.png" width="24%" alt="A Kanban board"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/icons-dark.png"><img src="docs/images/screenshots/icons.png" width="24%" alt="Pictures from the agent as an album"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/checkout-dark.png"><img src="docs/images/screenshots/checkout.png" width="24%" alt="A bug report the agent wrote from a screenshot"></picture>
 </p>
 
 ## Features
