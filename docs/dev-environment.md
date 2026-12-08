@@ -10,12 +10,22 @@ It is separate from any real `~/.hermes`: its data lives in `.dev/hermes-data/` 
 | Container | `hermes-android-dev` (image `nousresearch/hermes-agent:latest`, v0.23.5 when created) |
 | Dashboard from the Mac | `http://127.0.0.1:9119` (bound to loopback only) |
 | Dashboard from the Android emulator | `http://10.0.2.2:9119` |
-| Sign-in | username and password are in `.dev/hermes.env` (`HERMES_DASHBOARD_BASIC_AUTH_*`) |
+| Sign-in | username and password are in `.dev/test-login.env` (`HERMES_DASHBOARD_BASIC_AUTH_USERNAME`, `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD`); see below |
 | Approvals | `approvals.mode: manual`, so flagged commands ask the client (the live tests rely on it) |
 | Profiles | `default` and `work` (a clone, for testing profile switching); `alice` and `bob` (clones of `default` with a terse SOUL.md that prefixes each reply `[alice]` / `[bob]`, for bot-mode and group chat tests). A new profile reads keys only from its own `.env`: copy `GLM_API_KEY` into `/opt/data/profiles/<name>/.env` or its turns fail |
 | Model | provider `zai`, model `glm-5.3-flash`, `agent.reasoning_effort: low` (this model rejects `medium`); key in `.dev/hermes.env` as `GLM_API_KEY` |
 
-`.dev/hermes.env` is mode 600 and gitignored. Never commit it.
+Two env files, both gitignored and readable by their owner only. Never commit either, and never print their values.
+
+| File | Holds | Read by |
+|---|---|---|
+| `.dev/hermes.env` | `GLM_API_KEY`, the model key | the container, when it is created |
+| `.dev/test-login.env` | `HERMES_DASHBOARD`, `HERMES_DASHBOARD_BASIC_AUTH_USERNAME`, `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD`, `HERMES_DASHBOARD_BASIC_AUTH_SECRET`: the dashboard's sign-in, and no model key | the container, when it is created; the probes and live tests below; anyone signing in at `http://127.0.0.1:9119` |
+
+The sign-in is not in `.dev/hermes.env`. A running container has it in its own environment, which is where it
+was given when the container was created; `docker exec hermes-android-dev env | cut -d= -f1` lists the names.
+When this repository is checked out inside a larger workspace, `.dev/test-login.env` may be kept in that
+workspace's `.dev/` instead: use its path wherever a command below names the file.
 
 ```bash
 docker start hermes-android-dev     # start
@@ -29,7 +39,7 @@ Recreate from scratch:
 ```bash
 docker rm -f hermes-android-dev
 docker run -d --name hermes-android-dev --restart unless-stopped \
-  --env-file .dev/hermes.env -v "$PWD/.dev/hermes-data:/opt/data" \
+  --env-file .dev/hermes.env --env-file .dev/test-login.env -v "$PWD/.dev/hermes-data:/opt/data" \
   -p 127.0.0.1:9119:9119 nousresearch/hermes-agent:latest gateway run
 ```
 
@@ -37,17 +47,17 @@ Sign-in: follow "Recommended Android sign-in flow" in [api/01-auth-connection.md
 (native token flow, tested against this container). To watch the chat protocol:
 
 ```bash
-set -a; . .dev/hermes.env; set +a; bun run scripts/ws-probe.ts "Reply with exactly: pong"
+set -a; . .dev/test-login.env; set +a; bun run scripts/ws-probe.ts "Reply with exactly: pong"
 ```
 
 Any JSON-RPC method, and the Bot Mode / group chat round of [api/06-bots-groups.md](api/06-bots-groups.md):
 
 ```bash
-set -a; . .dev/hermes.env; set +a; bun run scripts/rpc-probe.ts groups.capabilities '{}' profiles.list '{}'
+set -a; . .dev/test-login.env; set +a; bun run scripts/rpc-probe.ts groups.capabilities '{}' profiles.list '{}'
 ```
 
 ```bash
-set -a; . .dev/hermes.env; set +a; bun run scripts/bots-probe.ts alice bob
+set -a; . .dev/test-login.env; set +a; bun run scripts/bots-probe.ts alice bob
 ```
 
 ## Running the app against it
@@ -55,7 +65,7 @@ set -a; . .dev/hermes.env; set +a; bun run scripts/bots-probe.ts alice bob
 The password-based live tests require `TALARIA_LIVE_URL`. For the full suite, including OIDC, use the automated setup above. To try one class with the development container:
 
 ```bash
-set -a; . .dev/hermes.env; set +a; TALARIA_LIVE_URL=http://127.0.0.1:9119 ./gradlew :app:testDebugUnitTest --tests '*LiveDashboardTest' --rerun
+set -a; . .dev/test-login.env; set +a; TALARIA_LIVE_URL=http://127.0.0.1:9119 ./gradlew :app:testDebugUnitTest --tests '*LiveDashboardTest' --rerun
 ```
 
 - `LiveDashboardTest`: sign-in, token renewal, sign-out, chat list and transcript, profiles and models,
@@ -154,13 +164,13 @@ tags, a fold, formulas, diagrams, a `::preview` page, HTML in the reply) is made
 creating a chat that already holds the messages:
 
 ```bash
-set -a; . .dev/hermes.env; set +a; bun run scripts/rpc-probe.ts session.create "$(cat seed.json)"
+set -a; . .dev/test-login.env; set +a; bun run scripts/rpc-probe.ts session.create "$(cat seed.json)"
 ```
 
 where `seed.json` is `{"messages": [{"role": "user", "content": "…"}, {"role": "assistant", "content": "…"}], "cols": 80}`.
 The page for the preview is any HTML file under the container's `/opt/data`.
 
-In the emulator, sign in at `10.0.2.2:9119` with the username and password from `.dev/hermes.env`.
+In the emulator, sign in at `10.0.2.2:9119` with the username and password from `.dev/test-login.env`.
 
 ## Background check in standby
 
@@ -215,7 +225,7 @@ password sign-ins.
 ## Reading the dashboard's REST answers
 
 ```sh
-set -a; . .dev/hermes.env; set +a
+set -a; . .dev/test-login.env; set +a
 bun run scripts/rest-probe.ts 'GET /api/skills?profile=work'
 PROBE_SHAPE=1 bun run scripts/rest-probe.ts 'GET /api/env?profile=work'    # keys and types only
 ```

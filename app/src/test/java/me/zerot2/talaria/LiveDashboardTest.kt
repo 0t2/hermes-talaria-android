@@ -29,7 +29,7 @@ import org.junit.Test
  * Runs the sign-in and session code against a real Hermes dashboard, normally the test container
  * of docs/dev-environment.md. Skipped unless TALARIA_LIVE_URL is set:
  *
- *     set -a; . .dev/hermes.env; set +a
+ *     set -a; . .dev/test-login.env; set +a
  *     TALARIA_LIVE_URL=http://127.0.0.1:9119 ./gradlew :app:testDebugUnitTest --tests '*LiveDashboardTest' --rerun
  *
  * It makes three password logins, so it fits the server's limit of ten per minute.

@@ -1,6 +1,6 @@
 // RPC probe: signs in to the local test dashboard, opens /api/ws and calls each "method" 'json-params'
 // pair in order, printing the full response and any events that arrive meanwhile.
-// Usage: set -a; . .dev/hermes.env; set +a; bun run scripts/rpc-probe.ts groups.capabilities '{}' groups.list '{}'
+// Usage: set -a; . .dev/test-login.env; set +a; bun run scripts/rpc-probe.ts groups.capabilities '{}' groups.list '{}'
 // A params value may reference an earlier result with "$N.path" (N = 1-based call index), e.g. '{"room_id":"$2.rooms.0.room_id"}'.
 const B = "http://127.0.0.1:9119";
 const u = process.env.HERMES_DASHBOARD_BASIC_AUTH_USERNAME!, p = process.env.HERMES_DASHBOARD_BASIC_AUTH_PASSWORD!;

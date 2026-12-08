@@ -1,6 +1,6 @@
 // Protocol probe: signs in to the local test dashboard, opens /api/ws, creates a session and
 // sends each argument as a prompt, printing the events that come back. Answers approvals with "deny".
-// Usage: set -a; . .dev/hermes.env; set +a; bun run scripts/ws-probe.ts "Reply with exactly: pong"
+// Usage: set -a; . .dev/test-login.env; set +a; bun run scripts/ws-probe.ts "Reply with exactly: pong"
 const B = "http://127.0.0.1:9119";
 const u = process.env.HERMES_DASHBOARD_BASIC_AUTH_USERNAME!, p = process.env.HERMES_DASHBOARD_BASIC_AUTH_PASSWORD!;
 const login = await fetch(`${B}/auth/password-login`, { method: "POST", redirect: "error", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: "basic", username: u, password: p }) });
