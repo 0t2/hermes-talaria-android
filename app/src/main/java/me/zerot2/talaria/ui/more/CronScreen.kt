@@ -22,7 +22,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -74,7 +78,10 @@ import me.zerot2.talaria.ui.theme.Spacing
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun CronScreen(viewModel: CronViewModel, changes: kotlinx.coroutines.flow.Flow<Unit>? = null, onBlueprints: () -> Unit, onOptions: () -> Unit, onOpenChat: (id: String, title: String, profile: String?) -> Unit, onBack: () -> Unit) {
+/**
+ * @param unreadReports how many reports wait unread in the inbox; null when that is not known yet, or the server has no inbox: the way to it is then left out
+ */
+fun CronScreen(viewModel: CronViewModel, changes: kotlinx.coroutines.flow.Flow<Unit>? = null, unreadReports: Int? = null, onInbox: () -> Unit = {}, onBlueprints: () -> Unit, onOptions: () -> Unit, onOpenChat: (id: String, title: String, profile: String?) -> Unit, onBack: () -> Unit) {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(changes, lifecycle) {
         if (changes != null) lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
@@ -95,6 +102,15 @@ fun CronScreen(viewModel: CronViewModel, changes: kotlinx.coroutines.flow.Flow<U
 
     Scaffold(
         topBar = { BackBar(stringResource(R.string.cron_title), onBack) {
+            // Only where there is an inbox to open: a server without one has its runs under each task.
+            if (unreadReports != null) {
+                val inbox = if (unreadReports > 0) stringResource(R.string.reports_inbox_count, unreadReports) else stringResource(R.string.reports_inbox)
+                IconButton(onClick = onInbox, modifier = Modifier.semantics { contentDescription = inbox }) {
+                    BadgedBox(badge = { if (unreadReports > 0) Badge { Text(unreadReports.toString()) } }) {
+                        Icon(painterResource(R.drawable.ic_bell_outline), contentDescription = null)
+                    }
+                }
+            }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
                     Icon(painterResource(R.drawable.ic_more), stringResource(R.string.action_more))

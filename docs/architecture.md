@@ -20,7 +20,9 @@ Code, under `app/src/main/java/me/zerot2/talaria/`:
 - `ops/` — scheduled tasks, boards, files (`OpsApi`)
 - `cache/` — the on-device copy of the chat list and recent chats
 - `notify/` — the foreground service that follows a running reply, the periodic check for
-  activity the user has not seen (`ActivityCheckJob`, `Activity.kt`), and the service that keeps the app
+  activity the user has not seen (`ActivityCheckJob`, `Activity.kt`), the look at the inboxes of
+  scheduled reports and the listener that asks for it while the app is open (`ScheduledReports.kt`,
+  `ReportWatch.kt`), and the service that keeps the app
   running while the user signs in in a browser (`SignInWaitService`)
 - `ui/` — Compose screens and the navigation graph (`TalariaApp.kt`)
 

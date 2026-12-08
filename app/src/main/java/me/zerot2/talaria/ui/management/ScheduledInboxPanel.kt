@@ -3,6 +3,12 @@ package me.zerot2.talaria.ui.management
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.flow.Flow
+import me.zerot2.talaria.ui.components.BackBar
+import me.zerot2.talaria.ui.theme.Spacing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Alignment
@@ -30,28 +36,63 @@ import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.management.ScheduledInbox
 import me.zerot2.talaria.ui.errorText
 
+/**
+ * @param open the report to show at once: it is marked read, expanded and scrolled to
+ * @param loadAtOnce reads the inbox when shown, without waiting to be asked
+ * @param fill takes the height it is given, for a screen of its own
+ * @param refreshes each element asks for the inbox to be read again: a new report came in
+ * @param onListed the inbox was just read
+ * @param onRead a report was just marked read
+ */
 @Composable
-internal fun ScheduledInboxPanel(service: ScheduledInbox, dashboardHistory: suspend (String) -> String?, openChat: (String, String) -> Unit) = key(service) {
+internal fun ScheduledInboxPanel(
+    service: ScheduledInbox,
+    dashboardHistory: suspend (String) -> String?,
+    open: String? = null,
+    loadAtOnce: Boolean = false,
+    fill: Boolean = false,
+    refreshes: Flow<Unit>? = null,
+    onListed: suspend (InboxPage) -> Unit = {},
+    onRead: (String) -> Unit = {},
+    openChat: (String, String) -> Unit,
+) = key(service) {
     var page by remember { mutableStateOf<InboxPage?>(null) }
     var limit by remember { mutableIntStateOf(50) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Exception?>(null) }
     val scope = rememberCoroutineScope()
-    fun refresh(id: String? = null, read: Boolean = false) {
+    val list = rememberLazyListState()
+    val listed by rememberUpdatedState(onListed)
+    val read by rememberUpdatedState(onRead)
+    suspend fun load(id: String? = null, markRead: Boolean = false) {
         if (busy) return
         busy = true
         error = null
-        scope.launch {
-            try {
-                if (id != null) service.mark(id, read)
-                page = service.list(limit)
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = e }
-            finally { busy = false }
-        }
+        try {
+            if (id != null) {
+                service.mark(id, markRead)
+                if (markRead) read(id)
+            }
+            page = service.list(limit).also { listed(it) }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = e }
+        finally { busy = false }
     }
+    fun refresh(id: String? = null, read: Boolean = false) {
+        scope.launch { load(id, read) }
+    }
+    LaunchedEffect(open, loadAtOnce) {
+        if (!loadAtOnce && open == null) return@LaunchedEffect
+        load()
+        val asked = page?.items?.distinctBy { it.sessionId }?.indexOfFirst { it.sessionId == open } ?: -1
+        if (asked < 0) return@LaunchedEffect
+        // Opened from its notification: that is reading it, on every client.
+        if (page?.items?.any { it.sessionId == open && it.unread } == true) load(open, markRead = true)
+        list.scrollToItem(asked)
+    }
+    LaunchedEffect(refreshes) { refreshes?.collect { load() } }
     val prefs = (LocalContext.current.applicationContext as TalariaApplication).container.preferences
-    Column {
+    Column(if (fill) Modifier.fillMaxSize() else Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.reports_expanded_by_default))
             Switch(checked = prefs.expandedReports, onCheckedChange = prefs::changeReportExpansion)
@@ -64,9 +105,9 @@ internal fun ScheduledInboxPanel(service: ScheduledInbox, dashboardHistory: susp
             inbox.unreadCount?.let { Text(stringResource(R.string.inbox_unread_total, it)) }
             val rows = inbox.items
             if (rows.isEmpty()) Text(stringResource(R.string.parity_inbox_empty))
-            LazyColumn(Modifier.heightIn(max = 480.dp)) {
+            LazyColumn(if (fill) Modifier.weight(1f, fill = false) else Modifier.heightIn(max = 480.dp), state = list) {
                 items(rows.distinctBy { it.sessionId }, key = { it.sessionId }) { entry ->
-                    InboxReport(entry, prefs.expandedReports, { id -> service.report(id, dashboardHistory) }, busy,
+                    InboxReport(entry, prefs.expandedReports || entry.sessionId == open, { id -> service.report(id, dashboardHistory) }, busy,
                         onOpen = { openChat(entry.sessionId, entry.title) },
                         onMark = { refresh(entry.sessionId, entry.unread) })
                 }
@@ -74,6 +115,23 @@ internal fun ScheduledInboxPanel(service: ScheduledInbox, dashboardHistory: susp
             if (rows.size == limit && limit < ScheduledInbox.MAX_ITEMS) TextButton(enabled = !busy, onClick = { limit += 50; refresh() }) {
                 Text(stringResource(R.string.parity_inbox_more))
             }
+        }
+    }
+}
+
+/**
+ * The inbox as a screen of its own, opened from the scheduled tasks and from a report's notification.
+ *
+ * @param others the other profiles with unread reports, by the name to show and the count; [onOther] opens the inbox of one
+ */
+@Composable
+internal fun ScheduledInboxScreen(others: List<Pair<String, Int>>, onOther: (Int) -> Unit, onBack: () -> Unit, panel: @Composable () -> Unit) {
+    Scaffold(topBar = { BackBar(stringResource(R.string.reports_inbox), onBack) }) { inner ->
+        Column(Modifier.padding(inner).padding(horizontal = Spacing.large).fillMaxSize()) {
+            others.forEachIndexed { index, (name, count) ->
+                TextButton(onClick = { onOther(index) }) { Text(stringResource(R.string.reports_inbox_other, name, count)) }
+            }
+            panel()
         }
     }
 }

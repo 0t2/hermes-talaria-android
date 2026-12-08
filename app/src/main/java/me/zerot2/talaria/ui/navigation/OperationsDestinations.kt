@@ -46,6 +46,13 @@ import me.zerot2.talaria.ui.more.TaskScreen
 import me.zerot2.talaria.ui.more.TaskViewModel
 import me.zerot2.talaria.ui.CapabilitiesRoute
 import me.zerot2.talaria.ui.CronRoute
+import me.zerot2.talaria.ui.InboxRoute
+import me.zerot2.talaria.ui.management.ScheduledInboxScreen
+import me.zerot2.talaria.auth.Dashboard
+import me.zerot2.talaria.notify.ChatNotifications
+import androidx.lifecycle.compose.LifecycleStartEffect
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import me.zerot2.talaria.ui.FilesRoute
 import me.zerot2.talaria.ui.TranscriptRoute
 import me.zerot2.talaria.ui.files.FilesScreen
@@ -101,10 +108,7 @@ internal fun NavGraphBuilder.operationsDestinations(
                             me.zerot2.talaria.management.QuestionTimeout(dash.dashboard, name)
                         })
                     if (area == ManagementArea.Library)
-                        ScheduledInboxPanel(remember(dash, name) { ScheduledInbox(dash.session, dash.socketHttp, name) },
-                            remember(dash, name) { me.zerot2.talaria.chat.ChatApi(dash.dashboard) { name } }::scheduledReport) { id, title ->
-                            navController.navigate(TranscriptRoute(id, title, name))
-                        }
+                        ReportInbox(dash, name, route.profile) { id, title -> navController.navigate(TranscriptRoute(id, title, name)) }
                     if (area == ManagementArea.Boards || area == ManagementArea.Library)
                         DocumentTransfer(remember(dash, name) { Documents(dash.dashboard, name) }, area == ManagementArea.Library, result, update)
                     if (area == ManagementArea.Recovery) ArchiveTransfer(remember(dash, name) { Archives(dash.dashboard, name) }, result, update)
@@ -124,10 +128,32 @@ internal fun NavGraphBuilder.operationsDestinations(
             BlueprintScreen(remember(dash, name) { Blueprints(dash.dashboard, name) }) { navController.popBackStack() }
         }
     }
+    composable<InboxRoute> { entry ->
+        val route = entry.toRoute<InboxRoute>()
+        ForProfile(container, route.profile) { dash, name, _ ->
+            val unread by dash.reports.unread.collectAsState()
+            val others = unread.orEmpty().filter { it.profile != route.profile && it.count > 0 }
+            ScheduledInboxScreen(
+                others = others.map { (it.title.ifBlank { it.profile } ?: stringResource(R.string.profile_title)) to it.count },
+                onOther = { navController.navigate(InboxRoute(others[it].profile)) { launchSingleTop = true } },
+                onBack = { navController.popBackStack() },
+            ) {
+                // A notification tapped while the inbox is open asks for another report of it, or of another profile's.
+                key(route) {
+                    ReportInbox(dash, name, route.profile, open = route.report, screen = true) { id, title ->
+                        navController.navigate(TranscriptRoute(id, title, name))
+                    }
+                }
+            }
+        }
+    }
     composable<CronRoute> {
         DashboardContent(container) { dash ->
             val owner = rememberSaveable(dash.id) { profileInUse }.ifEmpty { null }
+            val unread by dash.reports.unread.collectAsState()
             CronScreen(
+                unreadReports = unread?.sumOf { it.count },
+                onInbox = { navController.navigate(InboxRoute(owner)) },
                 changes = remember(dash, owner) { Management(dash.dashboard, dash.session, dash.socketHttp, owner).changes(setOf("cron.changed")) },
                 onOptions = { navController.navigate(ManagementRoute(owner, ManagementArea.Schedules.name)) },
                 onBlueprints = { navController.navigate(BlueprintRoute(owner)) },
@@ -190,6 +216,38 @@ internal fun NavGraphBuilder.operationsDestinations(
             )
         }
     }
+}
+
+/**
+ * The inbox of scheduled reports of one profile, kept in step with what the rest of the app knows
+ * of it: how many are unread, which were seen, and which notifications are answered by reading here.
+ *
+ * @param name the profile requests name, as [ForProfile] settled it
+ * @param asked the profile as the route names it, which is how the checks name it too: null for the dashboard's own
+ * @param screen the inbox has the screen to itself: it loads at once, and a report that arrives is shown, not announced
+ */
+@Composable
+private fun ReportInbox(dash: Dashboard, name: String?, asked: String?, open: String? = null, screen: Boolean = false, openChat: (String, String) -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val scope = dash.session.dataScope(asked.orEmpty())
+    if (screen) LifecycleStartEffect(dash, scope) {
+        dash.reports.showing(scope, true)
+        onStopOrDispose { dash.reports.showing(scope, false) }
+    }
+    ScheduledInboxPanel(
+        service = remember(dash, name) { ScheduledInbox(dash.session, dash.socketHttp, name) },
+        dashboardHistory = remember(dash, name) { me.zerot2.talaria.chat.ChatApi(dash.dashboard) { name } }::scheduledReport,
+        open = open,
+        loadAtOnce = screen,
+        fill = screen,
+        refreshes = if (screen) remember(dash, scope) { dash.reports.arrivals.filter { it == scope }.map { } } else null,
+        onListed = { page ->
+            dash.reports.sawInbox(scope, asked, "", page)
+            ChatNotifications.cancelReports(context, dash.id, page.items.filterNot { it.unread }.mapTo(HashSet()) { it.sessionId })
+        },
+        onRead = { id -> ChatNotifications.cancelReports(context, dash.id, setOf(id)) },
+        openChat = openChat,
+    )
 }
 
 /** Opens a feature row's screen. Management screens are bound to [profileInUse], the profile selected now. */

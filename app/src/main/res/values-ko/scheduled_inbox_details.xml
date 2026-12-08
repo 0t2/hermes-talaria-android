@@ -3,4 +3,10 @@
     <string name="inbox_unread_total">읽지 않음: %1$d</string>
     <string name="inbox_running">실행 중</string>
     <string name="inbox_finished">완료</string>
+    <string name="notify_channel_reports">예약 작업 보고서</string>
+    <string name="notify_channel_reports_about">예약 작업이 끝나고 보고서가 수신함에 도착했을 때.</string>
+    <string name="notify_hidden_report">새 예약 보고서</string>
+    <string name="reports_inbox">보고서 수신함</string>
+    <string name="reports_inbox_count">보고서 수신함, 읽지 않음: %1$d</string>
+    <string name="reports_inbox_other">%1$s · 읽지 않음: %2$d</string>
 </resources>

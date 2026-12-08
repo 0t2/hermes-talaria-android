@@ -25,16 +25,7 @@ internal class ScheduledInbox(private val session: Session, private val http: Ok
 
     suspend fun list(limit: Int): InboxPage {
         require(limit in 1..MAX_ITEMS)
-        val page = call("inbox.list", buildJsonObject { put("limit", limit) })
-        val items = page.getValue("items").jsonArray.mapNotNull { row ->
-            val item = row as? JsonObject ?: return@mapNotNull null
-            val id = item["session_id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val job = item["job_id"]?.jsonPrimitive?.contentOrNull
-            InboxEntry(id, job, item["job_name"]?.jsonPrimitive?.contentOrNull?.ifBlank { null } ?: job ?: id,
-                item["preview"]?.jsonPrimitive?.contentOrNull, item["delivered_at"]?.jsonPrimitive?.doubleOrNull,
-                item["running"]?.jsonPrimitive?.booleanOrNull, item["unread"]?.jsonPrimitive?.booleanOrNull == true)
-        }
-        return InboxPage(items, page["unread_count"]?.jsonPrimitive?.intOrNull)
+        return parsePage(call("inbox.list", buildJsonObject { put("limit", limit) }))
     }
 
     /** Read the delivered run without attaching a viewer or changing its unread state. */
@@ -70,6 +61,28 @@ internal class ScheduledInbox(private val session: Session, private val http: Ok
 
     companion object {
         const val MAX_ITEMS = 200
+
+        /** The inbox of [profile] over a connection that is already open, for a caller that reads several. */
+        suspend fun list(socket: GatewaySocket, profile: String?, limit: Int, timeoutMillis: Long): InboxPage {
+            require(limit in 1..MAX_ITEMS)
+            return parsePage(socket.call("inbox.list", buildJsonObject {
+                put("limit", limit)
+                profile?.let { put("profile", it) }
+            }, timeoutMillis))
+        }
+
+        private fun parsePage(page: JsonObject): InboxPage {
+            // An answer without the list is an empty inbox to a caller that cannot show an error: the background check.
+            val items = (page["items"] as? JsonArray).orEmpty().mapNotNull { row ->
+                val item = row as? JsonObject ?: return@mapNotNull null
+                val id = item["session_id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val job = item["job_id"]?.jsonPrimitive?.contentOrNull
+                InboxEntry(id, job, item["job_name"]?.jsonPrimitive?.contentOrNull?.ifBlank { null } ?: job ?: id,
+                    item["preview"]?.jsonPrimitive?.contentOrNull, item["delivered_at"]?.jsonPrimitive?.doubleOrNull,
+                    item["running"]?.jsonPrimitive?.booleanOrNull, item["unread"]?.jsonPrimitive?.booleanOrNull == true)
+            }
+            return InboxPage(items, page["unread_count"]?.jsonPrimitive?.intOrNull)
+        }
     }
     suspend fun mark(id: String, read: Boolean) = call("inbox.read", buildJsonObject { put("session_id", id); put("read", read) })
 }

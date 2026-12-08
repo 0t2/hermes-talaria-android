@@ -22,7 +22,7 @@ import me.zerot2.talaria.TalariaApplication
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.SessionState
 import me.zerot2.talaria.chat.ChatApi
-import me.zerot2.talaria.chat.AssistantItem
+import me.zerot2.talaria.bots.Bot
 import me.zerot2.talaria.bots.parseRoster
 import me.zerot2.talaria.chat.ChatStoreUnavailable
 import me.zerot2.talaria.chat.SessionRow
@@ -33,7 +33,6 @@ import kotlinx.serialization.json.put
 import me.zerot2.talaria.groups.list
 import me.zerot2.talaria.groups.parseEvent
 import me.zerot2.talaria.groups.parseRoom
-import me.zerot2.talaria.chat.buildTranscript
 
 /**
  * Looks, about every quarter of an hour, whether any chat has activity the user has not seen:
@@ -85,33 +84,41 @@ class ActivityCheckJob : JobService() {
             }
         }
 
-        /** One check: looks for what is new and notifies about it. Failures are left for next time. */
         /**
          * Checks every dashboard that is signed in and not muted, side by side, each within
          * [CHECK_LIMIT_MILLIS]: one that cannot be reached (Tailscale off) does not hold up the rest.
          *
-         * @param onScreen the app is on screen: its chat list shows what is new on the dashboard in use, which is then left out
+         * @param onScreen the app is on screen: its chat list shows what is new on the dashboard in use.
+         * Scheduled reports are in no list the user is looking at, so those are still looked for there.
          */
         suspend fun checkAll(context: Context, container: AppContainer, onScreen: Boolean) {
             withTimeoutOrNull(10_000) { container.dashboards.state.first { it !is DashboardsState.Loading } }
             val ready = container.dashboards.state.value as? DashboardsState.Ready ?: return
             coroutineScope {
                 for (dashboard in ready.list) {
-                    if (onScreen && dashboard.id == ready.activeId) continue
                     if (ready.records[dashboard.id]?.notify == false) continue
-                    launch { withTimeoutOrNull(CHECK_LIMIT_MILLIS) { check(context, dashboard, shown = dashboard.id == ready.activeId) } }
+                    val shown = dashboard.id == ready.activeId
+                    launch { withTimeoutOrNull(CHECK_LIMIT_MILLIS) { check(context, dashboard, shown, reportsOnly = onScreen && shown) } }
                 }
             }
         }
 
         private const val CHECK_LIMIT_MILLIS = 30_000L
 
-        /** @param shown [on] is the dashboard the app shows: what is read of it is also what the widget and the first screen show next */
-        suspend fun check(context: Context, on: Dashboard, shown: Boolean = true) {
+        /**
+         * One check: looks for what is new and notifies about it. Failures are left for next time.
+         *
+         * @param shown [on] is the dashboard the app shows: what is read of it is also what the widget and the first screen show next
+         * @param reportsOnly only the scheduled reports: the rest is on the screen the user is looking at
+         */
+        suspend fun check(context: Context, on: Dashboard, shown: Boolean = true, reportsOnly: Boolean = false) {
             if (on.session.state.value !is SessionState.SignedIn) return
+            // First, and over the one connection the bots are read on: which scheduled runs have an inbox to be announced from.
+            val reports = ScheduledReports.check(context, on)
+            if (reportsOnly) return
             try {
-                checkChats(context, on, shown)
-                checkBots(context, on)
+                checkChats(context, on, shown, reports)
+                checkBots(context, on, reports.roster)
                 checkRooms(context, on)
             } catch (_: HermesException) {
                 // Not reachable just now (no Tailscale, server down, signed out elsewhere).
@@ -120,8 +127,11 @@ class ActivityCheckJob : JobService() {
             }
         }
 
-        /** Chats, and the runs of scheduled tasks, which the chat list does not hold. */
-        private suspend fun checkChats(context: Context, on: Dashboard, shown: Boolean) {
+        /**
+         * Chats, and the runs of scheduled tasks that no inbox holds: a run filed in an inbox, or
+         * any run on a server without one, was announced by [ScheduledReports.check].
+         */
+        private suspend fun checkChats(context: Context, on: Dashboard, shown: Boolean, reports: ScheduledReports.Outcome) {
             val selected = on.session.profile
             val scope = on.session.dataScope(selected.orEmpty())
             val api = ChatApi(on.dashboard) { selected }
@@ -129,27 +139,13 @@ class ActivityCheckJob : JobService() {
             // The list was fetched anyway: kept, it is what the widget and the app's first screen show next.
             RecentChats.write(on.cache, scope, arranged(chats))
             if (shown) ChatsWidget.refresh(context)
-            val rows = chats + api.taskRuns()
-            val (news, seen) = unseenActivity(on.seen.read(scope), rows, System.currentTimeMillis() / 1000.0)
+            // Whether there is an inbox could not be told: the runs wait for the check that can.
+            val runs = if (reports.inbox == true) api.taskRuns().filter { it.id !in reports.filed } else emptyList()
+            val (news, seen) = unseenActivity(on.seen.read(scope), chats + runs, System.currentTimeMillis() / 1000.0)
             if (news.isEmpty()) return
             // Recorded before notifying: a notification must not repeat when the next step fails.
             on.seen.update(scope) { seen }
-            for (chat in news.sortedByDescending { it.lastActive ?: it.startedAt }.take(MAX_NOTIFICATIONS)) {
-                val title = chat.title?.takeIf { it.isNotBlank() } ?: chat.preview.take(60)
-                // Seen is already recorded: on a slow network a notification without the reply's
-                // text beats none, so each read gets a few seconds.
-                val reply = try {
-                    withTimeoutOrNull(4_000) {
-                        buildTranscript(api.messages(chat.id, offset = 0).messages)
-                            .filterIsInstance<AssistantItem>().lastOrNull { it.text.isNotBlank() }?.text
-                    }
-                } catch (_: HermesException) {
-                    null
-                }
-                val fallback = if (chat.source == "cron") R.string.notify_task_done else R.string.notify_new_activity
-                ChatNotifications.post(context, on.id, chat.id, title, ChatNotifications.plain(reply) ?: context.getString(fallback),
-                    actionProfile = selected.orEmpty())
-            }
+            ScheduledReports.announceChats(context, on, api, news.sortedByDescending { it.lastActive ?: it.startedAt }.take(MAX_NOTIFICATIONS))
         }
 
         /**
@@ -195,15 +191,18 @@ class ActivityCheckJob : JobService() {
 
         /**
          * The bots' own chats. They are hidden from the chat list, so they are found through the
-         * roster, which only the chat connection carries: one short connection per check.
+         * roster, which only the chat connection carries: [roster] as the check for scheduled
+         * reports read it, or one short connection of its own.
          */
-        private suspend fun checkBots(context: Context, on: Dashboard) {
+        private suspend fun checkBots(context: Context, on: Dashboard, roster: List<Bot>?) {
             val session = on.session
-            val socket = session.withTicket { server, ticket -> GatewaySocket.open(on.socketHttp, server, ticket) }
-            val bots = try {
-                parseRoster(socket.call("profiles.list"))
-            } finally {
-                socket.close()
+            val bots = roster ?: run {
+                val socket = session.withTicket { server, ticket -> GatewaySocket.open(on.socketHttp, server, ticket) }
+                try {
+                    parseRoster(socket.call("profiles.list"))
+                } finally {
+                    socket.close()
+                }
             }
             val now = System.currentTimeMillis() / 1000.0
             var announced = 0

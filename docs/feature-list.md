@@ -89,7 +89,9 @@ The full list, for people who want the detail. The [README](../README.md) has th
     with what a member said last.
 - **Models and profiles**: switch a chat's model and thinking level, set a profile's default model,
   switch between Hermes profiles.
-- **Scheduled tasks**: list, create, edit, pause, run now, delete, past runs.
+- **Scheduled tasks**: list, create, edit, pause, run now, delete, past runs. The bell at the top opens
+  the report inbox, with the number of unread reports; the same number is on the Scheduled tasks row
+  in Settings.
 - **Boards**: the Kanban plugin's boards as columns with draggable cards; assigning tasks to bots, subtasks and dependencies, files, comments, worker logs and the AI helpers on each task's page.
 - **Files** on the computer Hermes runs on: browse folders with sizes and dates, filter a folder, go up;
   make a file or folder, upload from the phone, delete. Nothing is replaced or deleted without a yes: an
@@ -122,6 +124,9 @@ The full list, for people who want the detail. The [README](../README.md) has th
   approve offers "Allow once" (after unlocking) and "Deny", and only when the whole command fits in the
   notification; a question with up to three short answers offers them, an open question a field to type
   in. Allowing for longer, several questions at once and passwords need the chat.
+  A scheduled task that files its report in the inbox is announced on a channel of its own,
+  "Scheduled reports": within seconds while Talaria is open, by the periodic check otherwise, and not
+  at all once you have read the report on another device. Tapping it opens that report in the inbox.
 - **From other apps**: Share to Talaria from anywhere (text, links, pictures, files). A "Send to" screen
   shows what is being shared and the chats to send it to, with "New chat" first; the share sheet also
   offers the three most recent chats directly. The content lands in that chat's message field and is

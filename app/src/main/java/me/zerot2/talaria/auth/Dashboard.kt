@@ -15,6 +15,7 @@ import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.GatewayProbe
 import me.zerot2.talaria.net.ServerAddress
 import me.zerot2.talaria.net.withExtraHeaders
+import me.zerot2.talaria.notify.ReportStore
 import me.zerot2.talaria.notify.RoomSeenStore
 import me.zerot2.talaria.notify.SeenStore
 import me.zerot2.talaria.ops.FileCache
@@ -74,6 +75,9 @@ class Dashboard(
 
     /** What the user has already seen of each chat, for the background check. */
     val seen = SeenStore(cache)
+
+    /** Which scheduled reports were announced, and how many are unread. */
+    val reports = ReportStore(cache)
 
     /** How far the user has seen each group chat, for the same. */
     val roomsSeen = RoomSeenStore(cache)

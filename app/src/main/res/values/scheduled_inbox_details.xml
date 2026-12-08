@@ -2,4 +2,10 @@
     <string name="inbox_unread_total">Unread: %1$d</string>
     <string name="inbox_running">Running</string>
     <string name="inbox_finished">Finished</string>
+    <string name="notify_channel_reports">Scheduled reports</string>
+    <string name="notify_channel_reports_about">When a scheduled task has finished and its report is in the inbox.</string>
+    <string name="notify_hidden_report">New scheduled report</string>
+    <string name="reports_inbox">Report inbox</string>
+    <string name="reports_inbox_count">Report inbox, unread: %1$d</string>
+    <string name="reports_inbox_other">%1$s · unread: %2$d</string>
 </resources>

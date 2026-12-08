@@ -2,4 +2,10 @@
     <string name="inbox_unread_total">Sin leer: %1$d</string>
     <string name="inbox_running">En ejecución</string>
     <string name="inbox_finished">Finalizado</string>
+    <string name="notify_channel_reports">Informes programados</string>
+    <string name="notify_channel_reports_about">Cuando una tarea programada ha terminado y su informe está en la bandeja.</string>
+    <string name="notify_hidden_report">Nuevo informe programado</string>
+    <string name="reports_inbox">Bandeja de informes</string>
+    <string name="reports_inbox_count">Bandeja de informes, sin leer: %1$d</string>
+    <string name="reports_inbox_other">%1$s · sin leer: %2$d</string>
 </resources>

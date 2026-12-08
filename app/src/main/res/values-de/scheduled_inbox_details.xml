@@ -2,4 +2,10 @@
     <string name="inbox_unread_total">Ungelesen: %1$d</string>
     <string name="inbox_running">Läuft</string>
     <string name="inbox_finished">Abgeschlossen</string>
+    <string name="notify_channel_reports">Geplante Berichte</string>
+    <string name="notify_channel_reports_about">Wenn eine geplante Aufgabe fertig ist und ihr Bericht im Posteingang liegt.</string>
+    <string name="notify_hidden_report">Neuer geplanter Bericht</string>
+    <string name="reports_inbox">Berichtseingang</string>
+    <string name="reports_inbox_count">Berichtseingang, ungelesen: %1$d</string>
+    <string name="reports_inbox_other">%1$s · ungelesen: %2$d</string>
 </resources>

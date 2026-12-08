@@ -103,6 +103,13 @@ internal data class OpenSourceLicenceRoute(val key: String)
 @Serializable
 internal data object CronRoute
 
+/**
+ * The inbox of scheduled reports of [profile] (null: the profile the dashboard itself runs as).
+ * [report] is the run to open in it at once: a notification was tapped.
+ */
+@Serializable
+internal data class InboxRoute(val profile: String?, val report: String? = null)
+
 /** The Board tab: the Kanban board, shown unless hidden in Settings. */
 @Serializable
 internal data object BoardRoute

@@ -2,4 +2,10 @@
     <string name="inbox_unread_total">Não lidas: %1$d</string>
     <string name="inbox_running">Em execução</string>
     <string name="inbox_finished">Concluído</string>
+    <string name="notify_channel_reports">Relatórios agendados</string>
+    <string name="notify_channel_reports_about">Quando uma tarefa agendada termina e o relatório está na caixa de entrada.</string>
+    <string name="notify_hidden_report">Novo relatório agendado</string>
+    <string name="reports_inbox">Caixa de relatórios</string>
+    <string name="reports_inbox_count">Caixa de relatórios, não lidas: %1$d</string>
+    <string name="reports_inbox_other">%1$s · não lidas: %2$d</string>
 </resources>

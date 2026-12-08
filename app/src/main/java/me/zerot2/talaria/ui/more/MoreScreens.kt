@@ -2,7 +2,16 @@ package me.zerot2.talaria.ui.more
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.material3.Badge
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import me.zerot2.talaria.TalariaApplication
 import androidx.compose.ui.res.stringResource
 import me.zerot2.talaria.R
 import me.zerot2.talaria.ui.components.SettingsRow
@@ -18,8 +27,23 @@ internal enum class MoreFeature(@StringRes val title: Int, @StringRes val summar
     Capabilities(R.string.caps_title, R.string.caps_about, R.drawable.ic_tool),
 }
 
-/** The row that opens [feature]. */
+/** The row that opens [feature]. The scheduled tasks' row says how many of their reports wait unread. */
 @Composable
 internal fun FeatureRow(feature: MoreFeature, onOpen: (MoreFeature) -> Unit) {
-    SettingsRow(stringResource(feature.title), icon = feature.icon, summary = stringResource(feature.summary)) { onOpen(feature) }
+    val unread = if (feature == MoreFeature.Schedules) unreadReports() else 0
+    SettingsRow(
+        stringResource(feature.title), icon = feature.icon, summary = stringResource(feature.summary),
+        trailing = if (unread > 0) ({
+            val label = stringResource(R.string.inbox_unread_total, unread)
+            Badge(Modifier.semantics { contentDescription = label }) { Text(unread.toString()) }
+        }) else null,
+    ) { onOpen(feature) }
+}
+
+/** Unread scheduled reports on the dashboard in use, as last read; zero when not known. */
+@Composable
+private fun unreadReports(): Int {
+    val reports = (LocalContext.current.applicationContext as? TalariaApplication)?.container?.active?.reports ?: return 0
+    val unread by reports.unread.collectAsState()
+    return unread?.sumOf { it.count } ?: 0
 }
