@@ -3,6 +3,8 @@ package me.zerot2.talaria.notify
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import me.zerot2.talaria.auth.Dashboard
@@ -62,6 +64,7 @@ private val ORDER = listOf(NoteKind.Request, NoteKind.Report, NoteKind.Reply, No
  * @param botsSeen when each bot's chat was last seen on this phone, as the Bots tab keeps it
  * @param selected the profile in use; its own chat among [bots] is in [chats] already
  * @param otherChats the chats of the other bots shown, by profile; a bot whose chats could not be read is absent
+ * @param otherWaiting of [otherChats], the ids of those where the agent waits for the user, by profile
  */
 internal fun attention(
     inboxes: List<Triple<String?, String, List<InboxEntry>>>,
@@ -72,6 +75,7 @@ internal fun attention(
     selected: String?,
     untitled: String = "",
     otherChats: Map<String, List<SessionRow>> = emptyMap(),
+    otherWaiting: Map<String, Set<String>> = emptyMap(),
 ): List<AttentionItem> {
     val items = mutableListOf<AttentionItem>()
     for (chat in chats) {
@@ -89,10 +93,13 @@ internal fun attention(
     }
     for (bot in bots) {
         if (bot.hidden || bot.profile == selected) continue
+        val asks = otherWaiting[bot.profile].orEmpty()
         for (chat in otherChats[bot.profile].orEmpty()) {
-            if (chat.archived || !chat.unread) continue
+            if (chat.archived) continue
             val title = chat.title?.takeIf { it.isNotBlank() } ?: chat.preview.take(60).ifBlank { untitled }
-            items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, title, chat.preview, bot.title, chat.lastActive ?: chat.startedAt)
+            val at = chat.lastActive ?: chat.startedAt
+            if (chat.id in asks) items += AttentionItem(NoteKind.Request, bot.profile, chat.id, title, owner = bot.title, at = at)
+            else if (chat.unread) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, title, chat.preview, bot.title, at)
         }
     }
     for (bot in bots) {
@@ -110,8 +117,9 @@ internal fun attention(
 
 /**
  * Reads what waits for the user on [on]: the inbox of the profile in use and of every bot shown,
- * the chats of the profile in use with those that wait for an answer, the other bots' chats, and
- * the bots' own chats.
+ * the chats of the profile in use and of the other bots with those that wait for an answer, and
+ * the bots' own chats. Whether another bot's chat waits is asked of a gateway that serves that bot
+ * too; one that does not says nothing, and the chat is then listed by its unread flag alone.
  * One part failing leaves the others: the result is then [Attention.partial].
  *
  * @throws HermesException when nothing could be read at all
@@ -161,20 +169,34 @@ internal suspend fun readAttention(on: Dashboard, untitled: String = ""): Attent
         emptySet()
     }
     val shown = roster.filter { !it.hidden && it.profile != selected }.take(OTHER_BOTS_MAX)
-    val otherChats = coroutineScope {
+    // Each bot's live chats are read over a socket of their own: a few at a time.
+    val sockets = Semaphore(3)
+    val others = coroutineScope {
         shown.map { bot ->
             async {
-                try {
-                    bot.profile to ChatApi(on.dashboard) { bot.profile }.sessions(offset = 0).sessions
+                val rows = try {
+                    ChatApi(on.dashboard) { bot.profile }.sessions(offset = 0).sessions
                 } catch (_: HermesException) {
-                    null
+                    return@async null
                 }
+                val asks = if (rows.isEmpty()) emptySet() else try {
+                    val live = sockets.withPermit { activeChats(session, on.socketHttp, bot.profile, rows) }
+                    rows.filter { live.activity(it).let { doing -> doing == ChatActivity.NeedsApproval || doing == ChatActivity.Waiting } }.mapTo(HashSet()) { it.id }
+                } catch (_: HermesException) {
+                    emptySet()
+                } catch (_: RpcException) {
+                    // A gateway that does not serve this bot (`profile_mismatch`).
+                    emptySet()
+                }
+                Triple(bot.profile, rows, asks)
             }
         }.awaitAll()
     }
-    if (otherChats.any { it == null }) partial = true
+    if (others.any { it == null }) partial = true
+    val otherChats = others.filterNotNull().associate { it.first to it.second }
+    val otherWaiting = others.filterNotNull().associate { it.first to it.third }
     val seen = on.cache.read(session.dataScope, BOTS_SEEN_KEY, MapSerializer(String.serializer(), Double.serializer())).orEmpty()
-    return Attention(attention(inboxes, chats, waiting, roster.filterNot { it.hidden }, seen, selected, untitled, otherChats.filterNotNull().toMap()), partial)
+    return Attention(attention(inboxes, chats, waiting, roster.filterNot { it.hidden }, seen, selected, untitled, otherChats, otherWaiting), partial)
 }
 
 /** Each bot's chats are one request: no more bots than this are asked. */

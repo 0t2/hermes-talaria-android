@@ -68,13 +68,19 @@ class AttentionTest {
             "dave" to listOf(SessionRow("d-side", title = "Hidden bot", lastActive = 70.0, unread = true)),
         )
         val seen = mapOf("alice" to 50.0, "bob" to 50.0)
-        val items = attention(emptyList(), emptyList(), emptySet(), bots, seen, selected = null, otherChats = others)
+        val quiet = attention(emptyList(), emptyList(), emptySet(), bots, seen, selected = null, otherChats = others)
         // Bob's chats could not be read: his own chat goes by what this phone saw.
-        assertEquals(listOf("b-chat", "a-side"), items.map { it.target })
+        assertEquals(listOf("b-chat", "a-side"), quiet.map { it.target })
+        // A chat of hers where the agent waits is a request, unread or not; a hidden bot's is not listed.
+        val items = attention(emptyList(), emptyList(), emptySet(), bots, seen, selected = null, otherChats = others,
+            otherWaiting = mapOf("alice" to setOf("a-read"), "dave" to setOf("d-side")))
+        assertEquals(listOf("a-read", "b-chat", "a-side"), items.map { it.target })
+        assertEquals(NoteKind.Request, items.first().kind)
+        assertEquals("Alice", items.first().owner)
         val side = items.last()
         assertEquals("alice", side.profile)
         assertEquals("Side task", side.title)
         assertEquals("Alice", side.owner)
-        assertEquals("another bot's chat is not in the Chats tab's list", 2, Attention(items).beyondChatList().size)
+        assertEquals("another bot's chat is not in the Chats tab's list", 3, Attention(items).beyondChatList().size)
     }
 }
