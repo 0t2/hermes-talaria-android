@@ -2,6 +2,8 @@ package me.zerot2.talaria.push
 
 import android.content.Context
 import android.util.Log
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -33,16 +35,17 @@ import org.unifiedpush.android.connector.data.PushMessage
 
 /**
  * Real-time notifications, without Google's services. Hermes's own mobile connector plugin posts
- * each notification to a relay beside it, and the relay sends it on, encrypted for this phone, to
- * a distributor app the user chose (UnifiedPush; ntfy, for one), which hands it to [PushEvents].
+ * each notification to the Talaria Notify plugin beside it, which sends it on, encrypted for
+ * each device registered with it, to a distributor app the user chose (UnifiedPush; ntfy, for
+ * one), which hands it to [PushEvents].
  *
  * Each dashboard has a registration of its own with the distributor, named by the dashboard's
- * id, and so an endpoint of its own. The endpoint and its keys travel to Hermes inside the relay
- * address every profile is paired with ([RelayPairer]); what each pairing answers with opens the
- * notification's words ([openPush]).
+ * id, and so an endpoint of its own. The endpoint and its keys are registered with the plugin
+ * for every profile, and every profile is paired with the plugin ([NotifyPairer]); what each
+ * pairing answers with opens the notification's words ([openPush]).
  *
- * None of it is needed: with it off, or the relay down, the app's own checks find the same news
- * some minutes later, and neither tells the user twice.
+ * None of it is needed: with it off, or the plugin absent, the app's own checks find the same
+ * news some minutes later, and neither tells the user twice.
  *
  * @param inForeground whether an activity of the app is on screen
  */
@@ -57,7 +60,7 @@ class Push(
     private val app = context.applicationContext
 
     /** How [on]'s Hermes is asked to send here; the only line that names the way. */
-    private fun pairer(on: Dashboard): PushPairer = RelayPairer(PushApi(on.dashboard))
+    private fun pairer(on: Dashboard): PushPairer = NotifyPairer(PushApi(on.dashboard), NotifyApi(on.dashboard))
     private val file = MutableStateFlow<PushFile?>(null)
 
     /** What is kept for each dashboard; null until read. */
@@ -102,24 +105,22 @@ class Push(
     fun distributor(): String? = UnifiedPush.getSavedDistributor(app)?.takeIf { it in distributors() }
 
     /**
-     * The connector plugin on [on]'s Hermes.
+     * What [on]'s Hermes has for real-time notifications.
      *
-     * @return null on a Hermes without it
      * @throws HermesException
      */
-    suspend fun plugin(on: Dashboard): PluginSetup? = pairer(on).setup()
+    suspend fun host(on: Dashboard): PushHost = pairer(on).host()
 
     /**
-     * Turns real-time notifications on for dashboard [id], or on again with another distributor
-     * or relay address. Every profile of its Hermes is paired once the distributor has answered,
-     * which takes the place of whatever each was paired with before.
+     * Turns real-time notifications on for dashboard [id], or on again with another distributor.
+     * Every profile of its Hermes is paired once the distributor has answered: beside the other
+     * devices a profile sends to through the plugin, and in place of anything else it was paired with.
      *
      * @param distributor the package name of an installed distributor app; the same one serves every dashboard
-     * @param relay the relay's address as the Hermes host reaches it
      */
-    suspend fun turnOn(id: String, distributor: String, relay: String) {
+    suspend fun turnOn(id: String, distributor: String) {
         val other = UnifiedPush.getSavedDistributor(app).let { it != null && it != distributor }
-        change(id) { (it ?: PushSetup()).copy(enabled = true, relay = relay.trim().ifEmpty { DEFAULT_RELAY }, problem = null, elsewhere = emptySet()) }
+        change(id) { (it ?: PushSetup()).let { known -> known.copy(enabled = true, device = known.device.ifEmpty { newDevice() }, problem = null, elsewhere = emptySet()) } }
         // Every registration is with the one distributor: with another one, all of them are made anew.
         if (other) UnifiedPush.removeDistributor(app)
         UnifiedPush.saveDistributor(app, distributor)
@@ -131,22 +132,24 @@ class Push(
             change(id) { it?.copy(endpoint = null, problem = PushProblem.NoDistributor) }
             return
         }
+        // Turned on by a version of the app that did not name itself to Hermes.
+        change(id) { it?.takeIf { known -> known.device.isEmpty() }?.copy(device = newDevice()) ?: it }
         // The answer comes to [PushEvents]: an endpoint, or why there is none.
         UnifiedPush.register(app, id)
     }
 
     /**
-     * Turns real-time notifications off for dashboard [id]: its profiles are unpaired where they
-     * still hold this phone's pairing, and the distributor is told. A Hermes that cannot be
-     * reached keeps sending to an endpoint nothing listens on any more.
+     * Turns real-time notifications off for dashboard [id]: the phone's registration is taken off
+     * every profile, a profile no other device is left on is unpaired, and the distributor is
+     * told. A Hermes that cannot be reached keeps sending to an endpoint nothing listens on any more.
      */
     suspend fun turnOff(id: String) = working(id) {
         val setup = kept().dashboards[id]
         val on = dashboards.byId(id)
         if (setup != null && on != null) withTimeoutOrNull(UNPAIR_MILLIS) { unpair(on, setup) }
         if (setup?.enabled == true) UnifiedPush.unregister(app, id)
-        // The relay's address is kept: it is the host's, and the same next time.
-        change(id) { it?.let { PushSetup(relay = it.relay) } }
+        // The phone keeps its name on this Hermes for the next time.
+        change(id) { it?.let { PushSetup(device = it.device) } }
     }
 
     /**
@@ -159,12 +162,12 @@ class Push(
     }
 
     private suspend fun unpair(on: Dashboard, setup: PushSetup) {
-        if (on.session.state.value !is SessionState.SignedIn) return
+        if (on.session.state.value !is SessionState.SignedIn || setup.device.isEmpty()) return
         val api = pairer(on)
-        for ((profile, pairing) in setup.pairings) {
+        // A profile that sends elsewhere by now still has the phone registered.
+        for (profile in setup.pairings.keys + setup.elsewhere) {
             try {
-                // Another device may have paired the profile since: that pairing is not this phone's to remove.
-                if (api.status(profile).installId == pairing.installId) api.unpair(profile)
+                api.unpair(profile, setup.pairings[profile], setup.device)
             } catch (_: HermesException) {
                 // Not reachable, or the profile is gone: nothing more to do from here.
             }
@@ -173,60 +176,63 @@ class Push(
 
     /**
      * Pairs what is not paired with the endpoint as it is now: every profile after a new
-     * endpoint or relay address, else only a profile made since. Does nothing while off, or
-     * before the distributor has answered. Safe to call at any time.
+     * endpoint, else only a profile made since. Does nothing while off, or before the
+     * distributor has answered. Safe to call at any time.
      *
-     * @param verify also ask Hermes whether each profile still holds this phone's pairing. One
-     * that another device took is left to it, and shown as such ([PushSetup.elsewhere]).
+     * @param verify also ask Hermes whether each profile still sends here. One that sends
+     * somewhere else by now is left to it, and shown as such ([PushSetup.elsewhere]).
      */
     suspend fun sync(id: String, verify: Boolean = false): Unit = gates.getOrPut(id) { Mutex() }.withLock {
         val setup = kept().dashboards[id]?.takeIf { it.enabled } ?: return
         val endpoint = setup.endpoint ?: return
         val on = dashboards.byId(id)?.takeIf { it.session.state.value is SessionState.SignedIn } ?: return
-        if (setup.p256dh == null || setup.auth == null) return
+        if (setup.p256dh == null || setup.auth == null || setup.device.isEmpty()) return
         val api = pairer(on)
-        val destination = PushDestination(endpoint, setup.p256dh, setup.auth, setup.relay)
-        val address = api.mark(destination)
-        if (address == null) {
-            change(id) { it?.copy(problem = PushProblem.RelayAddress) }
-            return
-        }
+        val destination = PushDestination(setup.device, endpoint, setup.p256dh, setup.auth)
+        val mark = api.mark(destination)
         working(id) {
-            val plugin = try {
-                api.setup()
+            val host = try {
+                api.host()
             } catch (_: HermesException) {
                 change(id) { it?.copy(problem = PushProblem.Unreachable) }
                 return@working
             }
-            if (plugin == null) {
-                change(id) { it?.copy(problem = PushProblem.PluginMissing) }
+            val absent = when (host) {
+                PushHost.NoConnector -> PushProblem.PluginMissing
+                PushHost.NoNotify -> PushProblem.NotifyMissing
+                is PushHost.Mismatch -> if (host.newer) PushProblem.AppOutdated else PushProblem.NotifyOutdated
+                is PushHost.Ready -> null
+            }
+            if (host !is PushHost.Ready) {
+                change(id) { it?.copy(problem = absent) }
                 return@working
             }
             // A profile that is gone has nothing left to open.
-            var pairings = setup.pairings.filterKeys { it in plugin.profiles }
-            var elsewhere = setup.elsewhere intersect plugin.profiles.toSet()
-            var failed = false
-            for (profile in plugin.profiles) {
+            var pairings = setup.pairings.filterKeys { it in host.profiles }
+            var elsewhere = setup.elsewhere intersect host.profiles.toSet()
+            var problem: PushProblem? = null
+            for (profile in host.profiles) {
                 try {
                     val known = pairings[profile]
                     if (verify && known != null) {
-                        val status = api.status(profile)
-                        if (status.installId != known.installId) {
-                            pairings = pairings - profile
-                            // Unpaired from elsewhere is paired again below; paired by another device is theirs now.
-                            if (status.paired) elsewhere = elsewhere + profile
-                        }
+                        val held = api.holds(profile, known, setup.device)
+                        if (held != Held.Yes) pairings = pairings - profile
+                        // What is gone is made again below; what sends elsewhere is left to that.
+                        if (held == Held.Elsewhere) elsewhere = elsewhere + profile
                     }
-                    if (profile in elsewhere || pairings[profile]?.relayUrl == address) continue
+                    if (profile in elsewhere || pairings[profile]?.registration == mark) continue
                     pairings = pairings + (profile to api.pair(profile, destination))
                 } catch (_: HermesException) {
-                    failed = true
+                    problem = problem ?: PushProblem.PairingFailed
+                } catch (refused: PushRefused) {
+                    problem = refused.problem
                 }
             }
+            if (problem == null && !host.listening) problem = PushProblem.RelayDown
             change(id) { now ->
                 // Turned off, or given another endpoint, while Hermes was asked: that turn's own sync has the last word.
-                if (now?.enabled != true || now.endpoint != endpoint || now.relay != setup.relay) now
-                else now.copy(pairings = pairings, elsewhere = elsewhere, problem = if (failed) PushProblem.PairingFailed else null)
+                if (now?.enabled != true || now.endpoint != endpoint || now.device != setup.device) now
+                else now.copy(pairings = pairings, elsewhere = elsewhere, problem = problem)
             }
         }
     }
@@ -315,6 +321,10 @@ class Push(
             ChatNotifications.post(app, on.id, route.sessionId, title, text, profile = route.profile)
         }
     }
+
+    /** A name for this installation on one Hermes: 22 characters of base64url, as the plugin takes them. */
+    private fun newDevice(): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) })
 
     private companion object {
         const val TAG = "TalariaPush"

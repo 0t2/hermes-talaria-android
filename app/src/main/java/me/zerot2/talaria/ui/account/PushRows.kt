@@ -6,12 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,30 +26,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.zerot2.talaria.R
 import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.auth.HermesException
-import me.zerot2.talaria.push.DEFAULT_RELAY
-import me.zerot2.talaria.push.PluginSetup
 import me.zerot2.talaria.push.Push
+import me.zerot2.talaria.push.PushHost
 import me.zerot2.talaria.push.PushProblem
 import me.zerot2.talaria.push.PushSetup
-import me.zerot2.talaria.push.isUsableRelay
 import me.zerot2.talaria.ui.components.AppListItem
 import me.zerot2.talaria.ui.components.SettingsRow
 import me.zerot2.talaria.ui.components.SettingsSwitchRow
 import me.zerot2.talaria.ui.theme.Spacing
 
-/** What is known of the connector plugin on the dashboard's Hermes. */
+/** What is known of the plugins on the dashboard's Hermes. */
 private sealed interface PluginState {
     data object Checking : PluginState
-    data object Missing : PluginState
     data object Unreachable : PluginState
-    data class Ready(val setup: PluginSetup) : PluginState
+    data class Known(val host: PushHost) : PluginState
 }
 
 /** One line for the row that leads to [PushRows]: on, off, or wanting a look. */
@@ -65,9 +59,9 @@ internal fun pushSummary(setup: PushSetup?): String = stringResource(
 )
 
 /**
- * Real-time notifications for [dash]: what they need, whether its Hermes has the connector, which
- * distributor app delivers them, where the relay is, and the switch. The app works without any of
- * it, and the page says so first.
+ * Real-time notifications for [dash]: what they need, whether its Hermes has the plugin that
+ * sends them and what it lacks if not, which distributor app delivers them, and the switch. The
+ * app works without any of it, and the page says so first.
  */
 @Composable
 internal fun PushRows(push: Push, dash: Dashboard) {
@@ -80,12 +74,12 @@ internal fun PushRows(push: Push, dash: Dashboard) {
     LaunchedEffect(dash, attempt) {
         plugin = PluginState.Checking
         plugin = try {
-            push.plugin(dash)?.let { PluginState.Ready(it) } ?: PluginState.Missing
+            PluginState.Known(push.host(dash))
         } catch (_: HermesException) {
             PluginState.Unreachable
         }
-        // Another phone, or the Hermes Mobile app, may have been paired since: asked while the page is open.
-        if (plugin is PluginState.Ready) push.sync(dash.id, verify = true)
+        // The Hermes Mobile app may have been paired since, or the plugin installed: asked while the page is open.
+        push.sync(dash.id, verify = true)
     }
     // A distributor installed while the app was away is offered on coming back.
     var installed by remember { mutableStateOf(push.distributors()) }
@@ -95,13 +89,11 @@ internal fun PushRows(push: Push, dash: Dashboard) {
     }
     var picked by rememberSaveable(dash.id) { mutableStateOf<String?>(null) }
     val distributor = picked?.takeIf { it in installed } ?: push.distributor()?.takeIf { it in installed } ?: installed.singleOrNull()
-    var relay by rememberSaveable(dash.id, setup.relay) { mutableStateOf(setup.relay) }
     var choosing by rememberSaveable { mutableStateOf(false) }
-    var editing by rememberSaveable { mutableStateOf(false) }
     var confirming by rememberSaveable { mutableStateOf(false) }
 
-    fun turnOn(with: String?, at: String) {
-        if (with != null) scope.launch { push.turnOn(dash.id, with, at) }
+    fun turnOn(with: String?) {
+        if (with != null) scope.launch { push.turnOn(dash.id, with) }
     }
 
     Text(
@@ -114,9 +106,17 @@ internal fun PushRows(push: Push, dash: Dashboard) {
         title = stringResource(R.string.push_plugin),
         summary = when (val known = plugin) {
             PluginState.Checking -> stringResource(R.string.connection_checking)
-            PluginState.Missing -> stringResource(R.string.push_plugin_missing)
             PluginState.Unreachable -> stringResource(R.string.push_plugin_unreachable)
-            is PluginState.Ready -> stringResource(R.string.push_plugin_ready, known.setup.version)
+            is PluginState.Known -> when (val host = known.host) {
+                PushHost.NoConnector -> stringResource(R.string.push_plugin_missing)
+                PushHost.NoNotify -> stringResource(R.string.push_notify_missing, INSTALL_COMMAND)
+                is PushHost.Mismatch -> if (host.newer) stringResource(R.string.push_app_outdated) else stringResource(R.string.push_notify_outdated, UPDATE_COMMAND)
+                is PushHost.Ready -> when {
+                    !host.listening -> stringResource(R.string.push_relay_down)
+                    host.restartNeeded -> stringResource(R.string.push_plugin_restart, host.version)
+                    else -> stringResource(R.string.push_plugin_ready, host.version)
+                }
+            }
         },
         trailing = if (plugin is PluginState.Unreachable) {
             { TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.action_retry)) } }
@@ -133,10 +133,6 @@ internal fun PushRows(push: Push, dash: Dashboard) {
         },
         enabled = installed.isNotEmpty(),
     ) { choosing = true }
-    SettingsRow(
-        title = stringResource(R.string.push_relay),
-        summary = relay + "\n" + stringResource(R.string.push_relay_help),
-    ) { editing = true }
     SettingsSwitchRow(
         title = stringResource(R.string.push_title),
         summary = when {
@@ -148,7 +144,7 @@ internal fun PushRows(push: Push, dash: Dashboard) {
         },
         checked = setup.enabled,
         // Off is always possible; on needs a Hermes that can push and an app to deliver it.
-        enabled = setup.enabled || (plugin is PluginState.Ready && distributor != null && isUsableRelay(relay)),
+        enabled = setup.enabled || ((plugin as? PluginState.Known)?.host is PushHost.Ready && distributor != null),
     ) { on ->
         if (on) confirming = true else scope.launch { push.turnOff(dash.id) }
     }
@@ -157,14 +153,17 @@ internal fun PushRows(push: Push, dash: Dashboard) {
             title = stringResource(R.string.push_pair_again),
             summary = setup.elsewhere.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.push_elsewhere, it.sorted().joinToString(", ")) },
             enabled = distributor != null && !busy,
-        ) { turnOn(distributor, relay) }
+        ) { turnOn(distributor) }
     }
-    Text(
-        stringResource(R.string.push_relay_note),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = Spacing.large, vertical = Spacing.medium),
-    )
+    // The command is the plugin's own: nothing to run where it is not installed.
+    if ((plugin as? PluginState.Known)?.host is PushHost.Ready) {
+        Text(
+            stringResource(R.string.push_doctor_note, DOCTOR_COMMAND),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = Spacing.large, vertical = Spacing.medium),
+        )
+    }
 
     if (confirming) {
         AlertDialog(
@@ -175,7 +174,7 @@ internal fun PushRows(push: Push, dash: Dashboard) {
             confirmButton = {
                 TextButton(onClick = {
                     confirming = false
-                    turnOn(distributor, relay)
+                    turnOn(distributor)
                 }) { Text(stringResource(R.string.push_confirm_action)) }
             },
         )
@@ -193,7 +192,7 @@ internal fun PushRows(push: Push, dash: Dashboard) {
                                 choosing = false
                                 picked = app
                                 // Already on: the registrations move to the app picked.
-                                if (setup.enabled && app != push.distributor()) turnOn(app, relay)
+                                if (setup.enabled && app != push.distributor()) turnOn(app)
                             },
                             leadingContent = { RadioButton(selected = app == distributor, onClick = null) },
                             headlineContent = { Text(appLabel(context, app)) },
@@ -204,40 +203,21 @@ internal fun PushRows(push: Push, dash: Dashboard) {
             confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
-    if (editing) {
-        var draft by rememberSaveable { mutableStateOf(relay) }
-        val usable = isUsableRelay(draft.ifBlank { DEFAULT_RELAY })
-        AlertDialog(
-            onDismissRequest = { editing = false },
-            title = { Text(stringResource(R.string.push_relay)) },
-            text = {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it.trim() },
-                    singleLine = true,
-                    isError = !usable,
-                    placeholder = { Text(DEFAULT_RELAY) },
-                    supportingText = { Text(stringResource(if (usable) R.string.push_relay_help else R.string.push_problem_relay_address)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-                )
-            },
-            dismissButton = { TextButton(onClick = { editing = false }) { Text(stringResource(R.string.action_cancel)) } },
-            confirmButton = {
-                TextButton(enabled = usable, onClick = {
-                    editing = false
-                    val next = draft.ifBlank { DEFAULT_RELAY }
-                    val changed = next != setup.relay
-                    relay = next
-                    // Already on: every profile is paired again, with the relay at its new address.
-                    if (setup.enabled && changed) turnOn(distributor, next)
-                }) { Text(stringResource(R.string.action_save)) }
-            },
-        )
-    }
 }
 
 @Composable
-private fun problemText(problem: PushProblem): String = stringResource(
+private fun problemText(problem: PushProblem): String = when (problem) {
+    PushProblem.NotifyMissing -> stringResource(R.string.push_notify_missing, INSTALL_COMMAND)
+    PushProblem.NotifyOutdated -> stringResource(R.string.push_notify_outdated, UPDATE_COMMAND)
+    else -> stringResource(problemLine(problem))
+}
+
+/** What is typed on the Hermes host. The same in every language, so not in the string resources. */
+private const val INSTALL_COMMAND = "hermes plugins install 0t2/hermes-talaria-notify --enable"
+private const val UPDATE_COMMAND = "hermes plugins update talaria-notify"
+private const val DOCTOR_COMMAND = "hermes talaria-notify doctor"
+
+private fun problemLine(problem: PushProblem): Int =
     when (problem) {
         PushProblem.NoDistributor -> R.string.push_problem_no_distributor
         PushProblem.RegistrationFailed -> R.string.push_problem_registration
@@ -245,10 +225,12 @@ private fun problemText(problem: PushProblem): String = stringResource(
         PushProblem.NoKeys -> R.string.push_problem_no_keys
         PushProblem.PluginMissing -> R.string.push_plugin_missing
         PushProblem.Unreachable -> R.string.push_plugin_unreachable
-        PushProblem.RelayAddress -> R.string.push_problem_relay_address
+        PushProblem.RelayDown -> R.string.push_relay_down
+        PushProblem.AppOutdated -> R.string.push_app_outdated
+        PushProblem.InsecureEndpoint -> R.string.push_problem_insecure_endpoint
         PushProblem.PairingFailed -> R.string.push_problem_pairing
-    },
-)
+        PushProblem.NotifyMissing, PushProblem.NotifyOutdated -> R.string.push_plugin_unreachable
+    }
 
 /** What the user knows the distributor app as; its package name when Android will not say. */
 private fun appLabel(context: Context, packageName: String): String =

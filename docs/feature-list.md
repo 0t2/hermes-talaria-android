@@ -126,11 +126,11 @@ The full list, for people who want the detail. The [README](../README.md) has th
   in. Allowing for longer, several questions at once and passwords need the chat.
   **Real-time notifications** (Settings → Notifications) are optional and off until you turn them on
   for a dashboard. They need a UnifiedPush distributor app on the phone, such as ntfy; Hermes 0.23.6 or
-  newer; and the Talaria push relay running on the Hermes host. Scheduled reports and replies are then
+  newer; and the Talaria Notify plugin installed on that Hermes. Scheduled reports and replies are then
   announced within seconds, also while the phone is idle, and no Google service is involved. Without
-  them Talaria's own checks find the same news a few minutes later. Each Hermes profile sends its
-  notifications to one device: turning this on takes the place of another phone or the Hermes Mobile
-  app. Talaria cannot see whether the relay is running.
+  them Talaria's own checks find the same news a few minutes later. Several devices can receive from
+  the same Hermes profile; a profile paired with the Hermes Mobile app is taken over from it. The page
+  says what is missing when the plugin is not installed, not running, or of another version.
   A scheduled task that files its report in the inbox is announced on a channel of its own,
   "Scheduled reports": within seconds while Talaria is open, and not at all once you have read the
   report on another device. While Talaria is closed it wakes about a minute after a task was due
