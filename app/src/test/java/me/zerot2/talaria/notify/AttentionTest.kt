@@ -53,4 +53,28 @@ class AttentionTest {
         assertEquals(listOf("r-1", "a-chat"), all.beyondChatList().map { it.target })
         assertTrue(all.items.map { it.subject("d-1") }.containsAll(listOf("d-1/report/r-1", "d-1/chat/unread")))
     }
+
+    @Test
+    fun anotherBotsChatsAreUnreadAsTheServerSaysIt() {
+        val bots = listOf(bot("alice", "a-chat", 100.0), bot("bob", "b-chat", 100.0), bot("dave", "d-chat", 100.0, hidden = true))
+        val others = mapOf(
+            // Alice's own chat is in her list and read there, whatever this phone last saw of it.
+            "alice" to listOf(
+                SessionRow("a-chat", title = "Alice", lastActive = 100.0),
+                SessionRow("a-side", title = "Side task", lastActive = 80.0, unread = true),
+                SessionRow("a-read", title = "Read", lastActive = 90.0),
+                SessionRow("a-gone", title = "Archived", lastActive = 95.0, unread = true, archived = true),
+            ),
+            "dave" to listOf(SessionRow("d-side", title = "Hidden bot", lastActive = 70.0, unread = true)),
+        )
+        val seen = mapOf("alice" to 50.0, "bob" to 50.0)
+        val items = attention(emptyList(), emptyList(), emptySet(), bots, seen, selected = null, otherChats = others)
+        // Bob's chats could not be read: his own chat goes by what this phone saw.
+        assertEquals(listOf("b-chat", "a-side"), items.map { it.target })
+        val side = items.last()
+        assertEquals("alice", side.profile)
+        assertEquals("Side task", side.title)
+        assertEquals("Alice", side.owner)
+        assertEquals("another bot's chat is not in the Chats tab's list", 2, Attention(items).beyondChatList().size)
+    }
 }
