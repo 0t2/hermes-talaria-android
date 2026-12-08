@@ -17,9 +17,13 @@ internal enum class AppAppearance(val key: String, @param:StringRes val label: I
     val hasRowDividers get() = look?.rowDividers == true
 
     companion object {
-        val offered = listOf(Material, Classic, ZeroT2, Airy)
+        /** What the app wears until the user chooses: on a new install, and for a saved key that is no longer offered. */
+        val Default = Airy
 
-        fun fromKey(key: String?) = offered.firstOrNull { it.key == key } ?: Classic
+        /** In the order the pickers show them: the default first. */
+        val offered = listOf(Airy, Material, Classic, ZeroT2)
+
+        fun fromKey(key: String?) = offered.firstOrNull { it.key == key } ?: Default
     }
 }
 

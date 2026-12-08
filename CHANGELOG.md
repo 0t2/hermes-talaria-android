@@ -8,6 +8,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Changed
 
+- Airy is the appearance Talaria starts with, and the first in the list under Settings → General and on the sign-in screen. If you never chose an appearance, the app changes from Classic to Airy with this update; choose Classic there to go back. An appearance you chose is kept.
 - Hermes projects are now chips at the top of the chat list, the default project first and the rest by their latest chat. Tap one to see only its chats. The chips from last time show at once and update when Hermes answers; on first use, shimmering placeholders hold their place so the list does not jump.
 - Tapping + starts a new chat at once: in the chosen project's folder, else in the default project's, else in Hermes' default folder. Until you send the first message, tap "Start in" on the empty chat to pick another project or folder. This works the same in the new chat beside the list on a tablet or wide window.
 - The chat list shows only the chats of the bot in use, without portraits. With several bots, the bot's portrait at the top right shows which one is in use; tap it to switch. A new chat no longer offers another bot.

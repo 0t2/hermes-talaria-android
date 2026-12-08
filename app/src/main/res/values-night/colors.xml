@@ -1,4 +1,4 @@
 <resources>
-    <!-- The page colour of AppStyle.darkColors. -->
-    <color name="window_background">#121315</color>
+    <!-- The page colour of the default appearance at night (airyColors in HandColors.kt). -->
+    <color name="window_background">#0E0F12</color>
 </resources>
