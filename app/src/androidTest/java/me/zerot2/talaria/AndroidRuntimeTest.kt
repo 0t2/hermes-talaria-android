@@ -153,6 +153,45 @@ class AndroidRuntimeTest {
     }
 
     @Test
+    fun answeringTheAgentFromANotificationNeedsTheLockAndRefusingACommandDoesNot() {
+        // Before Android 12 a notification's button cannot ask for the lock.
+        if (Build.VERSION.SDK_INT < 31) return
+        val context = instrumentation.targetContext
+        val manager = context.getSystemService(NotificationManager::class.java)
+        instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        val dashboard = "qa-request-lock"
+        fun actionsOf(chat: String): List<Notification.Action> {
+            repeat(50) {
+                manager.activeNotifications.firstOrNull { it.tag == ChatNotifications.notificationTag(dashboard, chat, "", false) }
+                    ?.let { return it.notification.actions.orEmpty().toList() }
+                Thread.sleep(100)
+            }
+            error("Android did not post the QA notification")
+        }
+        val question = me.zerot2.talaria.chat.ClarifyQuestion("q", "Which branch?", listOf("main", "develop"), multiSelect = false)
+        try {
+            ChatNotifications.postRequest(context, dashboard, "command", "Asks", "",
+                ApprovalRequest("r1", "Q1", "command", "ls", "", listOf("once", "deny")))
+            val deny = context.getString(R.string.approval_deny)
+            val command = actionsOf("command")
+            assertEquals(2, command.size)
+            assertEquals(listOf(deny), command.filterNot { it.isAuthenticationRequired }.map { it.title.toString() })
+
+            ChatNotifications.postRequest(context, dashboard, "choice", "Asks", "",
+                me.zerot2.talaria.chat.ClarifyRequest("c1", listOf(question)))
+            val choice = actionsOf("choice")
+            assertEquals(listOf("main", "develop"), choice.map { it.title.toString() })
+            assertTrue(choice.all { it.isAuthenticationRequired })
+
+            ChatNotifications.postRequest(context, dashboard, "typed", "Asks", "",
+                me.zerot2.talaria.chat.ClarifyRequest("c2", listOf(question.copy(choices = emptyList()))))
+            val typed = actionsOf("typed").single()
+            assertTrue(typed.remoteInputs.single().allowFreeFormInput)
+            assertTrue(typed.isAuthenticationRequired)
+        } finally { ChatNotifications.cancelAll(context, dashboard) }
+    }
+
+    @Test
     fun sameChatAcrossProfilesRetainsSeparateNotificationsAndActions() {
         val context = instrumentation.targetContext
         val manager = context.getSystemService(NotificationManager::class.java)

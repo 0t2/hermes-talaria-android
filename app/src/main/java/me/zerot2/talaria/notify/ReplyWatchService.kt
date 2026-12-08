@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -118,7 +119,10 @@ class ReplyWatchService : Service() {
                     return START_NOT_STICKY
                 }
                 watching.remove(id)?.cancel()
-                watching[id] = scope.launch {
+                // Listed before it runs: a watch that ends without ever waiting (its dashboard is
+                // signed out) would otherwise be listed after it had taken itself off the list, and
+                // leave the ongoing notification up with nothing behind it.
+                val watch = scope.launch(start = CoroutineStart.LAZY) {
                     val container = (application as TalariaApplication).container
                     // Started by a button with the app not running: the saved dashboards are still being read.
                     withTimeoutOrNull(ANSWER_WAIT_MILLIS) { container.dashboards.state.first { it !is DashboardsState.Loading } }
@@ -127,10 +131,13 @@ class ReplyWatchService : Service() {
                     if (dashboard != null) {
                         if (room) watchRoom(dashboard, chat.removePrefix(ROOM_PREFIX), title) else watch(dashboard, chat, title, profile, answer, reply)
                     }
-                    watching.remove(id)
+                    // A newer watch of the same chat may have taken this one's place.
+                    coroutineContext[Job]?.let { watching.remove(id, it) }
                     updateOngoing()
                     stopIfIdle()
                 }
+                watching[id] = watch
+                watch.start()
             }
         }
         // Started by a notification's button, the service was not started by [start].
@@ -452,6 +459,9 @@ class ReplyWatchService : Service() {
     }
 }
 
+/** A little over what `prompt.submit` itself waits for its answer. */
+private const val SUBMIT_WAIT_MILLIS = 200_000L
+
 /** Submit exactly once to the resumed chat, checking the app lock again after the network wait. */
 internal suspend fun sendNotificationReply(connection: ChatConnection, text: String, timeout: Long, unlocked: () -> Boolean): Boolean {
     if (text.isBlank()) return false
@@ -460,7 +470,8 @@ internal suspend fun sendNotificationReply(connection: ChatConnection, text: Str
     }
     if (state?.link != Link.Ready || !unlocked()) return false
     return try {
-        connection.send(text)
-        true
+        // An answer that never comes is waited for until the chat is attached to again, which a
+        // phone without a network may not see for hours: by then this says "not confirmed".
+        withTimeoutOrNull(SUBMIT_WAIT_MILLIS) { connection.send(text) } != null
     } catch (_: HermesException) { false } catch (_: RpcException) { false }
 }

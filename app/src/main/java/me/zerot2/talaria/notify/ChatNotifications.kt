@@ -150,14 +150,16 @@ object ChatNotifications {
                 }
                 builder.addAction(
                     NotificationCompat.Action.Builder(0, label, answer(index, mutable = false, choice))
-                        // Allowing a command is not for whoever picks up a locked phone.
-                        .setAuthenticationRequired(request is ApprovalRequest && choice != "deny")
+                        // Answering the agent is not for whoever picks up a locked phone. Refusing a
+                        // command is: it can only stop something.
+                        .setAuthenticationRequired(!(request is ApprovalRequest && choice == "deny"))
                         .build(),
                 )
             }
             is RequestOffer.Text -> builder.addAction(
                 NotificationCompat.Action.Builder(0, context.getString(R.string.notify_action_answer), answer(0, mutable = true, choice = null))
                     .addRemoteInput(RemoteInput.Builder(KEY_ANSWER).setLabel(context.getString(R.string.notify_action_answer)).build())
+                    .setAuthenticationRequired(true)
                     .build(),
             )
             is RequestOffer.OpenOnly -> Unit

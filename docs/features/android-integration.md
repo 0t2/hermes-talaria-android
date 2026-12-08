@@ -482,6 +482,10 @@ it does not fit, offer "Open" only. "Allow once" is marked `setAuthenticationReq
 and later), so it cannot be tapped on a locked phone; below API 31 offer "Deny" and "Open" only
 [U 6]. "Always allow" is never offered outside the app.
 
+Answers to a question, typed or tapped, are marked `setAuthenticationRequired(true)` as well, as the
+reply field of a finished reply is: only "Deny" can be tapped on a locked phone. Below API 31 the
+mark has no effect, and a question can still be answered from the lock screen there.
+
 Size M to L, with tests against `FakeGateway`. Replying with a new message to a finished reply is
 the same machinery (`connection.send` instead of `answer`) and comes almost free once this exists.
 Recommendation: ship the three cheap actions first.

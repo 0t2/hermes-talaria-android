@@ -617,6 +617,176 @@ class ChatConnectionTest {
         }
     }
 
+    /** A server that takes or loses the first message and drops the connection without answering it. */
+    private fun dropsTheFirstAnswer(afterwards: String) {
+        gateway.handler = { method, _ ->
+            when (method) {
+                "session.resume" -> if (gateway.connections.get() == 1) resumeIdle else afterwards
+                "prompt.submit" -> {
+                    if (gateway.calls("prompt.submit").size == 1) gateway.drop()
+                    """{"status":"streaming"}"""
+                }
+                else -> "{}"
+            }
+        }
+    }
+
+    @Test
+    fun aMessageWhoseAnswerWasLostIsKeptWhenTheServerTurnsOutToBeAnsweringIt() {
+        dropsTheFirstAnswer("""{"session_id":"S1","session_key":"K","running":true,"inflight":{"user":"hello","assistant":"","streaming":true}}""")
+        val chat = connection("K")
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            // Returns once the chat was attached to again: the server has the message, so it was sent.
+            chat.send("hello")
+            assertEquals(2, gateway.connections.get())
+            assertEquals("sent once, and not again by itself", 1, gateway.calls("prompt.submit").size)
+            assertEquals(Link.Ready, chat.state.value.link)
+            assertTrue(chat.state.value.live.running)
+        }
+    }
+
+    @Test
+    fun aMessageWhoseAnswerWasLostIsKeptWhenTheTranscriptReadAgainHasIt() {
+        dropsTheFirstAnswer(resumeIdle)
+        // The reply is over by the time the chat is attached to again: only the stored rows tell.
+        val asked = ArrayList<Pair<Long, String>>()
+        val chat = ChatConnection(
+            fixture.session, newHttpClient(), "K", reload = { reloads += it; true }, retryDelaysMillis = listOf(20),
+            newestRow = { 7 }, sentSince = { row, text -> asked += row to text; true },
+        )
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            chat.send("hello")
+            assertEquals(listOf(7L to "hello"), asked)
+            assertEquals("the transcript was read before it was asked", listOf("K"), reloads)
+            assertEquals(1, gateway.calls("prompt.submit").size)
+            assertFalse(chat.state.value.live.running)
+        }
+    }
+
+    @Test
+    fun aMessageTheServerNeverHadIsHandedBackAndGoesUnderTheSameIdWhenSentAgain() {
+        gateway.readyPayload = """{"session_authority":true}"""
+        val idle = """{"session_id":"K","stored_session_id":"K","execution_generation":4,"authority_epoch":1,"running":false}"""
+        gateway.handler = { method, _ ->
+            when (method) {
+                "session.resume" -> idle
+                "prompt.submit" -> {
+                    if (gateway.calls("prompt.submit").size == 1) gateway.drop()
+                    """{"status":"started","execution_generation":5}"""
+                }
+                else -> "{}"
+            }
+        }
+        val chat = connection("K")
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            try {
+                chat.send("hello")
+                fail("Expected the lost answer to be reported")
+            } catch (_: me.zerot2.talaria.auth.HermesException) {
+            }
+            // Only now, with the chat attached to again and no trace of the message, is it taken back.
+            assertEquals(2, gateway.connections.get())
+            assertEquals(Link.Ready, chat.state.value.link)
+            assertTrue(chat.state.value.live.items.isEmpty())
+            assertFalse(chat.state.value.live.running)
+
+            chat.send("hello")
+            chat.send("hello")
+            chat.send("something else")
+            val ids = gateway.calls("prompt.submit").map { it.string("submission_id") }
+            assertEquals("the same message, sent again by the user", ids[0], ids[1])
+            assertTrue("once answered, the same words are a new message", ids[2] != ids[1])
+            assertEquals(3, ids.toSet().size)
+        }
+    }
+
+    @Test
+    fun aLostAnswerIsNotWaitedForOnceTheConnectionIsGivenUp() {
+        gateway.handler = { method, _ ->
+            when (method) {
+                "session.resume" -> if (gateway.connections.get() == 1) resumeIdle else throw FakeRpcError(4007, "session not found")
+                "prompt.submit" -> """{"status":"streaming"}""".also { gateway.drop() }
+                else -> "{}"
+            }
+        }
+        val chat = connection("K")
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            try {
+                chat.send("hello")
+                fail("Expected the lost answer to be reported")
+            } catch (_: me.zerot2.talaria.auth.HermesException) {
+            }
+            assertTrue((chat.state.value.link as Link.Offline).final)
+            assertTrue(chat.state.value.live.items.isEmpty())
+            assertFalse(chat.state.value.live.running)
+        }
+    }
+
+    @Test
+    fun theTranscriptIsReadAfterSubscribingSoAReplyThatEndedMeanwhileIsNotCutShort() {
+        gateway.handler = { method, _ ->
+            when (method) {
+                // Running when the connection dropped, over when the chat is attached to again.
+                "session.resume" -> """{"session_id":"S${gateway.connections.get()}","session_key":"K","running":false}"""
+                else -> "{}"
+            }
+        }
+        val subscribedAtRead = ArrayList<Int>()
+        val chat = ChatConnection(
+            fixture.session, newHttpClient(), "K",
+            reload = { subscribedAtRead += gateway.calls("session.resume").size; true }, retryDelaysMillis = listOf(20),
+        )
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            gateway.event("message.start", "S1", """{"turn_id":"T"}""")
+            gateway.event("message.delta", "S1", """{"text":"Half a rep","turn_id":"T","segment":0,"offset":0}""")
+            chat.await("the reply has started") { it.live.running && it.live.items.isNotEmpty() }
+
+            gateway.drop()
+            chat.await("the drop is noticed") { it.link is Link.Offline }
+            val state = chat.await("ready again") { it.link == Link.Ready }
+            // Read first, the transcript could end in the middle of the reply, and an idle snapshot
+            // would have nothing read again: the reply's end would be missing until the chat is reopened.
+            assertEquals("the one read came after the second subscription", listOf(2), subscribedAtRead)
+            assertFalse(state.live.running)
+            assertTrue("what was seen live gave way to the transcript", state.live.items.isEmpty())
+        }
+    }
+
+    @Test
+    fun anAnswerToAQuestionThatNoLongerWaitsIsDroppedWithoutACall() {
+        gateway.handler = { method, _ -> if (method == "session.resume") resumeIdle else "{}" }
+        val chat = connection("K")
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            // Settled a moment ago, with its card still on screen.
+            val gone = ClarifyRequest("srq-gone", listOf(ClarifyQuestion("q", "Where?", emptyList(), multiSelect = false)))
+            assertNull(chat.lockAnswer(gone, "q", "Here"))
+            assertTrue(gateway.calls("clarify.lock").isEmpty())
+        }
+    }
+
+    @Test
+    fun somethingUnexpectedWhileConnectedEndsTheConnectionAndNotTheLoop() {
+        gateway.handler = { method, _ -> if (method == "session.resume") resumeIdle else "{}" }
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        val chat = ChatConnection(
+            fixture.session, newHttpClient(), "K",
+            reload = { if (reads.incrementAndGet() == 1) error("not a failure the connection knows") else true },
+            retryDelaysMillis = listOf(20),
+        )
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            gateway.drop()
+            chat.await("ready again, a connection later") { it.link == Link.Ready && gateway.connections.get() == 3 }
+            assertEquals(2, reads.get())
+        }
+    }
+
     @Test
     fun aForgottenLiveSessionIsResumedOnceAndTheMessageSentAgain() {
         var submits = 0

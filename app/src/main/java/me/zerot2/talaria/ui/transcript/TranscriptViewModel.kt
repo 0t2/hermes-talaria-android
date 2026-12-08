@@ -13,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import me.zerot2.talaria.chat.pendingConnection
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
@@ -331,6 +333,12 @@ class TranscriptViewModel(
     private var hasOlder = sessionId != null
     private var stored: List<TranscriptItem> = emptyList()
     private var live = LiveSnapshot()
+
+    /**
+     * One [rebuild] at a time: an older page and a re-read of the newest can come in together, and
+     * the one whose rows were taken first must not be the one that finishes last and is shown.
+     */
+    private val rebuilding = Mutex()
     private var loading: Job? = null
     private var openingHistoryTarget: Job? = null
     private var readingTimeline: Job? = null
@@ -349,6 +357,9 @@ class TranscriptViewModel(
         ChatConnection(
             session, socketHttp, sessionId,
             initialCwd = initialCwd, reload = ::reloadNewest, profile = { watchProfile.ifEmpty { null } }, reacted = ::reactedElsewhere,
+            newestRow = { rows.keys.maxOrNull() ?: 0 },
+            // A send the server never answered is settled by whether the transcript, read again, has it.
+            sentSince = { row, text -> stored.any { it is UserItem && it.text.trim() == text && (storedRowId(it.key) ?: 0) > row } },
         )
 
     internal val dashboardTerminal = me.zerot2.talaria.management.DashboardTerminal(session, socketHttp, watchProfile.ifEmpty { null })
@@ -1746,7 +1757,7 @@ class TranscriptViewModel(
             false
         }
 
-    private suspend fun rebuild() {
+    private suspend fun rebuild() = rebuilding.withLock {
         val snapshot = rows.values.toList()
         stored = withContext(Dispatchers.Default) { buildTranscript(snapshot) }
         // Remember the newest page for the next time the chat is opened.

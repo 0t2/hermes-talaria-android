@@ -1127,7 +1127,7 @@ Server behaviour a client has to handle on the stock dashboard (legacy dialect):
 
 - **Capability gate.** Without `client.capabilities {server_requests:true}` approvals are silently withdrawn and commands blocked.
 - **Unknown-key refusals.** Optional `prompt.submit` keys newer than the server are refused with `4000`. A client can drop `voice_turn` / `title_preview` and resend, but should never resend without `queued` or `display_kind`, because that would change the meaning.
-- **Lost `prompt.submit` reply.** A timeout does not mean the prompt was not accepted; query session state (`session.active_list` / resume) instead of blindly re-submitting.
+- **Lost `prompt.submit` reply.** A timeout does not mean the prompt was not accepted; query session state (`session.active_list` / resume) instead of blindly re-submitting. Talaria keeps the message on screen, reconnects, and takes it for accepted when the resume snapshot names it (`inflight.user` of a running turn, `inflight.corrections`, `queued.user`, a `pending` row) or the stored transcript has a new user row with its text; otherwise the text goes back to the composer. Sent again unchanged on a session-authority gateway, it carries the same `submission_id`.
 - **`message.complete` after interim.** `response_previewed` / `response_reused` mean the final text is already on screen.
 - **`inflight.assistant` is cumulative**, so replaying it next to already-rendered text duplicates it; match by prefix / overlap.
 - **Stale runtime ids.** Approval answers for a card that outlived a reconnect rely on the server's `request_id` fallback; other calls resume on `4001`.
