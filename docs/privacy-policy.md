@@ -6,7 +6,7 @@ Talaria is an Android app for talking to a Hermes Agent dashboard that you run y
 
 ## The short version
 
-Talaria has no servers of its own. The developer receives nothing from the app: no account, no analytics, no crash reports, no advertising. What you type, say and send goes only to the Hermes dashboard you connect it to.
+Talaria has no servers of its own. The developer receives nothing from the app: no account, no analytics, no crash reports, no advertising. What you type, say and send goes only to the Hermes dashboard you connect it to, with one exception: in live voice, your audio goes straight to the speech provider set up on that dashboard.
 
 ## What the app handles, and where it goes
 
@@ -15,7 +15,8 @@ Talaria has no servers of its own. The developer receives nothing from the app: 
 | Dashboard address, username and session | To sign you in and keep you signed in | Stored on your device, encrypted with a key held in the Android Keystore. Sent only to that dashboard. |
 | Your password | To sign in | Sent to your dashboard once, when you sign in. Not stored by the app. |
 | Messages, pictures and files you send | To chat with your agent | Sent to your dashboard. Recent chats are kept on your device so they can be read offline. |
-| Your voice, on the Voice screen | To talk with a bot hands-free | Recorded only while a voice conversation is running. On-device models tell when you have finished speaking; the audio is sent to your dashboard, whose speech provider turns it into text. |
+| Your voice, on the Voice screen or when you dictate a message | To talk with a bot hands-free, or to speak a message instead of typing it | Recorded only while a voice conversation or a dictation is running. On the Voice screen, on-device models tell when you have finished speaking. The audio is sent to your dashboard, whose speech provider turns it into text. |
+| Your voice, in live voice | To talk with the agent in real time | Recorded only while live voice is connected. Your dashboard sets up the connection; the audio then goes straight between your device and the speech provider set up on that dashboard. |
 | Extra headers, such as a proxy's access token | To reach a dashboard behind a proxy | Stored on your device, encrypted. Sent only to that dashboard's host, over HTTPS. |
 | Notification and display settings | To remember your preferences | Stored on your device. |
 
@@ -31,7 +32,7 @@ Your Hermes host, and any AI or speech provider you set up there, handle your da
 ## Permissions
 
 - **Internet and local network**: to reach your dashboard, at home, on a tailnet or online.
-- **Microphone**: only for the Voice screen, and only while a voice conversation is running.
+- **Microphone**: for the Voice screen, dictating a message and live voice, and only while one of them is running.
 - **Notifications** and **running in the foreground**: to follow a reply that is still being written and tell you when it is done.
 - **Starting at boot**: to resume checking for replies after your device restarts.
 
