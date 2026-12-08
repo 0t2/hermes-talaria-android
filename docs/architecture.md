@@ -22,7 +22,8 @@ Code, under `app/src/main/java/me/zerot2/talaria/`:
 - `notify/` — the foreground service that follows a running reply, the periodic check for
   activity the user has not seen (`ActivityCheckJob`, `Activity.kt`), the look at the inboxes of
   scheduled reports and the listener that asks for it while the app is open (`ScheduledReports.kt`,
-  `ReportWatch.kt`), and the service that keeps the app
+  `ReportWatch.kt`), the alarm that asks for it shortly after a scheduled task was due
+  (`ReportPlan.kt`, `ReportAlarms.kt`), and the service that keeps the app
   running while the user signs in in a browser (`SignInWaitService`)
 - `ui/` — Compose screens and the navigation graph (`TalariaApp.kt`)
 

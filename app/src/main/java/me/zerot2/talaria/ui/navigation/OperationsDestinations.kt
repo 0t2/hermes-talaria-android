@@ -50,6 +50,7 @@ import me.zerot2.talaria.ui.InboxRoute
 import me.zerot2.talaria.ui.management.ScheduledInboxScreen
 import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.notify.ChatNotifications
+import me.zerot2.talaria.notify.ReportAlarms
 import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -151,6 +152,7 @@ internal fun NavGraphBuilder.operationsDestinations(
         DashboardContent(container) { dash ->
             val owner = rememberSaveable(dash.id) { profileInUse }.ifEmpty { null }
             val unread by dash.reports.unread.collectAsState()
+            val application = LocalContext.current.applicationContext
             CronScreen(
                 unreadReports = unread?.sumOf { it.count },
                 onInbox = { navController.navigate(InboxRoute(owner)) },
@@ -158,7 +160,8 @@ internal fun NavGraphBuilder.operationsDestinations(
                 onOptions = { navController.navigate(ManagementRoute(owner, ManagementArea.Schedules.name)) },
                 onBlueprints = { navController.navigate(BlueprintRoute(owner)) },
                 viewModel = viewModel {
-                    CronViewModel(OpsApi(dash.dashboard) { owner }) { profile ->
+                    // A task made or changed here is waited for from now on, not from the next periodic check.
+                    CronViewModel(OpsApi(dash.dashboard) { owner }, onJobs = { ReportAlarms.noted(application, dash, it) }) { profile ->
                         SettingsApi(dash.dashboard) { profile ?: owner }.modelOptions()
                     }
                 },
