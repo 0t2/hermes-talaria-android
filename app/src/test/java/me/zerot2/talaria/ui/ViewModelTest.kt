@@ -1,5 +1,10 @@
 package me.zerot2.talaria.ui
 
+import me.zerot2.talaria.chat.UnsentUnconfirmed
+import me.zerot2.talaria.chat.UnsentStore
+import me.zerot2.talaria.chat.UnsentMessage
+import me.zerot2.talaria.chat.Unsent
+import me.zerot2.talaria.chat.MemoryUnsentStore
 import me.zerot2.talaria.ui.transcript.NothingToBranch
 import me.zerot2.talaria.chat.string
 import me.zerot2.talaria.chat.FakeRpcError
@@ -153,7 +158,7 @@ class ViewModelTest {
             waitUntil("the chat is ready") { model.state.link == Link.Ready && model.state.items.any { it.key == "m3" } }
             model.draft = "Are you there?"
             model.send()
-            waitUntil("the chat is attached to again") { gateway.connections.get() == 2 && model.state.link == Link.Ready }
+            waitUntil("the chat is attached to again") { gateway.connections.get() >= 2 && model.state.link == Link.Ready }
             waitUntil("the stored message is shown") { model.state.items.any { it.key == "m4" } }
             // Not handed back: sent again from the field it would be there twice.
             assertEquals("", model.draft)
@@ -173,7 +178,8 @@ class ViewModelTest {
             model.draft = "Are you there?"
             model.send()
             waitUntil("the words are handed back") { model.draft == "Are you there?" && model.state.actionError != null }
-            assertEquals("only after the chat was attached to again", 2, gateway.connections.get())
+            // Twice when the new connection was there before the lost answer was noticed.
+            assertTrue("only after the chat was attached to again", gateway.connections.get() >= 2)
             assertTrue(model.state.actionError is HermesException)
             waitUntil("the message is taken back") { model.state.items.none { it is UserItem && it.text == "Are you there?" } }
             assertEquals(1, gateway.calls("prompt.submit").size)
@@ -1017,5 +1023,144 @@ class ViewModelTest {
         }
         assertEquals(4, chat.pickedFiles.size)
         assertTrue(chat.draft.endsWith("q".repeat(3_500)))
+    }
+
+    /** A chat whose transcript is read as [reads] give it, one after another; the last one stays. */
+    private fun chatReadAs(vararg reads: String, resume: String = """{"session_id":"S1","session_key":"K","running":false}"""): Pair<java.util.concurrent.atomic.AtomicInteger, FakeGateway> {
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        val read = java.util.concurrent.atomic.AtomicInteger()
+        dashboard.api["/api/sessions/K/messages"] = {
+            val rows = reads[minOf(read.getAndIncrement(), reads.size - 1)]
+            FakeDashboard.json(200, """{"session_id":"K","messages":[$rows]}""")
+        }
+        gateway.handler = { method, _ -> if (method == "session.resume") resume else "{}" }
+        return read to gateway
+    }
+
+    private val asked = """{"id":2,"role":"user","content":"Original words"}"""
+    private val replied = """$asked,{"id":3,"role":"assistant","content":"Original reply"}"""
+
+    @Test fun aReplyThatEndedBetweenReadingTheChatAndConnectingIsReadToItsEnd() {
+        // Read while the reply was being written; over by the time the chat is attached to.
+        val (read, _) = chatReadAs(asked, replied)
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        model.setActive(true)
+        try {
+            waitUntil("the end of the reply is shown") { model.state.link == Link.Ready && model.state.items.any { it.key == "m3" } }
+            assertEquals("read once more, and no more than that", 2, read.get())
+        } finally {
+            model.setActive(false)
+        }
+    }
+
+    @Test fun aChatThatEndsWithAFinishedReplyIsReadOnceWhenOpened() {
+        val (read, gateway) = chatReadAs(replied)
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        model.setActive(true)
+        try {
+            waitUntil("the chat is ready") { model.state.link == Link.Ready && model.state.items.any { it.key == "m3" } }
+            waitUntil("attaching is over") { gateway.calls("subagent.list").isNotEmpty() }
+            assertEquals(1, read.get())
+        } finally {
+            model.setActive(false)
+        }
+    }
+
+    /** Keeps what a view model writes down, and every state it wrote for a chat on the way. */
+    private class RecordingUnsent : UnsentStore {
+        val memory = MemoryUnsentStore()
+        val kept = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Unsent>>()
+        override suspend fun read(scope: String, chat: String) = memory.read(scope, chat)
+        override fun keep(scope: String, chat: String, unsent: Unsent) {
+            kept += chat to unsent
+            memory.keep(scope, chat, unsent)
+        }
+        override suspend fun clearAll() = memory.clearAll()
+    }
+
+    private fun chatWith(store: UnsentStore, id: String? = "K") = TranscriptViewModel(
+        chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), id, "Chat", scope = "me", unsent = store,
+    )
+
+    private val leftBehind = UnsentUnconfirmed(UnsentMessage("Are you there?"), "Are you there?", "sub-1", after = 3, chat = "K")
+
+    @Test fun aMessageWhoseAnswerWasLostIsWrittenDownUntilItIsSettled() {
+        val (gateway, _) = chatThatLosesTheAnswer(taken = false)
+        val store = RecordingUnsent()
+        val model = chatWith(store)
+        model.setActive(true)
+        try {
+            waitUntil("the chat is ready") { model.state.link == Link.Ready && model.state.items.any { it.key == "m3" } }
+            model.draft = "Are you there?"
+            model.send()
+            waitUntil("the words are handed back") { model.draft == "Are you there?" && model.state.actionError != null }
+            // While nobody knew, the app could have been ended: the words were on storage all along.
+            val waited = store.kept.mapNotNull { (chat, unsent) -> unsent.unconfirmed?.takeIf { chat == "K" } }
+            assertTrue(waited.isNotEmpty())
+            assertEquals(listOf("Are you there?", "K", 3L), waited.first().let { listOf(it.message.text, it.chat, it.after) })
+            waitUntil("only the draft is kept now") { store.memory.entries["me\nK"] == Unsent(draft = "Are you there?") }
+        } finally {
+            model.setActive(false)
+        }
+    }
+
+    @Test fun aMessageLeftUnansweredLastTimeIsDroppedWhenTheTranscriptHasIt() {
+        chatReadAs("""$replied,{"id":4,"role":"user","content":"Are you there?"},{"id":5,"role":"assistant","content":"Yes."}""")
+        val store = MemoryUnsentStore().apply { keep("me", "K", Unsent(draft = "Something new", unconfirmed = leftBehind)) }
+        val model = chatWith(store)
+        model.setActive(true)
+        try {
+            waitUntil("the chat is ready") { model.state.link == Link.Ready && model.state.items.any { it.key == "m5" } }
+            waitUntil("it is settled") { store.entries["me\nK"] == Unsent(draft = "Something new") }
+            assertEquals("Hermes has it: not handed back to be sent twice", "Something new", model.draft)
+        } finally {
+            model.setActive(false)
+        }
+    }
+
+    @Test fun aMessageLeftUnansweredLastTimeComesBackToTheFieldWhenHermesNeverHadItAndGoesUnderTheSameId() {
+        val (_, gateway) = chatReadAs(
+            // The same words from before it was sent are not it.
+            """{"id":1,"role":"user","content":"Are you there?"},$replied""",
+            resume = """{"session_id":"K","stored_session_id":"K","execution_generation":4,"authority_epoch":1,"running":false}""",
+        )
+        gateway.readyPayload = """{"session_authority":true}"""
+        val store = MemoryUnsentStore().apply { keep("me", "K", Unsent(unconfirmed = leftBehind)) }
+        val model = chatWith(store)
+        model.setActive(true)
+        try {
+            waitUntil("the words are back") { model.state.link == Link.Ready && model.draft == "Are you there?" }
+            waitUntil("kept as a draft like any other") { store.entries["me\nK"] == Unsent(draft = "Are you there?") }
+            model.send()
+            waitUntil("it is sent") { gateway.calls("prompt.submit").isNotEmpty() }
+            assertEquals("sub-1", gateway.calls("prompt.submit").single().string("submission_id"))
+        } finally {
+            model.setActive(false)
+        }
+    }
+
+    @Test fun aChatsUnansweredFirstMessageComesBackInANewChatWhenTheChatWasNeverStored() {
+        FakeGateway().also { dashboard.gateway = it }
+        val store = MemoryUnsentStore().apply {
+            // Kept under both: the chat it was sent in, and "a new chat" in case that one does not exist.
+            keep("me", "new", Unsent(unconfirmed = leftBehind.copy(after = 0)))
+            keep("me", "K", Unsent(unconfirmed = leftBehind.copy(after = 0)))
+        }
+        val model = chatWith(store, id = null)
+        waitUntil("the words are back") { model.draft == "Are you there?" }
+        waitUntil("kept as a draft like any other") { store.entries["me\nnew"] == Unsent(draft = "Are you there?") }
+        assertNull("nothing is left under a chat that does not exist", store.entries["me\nK"])
+    }
+
+    @Test fun aChatsUnansweredMessageIsLeftToThatChatWhenItExists() {
+        chatReadAs(replied)
+        val store = MemoryUnsentStore().apply {
+            keep("me", "new", Unsent(unconfirmed = leftBehind))
+            keep("me", "K", Unsent(unconfirmed = leftBehind))
+        }
+        val model = chatWith(store, id = null)
+        waitUntil("the new chat lets go of it") { store.entries["me\nnew"] == null }
+        assertEquals("", model.draft)
+        assertEquals("settled where its transcript is, when that chat is opened", leftBehind, store.entries["me\nK"]?.unconfirmed)
     }
 }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -69,6 +70,9 @@ import me.zerot2.talaria.chat.Unsent
 import me.zerot2.talaria.chat.UnsentMessage
 import me.zerot2.talaria.chat.UnsentPaste
 import me.zerot2.talaria.chat.UnsentStore
+import me.zerot2.talaria.chat.UnsentUnconfirmed
+import me.zerot2.talaria.chat.UnconfirmedSend
+import me.zerot2.talaria.chat.stopsInsideATurn
 import me.zerot2.talaria.chat.UsageSnapshot
 import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.gateway.RpcException
@@ -359,8 +363,16 @@ class TranscriptViewModel(
             initialCwd = initialCwd, reload = ::reloadNewest, profile = { watchProfile.ifEmpty { null } }, reacted = ::reactedElsewhere,
             newestRow = { rows.keys.maxOrNull() ?: 0 },
             // A send the server never answered is settled by whether the transcript, read again, has it.
-            sentSince = { row, text -> stored.any { it is UserItem && it.text.trim() == text && (storedRowId(it.key) ?: 0) > row } },
+            sentSince = ::sentSince,
+            cutShort = { stopsInsideATurn(rows.values) },
+            awaiting = { sent ->
+                unconfirmed = sent?.let { UnsentUnconfirmed(leaving(it), it.prompt, it.submission, it.after, it.chat) }
+                keepUnsent()
+            },
         )
+
+    private fun sentSince(row: Long, text: String): Boolean =
+        stored.any { it is UserItem && it.text.trim() == text && (storedRowId(it.key) ?: 0) > row }
 
     internal val dashboardTerminal = me.zerot2.talaria.management.DashboardTerminal(session, socketHttp, watchProfile.ifEmpty { null })
     internal fun bindSurfaces(surfaces: ChatSurfaces?, onReveal: ((String) -> Unit)? = null) {
@@ -387,6 +399,21 @@ class TranscriptViewModel(
     /** What was written here before has been read: only then is anything written down again. */
     private var restored = unsent == null
 
+    /** The message on its way to the server, as it would be kept: its pastes are not in what the connection is given. */
+    private var outgoing: UnsentMessage? = null
+
+    /** A message that left and was not answered, until the connection has settled it. */
+    private var unconfirmed: UnsentUnconfirmed? = null
+
+    /** The same from the last time the chat was open, until the transcript read again has settled it. */
+    private var leftover: UnsentUnconfirmed? = null
+
+    /** The transcript was read from the server, at least once. */
+    private val firstRead = CompletableDeferred<Unit>()
+
+    private fun leaving(sent: UnconfirmedSend): UnsentMessage =
+        outgoing?.takeIf { it.text == sent.text } ?: UnsentMessage(sent.text, sent.shownAs)
+
     private val draftKey = initialCwd?.let { "$NEW_CHAT:$it" } ?: NEW_CHAT
 
     /** Reads what was written in this chat and not sent, last time. */
@@ -394,6 +421,10 @@ class TranscriptViewModel(
         val store = unsent ?: return@launch
         val kept = store.read(scope, initialId ?: draftKey)
         restored = true
+        kept?.unconfirmed?.let {
+            leftover = it
+            viewModelScope.launch { settleLeftover(it) }
+        }
         if (kept == null) {
             // Something was typed in the moment the read took.
             keepUnsent()
@@ -435,11 +466,58 @@ class TranscriptViewModel(
                 )
             },
             hostFiles = onHost.map { UnsentHostFile(it.name, it.hostPath, it.agentPath) },
+            // One found under "a new chat" belongs to another chat than the one begun here.
+            unconfirmed = unconfirmed ?: leftover.takeIf { initialId != null },
         )
         val ids = setOfNotNull(initialId, connection.storedId).ifEmpty { setOf(draftKey) }
         // A chat that did not exist when it was opened has one now: what was kept for "a new chat" was this.
-        if (initialId == null && draftKey !in ids) store.keep(scope, draftKey, Unsent())
-        for (id in ids) store.keep(scope, id, now)
+        // All but a message that may never have reached the server: if it was the chat's first, the
+        // chat is not there to be opened, and a new chat is where its words can come back.
+        val unsettled = Unsent(unconfirmed = unconfirmed ?: leftover)
+        if (initialId == null && draftKey !in ids) store.keep(scope, draftKey, unsettled)
+        for (id in ids) store.keep(scope, id, if (id == draftKey) now.copy(unconfirmed = unsettled.unconfirmed) else now)
+    }
+
+    /**
+     * Settles a message that left the last time the chat was open and was never answered, the way
+     * the connection would have: Hermes has it if the transcript has a message of the user's with
+     * its words after the newest row held back then. If not, the words come back to be sent again.
+     */
+    private suspend fun settleLeftover(sent: UnsentUnconfirmed) {
+        val words = splitAttachments(sent.prompt).text.trim()
+        val taken = if (initialId == null) {
+            // Kept for "a new chat" because its own chat may not exist. Where that chat does exist,
+            // the copy kept under its id is settled when it is opened, against its transcript.
+            try {
+                api.messages(sent.chat, offset = 0)
+                true
+            } catch (e: HermesException) {
+                // Not known either way: asked again the next time.
+                if ((e as? HermesException.Server)?.status != 404) return
+                // The chat was never stored, so its first message never arrived, and nobody will open it.
+                unsent?.keep(scope, sent.chat, Unsent())
+                false
+            }
+        } else {
+            firstRead.await()
+            // A long turn can have written more than the page that was read.
+            var pages = 0
+            while (!sentSince(sent.after, words) && hasOlder && (rows.keys.minOrNull() ?: 0) > sent.after && pages++ < MAX_SETTLING_PAGES) {
+                val before = rows.size
+                loadOlder()
+                loading?.join()
+                if (state.error != null || rows.size <= before) break
+            }
+            sentSince(sent.after, words)
+        }
+        if (leftover !== sent) return
+        leftover = null
+        if (!taken) {
+            chosenFiles = (sent.message.pastes.map { pastedFile(it.name, it.text) } + chosenFiles).take(MAX_FILES)
+            typed = if (typed.isBlank()) sent.message.text else "${sent.message.text.trimEnd()}\n$typed"
+            connection.sendAgainAs(sent.prompt, sent.submission)
+        }
+        keepUnsent()
     }
 
     private fun pasteOf(file: PickedFile): UnsentPaste? = file.pastedText?.let { UnsentPaste(file.name, it) }
@@ -585,6 +663,7 @@ class TranscriptViewModel(
                 page.messages.forEach { rows[it.id] = it }
                 hasOlder = page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE
                 rebuild()
+                firstRead.complete(Unit)
                 state.copy(items = merged(), loaded = true)
             } catch (e: HermesException) {
                 state.copy(error = e)
@@ -898,6 +977,10 @@ class TranscriptViewModel(
                 if (hostFiles.isEmpty()) hostFiles = onHost
             },
         ) {
+            outgoing = UnsentMessage(
+                text, pastes = sendingFiles.mapNotNull(::pasteOf),
+                lost = sending.size + sendingFiles.count { it.pastedText == null },
+            )
             connection.send(text, sending.map { it.outgoing }, sendingFiles.map { it.outgoing }, mode) { outgoing, path ->
                 // The message will show the picture from its server path: no need to read it back.
                 sending.firstOrNull { it.outgoing === outgoing }?.let { media?.remember(path, it.bitmap, storedId) }
@@ -999,6 +1082,10 @@ class TranscriptViewModel(
             onFailure = { state = state.copy(waiting = listOf(next) + state.waiting, waitingHeld = true) },
             onDone = { draining = false },
         ) {
+            outgoing = UnsentMessage(
+                next.text, next.shownAs, next.files.mapNotNull(::pasteOf),
+                next.lostAttachments + next.images.size + next.files.count { it.pastedText == null },
+            )
             connection.send(next.text, next.images.map { it.outgoing }, next.files.map { it.outgoing }, SendMode.Auto, next.shownAs) { outgoing, path ->
                 next.images.firstOrNull { it.outgoing === outgoing }?.let { media?.remember(path, it.bitmap, storedId) }
             }
@@ -1695,6 +1782,9 @@ class TranscriptViewModel(
         const val MAX_ARTIFACT_PAGES = 40
         /** How far back find and export read: this many pages, some 24,000 messages. */
         const val MAX_WHOLE_PAGES = 200
+
+        /** How many older pages are read to find a message that was sent the last time the chat was open. */
+        const val MAX_SETTLING_PAGES = 4
         const val MAX_IMAGES = 4
         const val MAX_FILES = 4
     }
@@ -1750,6 +1840,7 @@ class TranscriptViewModel(
             reactions.keys.removeAll { key -> storedRowId(key) in read }
             if (startedEmpty) hasOlder = page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE
             rebuild()
+            firstRead.complete(Unit)
             settleReplyPins(allowRead = false)
             state = state.copy(items = merged(), loaded = true, error = null)
             true

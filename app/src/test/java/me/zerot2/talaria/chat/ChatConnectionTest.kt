@@ -1592,4 +1592,71 @@ class ChatConnectionTest {
         assertEquals(listOf("desktop", null), creates.map { it.string("source") })
         assertEquals("one chat, asked for twice", 1, creates.map { it.string("idempotency_key") }.distinct().size)
     }
+
+    @Test
+    fun aTranscriptThatStoppedInsideATurnIsReadAgainWhenTheSessionIsIdleByTheFirstAttach() {
+        gateway.handler = { method, _ -> if (method == "session.resume") resumeIdle else "{}" }
+        // The caller read it while the reply was being written; the reply ended before the chat was attached to.
+        val chat = ChatConnection(
+            fixture.session, newHttpClient(), "K", reload = { reloads += it; true }, retryDelaysMillis = listOf(20),
+            cutShort = { true },
+        )
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            assertEquals("read once more, for the end of the reply", listOf("K"), reloads)
+        }
+    }
+
+    @Test
+    fun aTranscriptThatEndsWithAFinishedReplyIsNotReadAgainOnTheFirstAttach() {
+        gateway.handler = { method, _ -> if (method == "session.resume") resumeIdle else "{}" }
+        var asked = 0
+        val chat = ChatConnection(
+            fixture.session, newHttpClient(), "K", reload = { reloads += it; true }, retryDelaysMillis = listOf(20),
+            cutShort = { asked++; false },
+        )
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            assertEquals(1, asked)
+            assertTrue("what the caller read is whole: no second request", reloads.isEmpty())
+
+            gateway.drop()
+            chat.await("the drop is noticed") { it.link is Link.Offline }
+            chat.await("ready again") { it.link == Link.Ready }
+            assertEquals("every later attach reads it anyway, without asking", 1, asked)
+            assertEquals(listOf("K"), reloads)
+        }
+    }
+
+    @Test
+    fun aMessageWhoseAnswerWasLostIsNamedToTheCallerUntilItIsSettled() {
+        dropsTheFirstAnswer(resumeIdle)
+        val told = ArrayList<UnconfirmedSend?>()
+        val chat = ChatConnection(
+            fixture.session, newHttpClient(), "K", reload = { reloads += it; true }, retryDelaysMillis = listOf(20),
+            newestRow = { 7 }, awaiting = { told += it },
+        )
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            try {
+                chat.send("hello")
+                fail("Expected the lost answer to be reported")
+            } catch (_: me.zerot2.talaria.auth.HermesException) {
+            }
+            assertEquals("named, then settled", 2, told.size)
+            val sent = told[0]!!
+            assertEquals(listOf("hello", "hello", "K", 7L), listOf(sent.text, sent.prompt, sent.chat, sent.after))
+            assertNull(told[1])
+
+            // Kept by the caller and settled in a later run of the app: the words go under the id they left with.
+            gateway.readyPayload = """{"session_authority":true}"""
+            chat.sendAgainAs("again", "kept-id")
+            gateway.drop()
+            chat.await("the drop is noticed") { it.link is Link.Offline }
+            chat.await("ready again") { it.link == Link.Ready }
+            chat.send("again")
+            assertEquals("kept-id", gateway.calls("prompt.submit").last().string("submission_id"))
+            assertEquals("an answered send is not named", 2, told.size)
+        }
+    }
 }

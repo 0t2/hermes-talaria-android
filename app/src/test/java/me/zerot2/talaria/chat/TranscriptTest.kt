@@ -295,4 +295,22 @@ class TranscriptTest {
         assertNull(ScheduledReport.parse("[Cron delivery: unfinished"))
         assertTrue(buildTranscript(rows("""[{"id": 1, "role": "user", "content": "[Cronjob \"x\" is broken"}]""")).single() is UserItem)
     }
+
+    @Test
+    fun rowsThatEndWithAFinishedReplyDoNotStopInsideATurn() {
+        fun row(id: Long, role: String, kind: String? = null, calls: List<ToolCallRow>? = null) =
+            MessageRow(id = id, role = role, displayKind = kind, toolCalls = calls)
+        val asked = row(1, "user")
+        val step = row(2, "assistant", calls = listOf(ToolCallRow("c1")))
+        val result = row(3, "tool")
+        val reply = row(4, "assistant")
+        assertFalse(stopsInsideATurn(emptyList()))
+        assertFalse(stopsInsideATurn(listOf(reply, result, step, asked)))
+        // Hermes stores each step as the turn goes: read then, the rows end with one of these.
+        assertTrue(stopsInsideATurn(listOf(asked)))
+        assertTrue(stopsInsideATurn(listOf(asked, step)))
+        assertTrue(stopsInsideATurn(listOf(asked, step, result)))
+        assertTrue("a wake-up the agent answers", stopsInsideATurn(listOf(reply, row(5, "user", "process_complete"))))
+        assertFalse("a notice nothing answers", stopsInsideATurn(listOf(reply, row(5, "user", "model_switch"))))
+    }
 }

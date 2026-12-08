@@ -83,6 +83,25 @@ data class AgentResponse(val available: Boolean, val text: String = "", val trun
 class Reacted(val rowId: Long?, val reactions: List<Reaction>)
 
 /**
+ * A message that left for the server and was never answered: what it takes to tell later, also
+ * in another run of the app, whether the server has it.
+ *
+ * @param text the words as they were handed to [ChatConnection.send]
+ * @param prompt what was submitted: [text] and the references of its files
+ * @param submission the id it was submitted under, to be sent again under the same one
+ * @param after the newest stored row held when it was sent
+ * @param chat the stored id of the chat it was sent in
+ */
+class UnconfirmedSend(
+    val text: String,
+    val shownAs: String?,
+    val prompt: String,
+    val submission: String,
+    val after: Long,
+    val chat: String,
+)
+
+/**
  * The live side of one chat: keeps a gateway socket attached to the chat's session, turns its
  * events into [LiveState], and sends what the user does. Protocol: docs/api/02-chat-streaming.md.
  *
@@ -96,9 +115,13 @@ class Reacted(val rowId: Long?, val reactions: List<Reaction>)
  * @param profile the Hermes profile the chat belongs to, or null for the dashboard's own
  * @param reload re-reads the stored transcript of the given stored id; returns false when it failed
  * @param reloadOnAttach false when the caller has just read the transcript itself
+ * @param cutShort whether the transcript the caller has just read stops inside a turn: with a
+ *   session that is idle by the first attach, the turn ended in between and its end was not read
  * @param newestRow the id of the newest stored row the caller holds, or 0
  * @param sentSince whether the stored transcript, as last read, has a message of the user's with
  *   this text in a row after the given one: what settles a send the server never answered
+ * @param awaiting told the send that waits to be settled, and null once it is; a caller that
+ *   goes away in between is never told, and settles what it kept when the chat is next opened
  */
 class ChatConnection(
     private val session: Session,
@@ -116,6 +139,8 @@ class ChatConnection(
     private val initialCwd: String? = null,
     private val newestRow: () -> Long = { 0 },
     private val sentSince: (row: Long, text: String) -> Boolean = { _, _ -> false },
+    private val cutShort: () -> Boolean = { false },
+    private val awaiting: (UnconfirmedSend?) -> Unit = {},
 ) {
     internal var windowRequest: (suspend (String, JsonObject) -> JsonObject?)? = null
     internal var revealPane: ((String) -> Unit)? = null
@@ -204,6 +229,14 @@ class ChatConnection(
      * words sent again go under the same id, so that a gateway that knows ids takes them once.
      */
     private var resend: Pair<String, String>? = null
+
+    /**
+     * Has these words go under [submission] when they are next sent unchanged: they left once
+     * under it, in an earlier run of the app, and the server turned out not to have them.
+     */
+    fun sendAgainAs(prompt: String, submission: String) {
+        resend = prompt to submission
+    }
 
     /** [run] is going: only then does an attach follow a lost connection. */
     private var looping = false
@@ -335,6 +368,8 @@ class ChatConnection(
         var left = false
         // The chat was attached to again while this waited: the live state is the server's by now.
         var reattached = false
+        // The caller was told that this waits to be settled, and is yet to be told that it is.
+        var told = false
         try {
             if (runtimeId == null) {
                 if (storedId == null) create(socket) else resume(socket)
@@ -389,9 +424,15 @@ class ChatConnection(
                 // back now could make two of it when the user sends it again; the next attach says
                 // which it was.
                 resend = prompt to submission
+                val chat = storedId
+                if (looping && chat != null) {
+                    told = true
+                    awaiting(UnconfirmedSend(text, shownAs, prompt, submission, after, chat))
+                }
                 when (fate(socket, Unconfirmed(bubble, prompt, after, wasRunning))) {
                     Fate.Taken -> {
                         resend = null
+                        awaiting(null)
                         publish()
                         return
                     }
@@ -421,6 +462,8 @@ class ChatConnection(
                 } catch (_: RpcException) {
                 }
             }
+            // Only now, with nothing left to wait for before the caller has the words back.
+            if (told) awaiting(null)
             throw e
         }
     }
@@ -850,7 +893,11 @@ class ChatConnection(
         // read, and nothing would say so: the snapshot reports an idle chat.
         val recovering = recoveryDue || snapshotOnly
         val snapshot = resume(socket)
-        val reloaded = if (reloadOnAttach || recovering) reload(stored) else true
+        // What the caller read stops inside a turn, and the session is idle: the turn ended after
+        // that read, so its end is stored and was not read. An idle session whose transcript ends
+        // with a finished reply, the usual case, is not read again.
+        val endedMeanwhile = !reloadOnAttach && snapshot.bool("running") != true && cutShort()
+        val reloaded = if (reloadOnAttach || recovering || endedMeanwhile) reload(stored) else true
         reloadOnAttach = true
         if (recovering && !reloaded) throw HermesException.Unreachable(IOException("Could not restore chat history"))
         val requests = (snapshot["open_requests"] as? JsonArray).orEmpty().mapNotNull { element ->

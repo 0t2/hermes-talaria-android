@@ -36,6 +36,23 @@ data class UnsentMessage(
 }
 
 /**
+ * A message that left for the server and was not answered before the app wrote things down: the
+ * server may have it or not. The chat's transcript, read again, says which.
+ */
+@Serializable
+data class UnsentUnconfirmed(
+    val message: UnsentMessage,
+    /** What was submitted: the words and the references of their files. */
+    val prompt: String,
+    /** The id it was submitted under; the same words go under it when sent again. */
+    val submission: String,
+    /** The newest stored row held when it was sent: the server's copy, if any, is a later one. */
+    val after: Long,
+    /** The stored id of the chat it was sent in. */
+    val chat: String,
+)
+
+/**
  * What the user wrote in one chat and did not send: the message being written, and the messages
  * waiting for a reply to end, and files already sent to the host. Pictures and other files are not part of it: they can be large, and
  * the app may no longer be allowed to read where they came from.
@@ -48,8 +65,11 @@ data class Unsent(
     val waiting: List<UnsentMessage> = emptyList(),
     /** Files on the host attached to the message being written: they are already there, so they are kept. */
     val hostFiles: List<UnsentHostFile> = emptyList(),
+    /** A message that was sent and never answered. Not unsent for sure, so not in the field yet. */
+    val unconfirmed: UnsentUnconfirmed? = null,
 ) {
-    val isEmpty: Boolean get() = draft.isBlank() && pastes.isEmpty() && waiting.isEmpty() && hostFiles.isEmpty()
+    val isEmpty: Boolean
+        get() = draft.isBlank() && pastes.isEmpty() && waiting.isEmpty() && hostFiles.isEmpty() && unconfirmed == null
 }
 
 /**

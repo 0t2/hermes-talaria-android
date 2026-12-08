@@ -125,6 +125,22 @@ class ToolFunction(
     val arguments: JsonElement? = null,
 )
 
+/**
+ * Whether these rows stop inside a turn. Hermes stores a turn's rows while it runs (the user's
+ * message, then each step with its tool calls and their results), and a turn that ended has a
+ * reply without tool calls last. A turn that was stopped half-way can look the same for good.
+ */
+fun stopsInsideATurn(rows: Collection<MessageRow>): Boolean {
+    val last = rows.maxByOrNull { it.id } ?: return false
+    return when (last.role) {
+        // Stored as the user's, and nothing answers them.
+        "user" -> last.displayKind != "model_switch" && last.displayKind != "personality_switch"
+        "tool" -> true
+        "assistant" -> !last.toolCalls.isNullOrEmpty()
+        else -> false
+    }
+}
+
 /** `GET /api/sessions/{id}/messages`. Rows are oldest first, whatever the paging order. */
 @Serializable
 class MessagePage(
