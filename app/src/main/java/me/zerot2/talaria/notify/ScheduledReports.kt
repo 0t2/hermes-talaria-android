@@ -41,7 +41,8 @@ data class ReportMarks(val known: Map<String, Double> = emptyMap())
  *
  * A report still running is left unrecorded, so that it is announced once it shows finished. One
  * first seen already read is recorded too: marking it unread later, on any client, is the user's
- * own doing and no news.
+ * own doing and no news. So is a run that had nothing to say ([isSilence]): Hermes 0.23.6 does not
+ * file one, and one filed all the same is no news.
  *
  * @param marks what this device knows of the inbox; null when it has never looked, and then
  * nothing is announced: what was there before watching began is not news
@@ -50,7 +51,9 @@ data class ReportMarks(val known: Map<String, Double> = emptyMap())
  */
 internal fun newReports(marks: ReportMarks?, items: List<InboxEntry>, pushed: Set<String> = emptySet()): Pair<List<InboxEntry>, ReportMarks> {
     val finished = items.filter { it.running != true }
-    val news = if (marks == null) emptyList() else finished.filter { it.unread && it.sessionId !in marks.known && it.sessionId !in pushed }
+    val news = if (marks == null) emptyList() else finished.filter {
+        it.unread && it.sessionId !in marks.known && it.sessionId !in pushed && !isSilence(it.preview.orEmpty())
+    }
     val known = marks?.known.orEmpty() + finished.associate { it.sessionId to (it.deliveredAt ?: 0.0) }
     if (marks != null && known == marks.known) return news to marks
     return news to ReportMarks(if (known.size <= MAX_KNOWN) known else known.entries.sortedByDescending { it.value }.take(MAX_KNOWN).associate { it.toPair() })
@@ -71,6 +74,16 @@ internal fun pushedReport(marks: ReportMarks?, pushed: ReportMarks, sessionId: S
     val known = pushed.known + (sessionId to now)
     return ReportMarks(if (known.size <= MAX_KNOWN) known else known.entries.sortedByDescending { it.value }.take(MAX_KNOWN).associate { it.toPair() })
 }
+
+/**
+ * Whether a chat found with new activity is told to the user, given the last words of its
+ * reply. A scheduled run that ended on a mark of silence is not: it is recorded as seen like
+ * the rest, and never mentioned. Any other chat is, whatever it says.
+ *
+ * @param reply null when it could not be read
+ */
+internal fun isAnnounced(chat: SessionRow, reply: String?): Boolean =
+    !(chat.source == "cron" && reply != null && isSilence(reply))
 
 /** The unread reports in one profile's inbox. [profile] is null for the profile the dashboard is used as. */
 data class InboxUnread(val profile: String?, val title: String, val count: Int)
@@ -313,7 +326,10 @@ internal object ScheduledReports {
         return pending
     }
 
-    /** Tells the user about [chats] of the profile in use, each with the last words of its reply. */
+    /**
+     * Tells the user about [chats] of the profile in use, each with the last words of its reply.
+     * A scheduled run that had nothing to say is left out ([isAnnounced]).
+     */
     suspend fun announceChats(context: Context, on: Dashboard, api: ChatApi, chats: List<SessionRow>) {
         val selected = on.session.profile
         for (chat in chats) {
@@ -328,6 +344,7 @@ internal object ScheduledReports {
             } catch (_: HermesException) {
                 null
             }
+            if (!isAnnounced(chat, reply)) continue
             val fallback = if (chat.source == "cron") R.string.notify_task_done else R.string.notify_new_activity
             ChatNotifications.post(context, on.id, chat.id, title, ChatNotifications.plain(reply) ?: context.getString(fallback),
                 actionProfile = selected.orEmpty())
