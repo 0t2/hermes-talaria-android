@@ -466,7 +466,9 @@ notification. So an answer from the notification takes:
 1. The pending request's id and kind in the notification's `PendingIntent`. Buttons differ by kind:
    an approval gets "Allow once" and "Deny"; a single question with choices gets up to three
    buttons, or a `RemoteInput` for free text; several questions, and every password or secret, get
-   "Open" only. A typed secret must never pass through a notification.
+   "Open" only. A typed secret must never pass through a notification. Before Android 12 a button
+   cannot ask for the lock (`setAuthenticationRequired`), so there "Allow once" and a question's
+   choices are left out and the notification opens the chat; "Deny" and the field stay.
 2. The action starts `ReplyWatchService` (`PendingIntent.getForegroundService`) [U 5]. A broadcast
    receiver's ten seconds are not enough for: ticket, connect, `session.resume`, answer.
 3. The service opens a new `ChatConnection`, waits for `Link.Ready`, and looks for the *same*
@@ -928,9 +930,10 @@ What the page says when something is missing, by `PushHost` and `PushProblem`: t
 | Pushed | Becomes |
 |---|---|
 | `delivery` with source `cron` | `ScheduledReports.pushed`: the scheduled-report notification, same channel, same tap into the inbox item. The task's name (the `subtitle`) is its title. |
-| `reply` | The chat's notification as the periodic check posts it (`ChatNotifications.post`), titled from the cached chat list where the chat is in it. Not while the app shows that dashboard, and not when the reply watcher has just announced the same chat. The chat is marked seen so the periodic check stays quiet. |
+| `reply` | The chat's notification as the periodic check posts it (`ChatNotifications.post`), titled from the cached chat list where the chat is in it. Not while the app shows that dashboard, and not when the chat's notification is a reply posted within the last minute, as the reply watcher's is (`showsPush` over `ChatNotifications.shown`); one that still says the agent waits for an answer is replaced. The chat is marked seen so the periodic check stays quiet. |
 | A body that is a mark of silence (`[SILENT]…`, `NO_REPLY`, …) | Dropped. `isSilence` (`notify/Silence.kt`) is the one test, shared with the app's own checks: `newReports` leaves a silent run out of what the inbox announces, and `isAnnounced` keeps a scheduled run's own chat that ended on silence from being announced where there is no inbox or the run was not filed. Both still record it, so it is never mentioned later. Hermes 0.23.6 does not deliver a silent run, so it files none in the inbox (filing is part of delivery in `cron/scheduler_delivery.py`, and a silent run is logged as "skipping delivery"; `inbox.list` itself was not asked). |
-| `approval`, `clarify` | The chat's notification on the "Needs your answer" channel, without answer buttons: a push does not carry the request an answer needs, so tapping it opens the chat. Not while the app shows that dashboard, and not over a request the reply watcher already shows with its answers. Not yet seen from a running Hermes: the kinds are the plugin's, the test is `PushMessagesTest`. |
+| `approval`, `clarify` | The chat's notification on the "Needs your answer" channel, without answer buttons: a push does not carry the request an answer needs, so tapping it opens the chat. Not while the app shows that dashboard, and not over a request the reply watcher already shows with its answers; it does take the place of a reply's notification, however new.
+ Not yet seen from a running Hermes: the kinds are the plugin's, the test is `PushMessagesTest`. |
 | `input`, `sudo`, `secret`, `system`, `turn_error`, `credits`, a `delivery` from anything but a scheduled task | Logged by kind and ignored. |
 
 **Once, not twice.** `ScheduledReports.pushed` and `ScheduledReports.check` share the lock per dashboard. A pushed run is recorded by its session id (`ReportStore.pushed`, per account, since a push names the profile in its own way: `default` where the app has none chosen) and `newReports` leaves those out; a run the check has already recorded is not announced again by its push. Both use the same notification tag where they name the profile alike.

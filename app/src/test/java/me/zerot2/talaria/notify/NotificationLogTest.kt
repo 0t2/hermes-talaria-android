@@ -91,6 +91,44 @@ class NotificationLogTest {
         assertEquals(listOf("c-1"), NotificationLogStore(file, Reversing).read()?.map { it.target })
     }
 
+    /** A Keystore that does not answer the first [failures] times it is asked to open something. */
+    private class Late(var failures: Int) : Sealer {
+        override fun seal(plain: ByteArray) = plain.reversedArray()
+        override fun open(sealed: ByteArray): ByteArray {
+            if (failures > 0) {
+                failures--
+                throw me.zerot2.talaria.auth.SealerUnavailable(IllegalStateException("The Keystore did not answer"))
+            }
+            return sealed.reversedArray()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun whatWasForgottenOrHiddenBeforeTheFileCouldBeReadStaysSoOnceItIsRead() = runTest {
+        val file = File(folder.root, "notifications.bin")
+        val io = UnconfinedTestDispatcher(testScheduler)
+        NotificationLogStore(file, Reversing).write(listOf(
+            note("gone", 900, dashboard = "d-2", text = "of a dashboard signed out of"),
+            note("cleared", 800, text = "taken off the list"),
+            note("stays", 700, text = "secret-project"),
+        ))
+        // The start, forgetting a dashboard, hiding the words and clearing a note all find the Keystore silent.
+        val log = NotificationLog(NotificationLogStore(file, Late(failures = 4)), backgroundScope, io) { 1_000L }
+        log.start()
+        log.forget("d-2")
+        log.hideWords()
+        log.remove(setOf(noteSubject("d-1", report = false, room = false, target = "cleared")))
+        testScheduler.runCurrent()
+        assertTrue(log.notes.value.isEmpty())
+
+        // The next note finds the file readable: what it holds joins in, without what was asked to go meanwhile.
+        log.record(note("new", 0, text = "fresh"))
+        testScheduler.runCurrent()
+        assertEquals(listOf("new" to "fresh", "stays" to ""), log.notes.value.map { it.target to it.text })
+        assertEquals(listOf("new" to "fresh", "stays" to ""), NotificationLogStore(file, Reversing).read()?.map { it.target to it.text })
+    }
+
     @Test
     fun aDamagedFileStartsWithNothing() {
         val file = File(folder.root, "notifications.bin").apply { writeText("not what was sealed") }

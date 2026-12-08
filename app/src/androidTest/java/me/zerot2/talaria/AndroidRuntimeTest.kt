@@ -190,9 +190,72 @@ class AndroidRuntimeTest {
             assertTrue(typed.isAuthenticationRequired)
         } finally { ChatNotifications.cancelAll(context, dashboard) }
     }
+    @Test
+    fun whereAButtonCannotAskForTheLockAQuestionsAnswersAreNotOnItsNotification() {
+        // From Android 12 on the buttons are there and ask for the lock: the test above.
+        if (Build.VERSION.SDK_INT >= 31) return
+        val context = instrumentation.targetContext
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val prefs = (context.applicationContext as TalariaApplication).container.preferences
+        val locked = prefs.appLock
+        val dashboard = "qa-request-no-lock"
+        fun actionsOf(chat: String): List<Notification.Action> {
+            repeat(50) {
+                manager.activeNotifications.firstOrNull { it.tag == ChatNotifications.notificationTag(dashboard, chat, "", false) }
+                    ?.let { return it.notification.actions.orEmpty().toList() }
+                Thread.sleep(100)
+            }
+            error("Android did not post the QA notification")
+        }
+        val question = me.zerot2.talaria.chat.ClarifyQuestion("q", "Which branch?", listOf("main", "develop"), multiSelect = false)
+        try {
+            // With the app lock on no notification has a button, and the test would say nothing.
+            prefs.useAppLock(false)
+            ChatNotifications.postRequest(context, dashboard, "choice", "Asks", "",
+                me.zerot2.talaria.chat.ClarifyRequest("c1", listOf(question)))
+            assertEquals(emptyList<String>(), actionsOf("choice").map { it.title.toString() })
+
+            ChatNotifications.postRequest(context, dashboard, "command", "Asks", "",
+                ApprovalRequest("r1", "Q1", "command", "ls", "", listOf("once", "deny")))
+            assertEquals(listOf(context.getString(R.string.approval_deny)), actionsOf("command").map { it.title.toString() })
+
+            ChatNotifications.postRequest(context, dashboard, "typed", "Asks", "",
+                me.zerot2.talaria.chat.ClarifyRequest("c2", listOf(question.copy(choices = emptyList()))))
+            assertTrue(actionsOf("typed").single().remoteInputs.single().allowFreeFormInput)
+        } finally { ChatNotifications.cancelAll(context, dashboard); prefs.useAppLock(locked) }
+    }
+
+    @Test
+    fun aChatsNotificationTellsWhetherItAsksOrOnlyReports() {
+        val context = instrumentation.targetContext
+        if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        val dashboard = "qa-shown"
+        fun shown(chat: String, asks: Boolean): me.zerot2.talaria.push.ShownChat? {
+            repeat(50) {
+                ChatNotifications.shown(context, dashboard, chat, "")?.takeIf { it.asks == asks }?.let { return it }
+                Thread.sleep(100)
+            }
+            return ChatNotifications.shown(context, dashboard, chat, "")
+        }
+        try {
+            assertEquals(null, ChatNotifications.shown(context, dashboard, "chat", ""))
+            ChatNotifications.post(context, dashboard, "chat", "Chat", "done", profile = "")
+            val reply = shown("chat", asks = false)
+            assertEquals(false, reply?.asks)
+            assertTrue(reply!!.ageMillis in 0 until 60_000)
+            // A request takes the reply's place under the same tag, and a reply after it takes the request's.
+            ChatNotifications.postRequest(context, dashboard, "chat", "Chat", "",
+                ApprovalRequest("r1", "Q1", "command", "ls", "", listOf("once", "deny")))
+            assertEquals(true, shown("chat", asks = true)?.asks)
+            ChatNotifications.post(context, dashboard, "chat", "Chat", "done after all", profile = "")
+            assertEquals(false, shown("chat", asks = false)?.asks)
+            assertEquals("another profile's chat of the same id is another notification", null, ChatNotifications.shown(context, dashboard, "chat", "work"))
+        } finally { ChatNotifications.cancelAll(context, dashboard) }
+    }
 
     @Test
     fun sameChatAcrossProfilesRetainsSeparateNotificationsAndActions() {
+
         val context = instrumentation.targetContext
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)

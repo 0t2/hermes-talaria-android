@@ -5,6 +5,7 @@ import me.zerot2.talaria.groups.parseEvent
 import me.zerot2.talaria.groups.Room
 import me.zerot2.talaria.groups.Member
 import me.zerot2.talaria.chat.SessionRow
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,6 +59,44 @@ class ActivityTest {
 
         // Showing the list again never moves a chat's mark backwards.
         assertEquals(3_120.0, seen.withSeen(listOf(chat("b", 3_030.0))).chats["b"]!!, 0.0)
+    }
+
+    @Test
+    fun manyChatsSeenAtTheSameMomentAreAllKept() = kotlinx.coroutines.runBlocking {
+        val folder = java.nio.file.Files.createTempDirectory("seen").toFile()
+        try {
+            val store = SeenStore(me.zerot2.talaria.cache.DiskCache(folder)) { 2_000.0 }
+            store.update("scope") { Seen(since = 1_000.0) }
+            // The chat screen, a notification's button and a pushed reply each mark a chat on their own thread.
+            kotlinx.coroutines.coroutineScope {
+                repeat(40) { n -> launch(kotlinx.coroutines.Dispatchers.Default) { store.sawChat("scope", "c-$n") } }
+            }
+            assertEquals((0 until 40).map { "c-$it" }.toSet(), store.read("scope").chats.keys)
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun whatACheckRecordsLeavesAChatSeenMeanwhileAsItIs() = kotlinx.coroutines.runBlocking {
+        val folder = java.nio.file.Files.createTempDirectory("seen").toFile()
+        try {
+            var clock = 2_000.0
+            val store = SeenStore(me.zerot2.talaria.cache.DiskCache(folder)) { clock }
+            // Nothing kept yet: the check begins to watch now.
+            val known = store.read("scope")
+            val (news, told) = unseenActivity(known.copy(since = 1_000.0), listOf(chat("a", 1_500.0), chat("b", 1_700.0)), now = 2_000.0)
+            assertEquals(listOf("a", "b"), news.map { it.id })
+            // While the check was reading, a reply in "b" was pushed and announced.
+            clock = 2_050.0
+            store.sawChat("scope", "b")
+            store.update("scope") { it.withTold(told) }
+            val kept = store.read("scope")
+            assertEquals(mapOf("a" to 1_500.0, "b" to 2_170.0), kept.chats)
+            assertEquals("watching began when the check first looked", 1_000.0, kept.since, 0.0)
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 
     private fun room(id: String, seq: Long, epoch: Long = 1, gone: Boolean = false) =

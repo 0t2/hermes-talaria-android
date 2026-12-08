@@ -321,7 +321,7 @@ internal object ScheduledReports {
         val pending = unsettledActivity(known, runs, now)
         if (news.isEmpty()) return pending
         // Recorded before notifying: a notification must not repeat when the next step fails.
-        on.seen.update(scope) { seen }
+        on.seen.update(scope) { it.withTold(seen) }
         if (notify) announceChats(context, on, api, news.sortedByDescending { it.lastActive ?: it.startedAt }.take(MAX_NOTIFICATIONS))
         return pending
     }

@@ -214,6 +214,7 @@ class Session(
      * dashboard's auth gate, before the route does any work.
      *
      * @throws HermesException.SessionExpired after the session ended; [state] is then [SessionState.SignedOut].
+     * @throws HermesException.RefusedByProxy when the renewed token is answered with a 401 that has no body: the session is kept.
      */
     suspend fun <T> authorized(call: suspend (ServerAddress, String) -> T): T {
         val now = held
@@ -228,6 +229,9 @@ class Session(
             try {
                 call(address, renewed)
             } catch (again: HermesException.SessionExpired) {
+                // Hermes has just handed out or confirmed this token, and nothing in the answer says
+                // that Hermes sent it: something in front of the dashboard refuses, and the session stays.
+                if (again.unsaid) throw HermesException.RefusedByProxy(UNAUTHORIZED)
                 expire(renewed)
                 throw again
             }
@@ -298,5 +302,6 @@ class Session(
     private companion object {
         const val RENEW_BEFORE_SECONDS = 60L
         const val REVOKE_TIMEOUT_MILLIS = 5_000L
+        const val UNAUTHORIZED = 401
     }
 }

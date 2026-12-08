@@ -64,10 +64,15 @@ class Reply(val status: Int, val headers: Headers, val text: String) {
  * What a 401 means. Hermes's own says so in a JSON `detail`: the session is renewed, or over.
  * Any other came from something in front of the dashboard, a proxy that wants a credential of
  * its own, and must not cost the user their Hermes session. One with no body at all (the answer
- * to a `HEAD`) cannot be told apart and is taken for Hermes's: that only leads to a renewal.
+ * to a `HEAD`, or a proxy that says nothing) cannot be told apart and is taken for Hermes's,
+ * marked as such: that only leads to a renewal, and when Hermes renews the session and the same
+ * answer comes again, [me.zerot2.talaria.auth.Session.authorized] takes it for the proxy's.
  */
-fun Reply.unauthorized(): HermesException =
-    if (detail() != null || text.isEmpty()) HermesException.SessionExpired() else HermesException.RefusedByProxy(status)
+fun Reply.unauthorized(): HermesException = when {
+    detail() != null -> HermesException.SessionExpired()
+    text.isEmpty() -> HermesException.SessionExpired(unsaid = true)
+    else -> HermesException.RefusedByProxy(status)
+}
 
 /** Largest response body the JSON API calls will read. */
 private const val MAX_BODY_BYTES = 4L * 1024 * 1024

@@ -148,7 +148,7 @@ class ActivityCheckJob : JobService() {
             val (news, seen) = unseenActivity(on.seen.read(scope), chats + runs, System.currentTimeMillis() / 1000.0)
             if (news.isEmpty()) return
             // Recorded before notifying: a notification must not repeat when the next step fails.
-            on.seen.update(scope) { seen }
+            on.seen.update(scope) { it.withTold(seen) }
             ScheduledReports.announceChats(context, on, api, news.sortedByDescending { it.lastActive ?: it.startedAt }.take(MAX_NOTIFICATIONS))
         }
 
@@ -222,7 +222,7 @@ class ActivityCheckJob : JobService() {
                     on.seen.update(scope) { it }
                     continue
                 }
-                on.seen.update(scope) { seen }
+                on.seen.update(scope) { it.withTold(seen) }
                 if (announced++ >= MAX_NOTIFICATIONS) continue
                 val text = ChatNotifications.plain(chat.preview) ?: context.getString(R.string.notify_new_activity)
                 ChatNotifications.post(context, on.id, chat.id, bot.title, text, profile = bot.profile)

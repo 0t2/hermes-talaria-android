@@ -26,8 +26,10 @@ sealed interface RequestOffer {
  * - A command to approve is offered only when all of it fits in the notification: nobody may
  *   allow what they could not read. "Allow once" needs a device that can ask for the lock first
  *   ([canRequireUnlock]); allowing for the whole chat, or for good, is never offered here.
- * - One question with up to three short answers gets them as buttons; one open question gets a
- *   field; several questions need the chat.
+ * - One question with up to three short answers gets them as buttons, on a device that can ask
+ *   for the lock first: a button answers at one touch, and before Android 12 it does so on a
+ *   locked phone too. One open question gets a field, which Android does not let anyone type
+ *   into on a locked phone; several questions need the chat.
  * - A password or a key is never typed into a notification.
  */
 fun offerFor(request: PendingRequest, canRequireUnlock: Boolean): RequestOffer = when (request) {
@@ -42,7 +44,7 @@ fun offerFor(request: PendingRequest, canRequireUnlock: Boolean): RequestOffer =
             request.owner != null -> RequestOffer.OpenOnly(only?.question.orEmpty().take(MAX_SHOWN))
             only == null || only.multiSelect || only.question.length > MAX_SHOWN -> RequestOffer.OpenOnly(request.questions.firstOrNull()?.question.orEmpty().take(MAX_SHOWN))
             only.choices.isEmpty() -> RequestOffer.Text(only.question)
-            only.choices.size <= 3 && only.choices.all { it.length <= MAX_BUTTON } -> RequestOffer.Choices(only.question, only.choices)
+            canRequireUnlock && only.choices.size <= 3 && only.choices.all { it.length <= MAX_BUTTON } -> RequestOffer.Choices(only.question, only.choices)
             else -> RequestOffer.OpenOnly(only.question)
         }
     }

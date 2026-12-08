@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.serializer
 import me.zerot2.talaria.net.newHttpClient
@@ -109,6 +110,54 @@ class DashboardsTest {
         assertEquals(setOf(first.id, second.id), store.all.dashboards.map { it.id }.toSet())
         assertEquals("Beta", store.all.dashboards.first { it.id == second.id }.name)
         assertEquals(setOf(first.id, second.id), (later.state.value as DashboardsState.Ready).list.map { it.id }.toSet())
+    }
+
+    @Test
+    fun whatIsKeptCanBeReadWhileItIsBeingWrittenToStorage() = runBlocking {
+        val first = dashboards.signIn(a.address, a.username, a.password)
+        val writing = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(1)
+        store.whileWriting = {
+            writing.countDown()
+            done.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        val change = launch(Dispatchers.Default) { dashboards.rename(first.id, "Alpha") }
+        try {
+            assertTrue(writing.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            // As the main thread does for every notification: it gets the new name without waiting for the write.
+            val name = java.util.concurrent.CompletableFuture.supplyAsync { dashboards.record(first.id)?.name to dashboards.several }
+            assertEquals("Alpha" to false, name.get(2, java.util.concurrent.TimeUnit.SECONDS))
+        } finally {
+            done.countDown()
+            store.whileWriting = {}
+        }
+        change.join()
+        assertEquals("Alpha", store.all.dashboards.single().name)
+    }
+
+    @Test
+    fun aChangeMadeWhileAnotherIsBeingWrittenIsNotLost() = runBlocking {
+        val first = dashboards.signIn(a.address, a.username, a.password)
+        val writing = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(1)
+        val held = java.util.concurrent.atomic.AtomicBoolean(true)
+        store.whileWriting = {
+            if (held.getAndSet(false)) {
+                writing.countDown()
+                done.await(10, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }
+        val rename = launch(Dispatchers.Default) { dashboards.rename(first.id, "Alpha") }
+        assertTrue(writing.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        // The session saves a change of its own meanwhile, from its own thread: kept at once, written after the write under way.
+        val profile = launch(Dispatchers.Default) { first.session.setProfile("work") }
+        while (dashboards.record(first.id)?.profile != "work") kotlinx.coroutines.delay(10)
+        done.countDown()
+        rename.join()
+        profile.join()
+        val kept = store.all.dashboards.single()
+        assertEquals("Alpha", kept.name)
+        assertEquals("work", kept.profile)
     }
 
     @Test

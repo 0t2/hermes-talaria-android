@@ -55,9 +55,15 @@ class Dashboards(
     /** One change to the list at a time. */
     private val mutex = Mutex()
 
-    /** Guards [file] and the file on disk: sessions write from their own threads. */
+    /** Guards [file], what is kept in memory: sessions write from their own threads. */
     private val lock = Any()
     private var file = SavedDashboards()
+
+    /** [file] has changed since it was last written to storage. Guarded by [lock]. */
+    private var dirty = false
+
+    /** Guards the file on storage: one write at a time, and never with [lock] held. See [save]. */
+    private val disk = Any()
     private var built = emptyList<Dashboard>()
     private val recordStores = mutableMapOf<String, RecordStore>()
 
@@ -132,6 +138,7 @@ class Dashboards(
         }
         built = saved.map { build(it) } + built
         publish()
+        saveElsewhere()
     }
 
     /**
@@ -210,6 +217,7 @@ class Dashboards(
             val dashboard = build(record)
             built = built.filter { it.id != record.id } + dashboard
             publish()
+            saveElsewhere()
             dashboard
         }
         if (signedIn != null) return signedIn
@@ -225,6 +233,7 @@ class Dashboards(
             if (file.activeId != id) write(file.copy(activeId = id))
         }
         publish()
+        saveElsewhere()
     }
 
     suspend fun rename(id: String, name: String) = change(id) { it.copy(name = name.trim().take(MAX_NAME).ifEmpty { hostOf(it.address) }) }
@@ -241,6 +250,7 @@ class Dashboards(
         }
         built = built.map { if (it.id == id) build(record) else it }
         publish()
+        saveElsewhere()
     }
 
     /**
@@ -277,6 +287,7 @@ class Dashboards(
         }
         built = built.filter { it.id != id }
         publish()
+        saveElsewhere()
         revoked
     }
 
@@ -287,6 +298,7 @@ class Dashboards(
             write(file.copy(dashboards = file.dashboards.map { if (it.id == id) change(it) else it }))
         }
         publish()
+        saveElsewhere()
     }
 
     private suspend fun build(record: Saved): Dashboard {
@@ -301,19 +313,41 @@ class Dashboards(
         _state.value = DashboardsState.Ready(built, now.dashboards.associateBy { it.id }, now.activeId)
     }
 
-    /** Replaces what is kept, in memory and on disk. Call with [lock] held. */
+    /**
+     * Replaces what is kept in memory, and marks it to be written. Call with [lock] held, and
+     * [save] or [saveElsewhere] once it is released.
+     */
     private fun write(next: SavedDashboards) {
         file = next
         // The file holds dashboards this run has not seen: it keeps them. See [readLate].
-        if (unread) return
-        try {
-            store.write(next)
-        } catch (_: IOException) {
-            // Storage failed: the dashboards still work until the app is closed.
-        } catch (_: GeneralSecurityException) {
-        } catch (_: SealerUnavailable) {
+        if (!unread) dirty = true
+    }
+
+    /**
+     * Writes what is kept to storage, if it has changed since it was last written. Sealing and
+     * writing take their time, so this blocks, and is never called with [lock] held: whoever only
+     * reads what is kept, the main thread among them, does not wait for it. Whoever comes later
+     * writes the later state, so the file never goes back to an earlier one.
+     */
+    private fun save() {
+        synchronized(disk) {
+            val next = synchronized(lock) {
+                if (!dirty) return
+                dirty = false
+                file
+            }
+            try {
+                store.write(next)
+            } catch (_: IOException) {
+                // Storage failed: the dashboards still work until the app is closed.
+            } catch (_: GeneralSecurityException) {
+            } catch (_: SealerUnavailable) {
+            }
         }
     }
+
+    /** [save], off the thread a change was made on, which may be the main one. Done even when the caller has gone meanwhile. */
+    private suspend fun saveElsewhere() = withContext(NonCancellable + io) { save() }
 
     /** One record's view of the file, for that dashboard's session. */
     private inner class RecordStore(private val id: String) : SavedStore {
@@ -324,14 +358,18 @@ class Dashboards(
             if (recordStores[id] === this) record(id) ?: Saved(id = id) else Saved(id = id)
         }
 
-        override fun write(saved: Saved) = synchronized(lock) {
-            // A replaced client's delayed write cannot change the current login.
-            if (recordStores[id] !== this) return
-            val known = file.dashboards.firstOrNull { it.id == id } ?: return
-            // The session knows its tokens and its profile; the name, the headers and the rest are the list's.
-            val next = known.copy(address = saved.address, username = saved.username, displayName = saved.displayName,
-                tokens = saved.tokens, profile = saved.profile, environmentEditor = saved.environmentEditor)
-            if (next != known) this@Dashboards.write(file.copy(dashboards = file.dashboards.map { if (it.id == id) next else it }))
+        override fun write(saved: Saved) {
+            synchronized(lock) {
+                // A replaced client's delayed write cannot change the current login.
+                if (recordStores[id] !== this) return
+                val known = file.dashboards.firstOrNull { it.id == id } ?: return
+                // The session knows its tokens and its profile; the name, the headers and the rest are the list's.
+                val next = known.copy(address = saved.address, username = saved.username, displayName = saved.displayName,
+                    tokens = saved.tokens, profile = saved.profile, environmentEditor = saved.environmentEditor)
+                if (next != known) this@Dashboards.write(file.copy(dashboards = file.dashboards.map { if (it.id == id) next else it }))
+            }
+            // The session calls from its own storage thread, and has the tokens on storage when this returns.
+            save()
         }
     }
 

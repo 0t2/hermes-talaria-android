@@ -66,9 +66,6 @@ internal object ReportAlarms {
     /** A run that has just ended may be filed a moment later: one last look after this. */
     private const val SETTLE_MILLIS = 5_000L
 
-    /** Two alarms within this long are the two set for one moment. */
-    private const val TWIN_MILLIS = 30_000L
-
     /** All of one wake-up's work, within what Android gives a job started at once. */
     const val WAKE_LIMIT_MILLIS = 150_000L
 
@@ -142,9 +139,7 @@ internal object ReportAlarms {
         val container = container(context) ?: return
         if (!watches(container, on)) return
         val next = upcoming(jobs, System.currentTimeMillis()).nextRun ?: return
-        change(context, on.id) { known ->
-            if (known?.nextRun != null && known.nextRun <= next) known else (known ?: ReportPlan()).copy(nextRun = next)
-        }
+        change(context, on.id) { withRun(it, next) }
         arm(context)
     }
 
@@ -178,7 +173,8 @@ internal object ReportAlarms {
         if (container(context)?.preferences?.backgroundChecks != true) return
         val now = System.currentTimeMillis()
         // Android may hand over both alarms in one go, before the other could be taken away: one wake-up all the same.
-        if (now - stored(context).getLong(LAST_WAKE, 0) in 0 until TWIN_MILLIS) return
+        if (isTwin(now, stored(context).getLong(LAST_WAKE, 0))) return
+
         stored(context).edit { putLong(LAST_WAKE, now) }
         ReportWakeJob.start(context)
     }

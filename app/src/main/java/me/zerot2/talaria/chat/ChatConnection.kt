@@ -486,13 +486,10 @@ class ChatConnection(
     }
 
     /**
-     * Settles a send that was never answered, now that the server's own account of the chat was
-     * read again: the message is the turn in progress, a correction to it, waiting in the queue,
-     * or a stored row that was not there before. Otherwise the server never had it.
+     * Whether the live session, as [snapshot] tells it, holds [sent]: as the turn in progress, a
+     * correction to it, or waiting in the queue.
      */
-    private fun settleUnconfirmed(snapshot: JsonObject, reloaded: Boolean) {
-        val sent = unconfirmed ?: return
-        unconfirmed = null
+    private fun holds(snapshot: JsonObject, sent: Unconfirmed): Boolean {
         val words = splitAttachments(sent.prompt).text.trim()
         fun same(text: String?) = text != null && (text == sent.prompt || splitAttachments(text).text.trim() == words)
         val inflight = snapshot["inflight"] as? JsonObject
@@ -501,7 +498,20 @@ class ChatConnection(
         val corrected = (inflight?.get("corrections") as? JsonArray).orEmpty().any { same((it as? JsonPrimitive)?.content) }
         val waiting = same((snapshot["queued"] as? JsonObject)?.string("user")) ||
             (snapshot["pending"] as? JsonArray).orEmpty().any { same((it as? JsonObject)?.string("text")) }
-        val taken = opened || corrected || waiting || (reloaded && sentSince(sent.after, words))
+        return opened || corrected || waiting
+    }
+
+    /**
+     * Settles a send that was never answered, now that the server's own account of the chat was
+     * read again: the live session holds the message, or it is a stored row that was not there
+     * before. Otherwise the server never had it. Only called with one of the two known: see [attach].
+     *
+     * @param reloaded the stored transcript was read again, so [sentSince] speaks of it as it is now
+     */
+    private fun settleUnconfirmed(snapshot: JsonObject, reloaded: Boolean) {
+        val sent = unconfirmed ?: return
+        unconfirmed = null
+        val taken = holds(snapshot, sent) || (reloaded && sentSince(sent.after, splitAttachments(sent.prompt).text.trim()))
         sent.fate.complete(if (taken) Fate.Taken else Fate.NotTaken)
     }
 
@@ -900,6 +910,12 @@ class ChatConnection(
         val reloaded = if (reloadOnAttach || recovering || endedMeanwhile) reload(stored) else true
         reloadOnAttach = true
         if (recovering && !reloaded) throw HermesException.Unreachable(IOException("Could not restore chat history"))
+        // A send that was never answered and that the live session does not hold is settled by the
+        // stored transcript alone. Unread, it says nothing: calling the message lost would hand it
+        // back to be sent a second time. The attach is given up, and the next one reads again.
+        if (!reloaded && unconfirmed?.let { !holds(snapshot, it) } == true) {
+            throw HermesException.Unreachable(IOException("Could not read chat history to settle a message"))
+        }
         val requests = (snapshot["open_requests"] as? JsonArray).orEmpty().mapNotNull { element ->
             val request = element as? JsonObject ?: return@mapNotNull null
             val id = request.string("id") ?: return@mapNotNull null
