@@ -48,8 +48,11 @@ object ChatNotifications {
     const val CHANNEL_REQUESTS = "requests"
     const val CHANNEL_WATCHING = "watching"
 
+    /** What scheduled tasks report. Apart from replies, so that these can be silenced, or let through, alone. */
+    const val CHANNEL_REPORTS = "reports"
+
     /** The channels whose notifications speak of a chat, and so carry its words and its buttons. */
-    private val CHAT_CHANNELS = setOf(CHANNEL_REPLIES, CHANNEL_REQUESTS)
+    private val CHAT_CHANNELS = setOf(CHANNEL_REPLIES, CHANNEL_REQUESTS, CHANNEL_REPORTS)
 
     /** Emphasis, heading and code marks, which a notification would show literally. */
     private val MARKDOWN_MARKS = Regex("""[*_`]+|^#+\s*""", RegexOption.MULTILINE)
@@ -67,6 +70,12 @@ object ChatNotifications {
         )
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_WATCHING, context.getString(R.string.notify_channel_watching), NotificationManager.IMPORTANCE_LOW),
+        )
+        // A channel of its own from the start: the ones a user has already set up stay as they are.
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_REPORTS, context.getString(R.string.notify_channel_reports), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = context.getString(R.string.notify_channel_reports_about)
+            },
         )
     }
 
@@ -161,6 +170,74 @@ object ChatNotifications {
         show(context, notificationTag(dashboard, chatId, profile, false), base(context, dashboard, chatId, title, text, profile, room = false) ?: return)
     }
 
+    /**
+     * Tells the user that a scheduled task has reported: [sessionId] is the run filed in the inbox
+     * of [profile]. Tapping it opens that report in the inbox, on its dashboard. One notification
+     * per report.
+     *
+     * @param profile null for the profile the dashboard is used as
+     * @param text the report's preview, already [plain]
+     */
+    fun postReport(context: Context, dashboard: String, profile: String?, sessionId: String, title: String, text: String) {
+        if (!mayNotify(context)) return
+        val container = (context.applicationContext as? TalariaApplication)?.container
+        val tag = reportTag(dashboard, profile, sessionId)
+        val open = PendingIntent.getActivity(
+            context, 0,
+            Intent().setComponent(internalChatComponent(context)).addCategory(tag)
+                .putExtra(EXTRA_DASHBOARD, dashboard)
+                .putExtra(LaunchExtras.REPORT, sessionId)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_PROFILE, profile)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val saved = container?.dashboards?.record(dashboard)?.name
+        // Behind the app lock, as for a reply: the dashboard's name and that there is something, no word of the report.
+        val (name, words) = notificationWords(
+            hide = container?.preferences?.let { it.appLock && it.hideNotificationText } == true,
+            title = title.ifBlank { context.getString(R.string.app_name) },
+            text = text,
+            dashboardName = saved?.ifBlank { null } ?: context.getString(R.string.app_name),
+            generic = context.getString(R.string.notify_hidden_report),
+        )
+        val builder = NotificationCompat.Builder(context, CHANNEL_REPORTS)
+            .apply { if (container?.dashboards?.several == true) setSubText(saved) }
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(name)
+            .setContentText(words)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(words))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat.Builder(context, CHANNEL_REPORTS)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(context.getString(R.string.app_name))
+                    .setContentText(context.getString(R.string.notify_task_done))
+                    .build(),
+            )
+            .setContentIntent(open)
+            .setAutoCancel(true)
+        show(context, tag, builder)
+    }
+
+    // Under the dashboard's own prefix, so that [cancelAll] takes these away too.
+    internal fun reportTag(dashboard: String, profile: String?, sessionId: String): String =
+        Uri.Builder().scheme("talaria-notification").authority("conversation").appendPath(dashboard)
+            .appendPath("report").appendPath(profile.orEmpty()).appendPath(sessionId).build().toString()
+
+    /** Takes away the notifications about the reports [sessionIds]: they were opened or marked read, here or on another client. */
+    fun cancelReports(context: Context, dashboard: String, sessionIds: Set<String>) {
+        if (sessionIds.isEmpty()) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val prefix = Uri.Builder().scheme("talaria-notification").authority("conversation").appendPath(dashboard)
+            .appendPath("report").build().toString() + "/"
+        for (shown in manager.activeNotifications) {
+            // Whose inbox it is may be named either way (the dashboard's own profile, or by name): the run's id says which report.
+            if (shown.tag?.startsWith(prefix) == true && shown.tag.substringAfterLast('/') in sessionIds) manager.cancel(shown.tag, shown.id)
+        }
+    }
+
     internal fun notificationTag(dashboard: String, chatId: String, profile: String?, room: Boolean): String =
         Uri.Builder().scheme("talaria-notification").authority("conversation").appendPath(dashboard)
             .appendPath(if (room) "room" else "chat").appendPath(profile.orEmpty()).appendPath(chatId).build().toString()
@@ -196,11 +273,7 @@ object ChatNotifications {
     /** What every notification about a chat has; null when the app may not notify. */
     private fun base(context: Context, dashboard: String, chatId: String, title: String, text: String, profile: String?, room: Boolean,
         channel: String = CHANNEL_REPLIES): NotificationCompat.Builder? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return null
-        }
+        if (!mayNotify(context)) return null
         val open = PendingIntent.getActivity(
             context, 0,
             Intent().setComponent(internalChatComponent(context)).addCategory(notificationTag(dashboard, chatId, profile, room))
@@ -248,6 +321,9 @@ object ChatNotifications {
             .setContentIntent(open)
             .setAutoCancel(true)
     }
+
+    private fun mayNotify(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     private fun show(context: Context, tag: String, builder: NotificationCompat.Builder) =
         context.getSystemService(NotificationManager::class.java).notify(tag, 0, builder.build())

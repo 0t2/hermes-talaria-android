@@ -19,6 +19,7 @@ internal fun parseLaunch(context: Context, intent: Intent): Launch? {
         LaunchExtras.PROFILE to intent.getStringExtra(LaunchExtras.PROFILE),
         LaunchExtras.INCOMING to intent.getStringExtra(LaunchExtras.INCOMING),
         LaunchExtras.DASHBOARD to intent.getStringExtra(LaunchExtras.DASHBOARD),
+        LaunchExtras.REPORT to intent.getStringExtra(LaunchExtras.REPORT),
         LaunchExtras.SHORTCUT to intent.getStringExtra(LaunchExtras.SHORTCUT),
         LaunchExtras.ROOM to intent.getBooleanExtra(LaunchExtras.ROOM, false).toString(),
     )

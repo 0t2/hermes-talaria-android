@@ -1,0 +1,285 @@
+package me.zerot2.talaria.notify
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import me.zerot2.talaria.R
+import me.zerot2.talaria.auth.Dashboard
+import me.zerot2.talaria.auth.HermesException
+import me.zerot2.talaria.bots.Bot
+import me.zerot2.talaria.bots.parseRoster
+import me.zerot2.talaria.cache.DiskCache
+import me.zerot2.talaria.chat.AssistantItem
+import me.zerot2.talaria.chat.ChatApi
+import me.zerot2.talaria.chat.ChatStoreUnavailable
+import me.zerot2.talaria.chat.SessionRow
+import me.zerot2.talaria.chat.buildTranscript
+import me.zerot2.talaria.gateway.GatewaySocket
+import me.zerot2.talaria.gateway.RpcException
+import me.zerot2.talaria.management.InboxEntry
+import me.zerot2.talaria.management.InboxPage
+import me.zerot2.talaria.management.ScheduledInbox
+
+/**
+ * The reports of one profile's inbox this device already knows to be finished, by the id of the
+ * run's session, with when each was delivered (Unix seconds). Whether a report is unread is the
+ * server's to say, for every client alike; this only keeps one from being announced twice here.
+ */
+@Serializable
+data class ReportMarks(val known: Map<String, Double> = emptyMap())
+
+/**
+ * Picks the reports of [items] to tell the user about: unread on the server, finished, and not
+ * announced by this device before.
+ *
+ * A report still running is left unrecorded, so that it is announced once it shows finished. One
+ * first seen already read is recorded too: marking it unread later, on any client, is the user's
+ * own doing and no news.
+ *
+ * @param marks what this device knows of the inbox; null when it has never looked, and then
+ * nothing is announced: what was there before watching began is not news
+ * @return the reports to announce, and the marks to keep
+ */
+internal fun newReports(marks: ReportMarks?, items: List<InboxEntry>): Pair<List<InboxEntry>, ReportMarks> {
+    val finished = items.filter { it.running != true }
+    val news = if (marks == null) emptyList() else finished.filter { it.unread && it.sessionId !in marks.known }
+    val known = marks?.known.orEmpty() + finished.associate { it.sessionId to (it.deliveredAt ?: 0.0) }
+    if (marks != null && known == marks.known) return news to marks
+    return news to ReportMarks(if (known.size <= MAX_KNOWN) known else known.entries.sortedByDescending { it.value }.take(MAX_KNOWN).associate { it.toPair() })
+}
+
+private const val MAX_KNOWN = 400
+
+/** The unread reports in one profile's inbox. [profile] is null for the profile the dashboard is used as. */
+data class InboxUnread(val profile: String?, val title: String, val count: Int)
+
+/**
+ * What the device keeps about a dashboard's scheduled reports: [ReportMarks] per account and
+ * profile, with the cache (lost, watching starts again and nothing old is announced), and in
+ * memory how many reports are unread, for the app's own screens.
+ */
+class ReportStore(private val cache: DiskCache) {
+    private val counts = MutableStateFlow<List<InboxUnread>?>(null)
+
+    /** Unread reports by profile as last read; null until read, and on a server without an inbox. */
+    val unread: StateFlow<List<InboxUnread>?> get() = counts
+
+    /** The scopes whose inbox is on screen now: what arrives there is seen, not announced. */
+    private val shown = MutableStateFlow<Set<String>>(emptySet())
+
+    internal suspend fun marks(scope: String): ReportMarks? = cache.read(scope, KEY, ReportMarks.serializer())
+
+    internal suspend fun keep(scope: String, marks: ReportMarks) = cache.write(scope, KEY, ReportMarks.serializer(), marks)
+
+    internal fun counted(all: List<InboxUnread>?) {
+        counts.value = all
+    }
+
+    /** The inbox of [profile] was just listed on screen as [page]: nothing in it is news any more. */
+    internal suspend fun sawInbox(scope: String, profile: String?, title: String, page: InboxPage) {
+        keep(scope, newReports(marks(scope), page.items).second)
+        val count = page.unreadCount ?: page.items.count { it.unread }
+        val others = counts.value.orEmpty().filter { it.profile != profile }
+        counts.value = others + InboxUnread(profile, title.ifEmpty { counts.value?.firstOrNull { it.profile == profile }?.title.orEmpty() }, count)
+    }
+
+    internal fun showing(scope: String, on: Boolean) {
+        shown.value = if (on) shown.value + scope else shown.value - scope
+    }
+
+    internal fun isShowing(scope: String): Boolean = scope in shown.value
+
+    private val arrived = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    /** The scope of an inbox on screen each time a check finds a new report in it: the screen then reads it again. */
+    internal val arrivals: SharedFlow<String> get() = arrived
+
+    internal fun arrivedIn(scope: String) {
+        arrived.tryEmit(scope)
+    }
+
+    private companion object {
+        const val KEY = "reports"
+    }
+}
+
+/**
+ * The one step that looks for finished scheduled runs and tells the user: used by the periodic
+ * background check, by the app while it is on screen, and by whatever else comes to know that a
+ * run should be done.
+ */
+internal object ScheduledReports {
+    /**
+     * @param roster the bots as read on the way, for a caller that needs them too; null when not read
+     * @param inbox the server has an inbox; null when that could not be told
+     * @param filed the runs the inboxes hold: announced from there, and by nothing else
+     * @param pending a run is in an inbox and still running: worth another look soon
+     */
+    class Outcome(val roster: List<Bot>?, val inbox: Boolean?, val filed: Set<String>, val pending: Boolean)
+
+    /** Most reports announced by one check; the rest are counted as known without a notification. */
+    private const val MAX_NOTIFICATIONS = 5
+
+    /** Most profiles whose inbox one check reads. */
+    private const val MAX_PROFILES = 12
+    private const val PAGE = 50
+    private const val CALL_MILLIS = 8_000L
+
+    // One check per dashboard at a time: two at once would both find the same report new.
+    private val gates = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    /**
+     * Reads the inbox of the profile in use and of every bot shown, over one connection, and
+     * announces what is new. A server without an inbox (Hermes 0.23.5) is asked for its
+     * scheduled runs as before, for the profile in use.
+     *
+     * Never throws for a server that cannot be reached: the next check finds what this one missed.
+     *
+     * @param notify false on a dashboard whose notifications are off: counted and recorded, not announced
+     */
+    suspend fun check(context: Context, on: Dashboard, notify: Boolean = true): Outcome =
+        gates.getOrPut(on.id) { Mutex() }.withLock {
+            try {
+                look(context, on, notify)
+            } catch (_: HermesException) {
+                Outcome(null, null, emptySet(), false)
+            } catch (_: RpcException) {
+                Outcome(null, null, emptySet(), false)
+            } catch (_: ChatStoreUnavailable) {
+                Outcome(null, null, emptySet(), false)
+            }
+            catch (_: IllegalArgumentException) {
+                // An answer that is not what Hermes sends: nothing to go by, and nothing to stop the app for.
+                Outcome(null, null, emptySet(), false)
+            }
+        }
+
+    /** One profile's inbox as read: [profile] null for the profile the dashboard is used as, [title] the bot's name where it has one. */
+    class Inbox(val profile: String?, val title: String, val page: InboxPage)
+
+    /** @param inboxes null on a server without an inbox */
+    class Read(val roster: List<Bot>?, val inboxes: List<Inbox>?)
+
+    /**
+     * Reads, over [socket], the bots and then the inbox of [selected] (the profile in use; null
+     * for the dashboard's own) and of every bot shown.
+     *
+     * @throws RpcException when the first inbox cannot be read for another reason than the method missing
+     */
+    suspend fun read(socket: GatewaySocket, selected: String?): Read {
+        val roster = try {
+            parseRoster(socket.call("profiles.list", timeoutMillis = CALL_MILLIS))
+        } catch (_: RpcException) {
+            // A server without bots still has the inbox of the profile in use.
+            null
+        }
+        val bots = roster.orEmpty()
+        val profiles = (listOf(selected to bots.firstOrNull { it.profile == selected }?.title.orEmpty()) +
+            bots.filter { !it.hidden && it.profile != selected }.map { it.profile to it.title }).take(MAX_PROFILES)
+        val inboxes = mutableListOf<Inbox>()
+        for ((profile, title) in profiles) {
+            val page = try {
+                ScheduledInbox.list(socket, profile, PAGE, CALL_MILLIS)
+            } catch (e: RpcException) {
+                if (e.code == METHOD_NOT_FOUND) return Read(roster, null)
+                // The profile in use must answer; another one's store that does not is left out, the rest still read.
+                if (inboxes.isEmpty() && profile == selected) throw e
+                continue
+            }
+            // With no profile chosen the dashboard's own is read first, and the roster names it again.
+            val ids = page.items.mapTo(HashSet()) { it.sessionId }
+            if (ids.isNotEmpty() && inboxes.any { other -> other.page.items.any { it.sessionId in ids } }) continue
+            inboxes += Inbox(profile, title, page)
+        }
+        return Read(roster, inboxes)
+    }
+
+    private suspend fun look(context: Context, on: Dashboard, notify: Boolean): Outcome {
+        val session = on.session
+        val socket = session.withTicket { server, ticket -> GatewaySocket.open(on.socketHttp, server, ticket) }
+        val read = try {
+            read(socket, session.profile)
+        } finally {
+            socket.close()
+        }
+        val roster = read.roster
+        if (read.inboxes == null) {
+            on.reports.counted(null)
+            return Outcome(roster, false, emptySet(), runsWithoutInbox(context, on, notify))
+        }
+        val pages = read.inboxes.map { Triple(it.profile, it.title, it.page) }
+        on.reports.counted(pages.map { (profile, title, page) -> InboxUnread(profile, title, page.unreadCount ?: page.items.count { it.unread }) })
+        var announced = 0
+        for ((profile, _, page) in pages) {
+            val scope = session.dataScope(profile.orEmpty())
+            val (news, marks) = newReports(on.reports.marks(scope), page.items)
+            // Recorded before notifying: a notification must not repeat when the next step fails.
+            on.reports.keep(scope, marks)
+            // Read meanwhile, here or on another client: its notification has nothing left to say.
+            ChatNotifications.cancelReports(context, on.id, page.items.filterNot { it.unread }.mapTo(HashSet()) { it.sessionId })
+            if (news.isNotEmpty() && on.reports.isShowing(scope)) {
+                // The user is looking at this inbox: the list shows it, and says so itself.
+                on.reports.arrivedIn(scope)
+                continue
+            }
+            if (!notify) continue
+            for (report in news.sortedByDescending { it.deliveredAt ?: 0.0 }) {
+                if (announced++ >= MAX_NOTIFICATIONS) break
+                ChatNotifications.postReport(context, on.id, profile, report.sessionId, report.title,
+                    ChatNotifications.plain(report.preview) ?: context.getString(R.string.notify_task_done))
+            }
+        }
+        return Outcome(roster, true, pages.flatMapTo(HashSet()) { (_, _, page) -> page.items.map { it.sessionId } },
+            pages.any { (_, _, page) -> page.items.any { it.running == true } })
+    }
+
+    /**
+     * Before the inbox: each run of a scheduled task is a chat the chat list leaves out, told apart by [Seen].
+     *
+     * @return whether a run is too fresh to announce yet: it may still be writing
+     */
+    private suspend fun runsWithoutInbox(context: Context, on: Dashboard, notify: Boolean): Boolean {
+        val selected = on.session.profile
+        val scope = on.session.dataScope(selected.orEmpty())
+        val api = ChatApi(on.dashboard) { selected }
+        val runs = api.taskRuns()
+        val now = System.currentTimeMillis() / 1000.0
+        val known = on.seen.read(scope)
+        val (news, seen) = unseenActivity(known, runs, now)
+        val pending = unsettledActivity(known, runs, now)
+        if (news.isEmpty()) return pending
+        // Recorded before notifying: a notification must not repeat when the next step fails.
+        on.seen.update(scope) { seen }
+        if (notify) announceChats(context, on, api, news.sortedByDescending { it.lastActive ?: it.startedAt }.take(MAX_NOTIFICATIONS))
+        return pending
+    }
+
+    /** Tells the user about [chats] of the profile in use, each with the last words of its reply. */
+    suspend fun announceChats(context: Context, on: Dashboard, api: ChatApi, chats: List<SessionRow>) {
+        val selected = on.session.profile
+        for (chat in chats) {
+            val title = chat.title?.takeIf { it.isNotBlank() } ?: chat.preview.take(60)
+            // Seen is already recorded: on a slow network a notification without the reply's
+            // text beats none, so each read gets a few seconds.
+            val reply = try {
+                withTimeoutOrNull(4_000) {
+                    buildTranscript(api.messages(chat.id, offset = 0).messages)
+                        .filterIsInstance<AssistantItem>().lastOrNull { it.text.isNotBlank() }?.text
+                }
+            } catch (_: HermesException) {
+                null
+            }
+            val fallback = if (chat.source == "cron") R.string.notify_task_done else R.string.notify_new_activity
+            ChatNotifications.post(context, on.id, chat.id, title, ChatNotifications.plain(reply) ?: context.getString(fallback),
+                actionProfile = selected.orEmpty())
+        }
+    }
+
+    const val METHOD_NOT_FOUND = -32601
+}

@@ -2,4 +2,10 @@
     <string name="inbox_unread_total">未讀 %1$d 筆</string>
     <string name="inbox_running">執行中</string>
     <string name="inbox_finished">已結束</string>
+    <string name="notify_channel_reports">排程報告</string>
+    <string name="notify_channel_reports_about">排程工作完成，報告已放進收件匣時。</string>
+    <string name="notify_hidden_report">有新的排程報告</string>
+    <string name="reports_inbox">報告收件匣</string>
+    <string name="reports_inbox_count">報告收件匣，未讀 %1$d 筆</string>
+    <string name="reports_inbox_other">%1$s · 未讀 %2$d 筆</string>
 </resources>

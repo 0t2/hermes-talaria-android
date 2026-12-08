@@ -3,4 +3,10 @@
     <string name="inbox_unread_total">未読：%1$d</string>
     <string name="inbox_running">実行中</string>
     <string name="inbox_finished">完了</string>
+    <string name="notify_channel_reports">定期タスクのレポート</string>
+    <string name="notify_channel_reports_about">定期タスクが完了し、レポートが受信トレイに届いたとき。</string>
+    <string name="notify_hidden_report">新しい定期レポート</string>
+    <string name="reports_inbox">レポートの受信トレイ</string>
+    <string name="reports_inbox_count">レポートの受信トレイ、未読：%1$d</string>
+    <string name="reports_inbox_other">%1$s・未読：%2$d</string>
 </resources>

@@ -870,3 +870,28 @@ On Android 13 or later, Talaria offers notification setup once on the signed-in 
 The foreground watcher follows a reply after the user leaves its chat. Periodic checks for other replies and scheduled task results use a separate 15-minute schedule. Android decides when the scheduled work runs, including on devices where the user adjusts battery settings.
 
 Private and group conversations use the same horizontal-hinge layout. The upper pane contains the transcript and the lower pane contains the pending cards and composer. The phone layout uses the available height when the keyboard leaves too little room below the hinge. The Android instrumentation suite simulates posture transitions and exercises profile chip dragging and accessible moves. [Mobile coverage review](../api/mobile-parity.md)
+
+## Scheduled report notifications
+
+A scheduled task whose result is delivered to the inbox (`deliver: inbox`, Hermes after v0.23.5) files its run as an unread item of its profile's inbox. Hermes cannot push to a phone, so the app looks; what it does when it has looked is one step, `ScheduledReports.check` in `notify/ScheduledReports.kt`.
+
+**The step.** One gateway connection: `profiles.list`, then `inbox.list` (limit 50) for the profile in use and for every bot that is not hidden, at most twelve profiles. For each inbox the pure function `newReports` decides what is news: an item that is unread on the server, finished, and not yet in this device's `ReportMarks` (kept by `ReportStore` in the dashboard's cache, per account and profile). Unread is the server's word, shared by every client, so a report read on the web is not announced; the marks only stop a second announcement here. The first look at an inbox announces nothing. A run that still reads as running is left unrecorded and is announced once it reads as finished. The step also takes away the notification of a report that has been read meanwhile, and publishes the unread counts (`ReportStore.unread`).
+
+On a server without `inbox.list` (RPC error -32601, Hermes 0.23.5) the step does what the background check always did: `GET /api/sessions?source=cron` for the profile in use, new runs told apart by `Seen`, announced as chats on the Replies channel with the last words of the transcript. On a server with an inbox, the periodic check still announces that way the runs no inbox holds.
+
+**Who calls it.**
+
+| Caller | When |
+|---|---|
+| `ActivityCheckJob` | About every 15 minutes, for every signed-in dashboard that is not muted. For the dashboard on screen it runs this step only: the chat list shows the rest. |
+| `ReportWatch` (`notify/ReportWatch.kt`, started by `TalariaApplication`) | While an activity is started: once on coming to the screen, then about 2.5 seconds after each `cron.changed` broadcast on the dashboard in use, and again every 10 seconds, up to a minute, while an item still reads as running. One listening connection, closed when the app is left. |
+| A later alarm at a task's `next_run_at` | Not built. It needs only to call `ScheduledReports.check(context, dashboard)` for the dashboard it looked up by id. |
+
+`cron.changed` is watched on the profile the gateway itself runs as. A task of another bot that finishes while the app is open may therefore wait for the periodic check.
+
+**The notification.** Channel `reports` ("Scheduled reports", default importance), created beside the existing channels, which are left as they are. Title: the task's name; text: the inbox item's `preview` through `ChatNotifications.plain`; no transcript is fetched. Behind the app lock it names only the dashboard, as a reply does. While the app is open it is still a system notification, as a reply in a chat that is not on screen is; the one exception is the inbox of that profile being on screen, which reads itself again instead.
+
+**The tap.** The intent goes to the private `InternalChatLaunch` alias with `LaunchExtras.REPORT` (the run's session id), the dashboard id and the profile; `parseLaunch` makes it a `Launch.Report`, and no link from outside can. `TalariaApp` first shows the dashboard it names, as for a chat, then opens `InboxRoute(profile, report)`: the inbox of that profile, with the report expanded, scrolled to and marked read (`inbox.read`).
+
+**In the app.** On a server with an inbox, the Scheduled tasks screen has it behind a bell with the unread count; the Scheduled tasks row in Settings carries the same count. The count is the sum over the profiles the step read; the inbox screen lists the other profiles that have unread reports and opens theirs.
+

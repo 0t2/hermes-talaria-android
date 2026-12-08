@@ -65,6 +65,10 @@ class LaunchTest {
         assertEquals("shared to a new chat", Launch.NewChat(incoming = "tok-1"), parseLaunch(null, null, mapOf(LaunchExtras.INCOMING to "tok-1")))
         assertNull("an id that could be a path is no id", parseLaunch(null, null, mapOf(LaunchExtras.CHAT to "../x")))
         assertNull("the launcher's plain start", parseLaunch("android.intent.action.MAIN", null, emptyMap()))
+        val report = mapOf(LaunchExtras.REPORT to "run-1", LaunchExtras.TITLE to "Morning brief", LaunchExtras.DASHBOARD to "d-1")
+        assertEquals("a scheduled report's notification", Launch.Report("run-1", "Morning brief", null, "d-1"), parseLaunch(null, null, report))
+        assertEquals("in a bot's inbox", Launch.Report("run-1", "Morning brief", "alice", "d-1"), parseLaunch(null, null, report + (LaunchExtras.PROFILE to "alice")))
+        assertNull("a link from outside names no report", link("talaria://report/run-1"))
     }
 
     @Test

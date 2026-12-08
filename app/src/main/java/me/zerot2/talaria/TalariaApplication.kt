@@ -39,6 +39,7 @@ import me.zerot2.talaria.integration.widget.ChatsWidget
 import me.zerot2.talaria.net.newHttpClient
 import me.zerot2.talaria.notify.ActivityCheckJob
 import me.zerot2.talaria.notify.ChatNotifications
+import me.zerot2.talaria.notify.ReportWatch
 import me.zerot2.talaria.ops.FileCache
 import me.zerot2.talaria.ui.AttachmentPreparer
 import me.zerot2.talaria.ui.minimal.MinimalTarget
@@ -100,14 +101,18 @@ class TalariaApplication : Application(), Configuration.Provider {
                 }
         }
         ActivityCheckJob.schedule(this, container.preferences.backgroundChecks)
+        // Scheduled reports are in no list on screen: while the app is, it listens for them.
+        val reports = ReportWatch(this, container).also { it.start() }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 if (startedActivities++ == 0) container.appLock.onForeground()
+                reports.onScreen(true)
             }
 
             override fun onActivityStopped(activity: Activity) {
                 // A screen that only turns is not the app being left.
                 if (--startedActivities == 0 && !activity.isChangingConfigurations) container.appLock.onBackground()
+                reports.onScreen(startedActivities > 0)
             }
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit

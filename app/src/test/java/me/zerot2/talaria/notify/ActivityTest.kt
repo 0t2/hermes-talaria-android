@@ -38,6 +38,10 @@ class ActivityTest {
         assertTrue(news.isEmpty())
         assertEquals("nothing is recorded, so it is found once it has settled", seen, after)
         assertEquals(listOf("a"), unseenActivity(after, running, now = 2_100.0).first.map { it.id })
+        // A check that can look again soon is told there is something to come back for, and only then.
+        assertTrue(unsettledActivity(seen, running, now = 2_000.0))
+        assertTrue(!unsettledActivity(seen, running, now = 2_100.0))
+        assertTrue(!unsettledActivity(Seen(since = 1_000.0, chats = mapOf("a" to 1_995.0)), running, now = 2_000.0))
     }
 
     @Test

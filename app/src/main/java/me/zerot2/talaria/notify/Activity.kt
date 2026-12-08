@@ -34,6 +34,14 @@ fun unseenActivity(seen: Seen, rows: List<SessionRow>, now: Double): Pair<List<S
     return news to seen.copy(chats = (seen.chats + news.associate { it.id to it.activeAt }).newest())
 }
 
+/**
+ * Whether [rows] hold activity the user has not seen that [unseenActivity] left for later because
+ * it is too young: a check that can look again soon then should.
+ */
+fun unsettledActivity(seen: Seen, rows: List<SessionRow>, now: Double): Boolean = rows.any { row ->
+    row.activeAt > (seen.chats[row.id] ?: seen.since) + 1 && row.activeAt > now - SETTLE_SECONDS
+}
+
 /** Marks everything [rows] hold as seen: the user is looking at the chat list. */
 fun Seen.withSeen(rows: List<SessionRow>): Seen =
     copy(chats = (chats + rows.associate { it.id to maxOf(it.activeAt, chats[it.id] ?: 0.0) }).newest())

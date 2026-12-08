@@ -45,6 +45,12 @@ sealed interface Launch {
      */
     class Connect(val link: ConnectLink, val passwordDropped: Boolean) : Launch
 
+    /**
+     * A scheduled task's report in the inbox: [id] is the run's session, [profile] whose inbox
+     * (null: the profile the dashboard is used as), [dashboard] the saved dashboard it is on.
+     */
+    data class Report(val id: String, val title: String = "", val profile: String? = null, val dashboard: String? = null) : Launch
+
     /** A bot's own chat, by the bot's profile. Opened if there is one; never created from outside. */
     data class Bot(val profile: String) : Launch
 }
@@ -62,6 +68,9 @@ object LaunchExtras {
 
     /** The id of the saved dashboard a notification is about. */
     const val DASHBOARD = "me.zerot2.talaria.dashboard"
+
+    /** The session of a scheduled task's run, to open as a report in the inbox. Only the app's own notifications carry it. */
+    const val REPORT = "me.zerot2.talaria.report"
 
     /** The [Inbox] token of shared content. */
     const val INCOMING = "me.zerot2.talaria.incoming"
@@ -90,6 +99,7 @@ fun parseLaunch(action: String?, data: String?, extras: Map<String, String?>): L
     val incoming = extras[LaunchExtras.INCOMING]?.takeIf { ID.matches(it) }
     val dashboard = extras[LaunchExtras.DASHBOARD]?.takeIf { ID.matches(it) }
     val shortcut = extras[LaunchExtras.SHORTCUT]
+    val report = extras[LaunchExtras.REPORT]?.takeIf { ID.matches(it) }
     if (data != null) {
         val link = try {
             URI(data)
@@ -115,6 +125,7 @@ fun parseLaunch(action: String?, data: String?, extras: Map<String, String?>): L
         }
     }
     return when {
+        report != null -> Launch.Report(report, title, profile?.ifEmpty { null }, dashboard)
         chat != null -> Launch.Chat(chat, title, profile, extras[LaunchExtras.ROOM] == "true", incoming, dashboard)
         incoming != null -> Launch.NewChat(incoming = incoming)
         else -> null
