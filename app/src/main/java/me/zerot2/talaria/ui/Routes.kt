@@ -110,6 +110,10 @@ internal data object CronRoute
 @Serializable
 internal data class InboxRoute(val profile: String?, val report: String? = null)
 
+/** The list of notifications: what waits for the user, and what this phone was told lately. */
+@Serializable
+internal data object NotificationsRoute
+
 /** The Board tab: the Kanban board, shown unless hidden in Settings. */
 @Serializable
 internal data object BoardRoute

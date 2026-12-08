@@ -382,6 +382,7 @@ fun TalariaApp(launch: Launch? = null, windowContent: (@Composable () -> Unit)? 
             is Launch.Connect -> null
             // The report is opened where it was filed: in the inbox of its profile, which marks it read.
             is Launch.Report -> InboxRoute(launch.profile, launch.id)
+            Launch.Notifications -> NotificationsRoute
             // A bot's chat is looked up, never made, for a request from outside; without one, the bots are shown.
             is Launch.Bot -> try {
                 val socket = dash.session.withTicket { server, ticket -> GatewaySocket.open(dash.socketHttp, server, ticket) }

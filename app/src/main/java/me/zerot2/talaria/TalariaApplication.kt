@@ -74,6 +74,7 @@ class TalariaApplication : Application(), Configuration.Provider {
         super.onCreate()
         container = AppContainer(this)
         ChatNotifications.createChannels(this)
+        container.notificationLog.start()
         container.appScope.launch {
             withContext(Dispatchers.IO) {
                 container.dropUnscopedFiles()
@@ -517,9 +518,16 @@ class AppContainer(context: Context) {
             ReplyWatchService.forget(context, id)
             ReportAlarms.forget(context, id)
             ChatNotifications.cancelAll(context, id)
+            notificationLog.forget(id)
         },
         // While its session still stands: Hermes is told to stop pushing to this phone.
         onLeaving = { push.leaving(it) },
+    )
+
+    /** The notifications this phone showed lately, for the list of them. */
+    val notificationLog = me.zerot2.talaria.notify.NotificationLog(
+        me.zerot2.talaria.notify.NotificationLogStore(File(context.noBackupFilesDir, "notifications.bin"), KeystoreSealer()),
+        appScope,
     )
 
     /** Real-time notifications through a distributor app, for the dashboards that have them on. */

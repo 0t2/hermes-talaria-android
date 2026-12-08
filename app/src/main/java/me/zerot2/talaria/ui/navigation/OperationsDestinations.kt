@@ -47,6 +47,7 @@ import me.zerot2.talaria.ui.more.TaskViewModel
 import me.zerot2.talaria.ui.CapabilitiesRoute
 import me.zerot2.talaria.ui.CronRoute
 import me.zerot2.talaria.ui.InboxRoute
+import me.zerot2.talaria.ui.NotificationsRoute
 import me.zerot2.talaria.ui.management.ScheduledInboxScreen
 import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.notify.ChatNotifications
@@ -146,6 +147,21 @@ internal fun NavGraphBuilder.operationsDestinations(
                     }
                 }
             }
+        }
+    }
+    composable<NotificationsRoute> {
+        DashboardContent(container) { dash ->
+            val attention = me.zerot2.talaria.ui.notifications.attentionViewModel(container, dash)
+            val notes by container.notificationLog.notes.collectAsState()
+            me.zerot2.talaria.ui.notifications.NotificationsScreen(
+                viewModel = attention,
+                dashboard = dash.id,
+                notes = notes,
+                onOpen = { kind, profile, target, title, room ->
+                    navController.navigate(me.zerot2.talaria.ui.notifications.attentionRoute(kind, profile, target, title, room))
+                },
+                onBack = { navController.popBackStack() },
+            )
         }
     }
     composable<CronRoute> {

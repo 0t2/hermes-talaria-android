@@ -1381,4 +1381,17 @@
     <string name="push_problem_no_keys">Cette application de distribution ne peut pas recevoir de messages chiffrés. Choisissez-en une autre.</string>
     <string name="push_problem_insecure_endpoint">Le serveur de l’application de distribution n’est pas joint en https, et le plugin n’envoie qu’en https. Utilisez un serveur en https, ou activez allow_http_endpoints dans les réglages du plugin sur l’hôte Hermes.</string>
     <string name="push_problem_pairing">Hermes a refusé d’associer un profil. Réessayez.</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_recent">Récentes sur ce téléphone</string>
+    <string name="notifications_mark_all">Tout marquer comme lu</string>
+    <string name="notifications_empty">Rien ne vous attend.</string>
+    <string name="notifications_partial">Une partie n’a pas pu être lue pour le moment.</string>
+    <string name="notifications_see_all">Tout voir (%1$d)</string>
+    <string name="notifications_shelf">En attente de vous</string>
+    <string name="notifications_clear_recent">Effacer les récentes</string>
+    <plurals name="notify_summary">
+        <item quantity="one">%1$d notification</item>
+        <item quantity="many">%1$d de notifications</item>
+        <item quantity="other">%1$d notifications</item>
+    </plurals>
 </resources>

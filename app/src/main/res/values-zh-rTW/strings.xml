@@ -1375,4 +1375,15 @@
     <string name="push_problem_no_keys">這個分發 App 無法接收加密訊息，請選擇其他 App。</string>
     <string name="push_problem_insecure_endpoint">分發 App 的伺服器不是 https，而外掛只會送到 https。請改用 https 的伺服器，或在 Hermes 主機上開啟外掛設定 allow_http_endpoints。</string>
     <string name="push_problem_pairing">Hermes 拒絕為某個設定檔配對，請再試一次。</string>
+    <string name="notifications_title">通知</string>
+    <string name="notifications_recent">這支手機最近的通知</string>
+    <string name="notifications_mark_all">全部標為已讀</string>
+    <string name="notifications_empty">沒有等你處理的事。</string>
+    <string name="notifications_partial">有一部分暫時讀不到。</string>
+    <string name="notifications_see_all">查看全部 %1$d 則</string>
+    <string name="notifications_shelf">待處理</string>
+    <string name="notifications_clear_recent">清除最近的通知</string>
+    <plurals name="notify_summary">
+        <item quantity="other">%1$d 則通知</item>
+    </plurals>
 </resources>

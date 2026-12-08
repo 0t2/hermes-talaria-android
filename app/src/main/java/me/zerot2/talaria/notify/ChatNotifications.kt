@@ -125,6 +125,7 @@ object ChatNotifications {
             )
         }
         show(context, tag, builder)
+        note(context, Note(if (needsAnswer) NoteKind.Request else if (room) NoteKind.Room else NoteKind.Reply, dashboard, boundProfile, chatId, room, title, text))
     }
 
     /**
@@ -165,6 +166,7 @@ object ChatNotifications {
             is RequestOffer.OpenOnly -> Unit
         }
         show(context, notificationTag(dashboard, chatId, profile, false), builder)
+        note(context, Note(NoteKind.Request, dashboard, profile.orEmpty(), chatId, false, title, text))
     }
 
     /** Replaces chat [chatId]'s notification with one line: what became of an answer given from it. */
@@ -221,6 +223,14 @@ object ChatNotifications {
             .setContentIntent(open)
             .setAutoCancel(true)
         show(context, tag, builder)
+        note(context, Note(NoteKind.Report, dashboard, profile.orEmpty(), sessionId, false, title, text))
+    }
+
+    /** Keeps [note] for the list of recent notifications, without its words when notifications hide theirs. */
+    private fun note(context: Context, note: Note) {
+        val container = (context.applicationContext as? TalariaApplication)?.container ?: return
+        val hide = container.preferences.appLock && container.preferences.hideNotificationText
+        container.notificationLog.record(if (hide) note.copy(text = "") else note)
     }
 
     // Under the dashboard's own prefix, so that [cancelAll] takes these away too.
@@ -238,6 +248,7 @@ object ChatNotifications {
             // Whose inbox it is may be named either way (the dashboard's own profile, or by name): the run's id says which report.
             if (shown.tag?.startsWith(prefix) == true && shown.tag.substringAfterLast('/') in sessionIds) manager.cancel(shown.tag, shown.id)
         }
+        tidy(context)
     }
 
     internal fun notificationTag(dashboard: String, chatId: String, profile: String?, room: Boolean): String =
@@ -251,8 +262,16 @@ object ChatNotifications {
         return context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.tag == tag && now - it.postTime in 0 until withinMillis }
     }
 
-    fun cancel(context: Context, dashboard: String, chatId: String, profile: String?) =
+    /** Whether chat [chatId] shows a request now: one posted with its answers on it is not replaced by one without. */
+    fun asksNow(context: Context, dashboard: String, chatId: String, profile: String?): Boolean {
+        val tag = notificationTag(dashboard, chatId, profile, false)
+        return context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.tag == tag && it.notification.channelId == CHANNEL_REQUESTS }
+    }
+
+    fun cancel(context: Context, dashboard: String, chatId: String, profile: String?) {
         context.getSystemService(NotificationManager::class.java).cancel(notificationTag(dashboard, chatId, profile, false), 0)
+        tidy(context)
+    }
 
     /** Takes away every notification about dashboard [dashboard]: it was signed out of, or removed. */
     fun cancelAll(context: Context, dashboard: String) {
@@ -262,6 +281,7 @@ object ChatNotifications {
             // Older versions used the bare dashboard ID.
             if (shown.tag == dashboard || shown.tag?.startsWith(prefix) == true) manager.cancel(shown.tag, shown.id)
         }
+        tidy(context)
     }
 
     /** Discard notifications and action grants issued under the previous privacy settings. */
@@ -274,6 +294,9 @@ object ChatNotifications {
             }
         }
         ReplyWatchService.refreshNotification(context)
+        // The list of recent notifications shows no more than a notification would.
+        (context.applicationContext as? TalariaApplication)?.container
+            ?.takeIf { it.preferences.appLock && it.preferences.hideNotificationText }?.notificationLog?.hideWords()
     }
 
     /** Whether the app lock is on: its notifications then act on nothing by themselves. */
@@ -334,8 +357,91 @@ object ChatNotifications {
     private fun mayNotify(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun show(context: Context, tag: String, builder: NotificationCompat.Builder) =
-        context.getSystemService(NotificationManager::class.java).notify(tag, 0, builder.build())
+    /**
+     * Shows a notification about a chat or a report as one of the app's group. The group has a
+     * summary of the app's own: left to Android, the notifications are bundled under one that
+     * opens the app and takes all of them away when it is tapped.
+     */
+    private fun show(context: Context, tag: String, builder: NotificationCompat.Builder) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val swiped = PendingIntent.getBroadcast(
+            context, 0,
+            Intent(context, NotificationActionReceiver::class.java).setAction(NotificationActionReceiver.ACTION_TIDY),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = builder.setGroup(GROUP).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).setDeleteIntent(swiped).build()
+        manager.notify(tag, 0, notification)
+        // The one just shown may not be listed yet: it is counted by hand.
+        val others = manager.activeNotifications.filter { it.isOfGroup() && it.tag != tag }
+        summarise(context, notification.channelId, listOf(notification.title()) + others.sortedByDescending { it.postTime }.map { it.notification.title() })
+    }
+
+    private fun android.service.notification.StatusBarNotification.isOfGroup(): Boolean =
+        tag != SUMMARY_TAG && notification.group == GROUP
+
+    private fun android.app.Notification.title(): String = extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty()
+
+    /**
+     * The group's summary: how many notifications there are and what each is about. Tapping it opens
+     * the list of notifications and takes nothing away. It makes no sound of its own.
+     */
+    private fun summarise(context: Context, channel: String, titles: List<String>) {
+        val open = PendingIntent.getActivity(
+            context, 0,
+            Intent().setComponent(internalChatComponent(context)).addCategory(SUMMARY_TAG)
+                .putExtra(LaunchExtras.NOTIFICATIONS, true)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val count = context.resources.getQuantityString(R.plurals.notify_summary, titles.size, titles.size)
+        val lines = NotificationCompat.InboxStyle().setSummaryText(count)
+        titles.filter { it.isNotBlank() }.take(SUMMARY_LINES).forEach { lines.addLine(it) }
+        val summary = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(count)
+            .setStyle(lines)
+            .setGroup(GROUP)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat.Builder(context, channel)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(context.getString(R.string.app_name))
+                    .setContentText(count)
+                    .build(),
+            )
+            .setContentIntent(open)
+            // Taking the summary away takes its notifications with it: a tap must leave both.
+            .setAutoCancel(false)
+        context.getSystemService(NotificationManager::class.java).notify(SUMMARY_TAG, 0, summary.build())
+    }
+
+    /**
+     * Takes the group's summary away once the group is empty, and otherwise brings it up to date.
+     * Called after the app takes a notification away, when the user swipes one off, and when the
+     * app comes to the screen: a notification that was tapped has gone by then.
+     */
+    fun tidy(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val shown = manager.activeNotifications
+        val summary = shown.firstOrNull { it.tag == SUMMARY_TAG } ?: return
+        val members = shown.filter { it.isOfGroup() }.sortedByDescending { it.postTime }
+        if (members.isEmpty()) {
+            manager.cancel(SUMMARY_TAG, 0)
+        } else if (mayNotify(context)) {
+            summarise(context, summary.notification.channelId, members.map { it.notification.title() })
+        }
+    }
+
+    /** One group for every notification about a chat or a report, on any dashboard. */
+    private const val GROUP = "me.zerot2.talaria.NOTIFICATIONS"
+
+    /** Not under a dashboard's prefix: [cancelAll] leaves it, and [tidy] decides. */
+    internal const val SUMMARY_TAG = "talaria-notification://summary"
+    private const val SUMMARY_LINES = 6
 
     /** Where the system puts an answer typed into a notification. */
     const val KEY_ANSWER = "me.zerot2.talaria.answer"
@@ -344,6 +450,7 @@ object ChatNotifications {
 /** The buttons on a notification that need no chat connection: "Mark as read". */
 class NotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_TIDY) return ChatNotifications.tidy(context)
         val chatId = intent.getStringExtra(ChatNotifications.EXTRA_CHAT) ?: return
         if (intent.action != ACTION_READ || ChatNotifications.locks(context)) return
         val profile = intent.getStringExtra(ChatNotifications.EXTRA_PROFILE)
@@ -370,5 +477,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_READ = "me.zerot2.talaria.MARK_READ"
+
+        /** A notification was swiped off: the group's summary may have nothing left to sum up. */
+        const val ACTION_TIDY = "me.zerot2.talaria.TIDY_NOTIFICATIONS"
     }
 }

@@ -1370,4 +1370,16 @@
     <string name="push_problem_no_keys">Diese Verteiler-App kann keine verschlüsselten Nachrichten empfangen. Wähle eine andere.</string>
     <string name="push_problem_insecure_endpoint">Der Server der Verteiler-App wird nicht über https erreicht, und das Plugin sendet nur an https. Nutze einen Server mit https, oder aktiviere allow_http_endpoints in den Einstellungen des Plugins auf dem Hermes-Host.</string>
     <string name="push_problem_pairing">Hermes hat das Koppeln eines Profils abgelehnt. Versuch es noch einmal.</string>
+    <string name="notifications_title">Benachrichtigungen</string>
+    <string name="notifications_recent">Zuletzt auf diesem Telefon</string>
+    <string name="notifications_mark_all">Alle als gelesen markieren</string>
+    <string name="notifications_empty">Nichts wartet auf dich.</string>
+    <string name="notifications_partial">Ein Teil konnte gerade nicht gelesen werden.</string>
+    <string name="notifications_see_all">Alle %1$d anzeigen</string>
+    <string name="notifications_shelf">Wartet auf dich</string>
+    <string name="notifications_clear_recent">Letzte löschen</string>
+    <plurals name="notify_summary">
+        <item quantity="one">%1$d Benachrichtigung</item>
+        <item quantity="other">%1$d Benachrichtigungen</item>
+    </plurals>
 </resources>

@@ -1381,4 +1381,17 @@
     <string name="push_problem_no_keys">Este app distribuidor não recebe mensagens criptografadas. Escolha outro.</string>
     <string name="push_problem_insecure_endpoint">O servidor do app distribuidor não é acessado por https, e o plugin só envia para https. Use um servidor com https, ou ative allow_http_endpoints nas configurações do plugin no host do Hermes.</string>
     <string name="push_problem_pairing">O Hermes recusou parear um perfil. Tente novamente.</string>
+    <string name="notifications_title">Notificações</string>
+    <string name="notifications_recent">Recentes neste telefone</string>
+    <string name="notifications_mark_all">Marcar tudo como lido</string>
+    <string name="notifications_empty">Nada está esperando por você.</string>
+    <string name="notifications_partial">Parte disto não pôde ser lida agora.</string>
+    <string name="notifications_see_all">Ver todas as %1$d</string>
+    <string name="notifications_shelf">Esperando por você</string>
+    <string name="notifications_clear_recent">Limpar recentes</string>
+    <plurals name="notify_summary">
+        <item quantity="one">%1$d notificação</item>
+        <item quantity="many">%1$d de notificações</item>
+        <item quantity="other">%1$d notificações</item>
+    </plurals>
 </resources>
