@@ -1,7 +1,9 @@
 package me.zerot2.talaria.notify
 
+import me.zerot2.talaria.chat.SessionRow
 import me.zerot2.talaria.management.InboxEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,5 +66,28 @@ class ScheduledReportsTest {
         val marks = newReports(ReportMarks(), many).second
         assertEquals(400, marks.known.size)
         assertTrue("r450" in marks.known && "r51" in marks.known && "r50" !in marks.known)
+    }
+
+    @Test
+    fun aSilentRunFiledInTheInboxIsRecordedAndNotAnnounced() {
+        fun entry(id: String, preview: String?) = InboxEntry(id, "job", "Watch", preview, 100.0, running = false, unread = true)
+        val items = listOf(entry("quiet", "[SILENT]"), entry("noted", "[SILENT] nothing new"), entry("bare", "NO_REPLY"),
+            entry("news", "Silent night: nothing failed."), entry("empty", null))
+        val (news, marks) = newReports(ReportMarks(), items)
+        assertEquals(listOf("news", "empty"), news.map { it.sessionId })
+        assertEquals("known all the same, so never mentioned later", setOf("quiet", "noted", "bare", "news", "empty"), marks.known.keys)
+        assertTrue(newReports(marks, items).first.isEmpty())
+    }
+
+    @Test
+    fun aScheduledRunsOwnChatIsNotAnnouncedWhenItEndedOnSilenceAndAnyOtherChatIs() {
+        val run = SessionRow(id = "run", source = "cron")
+        assertFalse(isAnnounced(run, "[SILENT]"))
+        assertFalse(isAnnounced(run, "no_reply"))
+        assertTrue(isAnnounced(run, "Three new issues since yesterday."))
+        assertTrue("unread: told without its words", isAnnounced(run, null))
+        // What a person was told in a chat is theirs to read, whatever it says.
+        assertTrue(isAnnounced(SessionRow(id = "chat", source = "tui"), "[SILENT]"))
+        assertTrue(isAnnounced(SessionRow(id = "chat"), "SILENT"))
     }
 }

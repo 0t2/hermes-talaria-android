@@ -27,6 +27,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- A scheduled task that answers `[SILENT]` because it has nothing to report is no longer announced by the background check, which used to show a notification saying `[SILENT]`.
 - On a wide window, the gap between the list and the chat no longer shows as a black bar when Talaria is light and the phone is dark.
 - Chat list previews no longer show Markdown marks such as `#`, `**` or table pipes.
 - In tables of up to three columns, a column is kept wide enough for its longest word, so a time like 9:30–11:00 no longer breaks in the middle.

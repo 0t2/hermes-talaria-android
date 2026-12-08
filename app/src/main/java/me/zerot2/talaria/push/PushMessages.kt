@@ -11,6 +11,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import me.zerot2.talaria.net.HermesJson
+import me.zerot2.talaria.notify.isSilence
 
 /**
  * What one pairing of a profile left on the phone.
@@ -131,14 +132,6 @@ fun routePush(preview: PushPreview): PushRoute {
         PushRoute.Report(preview.profile, preview.sessionId, preview.subtitle.ifBlank { preview.title }, preview.body)
     }
 }
-
-/** Whether a reply is one of Hermes's marks for "nothing to say". */
-internal fun isSilence(body: String): Boolean {
-    val said = body.trim().uppercase()
-    return said.startsWith("[SILENT]") || said in SILENCE_MARKS
-}
-
-private val SILENCE_MARKS = setOf("SILENT", "NO_REPLY", "NO REPLY")
 
 /**
  * Whether [pushed], the profile a notification names, is the one the dashboard is used as:
