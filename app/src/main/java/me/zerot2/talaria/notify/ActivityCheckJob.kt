@@ -115,6 +115,8 @@ class ActivityCheckJob : JobService() {
             if (on.session.state.value !is SessionState.SignedIn) return
             // First, and over the one connection the bots are read on: which scheduled runs have an inbox to be announced from.
             val reports = ScheduledReports.check(context, on)
+            // The tasks are read too: when the next one is due, the app wakes to look for its report.
+            ReportAlarms.learn(context, on, reports)
             if (reportsOnly) return
             try {
                 checkChats(context, on, shown, reports)

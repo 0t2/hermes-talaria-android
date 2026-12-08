@@ -38,6 +38,7 @@ import me.zerot2.talaria.integration.RecentChats
 import me.zerot2.talaria.integration.widget.ChatsWidget
 import me.zerot2.talaria.net.newHttpClient
 import me.zerot2.talaria.notify.ActivityCheckJob
+import me.zerot2.talaria.notify.ReportAlarms
 import me.zerot2.talaria.notify.ChatNotifications
 import me.zerot2.talaria.notify.ReportWatch
 import me.zerot2.talaria.ops.FileCache
@@ -54,7 +55,7 @@ import me.zerot2.talaria.voice.SpeechGate
 class TalariaApplication : Application(), Configuration.Provider {
     /**
      * The home-screen widget is drawn by Glance, which works through WorkManager, which schedules
-     * jobs by number. So does the app's own check for new replies ([ActivityCheckJob], job 1), and
+     * jobs by number. So do the app's own checks ([ActivityCheckJob], job 1; `ReportWakeJob`, job 2), and
      * two jobs with one number replace each other. WorkManager gets numbers of its own.
      */
     override val workManagerConfiguration: Configuration
@@ -101,6 +102,8 @@ class TalariaApplication : Application(), Configuration.Provider {
                 }
         }
         ActivityCheckJob.schedule(this, container.preferences.backgroundChecks)
+        // Between two of those checks: a wake-up shortly after each scheduled task is due.
+        ReportAlarms.follow(this, container)
         // Scheduled reports are in no list on screen: while the app is, it listens for them.
         val reports = ReportWatch(this, container).also { it.start() }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -382,6 +385,7 @@ class Preferences(context: Context) {
         stored.edit { putBoolean(BACKGROUND_CHECKS, enabled) }
         backgroundChecks = enabled
         ActivityCheckJob.schedule(context, enabled)
+        ReportAlarms.switched(context, enabled)
     }
 
     /**
@@ -507,6 +511,7 @@ class AppContainer(context: Context) {
         make = { record, store -> Dashboard(record, store, http, File(cacheRoot, record.id), File(journalRoot, record.id), File(sharedRoot, record.id)) },
         onGone = { id ->
             ReplyWatchService.forget(context, id)
+            ReportAlarms.forget(context, id)
             ChatNotifications.cancelAll(context, id)
         },
     )

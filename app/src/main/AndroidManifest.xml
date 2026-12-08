@@ -14,7 +14,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- The periodic check for new replies runs only with a network, which a job may not ask for without this. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Keeps the periodic check for new replies scheduled across a restart of the device. -->
+    <!-- Keeps the periodic check for new replies scheduled across a restart of the device, and sets the alarm
+         for the next scheduled report again. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Lets the battery row ask, in Android's own dialog, to run in the background; the user still says yes. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -110,6 +111,23 @@
             android:foregroundServiceType="dataSync" />
         <service
             android:name=".notify.ActivityCheckJob"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- Looks for a scheduled report shortly after its task was due: the alarm set for then, and the two
+             moments Android drops every alarm, a restart of the device and an update of the app. Not exported:
+             the system reaches it all the same, and nothing else may. -->
+        <receiver
+            android:name=".notify.ReportAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="me.zerot2.talaria.notify.REPORT_WAKE" />
+                <action android:name="me.zerot2.talaria.notify.REPORT_WAKE_WINDOW" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".notify.ReportWakeJob"
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- WorkManager (which the widget's library uses) is set up by TalariaApplication, with job numbers of its

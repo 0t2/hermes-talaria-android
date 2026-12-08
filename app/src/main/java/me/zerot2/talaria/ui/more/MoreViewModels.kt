@@ -21,9 +21,14 @@ import me.zerot2.talaria.ui.components.LoadingViewModel
 class CronChoices(val models: ModelOptions?, val targets: List<DeliveryTarget>)
 
 /**
+ * @param onJobs told the tasks each time they are read
  * @param models reads the models of a profile; null where there is no way to ask (the editor then offers no model)
  */
-class CronViewModel(private val api: OpsApi, private val models: (suspend (profile: String?) -> ModelOptions)? = null) : LoadingViewModel() {
+class CronViewModel(
+    private val api: OpsApi,
+    private val onJobs: (List<CronJob>) -> Unit = {},
+    private val models: (suspend (profile: String?) -> ModelOptions)? = null,
+) : LoadingViewModel() {
     /** What the open editor can offer, once read; null until then. */
     var choices by mutableStateOf<CronChoices?>(null)
         private set
@@ -70,7 +75,10 @@ class CronViewModel(private val api: OpsApi, private val models: (suspend (profi
         refresh()
     }
 
-    fun refresh() = load { jobs = api.cronJobs() }
+    fun refresh() = load {
+        jobs = api.cronJobs()
+        onJobs(jobs)
+    }
 
     fun loadRuns(job: CronJob) {
         val owner = job.profile to job.id

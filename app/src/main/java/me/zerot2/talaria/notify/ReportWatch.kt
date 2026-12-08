@@ -56,15 +56,21 @@ internal class ReportWatch(private val context: Context, private val container: 
                 // jobs.json is written several times around one run; the report is filed along the way.
                 delay(DEBOUNCE_MILLIS)
                 var looks = 0
+                var seen = look(on)
                 // A run just filed can still read as running, and one that ended may be filed a moment after the change is told.
-                while (look(on) && looks++ < MAX_FOLLOW_UPS) delay(FOLLOW_UP_MILLIS)
+                while (seen.pending && looks++ < MAX_FOLLOW_UPS) {
+                    delay(FOLLOW_UP_MILLIS)
+                    seen = look(on)
+                }
+                // A change of the tasks is also a change of when the next one runs: kept for once the app is left.
+                ReportAlarms.learn(context, on, seen)
             }
         }
     }
 
-    /** @return whether another look soon is worth it: a run in the inbox is still running */
-    private suspend fun look(on: Dashboard): Boolean =
-        ScheduledReports.check(context, on, notify = container.dashboards.record(on.id)?.notify != false).pending
+    /** @return what was found; its `pending` says another look soon is worth it: a run in the inbox is still running */
+    private suspend fun look(on: Dashboard): ScheduledReports.Outcome =
+        ScheduledReports.check(context, on, notify = container.dashboards.record(on.id)?.notify != false)
 
     private companion object {
         const val SETTLE_MILLIS = 1_000L

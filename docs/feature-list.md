@@ -125,8 +125,10 @@ The full list, for people who want the detail. The [README](../README.md) has th
   notification; a question with up to three short answers offers them, an open question a field to type
   in. Allowing for longer, several questions at once and passwords need the chat.
   A scheduled task that files its report in the inbox is announced on a channel of its own,
-  "Scheduled reports": within seconds while Talaria is open, by the periodic check otherwise, and not
-  at all once you have read the report on another device. Tapping it opens that report in the inbox.
+  "Scheduled reports": within seconds while Talaria is open, and not at all once you have read the
+  report on another device. While Talaria is closed it wakes about a minute after a task was due
+  to look for the report, at most once in five minutes; Android may deliver that wake-up some
+  minutes late, and the periodic check finds whatever it missed. It follows the same switch. Tapping it opens that report in the inbox.
 - **From other apps**: Share to Talaria from anywhere (text, links, pictures, files). A "Send to" screen
   shows what is being shared and the chats to send it to, with "New chat" first; the share sheet also
   offers the three most recent chats directly. The content lands in that chat's message field and is
