@@ -65,7 +65,7 @@ No extra server: it signs in to the dashboard you already run.
 
 - Every Hermes profile is a bot with its own chats, model and capabilities.
 - Group chats: rooms of two to six bots that Hermes runs itself. Talk to all of them or to one by `@name`.
-- The Voice tab: talk with a bot hands-free. On-device models tell when you have finished a sentence; Hermes does the hearing and speaking.
+- The Voice screen: talk with a bot hands-free. On-device models tell when you have finished a sentence; Hermes does the hearing and speaking.
 
 ### Your Hermes host
 

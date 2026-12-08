@@ -46,7 +46,7 @@ The first public release.
 - Pictures and files in both directions, slash commands, reactions, branching, usage and context compression.
 - A file too large for a chat message can go to the Hermes host instead, after you agree, with its path in the message.
 - Markdown with syntax colours, KaTeX formulas, Mermaid diagrams and HTML pages the agent makes, each shut off from the network.
-- Bots, group chats of two to six bots, and the Voice tab for talking with a bot hands-free.
+- Bots, group chats of two to six bots, and the Voice screen for talking with a bot hands-free.
 - Files on the Hermes host, scheduled tasks, Kanban boards, and skills, tools, MCP servers, plugins and providers for each profile.
 - Reply notifications you can answer, background checks for new activity, share to Talaria, launcher shortcuts, a widget and a Quick Settings tile.
 - App lock, layouts for large screens and foldables, keyboard shortcuts, and an offline copy of recent chats.

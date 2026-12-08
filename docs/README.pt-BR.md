@@ -65,7 +65,7 @@ Sem servidor extra: ele entra no painel que você já usa.
 
 - Cada perfil do Hermes é um bot com seus próprios chats, modelo e recursos.
 - Chats em grupo: salas de dois a seis bots que o próprio Hermes gerencia. Fale com todos ou com um só usando `@name`.
-- A aba Voz: converse com um bot sem usar as mãos. Modelos no próprio aparelho percebem quando você terminou uma frase; o Hermes cuida de ouvir e falar.
+- A tela Voz: converse com um bot sem usar as mãos. Modelos no próprio aparelho percebem quando você terminou uma frase; o Hermes cuida de ouvir e falar.
 
 ### Seu host do Hermes
 

@@ -15,7 +15,7 @@ Talaria has no servers of its own. The developer receives nothing from the app: 
 | Dashboard address, username and session | To sign you in and keep you signed in | Stored on your device, encrypted with a key held in the Android Keystore. Sent only to that dashboard. |
 | Your password | To sign in | Sent to your dashboard once, when you sign in. Not stored by the app. |
 | Messages, pictures and files you send | To chat with your agent | Sent to your dashboard. Recent chats are kept on your device so they can be read offline. |
-| Your voice, on the Voice tab | To talk with a bot hands-free | Recorded only while a voice conversation is running. On-device models tell when you have finished speaking; the audio is sent to your dashboard, whose speech provider turns it into text. |
+| Your voice, on the Voice screen | To talk with a bot hands-free | Recorded only while a voice conversation is running. On-device models tell when you have finished speaking; the audio is sent to your dashboard, whose speech provider turns it into text. |
 | Extra headers, such as a proxy's access token | To reach a dashboard behind a proxy | Stored on your device, encrypted. Sent only to that dashboard's host, over HTTPS. |
 | Notification and display settings | To remember your preferences | Stored on your device. |
 
@@ -31,7 +31,7 @@ Your Hermes host, and any AI or speech provider you set up there, handle your da
 ## Permissions
 
 - **Internet and local network**: to reach your dashboard, at home, on a tailnet or online.
-- **Microphone**: only for the Voice tab, and only while a voice conversation is running.
+- **Microphone**: only for the Voice screen, and only while a voice conversation is running.
 - **Notifications** and **running in the foreground**: to follow a reply that is still being written and tell you when it is done.
 - **Starting at boot**: to resume checking for replies after your device restarts.
 

@@ -65,7 +65,7 @@ Nessun server aggiuntivo: accede alla dashboard che usi già.
 
 - Ogni profilo Hermes è un bot con le sue chat, il suo modello e le sue funzionalità.
 - Chat di gruppo: stanze da due a sei bot gestite direttamente da Hermes. Parla con tutti o con uno solo tramite `@name`.
-- La scheda Voce: parla con un bot a mani libere. I modelli sul dispositivo capiscono quando hai finito una frase; Hermes si occupa di ascoltare e parlare.
+- La schermata Voce: parla con un bot a mani libere. I modelli sul dispositivo capiscono quando hai finito una frase; Hermes si occupa di ascoltare e parlare.
 
 ### Il tuo host Hermes
 

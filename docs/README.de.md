@@ -65,7 +65,7 @@ Kein zusätzlicher Server: Die App meldet sich bei dem Dashboard an, das Sie ber
 
 - Jedes Hermes-Profil ist ein Bot mit eigenen Chats, eigenem Modell und eigenen Funktionen.
 - Gruppenchats: Räume mit zwei bis sechs Bots, die Hermes selbst betreibt. Sprechen Sie alle an oder einen einzelnen per `@name`.
-- Der Tab „Spracheingabe“: Unterhalten Sie sich freihändig mit einem Bot. Modelle auf dem Gerät erkennen, wann Sie einen Satz beendet haben; Hermes übernimmt das Hören und Sprechen.
+- Der Bildschirm „Spracheingabe“: Unterhalten Sie sich freihändig mit einem Bot. Modelle auf dem Gerät erkennen, wann Sie einen Satz beendet haben; Hermes übernimmt das Hören und Sprechen.
 
 ### Ihr Hermes-Host
 

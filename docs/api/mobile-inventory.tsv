@@ -219,7 +219,7 @@ Dashboard	GET	/api/sessions/search	Reviewed workflow: management/LibraryFieldOpe
 Dashboard	GET	/api/sessions/stats	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
 Dashboard	GET	/api/sessions/{session_id}	Reviewed workflow: management/LibraryFieldOperations.kt	Read a chat by stored ID, including hidden sessions and server response fields.
 Dashboard	GET	/api/sessions/{session_id}/export	Mapped UI: Documents.kt	Mapped native user action or transport
-Dashboard	GET	/api/sessions/{session_id}/latest-descendant	Mapped UI: ChatApi.kt	Chat categories follow the newest continuation under the original profile
+Dashboard	GET	/api/sessions/{session_id}/latest-descendant	Mapped UI: ChatApi.kt	The minimal home opens the newest continuation of the chat it was asked for
 Dashboard	GET	/api/sessions/{session_id}/messages	Reviewed workflow: management/LibraryFieldOperations.kt	Browse message history by order and page and choose compressed history or inline images. The ordinary transcript uses paged history.
 Dashboard	GET	/api/sessions/{session_id}/messages/around	Mapped UI: LibraryCatalog.kt	Mapped native user action or transport
 Dashboard	GET	/api/sessions/{session_id}/mutation-snapshot	Reviewed workflow: chat/ChatApi.kt	Read the server's mutation fence before changing a stored chat. The client refreshes its fence on a retryable conflict.

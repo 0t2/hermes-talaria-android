@@ -65,7 +65,7 @@ Aucun serveur supplémentaire : il se connecte au tableau de bord que vous utili
 
 - Chaque profil Hermes est un bot, avec ses propres discussions, son modèle et ses fonctionnalités.
 - Discussions de groupe : des salons de deux à six bots, gérés par Hermes lui-même. Parlez à tous à la fois, ou à un seul avec `@name`.
-- L’onglet Voix : parlez à un bot sans les mains. Des modèles embarqués sur l’appareil détectent la fin de vos phrases ; Hermes se charge d’écouter et de parler.
+- L’écran Voix : parlez à un bot sans les mains. Des modèles embarqués sur l’appareil détectent la fin de vos phrases ; Hermes se charge d’écouter et de parler.
 
 ### Votre hôte Hermes
 
