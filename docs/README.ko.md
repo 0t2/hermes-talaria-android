@@ -103,9 +103,56 @@ GitHub의 APK와 Google Play의 앱은 같은 키로 서명되어 있어, 서로
 
 ## 시작하기
 
+**TL;DR:** Hermes 호스트에서 대시보드를 실행하고, 그 주소를 Talaria에 입력한 뒤 로그인합니다. 또는 [아래 프롬프트](#hermes에게-설정-맡기기)를 Hermes에게 주세요. 휴대폰에서 접속할 수 있는 주소를 찾아내고, 탭하면 되는 링크를 건네줍니다.
+
 1. Hermes 호스트에서 대시보드를 실행합니다: `hermes dashboard`(기본 포트 9119). 프로필, 모델, 제공업체 계정은 먼저 그곳에서 설정해 두세요.
 2. Talaria에 대시보드 주소(tailnet이라면 `http://100.64.0.1:9119` 같은 주소)를 입력하고 로그인합니다.
 3. 주소를 모르겠다면 앱의 "연결에 도움이 필요하신가요?"에서 Hermes에게 줄 프롬프트를 만들 수 있습니다. 그러면 Hermes가 `talaria://connect` 링크나 QR 코드를 건네줍니다.
+
+### 실시간 알림(선택 사항)
+
+**TL;DR:** Talaria는 아무 설정 없이도 알림을 보내지만 몇 분 늦습니다. 몇 초 안에 알림을 받으려면 Hermes에 [Talaria Notify](https://github.com/0t2/hermes-talaria-notify) 플러그인을, 휴대폰에 [ntfy](https://ntfy.sh) 앱을 설치한 다음 설정 → 알림 → 실시간 알림을 켜세요.
+
+Google 서비스는 전혀 거치지 않습니다. 푸시는 공개 `ntfy.sh`를 거치거나, tailnet 안에 두고 싶다면 직접 운영하는 ntfy 서버를 거칩니다. 플러그인의 README에 두 방법이 모두 실제 예시, 그리고 Hermes에게 줄 프롬프트와 함께 나와 있습니다.
+
+### Hermes에게 설정 맡기기
+
+**TL;DR:** 대시보드나 터미널에서 Hermes와의 채팅에 아래 내용을 붙여 넣으세요. Hermes가 환경을 확인하고, 휴대폰이 어떻게 접속하면 좋을지 추천한 뒤, 주소가 채워진 채로 Talaria를 여는 링크를 줍니다. 프롬프트는 영어로 되어 있지만 어떤 언어로 채팅하든 그대로 작동합니다.
+
+```text
+Help me connect the Talaria Android app to this Hermes. Read the README at
+https://github.com/0t2/hermes-talaria-android first ("Getting started"), then work
+through the steps below. Ask me before anything that changes this machine outside Hermes.
+
+1. Check, and tell me what you found:
+   - your Hermes version, and whether you run on the host or inside a Docker container;
+   - whether the dashboard is running, on which address and port (9119 by default),
+     and whether a sign-in is set up for it;
+   - whether the gateway's Webapp is on (`webapp.enabled`) and on which port. The
+     inbox of scheduled reports is served there, not by the dashboard;
+   - this machine's addresses: on the local network, on a tailnet (`tailscale status`),
+     and behind a reverse proxy with HTTPS if one runs here.
+
+2. Recommend how my phone should reach Hermes, in two or three sentences that name
+   what you found in step 1, and wait for my answer:
+   - Tailscale: the machine's tailnet address. Recommend it when this machine is on a
+     tailnet; ask whether my phone is on the same one. It works away from home.
+   - The same Wi-Fi: the machine's local address. Recommend it when there is no
+     Tailscale and I only use the app at home. It is plain http.
+   - HTTPS on a domain of my own: recommend it when a reverse proxy with a certificate
+     already runs here.
+   Never suggest opening the port to the internet without sign-in and HTTPS.
+
+3. Once I have chosen, make sure the address answers from this machine, then give me:
+   - the address to type into Talaria;
+   - the same as a link I can tap on the phone:
+     talaria://connect?url=<the address, URL-encoded>&username=<my user name>
+     Never put a password in the link.
+
+4. Tell me that Talaria notifies me a few minutes late without any further setup, and
+   ask whether I want notifications within seconds. If I do, follow the prompt in the
+   README at https://github.com/0t2/hermes-talaria-notify.
+```
 
 ## 소스에서 빌드하기
 
