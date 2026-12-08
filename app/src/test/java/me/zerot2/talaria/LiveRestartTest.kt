@@ -33,7 +33,7 @@ import org.junit.Test
  * The Hermes server is restarted in the middle of a reply. Skipped unless TALARIA_LIVE_URL is set
  * and TALARIA_LIVE_CONTAINER names the Docker container to restart:
  *
- *     set -a; . .dev/hermes.env; set +a
+ *     set -a; . .dev/test-login.env; set +a
  *     TALARIA_LIVE_URL=http://127.0.0.1:9119 TALARIA_LIVE_CONTAINER=hermes-android-dev \
  *         ./gradlew :app:testDebugUnitTest --tests '*LiveRestartTest' --rerun
  */

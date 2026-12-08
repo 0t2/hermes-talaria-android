@@ -1,6 +1,6 @@
 // REST probe: signs in to the local test dashboard and makes each "METHOD path" ['json-body'] call in
 // order, printing the status and the answer. Fields that hold a preview of a secret are left out.
-// Usage: set -a; . .dev/hermes.env; set +a; bun run scripts/rest-probe.ts 'GET /api/skills?profile=work' 'PUT /api/skills/toggle' '{"name":"x","enabled":false}'
+// Usage: set -a; . .dev/test-login.env; set +a; bun run scripts/rest-probe.ts 'GET /api/skills?profile=work' 'PUT /api/skills/toggle' '{"name":"x","enabled":false}'
 // Never point it at /api/config, /api/config/raw or /api/env/reveal: those answer with secrets in full.
 const B = "http://127.0.0.1:9119";
 const u = process.env.HERMES_DASHBOARD_BASIC_AUTH_USERNAME!, p = process.env.HERMES_DASHBOARD_BASIC_AUTH_PASSWORD!;

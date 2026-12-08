@@ -1,6 +1,6 @@
 // Bot Mode probe against the local test dashboard (spec 06): dialect, the Bot Chat recipe on one profile,
 // then a gateway group chat with two profiles: create, send, poll state/log until replies, stop, disband.
-// Spends a few model tokens. Usage: set -a; . .dev/hermes.env; set +a; bun run scripts/bots-probe.ts alice bob
+// Spends a few model tokens. Usage: set -a; . .dev/test-login.env; set +a; bun run scripts/bots-probe.ts alice bob
 const B = "http://127.0.0.1:9119";
 const [P1 = "alice", P2 = "bob"] = process.argv.slice(2);
 const u = process.env.HERMES_DASHBOARD_BASIC_AUTH_USERNAME!, p = process.env.HERMES_DASHBOARD_BASIC_AUTH_PASSWORD!;
