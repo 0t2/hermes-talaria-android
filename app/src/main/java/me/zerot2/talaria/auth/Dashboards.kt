@@ -37,6 +37,7 @@ sealed interface DashboardsState {
  * dropped, so a token renewed a moment too late cannot bring a removed dashboard back.
  *
  * @param make builds the objects for one record; the store it is given is that record's own
+ * @param onLeaving a dashboard is about to be signed out of or removed, and can still be talked to: the last word to its server
  * @param onGone a dashboard was signed out or removed: stop whatever still follows it
  */
 class Dashboards(
@@ -44,6 +45,7 @@ class Dashboards(
     private val baseHttp: OkHttpClient,
     private val make: (record: Saved, store: SavedStore) -> Dashboard,
     private val onGone: suspend (id: String) -> Unit = {},
+    private val onLeaving: suspend (Dashboard) -> Unit = {},
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val newId: () -> String = { UUID.randomUUID().toString() },
 ) {
@@ -212,6 +214,7 @@ class Dashboards(
     private suspend fun signOutLocked(id: String): Boolean {
         val dashboard = byId(id) ?: return true
         synchronized(lock) { recordStores[id]?.loginVersion = Any() }
+        onLeaving(dashboard)
         val revoked = dashboard.session.signOut()
         onGone(id)
         dashboard.forget()

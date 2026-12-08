@@ -873,7 +873,7 @@ Private and group conversations use the same horizontal-hinge layout. The upper 
 
 ## Scheduled report notifications
 
-A scheduled task whose result is delivered to the inbox (`deliver: inbox`, Hermes after v0.23.5) files its run as an unread item of its profile's inbox. Hermes cannot push to a phone, so the app looks; what it does when it has looked is one step, `ScheduledReports.check` in `notify/ScheduledReports.kt`.
+A scheduled task whose result is delivered to the inbox (`deliver: inbox`, Hermes after v0.23.5) files its run as an unread item of its profile's inbox. Unless [real-time notifications](#real-time-notifications-over-unifiedpush) are set up, Hermes cannot push to a phone, so the app looks; what it does when it has looked is one step, `ScheduledReports.check` in `notify/ScheduledReports.kt`.
 
 **The step.** One gateway connection: `profiles.list`, then `inbox.list` (limit 50) for the profile in use and for every bot that is not hidden, at most twelve profiles. For each inbox the pure function `newReports` decides what is news: an item that is unread on the server, finished, and not yet in this device's `ReportMarks` (kept by `ReportStore` in the dashboard's cache, per account and profile). Unread is the server's word, shared by every client, so a report read on the web is not announced; the marks only stop a second announcement here. The first look at an inbox announces nothing. A run that still reads as running is left unrecorded and is announced once it reads as finished. The step also takes away the notification of a report that has been read meanwhile, and publishes the unread counts (`ReportStore.unread`).
 
@@ -903,3 +903,29 @@ On a server without `inbox.list` (RPC error -32601, Hermes 0.23.5) the step does
 
 **In the app.** On a server with an inbox, the Scheduled tasks screen has it behind a bell with the unread count; the Scheduled tasks row in Settings carries the same count. The count is the sum over the profiles the step read; the inbox screen lists the other profiles that have unread reports and opens theirs.
 
+## Real-time notifications over UnifiedPush
+
+Optional, off by default, per dashboard. Everything above keeps working without it and stays on as the fallback; with it, a scheduled report or a reply is announced when Hermes says so and not when the app next looks.
+
+**The path.** Hermes's bundled plugin `hermes-mobile-app-connector` (Hermes 0.23.6) posts each notification to `{relay_url}/notify`, where the relay address is what a profile was paired with. A small stateless relay on the Hermes host forwards the body, encrypted as RFC 8291 Web Push, to the phone's UnifiedPush endpoint; the distributor app the user chose (ntfy, for one) hands it to `PushEvents` (`push/Push.kt`), the app's `PushService` of the UnifiedPush connector library, which has already taken the Web Push layer off. The app itself talks to the dashboard only, never to the relay. No Google service is involved: the connector has no FCM part.
+
+**Pairing** (`Push` in `push/Push.kt`, `PushApi`). Each dashboard registers with the distributor under its own instance, the dashboard's id, so each has an endpoint of its own and a message says which dashboard it is for. On an endpoint (`onNewEndpoint`, which also answers the registration the app repeats at every start):
+
+1. `pushTarget` makes the target: unpadded base64url of `{"v":1,"e":endpoint,"p":p256dh,"a":auth}`. `relayUrl` appends it to the relay address as `/t/<target>`; the address defaults to `http://127.0.0.1:8377` and must be one Hermes accepts (`https://`, or `http://` on its own host).
+2. `GET /api/plugins/hermes-mobile-app-connector/setup` lists the profiles; a 404 means the plugin is absent.
+3. For each profile not yet paired with this very address, `POST …/pair?profile=<name>` with `{"relay_url": …}`. The answer's `install_id` and `preview_key` are kept per dashboard and profile in `push.bin` (`PushStore`), sealed with the Keystore key as the saved dashboards are.
+
+`Push.sync` repeats steps 2 and 3 at every start, after every periodic check, and when the settings page opens, so a profile made later is paired too. From the settings page it also asks `GET …/pair?profile=` whether each profile still holds this phone's pairing: one that another device has taken is shown as such and left to it until the user pairs again. Turning the feature off, signing out or removing the dashboard sends `DELETE …/pair?profile=` for each profile that still holds this phone's pairing (`Dashboards.onLeaving`, while the session can still say so) and unregisters from the distributor.
+
+**A message** (`push/PushMessages.kt`, pure functions with `PushMessagesTest`). `openPush` reads `hermes.sealed.data`: base64, twelve bytes of nonce, then AES-256-GCM under `preview_key` with `hermes-preview-v1:<install_id>` bound in. Every pairing of the dashboard is tried, since which profile it is from is inside. Only what was sealed is believed. `routePush` then decides:
+
+| Pushed | Becomes |
+|---|---|
+| `delivery` with source `cron` | `ScheduledReports.pushed`: the scheduled-report notification, same channel, same tap into the inbox item. The task's name (the `subtitle`) is its title. |
+| `reply` | The chat's notification as the periodic check posts it (`ChatNotifications.post`), titled from the cached chat list where the chat is in it. Not while the app shows that dashboard, and not when the reply watcher has just announced the same chat. The chat is marked seen so the periodic check stays quiet. |
+| A body that is a mark of silence (`[SILENT]…`, `NO_REPLY`, …) | Dropped. |
+| `approval`, `clarify`, `input`, `sudo`, `secret`, `system`, `turn_error`, `credits`, a `delivery` from anything but a scheduled task | Logged by kind and ignored: a push does not carry the request an answer needs. |
+
+**Once, not twice.** `ScheduledReports.pushed` and `ScheduledReports.check` share the lock per dashboard. A pushed run is recorded by its session id (`ReportStore.pushed`, per account, since a push names the profile in its own way: `default` where the app has none chosen) and `newReports` leaves those out; a run the check has already recorded is not announced again by its push. Both use the same notification tag where they name the profile alike.
+
+**Limits.** One profile holds one relay address: one phone per profile, and not the Hermes Mobile app beside it. `notifications_ready` only says the address was stored; whether the relay runs, or reaches the distributor's server, shows only in the logs on the Hermes host, so the page says that the app cannot tell. A message is at most 4096 bytes after encryption. No VAPID key is sent; a distributor that wants one fails the registration.

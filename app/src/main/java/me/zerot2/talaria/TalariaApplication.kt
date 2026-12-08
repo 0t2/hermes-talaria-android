@@ -42,6 +42,8 @@ import me.zerot2.talaria.notify.ReportAlarms
 import me.zerot2.talaria.notify.ChatNotifications
 import me.zerot2.talaria.notify.ReportWatch
 import me.zerot2.talaria.ops.FileCache
+import me.zerot2.talaria.push.Push
+import me.zerot2.talaria.push.PushStore
 import me.zerot2.talaria.ui.AttachmentPreparer
 import me.zerot2.talaria.ui.minimal.MinimalTarget
 import me.zerot2.talaria.ui.theme.AppPalette
@@ -102,6 +104,8 @@ class TalariaApplication : Application(), Configuration.Provider {
                 }
         }
         ActivityCheckJob.schedule(this, container.preferences.backgroundChecks)
+        // Where real-time notifications are on, the distributor is asked for the endpoint as it is now.
+        container.push.start()
         // Between two of those checks: a wake-up shortly after each scheduled task is due.
         ReportAlarms.follow(this, container)
         // Scheduled reports are in no list on screen: while the app is, it listens for them.
@@ -514,6 +518,17 @@ class AppContainer(context: Context) {
             ReportAlarms.forget(context, id)
             ChatNotifications.cancelAll(context, id)
         },
+        // While its session still stands: Hermes is told to stop pushing to this phone.
+        onLeaving = { push.leaving(it) },
+    )
+
+    /** Real-time notifications through a distributor app, for the dashboards that have them on. */
+    val push: Push = Push(
+        context = context,
+        dashboards = dashboards,
+        store = PushStore(File(context.noBackupFilesDir, "push.bin"), KeystoreSealer()),
+        scope = appScope,
+        inForeground = { (context.applicationContext as? TalariaApplication)?.inForeground == true },
     )
 
     /** The gate in front of the app's screens. One for the whole app and every dashboard. */

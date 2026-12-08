@@ -1,0 +1,351 @@
+package me.zerot2.talaria.push
+
+import android.content.Context
+import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import me.zerot2.talaria.R
+import me.zerot2.talaria.auth.Dashboard
+import me.zerot2.talaria.auth.Dashboards
+import me.zerot2.talaria.auth.DashboardsState
+import me.zerot2.talaria.auth.HermesException
+import me.zerot2.talaria.auth.SessionState
+import me.zerot2.talaria.integration.RecentChats
+import me.zerot2.talaria.integration.label
+import me.zerot2.talaria.notify.ChatNotifications
+import me.zerot2.talaria.notify.ScheduledReports
+import org.unifiedpush.android.connector.FailedReason
+import org.unifiedpush.android.connector.PushService
+import org.unifiedpush.android.connector.UnifiedPush
+import org.unifiedpush.android.connector.data.PushEndpoint
+import org.unifiedpush.android.connector.data.PushMessage
+
+/**
+ * Real-time notifications, without Google's services. Hermes's own mobile connector plugin posts
+ * each notification to a relay beside it, and the relay sends it on, encrypted for this phone, to
+ * a distributor app the user chose (UnifiedPush; ntfy, for one), which hands it to [PushEvents].
+ *
+ * Each dashboard has a registration of its own with the distributor, named by the dashboard's
+ * id, and so an endpoint of its own. The endpoint and its keys travel to Hermes inside the relay
+ * address every profile is paired with ([RelayPairer]); what each pairing answers with opens the
+ * notification's words ([openPush]).
+ *
+ * None of it is needed: with it off, or the relay down, the app's own checks find the same news
+ * some minutes later, and neither tells the user twice.
+ *
+ * @param inForeground whether an activity of the app is on screen
+ */
+class Push(
+    context: Context,
+    private val dashboards: Dashboards,
+    private val store: PushStore,
+    private val scope: CoroutineScope,
+    private val inForeground: () -> Boolean,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val app = context.applicationContext
+
+    /** How [on]'s Hermes is asked to send here; the only line that names the way. */
+    private fun pairer(on: Dashboard): PushPairer = RelayPairer(PushApi(on.dashboard))
+    private val file = MutableStateFlow<PushFile?>(null)
+
+    /** What is kept for each dashboard; null until read. */
+    val state: StateFlow<PushFile?> get() = file
+
+    private val working = MutableStateFlow<Set<String>>(emptySet())
+
+    /** The dashboards being paired or unpaired just now. */
+    val busy: StateFlow<Set<String>> get() = working
+
+    private val writes = Mutex()
+    private val gates = ConcurrentHashMap<String, Mutex>()
+
+    private suspend fun kept(): PushFile = file.filterNotNull().first()
+
+    private suspend fun change(id: String, change: (PushSetup?) -> PushSetup?): PushSetup? = writes.withLock {
+        val now = kept()
+        val next = change(now.dashboards[id])
+        val all = PushFile(if (next == null) now.dashboards - id else now.dashboards + (id to next))
+        if (all != now) {
+            file.value = all
+            withContext(io) { store.write(all) }
+        }
+        next
+    }
+
+    /**
+     * Reads what was kept and registers again wherever it is on, as the distributor expects of
+     * an app at each start: it answers with the endpoint as it is now, and a profile made since
+     * is paired on the way. Call once.
+     */
+    fun start() = scope.launch {
+        file.value = withContext(io) { store.read() }
+        dashboards.state.first { it is DashboardsState.Ready }
+        for ((id, setup) in kept().dashboards) if (setup.enabled) register(id)
+    }
+
+    /** The distributor apps installed, by package name. */
+    fun distributors(): List<String> = UnifiedPush.getDistributors(app)
+
+    /** The distributor in use, if it is still installed. */
+    fun distributor(): String? = UnifiedPush.getSavedDistributor(app)?.takeIf { it in distributors() }
+
+    /**
+     * The connector plugin on [on]'s Hermes.
+     *
+     * @return null on a Hermes without it
+     * @throws HermesException
+     */
+    suspend fun plugin(on: Dashboard): PluginSetup? = pairer(on).setup()
+
+    /**
+     * Turns real-time notifications on for dashboard [id], or on again with another distributor
+     * or relay address. Every profile of its Hermes is paired once the distributor has answered,
+     * which takes the place of whatever each was paired with before.
+     *
+     * @param distributor the package name of an installed distributor app; the same one serves every dashboard
+     * @param relay the relay's address as the Hermes host reaches it
+     */
+    suspend fun turnOn(id: String, distributor: String, relay: String) {
+        val other = UnifiedPush.getSavedDistributor(app).let { it != null && it != distributor }
+        change(id) { (it ?: PushSetup()).copy(enabled = true, relay = relay.trim().ifEmpty { DEFAULT_RELAY }, problem = null, elsewhere = emptySet()) }
+        // Every registration is with the one distributor: with another one, all of them are made anew.
+        if (other) UnifiedPush.removeDistributor(app)
+        UnifiedPush.saveDistributor(app, distributor)
+        for ((known, setup) in kept().dashboards) if (setup.enabled && (other || known == id)) register(known)
+    }
+
+    private suspend fun register(id: String) {
+        if (distributor() == null) {
+            change(id) { it?.copy(endpoint = null, problem = PushProblem.NoDistributor) }
+            return
+        }
+        // The answer comes to [PushEvents]: an endpoint, or why there is none.
+        UnifiedPush.register(app, id)
+    }
+
+    /**
+     * Turns real-time notifications off for dashboard [id]: its profiles are unpaired where they
+     * still hold this phone's pairing, and the distributor is told. A Hermes that cannot be
+     * reached keeps sending to an endpoint nothing listens on any more.
+     */
+    suspend fun turnOff(id: String) = working(id) {
+        val setup = kept().dashboards[id]
+        val on = dashboards.byId(id)
+        if (setup != null && on != null) withTimeoutOrNull(UNPAIR_MILLIS) { unpair(on, setup) }
+        if (setup?.enabled == true) UnifiedPush.unregister(app, id)
+        // The relay's address is kept: it is the host's, and the same next time.
+        change(id) { it?.let { PushSetup(relay = it.relay) } }
+    }
+
+    /**
+     * Dashboard [on] is about to be signed out of or removed: as [turnOff], while its session can
+     * still say so to Hermes.
+     */
+    suspend fun leaving(on: Dashboard) {
+        if (kept().dashboards[on.id]?.enabled == true) turnOff(on.id)
+        change(on.id) { null }
+    }
+
+    private suspend fun unpair(on: Dashboard, setup: PushSetup) {
+        if (on.session.state.value !is SessionState.SignedIn) return
+        val api = pairer(on)
+        for ((profile, pairing) in setup.pairings) {
+            try {
+                // Another device may have paired the profile since: that pairing is not this phone's to remove.
+                if (api.status(profile).installId == pairing.installId) api.unpair(profile)
+            } catch (_: HermesException) {
+                // Not reachable, or the profile is gone: nothing more to do from here.
+            }
+        }
+    }
+
+    /**
+     * Pairs what is not paired with the endpoint as it is now: every profile after a new
+     * endpoint or relay address, else only a profile made since. Does nothing while off, or
+     * before the distributor has answered. Safe to call at any time.
+     *
+     * @param verify also ask Hermes whether each profile still holds this phone's pairing. One
+     * that another device took is left to it, and shown as such ([PushSetup.elsewhere]).
+     */
+    suspend fun sync(id: String, verify: Boolean = false): Unit = gates.getOrPut(id) { Mutex() }.withLock {
+        val setup = kept().dashboards[id]?.takeIf { it.enabled } ?: return
+        val endpoint = setup.endpoint ?: return
+        val on = dashboards.byId(id)?.takeIf { it.session.state.value is SessionState.SignedIn } ?: return
+        if (setup.p256dh == null || setup.auth == null) return
+        val api = pairer(on)
+        val destination = PushDestination(endpoint, setup.p256dh, setup.auth, setup.relay)
+        val address = api.mark(destination)
+        if (address == null) {
+            change(id) { it?.copy(problem = PushProblem.RelayAddress) }
+            return
+        }
+        working(id) {
+            val plugin = try {
+                api.setup()
+            } catch (_: HermesException) {
+                change(id) { it?.copy(problem = PushProblem.Unreachable) }
+                return@working
+            }
+            if (plugin == null) {
+                change(id) { it?.copy(problem = PushProblem.PluginMissing) }
+                return@working
+            }
+            // A profile that is gone has nothing left to open.
+            var pairings = setup.pairings.filterKeys { it in plugin.profiles }
+            var elsewhere = setup.elsewhere intersect plugin.profiles.toSet()
+            var failed = false
+            for (profile in plugin.profiles) {
+                try {
+                    val known = pairings[profile]
+                    if (verify && known != null) {
+                        val status = api.status(profile)
+                        if (status.installId != known.installId) {
+                            pairings = pairings - profile
+                            // Unpaired from elsewhere is paired again below; paired by another device is theirs now.
+                            if (status.paired) elsewhere = elsewhere + profile
+                        }
+                    }
+                    if (profile in elsewhere || pairings[profile]?.relayUrl == address) continue
+                    pairings = pairings + (profile to api.pair(profile, destination))
+                } catch (_: HermesException) {
+                    failed = true
+                }
+            }
+            change(id) { now ->
+                // Turned off, or given another endpoint, while Hermes was asked: that turn's own sync has the last word.
+                if (now?.enabled != true || now.endpoint != endpoint || now.relay != setup.relay) now
+                else now.copy(pairings = pairings, elsewhere = elsewhere, problem = if (failed) PushProblem.PairingFailed else null)
+            }
+        }
+    }
+
+    private suspend fun working(id: String, work: suspend () -> Unit) {
+        working.value += id
+        try {
+            work()
+        } finally {
+            working.value -= id
+        }
+    }
+
+    /** The distributor gave dashboard [instance] an endpoint: new, or the one it had. */
+    internal fun onEndpoint(instance: String, url: String, p256dh: String?, auth: String?) = scope.launch {
+        val setup = change(instance) { known ->
+            if (known?.enabled != true) return@change known
+            val keyless = p256dh == null || auth == null
+            known.copy(endpoint = url, p256dh = p256dh, auth = auth,
+                problem = if (keyless) PushProblem.NoKeys else known.problem.takeIf { it !in REGISTRATION_PROBLEMS })
+        }
+        if (setup?.enabled != true) {
+            // Turned off, or its dashboard removed, while the distributor was answering.
+            UnifiedPush.unregister(app, instance)
+            return@launch
+        }
+        sync(instance)
+    }
+
+    internal fun onFailed(instance: String, reason: FailedReason) = scope.launch {
+        Log.i(TAG, "Registration failed: $reason")
+        change(instance) {
+            it?.copy(problem = if (reason == FailedReason.ACTION_REQUIRED) PushProblem.DistributorNeedsUser else PushProblem.RegistrationFailed)
+        }
+    }
+
+    /** The distributor dropped dashboard [instance]'s registration: its app was removed, or the user took it away there. */
+    internal fun onUnregistered(instance: String) = scope.launch {
+        change(instance) {
+            it?.takeIf { known -> known.enabled }?.copy(endpoint = null, p256dh = null, auth = null,
+                problem = if (distributor() == null) PushProblem.NoDistributor else PushProblem.RegistrationFailed) ?: it
+        }
+    }
+
+    /** A message for dashboard [instance], with the Web Push layer already off. */
+    internal fun onMessage(instance: String, content: ByteArray, decrypted: Boolean) = scope.launch {
+        if (!decrypted) {
+            Log.i(TAG, "Ignored a push that was not encrypted for this registration")
+            return@launch
+        }
+        val setup = kept().dashboards[instance]?.takeIf { it.enabled } ?: return@launch
+        val preview = openPush(content, setup.pairings.values)
+        if (preview == null) {
+            Log.i(TAG, "Ignored a push that no pairing opens")
+            return@launch
+        }
+        withTimeoutOrNull(LOAD_MILLIS) { dashboards.state.first { it !is DashboardsState.Loading } }
+        // Looked up by id: the dashboard on screen may be another one.
+        val on = dashboards.byId(instance)?.takeIf { it.session.state.value is SessionState.SignedIn } ?: return@launch
+        if (dashboards.record(instance)?.notify == false) return@launch
+        when (val route = routePush(preview)) {
+            is PushRoute.Report -> ScheduledReports.pushed(app, on, route.profile, route.sessionId, route.title, route.text)
+            is PushRoute.Reply -> reply(on, route)
+            is PushRoute.Ignored -> Log.i(TAG, "Ignored a push: ${route.why}")
+        }
+    }
+
+    /** A reply, announced as the periodic check announces one, and marked so that the check does not announce it again. */
+    private suspend fun reply(on: Dashboard, route: PushRoute.Reply) {
+        // On screen, the chat list and the chat itself show what is new on the dashboard in use.
+        if (inForeground() && dashboards.active?.id == on.id) return
+        val session = on.session
+        val own = isProfileInUse(session.profile, route.profile)
+        val scope = if (own) session.dataScope else session.dataScope(route.profile)
+        if (scope.isEmpty()) return
+        // A chat of the profile in use is told as the check tells it; another profile's as a bot's own chat is.
+        val shownFor = if (own) session.profile.orEmpty() else route.profile
+        // The app itself was following this reply (it was asked for from here) and has just said so.
+        if (ChatNotifications.justPosted(app, on.id, route.sessionId, shownFor, TWICE_MILLIS)) return
+        on.seen.sawChat(scope, route.sessionId)
+        val title = RecentChats.read(on.cache, scope)?.firstOrNull { it.id == route.sessionId }?.label()?.ifBlank { null } ?: route.title
+        val text = ChatNotifications.plain(route.text) ?: app.getString(R.string.notify_reply_done)
+        if (own) {
+            ChatNotifications.post(app, on.id, route.sessionId, title, text, actionProfile = shownFor)
+        } else {
+            ChatNotifications.post(app, on.id, route.sessionId, title, text, profile = route.profile)
+        }
+    }
+
+    private companion object {
+        const val TAG = "TalariaPush"
+        const val UNPAIR_MILLIS = 8_000L
+        const val LOAD_MILLIS = 10_000L
+        const val TWICE_MILLIS = 60_000L
+        val REGISTRATION_PROBLEMS = setOf(PushProblem.NoDistributor, PushProblem.RegistrationFailed, PushProblem.DistributorNeedsUser, PushProblem.NoKeys)
+    }
+}
+
+/**
+ * What the distributor app tells Talaria: an endpoint, a message, a registration that failed or
+ * was taken away. Each is named by the dashboard it is for. Not exported: the UnifiedPush
+ * library's own receiver starts it.
+ */
+class PushEvents : PushService() {
+    private val push: Push get() = (application as me.zerot2.talaria.TalariaApplication).container.push
+
+    override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) {
+        push.onEndpoint(instance, endpoint.url, endpoint.pubKeySet?.pubKey, endpoint.pubKeySet?.auth)
+    }
+
+    override fun onMessage(message: PushMessage, instance: String) {
+        push.onMessage(instance, message.content, message.decrypted)
+    }
+
+    override fun onRegistrationFailed(reason: FailedReason, instance: String) {
+        push.onFailed(instance, reason)
+    }
+
+    override fun onUnregistered(instance: String) {
+        push.onUnregistered(instance)
+    }
+}

@@ -242,6 +242,13 @@ object ChatNotifications {
         Uri.Builder().scheme("talaria-notification").authority("conversation").appendPath(dashboard)
             .appendPath(if (room) "room" else "chat").appendPath(profile.orEmpty()).appendPath(chatId).build().toString()
 
+    /** Whether chat [chatId] got a notification within [withinMillis]: whoever comes second with the same news stays quiet. */
+    fun justPosted(context: Context, dashboard: String, chatId: String, profile: String?, withinMillis: Long): Boolean {
+        val tag = notificationTag(dashboard, chatId, profile, false)
+        val now = System.currentTimeMillis()
+        return context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.tag == tag && now - it.postTime in 0 until withinMillis }
+    }
+
     fun cancel(context: Context, dashboard: String, chatId: String, profile: String?) =
         context.getSystemService(NotificationManager::class.java).cancel(notificationTag(dashboard, chatId, profile, false), 0)
 

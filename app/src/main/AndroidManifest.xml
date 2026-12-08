@@ -130,6 +130,15 @@
             android:name=".notify.ReportWakeJob"
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- Real-time notifications: what the distributor app the user chose (UnifiedPush) hands over. Started by the
+             UnifiedPush library's own receiver, never from outside. -->
+        <service
+            android:name=".push.PushEvents"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
         <!-- WorkManager (which the widget's library uses) is set up by TalariaApplication, with job numbers of its
              own, and not by itself at start. -->
         <provider

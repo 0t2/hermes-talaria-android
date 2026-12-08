@@ -117,6 +117,8 @@ class ActivityCheckJob : JobService() {
             val reports = ScheduledReports.check(context, on)
             // The tasks are read too: when the next one is due, the app wakes to look for its report.
             ReportAlarms.learn(context, on, reports)
+            // With real-time notifications on: a profile made since is paired too.
+            (context.applicationContext as? TalariaApplication)?.container?.push?.sync(on.id)
             if (reportsOnly) return
             try {
                 checkChats(context, on, shown, reports)

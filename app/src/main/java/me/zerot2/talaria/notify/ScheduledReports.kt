@@ -25,6 +25,7 @@ import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.management.InboxEntry
 import me.zerot2.talaria.management.InboxPage
 import me.zerot2.talaria.management.ScheduledInbox
+import me.zerot2.talaria.push.isProfileInUse
 
 /**
  * The reports of one profile's inbox this device already knows to be finished, by the id of the
@@ -44,17 +45,32 @@ data class ReportMarks(val known: Map<String, Double> = emptyMap())
  *
  * @param marks what this device knows of the inbox; null when it has never looked, and then
  * nothing is announced: what was there before watching began is not news
+ * @param pushed the runs Hermes pushed to this device, which were announced as they arrived
  * @return the reports to announce, and the marks to keep
  */
-internal fun newReports(marks: ReportMarks?, items: List<InboxEntry>): Pair<List<InboxEntry>, ReportMarks> {
+internal fun newReports(marks: ReportMarks?, items: List<InboxEntry>, pushed: Set<String> = emptySet()): Pair<List<InboxEntry>, ReportMarks> {
     val finished = items.filter { it.running != true }
-    val news = if (marks == null) emptyList() else finished.filter { it.unread && it.sessionId !in marks.known }
+    val news = if (marks == null) emptyList() else finished.filter { it.unread && it.sessionId !in marks.known && it.sessionId !in pushed }
     val known = marks?.known.orEmpty() + finished.associate { it.sessionId to (it.deliveredAt ?: 0.0) }
     if (marks != null && known == marks.known) return news to marks
     return news to ReportMarks(if (known.size <= MAX_KNOWN) known else known.entries.sortedByDescending { it.value }.take(MAX_KNOWN).associate { it.toPair() })
 }
 
 private const val MAX_KNOWN = 400
+
+/**
+ * Hermes pushed the report of run [sessionId] to this device: whether that is news here, and what
+ * to keep so that the inbox, read later, does not announce it a second time.
+ *
+ * @param marks what this device knows of that profile's inbox from reading it
+ * @param pushed the runs pushed so far, by id, with when each arrived (Unix seconds)
+ * @return what to keep as [pushed] from now on, or null when the report was announced before
+ */
+internal fun pushedReport(marks: ReportMarks?, pushed: ReportMarks, sessionId: String, now: Double): ReportMarks? {
+    if (sessionId in pushed.known || marks?.known?.containsKey(sessionId) == true) return null
+    val known = pushed.known + (sessionId to now)
+    return ReportMarks(if (known.size <= MAX_KNOWN) known else known.entries.sortedByDescending { it.value }.take(MAX_KNOWN).associate { it.toPair() })
+}
 
 /** The unread reports in one profile's inbox. [profile] is null for the profile the dashboard is used as. */
 data class InboxUnread(val profile: String?, val title: String, val count: Int)
@@ -76,6 +92,11 @@ class ReportStore(private val cache: DiskCache) {
     internal suspend fun marks(scope: String): ReportMarks? = cache.read(scope, KEY, ReportMarks.serializer())
 
     internal suspend fun keep(scope: String, marks: ReportMarks) = cache.write(scope, KEY, ReportMarks.serializer(), marks)
+
+    /** The runs Hermes pushed to this device, for the whole account: a push names its profile in its own way. */
+    internal suspend fun pushed(account: String): ReportMarks = cache.read(account, PUSHED, ReportMarks.serializer()) ?: ReportMarks()
+
+    internal suspend fun keepPushed(account: String, marks: ReportMarks) = cache.write(account, PUSHED, ReportMarks.serializer(), marks)
 
     internal fun counted(all: List<InboxUnread>?) {
         counts.value = all
@@ -106,6 +127,7 @@ class ReportStore(private val cache: DiskCache) {
 
     private companion object {
         const val KEY = "reports"
+        const val PUSHED = "pushed-reports"
     }
 }
 
@@ -158,6 +180,36 @@ internal object ScheduledReports {
                 // An answer that is not what Hermes sends: nothing to go by, and nothing to stop the app for.
                 Outcome(null, null, emptySet(), false)
             }
+        }
+
+    /**
+     * Hermes pushed the report of a scheduled run to this device: announced as [check] would
+     * have, on the same channel and opening the same report, and kept so that [check] does not
+     * announce it again. One [check] has already found is not announced a second time either.
+     *
+     * @param profile the profile as the push names it; `default` is the one Hermes runs as
+     * @return whether the user was told
+     */
+    suspend fun pushed(context: Context, on: Dashboard, profile: String, sessionId: String, title: String, text: String): Boolean =
+        gates.getOrPut(on.id) { Mutex() }.withLock {
+            val session = on.session
+            // Named as [check] names it, so that both mean one notification and one report to open.
+            val whose = if (isProfileInUse(session.profile, profile)) session.profile else profile
+            val scope = session.dataScope(whose.orEmpty())
+            val account = session.accountScope
+            if (account.isEmpty()) return@withLock false
+            val keep = pushedReport(on.reports.marks(scope), on.reports.pushed(account), sessionId, System.currentTimeMillis() / 1000.0)
+                ?: return@withLock false
+            // Recorded before notifying: a notification must not repeat when the next step fails.
+            on.reports.keepPushed(account, keep)
+            if (on.reports.isShowing(scope)) {
+                // The user is looking at this inbox: the list shows it, and says so itself.
+                on.reports.arrivedIn(scope)
+                return@withLock false
+            }
+            ChatNotifications.postReport(context, on.id, whose, sessionId, title,
+                ChatNotifications.plain(text) ?: context.getString(R.string.notify_task_done))
+            true
         }
 
     /** One profile's inbox as read: [profile] null for the profile the dashboard is used as, [title] the bot's name where it has one. */
@@ -216,9 +268,10 @@ internal object ScheduledReports {
         val pages = read.inboxes.map { Triple(it.profile, it.title, it.page) }
         on.reports.counted(pages.map { (profile, title, page) -> InboxUnread(profile, title, page.unreadCount ?: page.items.count { it.unread }) })
         var announced = 0
+        val pushed = on.reports.pushed(session.accountScope).known.keys
         for ((profile, _, page) in pages) {
             val scope = session.dataScope(profile.orEmpty())
-            val (news, marks) = newReports(on.reports.marks(scope), page.items)
+            val (news, marks) = newReports(on.reports.marks(scope), page.items, pushed)
             // Recorded before notifying: a notification must not repeat when the next step fails.
             on.reports.keep(scope, marks)
             // Read meanwhile, here or on another client: its notification has nothing left to say.

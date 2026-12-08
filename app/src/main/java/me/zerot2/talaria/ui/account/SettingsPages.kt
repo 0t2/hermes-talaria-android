@@ -35,6 +35,7 @@ import me.zerot2.talaria.Preferences
 import me.zerot2.talaria.R
 import me.zerot2.talaria.auth.SessionState
 import me.zerot2.talaria.chat.SettingsApi
+import me.zerot2.talaria.push.PushSetup
 import me.zerot2.talaria.ui.ModelSheet
 import me.zerot2.talaria.ui.components.AppListItem
 import me.zerot2.talaria.ui.components.BackBar
@@ -54,6 +55,9 @@ internal enum class SettingsPage(@StringRes val title: Int, val ofProfile: Boole
     Profile(R.string.profile_title, ofProfile = true),
     Models(R.string.settings_models, ofProfile = true),
     Notifications(R.string.settings_notifications),
+
+    /** Real-time notifications for the dashboard in use; opened from Notifications. */
+    Push(R.string.push_title),
     Privacy(R.string.settings_privacy),
     Display(R.string.settings_display),
 
@@ -96,6 +100,9 @@ internal fun SettingsPageScreen(
     target: String? = null,
     /** Where large chat files go on the host; null where the page cannot reach one. */
     hostUploads: HostUploadSettings? = null,
+    /** Real-time notifications for the dashboard in use: how they stand, and the page that sets them up. */
+    pushSetup: PushSetup? = null,
+    push: (@Composable () -> Unit)? = null,
 ) {
     if (page == SettingsPage.Appearance || page == SettingsPage.NightAppearance) {
         AppearancePage(preferences, night = page == SettingsPage.NightAppearance, onBack = actions.onBack)
@@ -133,7 +140,8 @@ internal fun SettingsPageScreen(
                                 onHelperModels = actions.onHelperModels,
                             )
                         }
-                        SettingsPage.Notifications -> NotificationRows(preferences)
+                        SettingsPage.Notifications -> NotificationRows(preferences, pushSetup.takeIf { push != null }) { actions.onPage(SettingsPage.Push) }
+                        SettingsPage.Push -> push?.invoke()
                         SettingsPage.Privacy -> {
                             LockRows(preferences, actions.onLockChanged)
                             TitlesOutsideRow(preferences, actions.onTitlesOutside)
@@ -271,7 +279,7 @@ private fun ProfileRows(account: SessionState.SignedIn, viewModel: AccountViewMo
 
 /** Whether new replies are announced while the app is closed, how reliably, and how much a notification says. */
 @Composable
-private fun NotificationRows(preferences: Preferences) {
+private fun NotificationRows(preferences: Preferences, pushSetup: PushSetup?, onPush: () -> Unit) {
     val context = LocalContext.current
     val notificationsEnabled = rememberReplyNotificationsEnabled()
     val unrestricted = rememberBatteryUnrestricted()
@@ -285,6 +293,7 @@ private fun NotificationRows(preferences: Preferences) {
         summary = stringResource(R.string.account_background_checks_help),
         checked = preferences.backgroundChecks,
     ) { preferences.setBackgroundChecks(context.applicationContext, it) }
+    SettingsRow(stringResource(R.string.push_title), summary = pushSummary(pushSetup), onClick = onPush)
     SettingsRow(
         title = stringResource(if (unrestricted) R.string.account_battery_unrestricted else R.string.account_battery_restricted),
         summary = stringResource(if (unrestricted) R.string.account_battery_unrestricted_help else R.string.account_battery_restricted_help),

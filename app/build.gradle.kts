@@ -165,6 +165,10 @@ dependencies {
         exclude(group = "com.google.android.play", module = "ai-delivery")
     }
 
+    // Real-time notifications without Google services: a distributor app the user picks (ntfy, for one) hands
+    // over what the Hermes host pushes. See push/Push.kt.
+    implementation(libs.unifiedpush.connector)
+
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.junit)
 

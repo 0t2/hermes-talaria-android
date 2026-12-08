@@ -124,6 +124,13 @@ The full list, for people who want the detail. The [README](../README.md) has th
   approve offers "Allow once" (after unlocking) and "Deny", and only when the whole command fits in the
   notification; a question with up to three short answers offers them, an open question a field to type
   in. Allowing for longer, several questions at once and passwords need the chat.
+  **Real-time notifications** (Settings → Notifications) are optional and off until you turn them on
+  for a dashboard. They need a UnifiedPush distributor app on the phone, such as ntfy; Hermes 0.23.6 or
+  newer; and the Talaria push relay running on the Hermes host. Scheduled reports and replies are then
+  announced within seconds, also while the phone is idle, and no Google service is involved. Without
+  them Talaria's own checks find the same news a few minutes later. Each Hermes profile sends its
+  notifications to one device: turning this on takes the place of another phone or the Hermes Mobile
+  app. Talaria cannot see whether the relay is running.
   A scheduled task that files its report in the inbox is announced on a channel of its own,
   "Scheduled reports": within seconds while Talaria is open, and not at all once you have read the
   report on another device. While Talaria is closed it wakes about a minute after a task was due

@@ -19,6 +19,7 @@ Talaria has no servers of its own. The developer receives nothing from the app: 
 | Your voice, in live voice | To talk with the agent in real time | Recorded only while live voice is connected. Your dashboard sets up the connection; the audio then goes straight between your device and the speech provider set up on that dashboard. |
 | Extra headers, such as a proxy's access token | To reach a dashboard behind a proxy | Stored on your device, encrypted. Sent only to that dashboard's host, over HTTPS. |
 | Notification and display settings | To remember your preferences | Stored on your device. |
+| Real-time notifications, if you turn them on | To tell you about a reply or a scheduled report as it happens | Your Hermes host sends each notification, encrypted for your device, through the push relay you run there to the server of the distributor app you chose (ntfy, for example). That server and that app see when a notification arrives and how large it is, not what it says. The address notifications are sent to and the keys that open them are stored on your device, encrypted, and the address is given to your dashboard. Off unless you turn it on; no Google service is involved. |
 
 Your Hermes host, and any AI or speech provider you set up there, handle your data under their own terms. Talaria does not choose or control them.
 
@@ -28,6 +29,7 @@ Your Hermes host, and any AI or speech provider you set up there, handle your da
 - **Taking a photo** opens your device's camera app.
 - **Pages the agent makes** cannot reach the network. If such a page names scripts or styles on public websites, Talaria asks first, and loads them for that page only after you allow it.
 - **Notifications** are shown by Android. When the app lock is on, they hide what the message says.
+- **Real-time notifications** are delivered by a UnifiedPush distributor app that you install and choose yourself. It handles them under its own terms.
 
 ## Permissions
 
