@@ -88,4 +88,18 @@ class UnsentStoreTest {
         assertNull(again.read("me", "L"))
         assertTrue(folder.listFiles().orEmpty().isEmpty())
     }
+
+    @Test
+    fun aMessageThatWasSentAndNeverAnsweredIsKeptWithWhatSettlesIt() = runBlocking {
+        val sent = UnsentUnconfirmed(UnsentMessage("Are you there?"), "Are you there?", "sub-1", after = 7, chat = "K")
+        val store = FileUnsentStore(folder)
+        store.keep("me", "K", Unsent(unconfirmed = sent))
+        store.written()
+        assertEquals("worth keeping on its own", sent, FileUnsentStore(folder).read("me", "K")?.unconfirmed)
+        assertNull("the same chat id under another profile or account", FileUnsentStore(folder).read("you", "K"))
+
+        store.keep("me", "K", Unsent())
+        store.written()
+        assertTrue(files().isEmpty())
+    }
 }

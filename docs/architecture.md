@@ -31,6 +31,14 @@ How a chat screen is put together: stored messages come over REST and are the so
 arrives live over the WebSocket is laid over them and dropped again whenever the stored transcript
 is re-read (on every reconnect, and at the end of a reply that was joined part-way).
 
+A chat is read over REST first and connected to after, so that it shows before the socket is open.
+A reply that ends between the two would be left without its end: the rows read stop inside the turn,
+and the session is idle by the time it is resumed. Hermes stores a turn's rows while it runs, so
+`stopsInsideATurn` (`chat/Rows.kt`) tells from the last row read (a user or tool row, or an assistant
+row with tool calls), and only then, with an idle session, is the transcript read once more on the
+first attach. A chat that ends with a finished reply is read once. A turn that was stopped half-way
+keeps looking unfinished, and costs that chat one more read each time it is opened.
+
 A reply that is joined part-way is caught up with in one of two ways (`ChatConnection.replay`). The
 server keeps the last 512 events of a chat; while they still hold the reply's start, the reply is rebuilt
 from them and replaces the part of it the server has already stored. A fast model streams past 512
