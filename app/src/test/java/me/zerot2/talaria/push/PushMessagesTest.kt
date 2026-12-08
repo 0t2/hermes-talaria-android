@@ -136,7 +136,12 @@ class PushMessagesTest {
 
     @Test
     fun otherKindsAreLeftAloneAndTheLogSaysOnlyWhichKind() {
-        for (kind in listOf("approval", "clarify", "sudo", "secret", "input", "system", "turn_error", "credits")) {
+        for (kind in listOf("approval", "clarify")) {
+            val asked = routePush(preview(kind = kind, source = "gui", body = "rm -rf build/"))
+            assertEquals(kind, PushRoute.Request("default", "cron_1", "Hermes", "rm -rf build/"), asked)
+            assertTrue("$kind, with no chat to open", routePush(preview(kind = kind, session = "")) is PushRoute.Ignored)
+        }
+        for (kind in listOf("sudo", "secret", "input", "system", "turn_error", "credits")) {
             val route = routePush(preview(kind = kind, source = "gui", body = "rm -rf /tmp/secret-project"))
             assertTrue(kind, route is PushRoute.Ignored)
             assertFalse((route as PushRoute.Ignored).why.contains("secret-project"))

@@ -69,6 +69,8 @@ class LaunchTest {
         assertEquals("a scheduled report's notification", Launch.Report("run-1", "Morning brief", null, "d-1"), parseLaunch(null, null, report))
         assertEquals("in a bot's inbox", Launch.Report("run-1", "Morning brief", "alice", "d-1"), parseLaunch(null, null, report + (LaunchExtras.PROFILE to "alice")))
         assertNull("a link from outside names no report", link("talaria://report/run-1"))
+        assertEquals("the summary of the app's notifications", Launch.Notifications, parseLaunch(null, null, mapOf(LaunchExtras.NOTIFICATIONS to "true")))
+        assertNull("a plain start says nothing of the list", parseLaunch(null, null, mapOf(LaunchExtras.NOTIFICATIONS to "false")))
     }
 
     @Test

@@ -62,6 +62,13 @@ open class MainActivity : FragmentActivity() {
         }
     }
 
+    // A notification that was tapped is gone by now, or goes in a moment: the group's summary follows.
+    override fun onResume() {
+        super.onResume()
+        ChatNotifications.tidy(this)
+        window.decorView.postDelayed({ ChatNotifications.tidy(applicationContext) }, 1_500)
+    }
+
     // A notification, a shortcut, a link or a share while the app is open: every one of these is a new request.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

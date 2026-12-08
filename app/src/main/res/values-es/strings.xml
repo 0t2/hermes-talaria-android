@@ -1381,4 +1381,17 @@
     <string name="push_problem_no_keys">Esta app distribuidora no puede recibir mensajes cifrados. Elige otra.</string>
     <string name="push_problem_insecure_endpoint">Al servidor de la app distribuidora no se llega por https, y el plugin solo envía a https. Usa un servidor con https, o activa allow_http_endpoints en los ajustes del plugin en el servidor de Hermes.</string>
     <string name="push_problem_pairing">Hermes rechazó vincular un perfil. Inténtalo de nuevo.</string>
+    <string name="notifications_title">Notificaciones</string>
+    <string name="notifications_recent">Recientes en este teléfono</string>
+    <string name="notifications_mark_all">Marcar todo como leído</string>
+    <string name="notifications_empty">Nada te está esperando.</string>
+    <string name="notifications_partial">Parte de esto no se pudo leer ahora.</string>
+    <string name="notifications_see_all">Ver las %1$d</string>
+    <string name="notifications_shelf">Te esperan</string>
+    <string name="notifications_clear_recent">Borrar recientes</string>
+    <plurals name="notify_summary">
+        <item quantity="one">%1$d notificación</item>
+        <item quantity="many">%1$d de notificaciones</item>
+        <item quantity="other">%1$d notificaciones</item>
+    </plurals>
 </resources>

@@ -1381,4 +1381,16 @@
     <string name="push_problem_no_keys">This distributor app cannot receive encrypted messages. Choose another.</string>
     <string name="push_problem_insecure_endpoint">The distributor app’s server is not reached over https, and the plugin sends to https only. Use a server with https, or turn on allow_http_endpoints in the plugin’s settings on the Hermes host.</string>
     <string name="push_problem_pairing">Hermes refused to pair a profile. Try again.</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_recent">Recent on this phone</string>
+    <string name="notifications_mark_all">Mark all as read</string>
+    <string name="notifications_empty">Nothing is waiting for you.</string>
+    <string name="notifications_partial">Some of this could not be read just now.</string>
+    <string name="notifications_see_all">See all %1$d</string>
+    <string name="notifications_shelf">Waiting for you</string>
+    <string name="notifications_clear_recent">Clear recent</string>
+    <plurals name="notify_summary">
+        <item quantity="one">%1$d notification</item>
+        <item quantity="other">%1$d notifications</item>
+    </plurals>
 </resources>

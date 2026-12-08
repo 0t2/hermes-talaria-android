@@ -53,6 +53,9 @@ sealed interface Launch {
 
     /** A bot's own chat, by the bot's profile. Opened if there is one; never created from outside. */
     data class Bot(val profile: String) : Launch
+
+    /** The list of notifications: what the summary of the app's notifications opens. */
+    data object Notifications : Launch
 }
 
 /** The names of the extras the app's own intents carry. */
@@ -71,6 +74,9 @@ object LaunchExtras {
 
     /** The session of a scheduled task's run, to open as a report in the inbox. Only the app's own notifications carry it. */
     const val REPORT = "me.zerot2.talaria.report"
+
+    /** "true" to open the list of notifications. Only the app's own notifications carry it. */
+    const val NOTIFICATIONS = "me.zerot2.talaria.notifications"
 
     /** The [Inbox] token of shared content. */
     const val INCOMING = "me.zerot2.talaria.incoming"
@@ -128,6 +134,7 @@ fun parseLaunch(action: String?, data: String?, extras: Map<String, String?>): L
         report != null -> Launch.Report(report, title, profile?.ifEmpty { null }, dashboard)
         chat != null -> Launch.Chat(chat, title, profile, extras[LaunchExtras.ROOM] == "true", incoming, dashboard)
         incoming != null -> Launch.NewChat(incoming = incoming)
+        extras[LaunchExtras.NOTIFICATIONS] == "true" -> Launch.Notifications
         else -> null
     }
 }

@@ -1353,4 +1353,15 @@
     <string name="push_problem_no_keys">이 배포 앱은 암호화된 메시지를 받을 수 없습니다. 다른 앱을 선택하세요.</string>
     <string name="push_problem_insecure_endpoint">배포 앱의 서버가 https가 아니며, 플러그인은 https로만 보냅니다. https 서버를 사용하거나 Hermes 호스트에서 플러그인 설정 allow_http_endpoints를 켜세요.</string>
     <string name="push_problem_pairing">Hermes가 프로필 페어링을 거부했습니다. 다시 시도하세요.</string>
+    <string name="notifications_title">알림</string>
+    <string name="notifications_recent">이 휴대전화의 최근 알림</string>
+    <string name="notifications_mark_all">모두 읽음으로 표시</string>
+    <string name="notifications_empty">기다리는 항목이 없습니다.</string>
+    <string name="notifications_partial">일부를 지금 읽을 수 없습니다.</string>
+    <string name="notifications_see_all">%1$d개 모두 보기</string>
+    <string name="notifications_shelf">확인 대기</string>
+    <string name="notifications_clear_recent">최근 알림 지우기</string>
+    <plurals name="notify_summary">
+        <item quantity="other">알림 %1$d개</item>
+    </plurals>
 </resources>

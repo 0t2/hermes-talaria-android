@@ -117,6 +117,9 @@ sealed interface PushRoute {
     /** A reply is there to read in chat [sessionId] of [profile]. */
     data class Reply(val profile: String, val sessionId: String, val title: String, val text: String) : PushRoute
 
+    /** The agent waits for the user in chat [sessionId] of [profile]: a command to allow, a question to answer. */
+    data class Request(val profile: String, val sessionId: String, val title: String, val text: String) : PushRoute
+
     /** Nothing: [why] is for the log, and holds no word of the notification. */
     data class Ignored(val why: String) : PushRoute
 }
@@ -124,12 +127,15 @@ sealed interface PushRoute {
 /**
  * Decides what a pushed notification becomes. A scheduled run goes where the app's own checks
  * put its report; a reply goes to its chat. A run that ended on a mark of silence had nothing to
- * say, and what waits for an answer (`approval`, `clarify`, …) is not acted on from a push yet.
+ * say. What waits for an answer (`approval`, `clarify`) is told and opens its chat: it is answered
+ * there, where all of the request can be read, never from the push itself.
  */
 fun routePush(preview: PushPreview): PushRoute {
-    val known = preview.kind == "reply" || (preview.kind == "delivery" && preview.source == "cron")
+    val asks = preview.kind in REQUEST_KINDS
+    val known = asks || preview.kind == "reply" || (preview.kind == "delivery" && preview.source == "cron")
     if (!known) return PushRoute.Ignored(if (preview.kind == "delivery") "a delivery that no scheduled task made" else "kind ${preview.kind.take(24)}")
     if (preview.sessionId.isBlank() || preview.profile.isBlank()) return PushRoute.Ignored("no chat or profile named")
+    if (asks) return PushRoute.Request(preview.profile, preview.sessionId, preview.title, preview.body)
     if (isSilence(preview.body)) return PushRoute.Ignored("a silent run")
     return if (preview.kind == "reply") {
         PushRoute.Reply(preview.profile, preview.sessionId, preview.title, preview.body)
@@ -137,6 +143,8 @@ fun routePush(preview: PushPreview): PushRoute {
         PushRoute.Report(preview.profile, preview.sessionId, preview.subtitle.ifBlank { preview.title }, preview.body)
     }
 }
+
+private val REQUEST_KINDS = setOf("approval", "clarify")
 
 /**
  * Whether [pushed], the profile a notification names, is the one the dashboard is used as:

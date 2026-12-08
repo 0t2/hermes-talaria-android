@@ -124,6 +124,12 @@ The full list, for people who want the detail. The [README](../README.md) has th
   approve offers "Allow once" (after unlocking) and "Deny", and only when the whole command fits in the
   notification; a question with up to three short answers offers them, an open question a field to type
   in. Allowing for longer, several questions at once and passwords need the chat.
+  Notifications are grouped under one summary; tapping the summary opens the list of notifications
+  and leaves the others where they are. The **bell** at the top of the Chats tab opens the same
+  list: what waits for you now (requests to answer, unread reports of every bot shown, unread
+  replies), and under it what this phone was told in the last 30 days. A "Waiting for you" shelf in
+  the chat list shows up to three unread reports and replies of other bots. The recent list is kept
+  on the phone only, sealed, and without the words when the app lock hides notification text.
   **Real-time notifications** (Settings → Notifications) are optional and off until you turn them on
   for a dashboard. They need a UnifiedPush distributor app on the phone, such as ntfy; Hermes 0.23.6 or
   newer; and the Talaria Notify plugin installed on that Hermes. Scheduled reports and replies are then

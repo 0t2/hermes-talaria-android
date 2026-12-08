@@ -1353,4 +1353,15 @@
     <string name="push_problem_no_keys">この配信アプリは暗号化されたメッセージを受け取れません。別のアプリを選んでください。</string>
     <string name="push_problem_insecure_endpoint">配信アプリのサーバーが https ではなく、プラグインは https にしか送りません。https のサーバーを使うか、Hermes のホストでプラグインの設定 allow_http_endpoints をオンにしてください。</string>
     <string name="push_problem_pairing">Hermes がプロファイルのペアリングを拒否しました。もう一度お試しください。</string>
+    <string name="notifications_title">通知</string>
+    <string name="notifications_recent">このスマートフォンの最近の通知</string>
+    <string name="notifications_mark_all">すべて既読にする</string>
+    <string name="notifications_empty">対応が必要なものはありません。</string>
+    <string name="notifications_partial">一部を読み込めませんでした。</string>
+    <string name="notifications_see_all">%1$d 件すべて表示</string>
+    <string name="notifications_shelf">対応待ち</string>
+    <string name="notifications_clear_recent">最近の通知を消去</string>
+    <plurals name="notify_summary">
+        <item quantity="other">%1$d 件の通知</item>
+    </plurals>
 </resources>

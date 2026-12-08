@@ -95,6 +95,9 @@ import androidx.compose.material3.TextFieldDefaults
 import me.zerot2.talaria.ui.components.AppBackButton
 import me.zerot2.talaria.ui.components.AppBarTitle
 import me.zerot2.talaria.ui.components.AppTopBar
+import me.zerot2.talaria.notify.AttentionItem
+import me.zerot2.talaria.ui.notifications.AttentionShelf
+import me.zerot2.talaria.ui.notifications.NotificationBell
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -172,6 +175,20 @@ class ChatListActions(
     val onOpenBeside: ((SessionRow) -> Unit)? = null,
 )
 
+/**
+ * What waits for the user, as the Chats tab shows it.
+ *
+ * @param count everything that waits, which the bell counts
+ * @param items of those, what this list does not show itself: reports, and other bots' replies
+ */
+internal class HomeAttention(
+    val count: Int,
+    val items: List<AttentionItem>,
+    val onOpen: (AttentionItem) -> Unit,
+    val onRead: (AttentionItem) -> Unit,
+    val onAll: () -> Unit,
+)
+
 @Composable
 internal fun ChatListScreen(
     viewModel: ChatListViewModel,
@@ -202,6 +219,8 @@ internal fun ChatListScreen(
     onPinnedReplies: (() -> Unit)? = null,
     /** The bots to switch between from the list; null with only one. */
     bots: BotChoices? = null,
+    /** The bell, and the shelf of what waits beyond this list; null leaves both out. */
+    attention: HomeAttention? = null,
 ) {
     LaunchedEffect(searchAsked) {
         if (searchAsked) {
@@ -275,6 +294,7 @@ internal fun ChatListScreen(
         onPinnedReplies = onPinnedReplies,
         ownList = viewModel.listState,
         bots = bots,
+        attention = attention,
         onOpenChat = { chat ->
             viewModel.opened(chat)
             onOpen(chat.id, chatTitle(chat, untitled))
@@ -312,6 +332,7 @@ internal fun ChatListContent(
     projects: ProjectFilter? = null,
     /** The bots to switch between, by the portrait at the top right; null with only one. */
     bots: BotChoices? = null,
+    attention: HomeAttention? = null,
     onOpenChat: (SessionRow) -> Unit,
 ) {
     var selected by remember { mutableStateOf<SessionRow?>(null) }
@@ -401,6 +422,7 @@ internal fun ChatListContent(
                         onCombinedChats = onCombinedChats,
                         onPinnedReplies = onPinnedReplies,
                         bots = bots,
+                        attention = attention,
                     )
                 }
             }
@@ -409,6 +431,7 @@ internal fun ChatListContent(
             val chips: (@Composable () -> Unit)? = filter?.let { { ProjectChips(it, home) } }
             Chats(listed, actions, selectedId, onOpenChat, onLongPress = { selected = it }, topInset = top, ownList = ownList,
                 header = chips,
+                attention = attention.takeUnless { aside },
                 emptyText = if (chosen != null) R.string.project_chats_empty else null,
                 modifier = Modifier.padding(
                     start = innerPadding.calculateStartPadding(direction), end = innerPadding.calculateEndPadding(direction),
@@ -521,9 +544,11 @@ private fun HomeActions(
     onCombinedChats: (() -> Unit)?,
     onPinnedReplies: (() -> Unit)?,
     bots: BotChoices? = null,
+    attention: HomeAttention? = null,
 ) {
     Box(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            attention?.let { NotificationBell(it.count, it.onAll) }
             IconButton(onClick = onSearch) {
                 Icon(painterResource(R.drawable.ic_search), stringResource(R.string.action_search))
             }
@@ -683,6 +708,8 @@ private fun Chats(
     homeActions: (@Composable () -> Unit)? = null,
     /** Drawn above everything else in the list: the project chips. */
     header: (@Composable () -> Unit)? = null,
+    /** What waits for the user beyond this list, drawn as a shelf under what waits in it. */
+    attention: HomeAttention? = null,
     /** What an empty list says instead of the usual words. */
     emptyText: Int? = null,
     /** The status bar's height: the list scrolls under it, which frosts over the chats. */
@@ -767,6 +794,9 @@ private fun Chats(
             // What waits on the user: one card across the list, or several side by side in a row that scrolls sideways.
             if (waiting.isNotEmpty()) item(key = "needs-you", contentType = "needs-you") {
                 NeedsYou(waiting, state, actions, onOpenChat, trailing = homeActions)
+            }
+            if (attention != null && attention.items.isNotEmpty()) item(key = "attention", contentType = "attention") {
+                AttentionShelf(attention.items, attention.count, attention.onOpen, attention.onRead, attention.onAll)
             }
             // With no heading to sit on (loading, empty, an error), search and the menu get a row of their own.
             if (homeActions != null && waiting.isEmpty() && (sections.isEmpty() || !state.loaded || rows.isEmpty())) item(key = "home-actions") {

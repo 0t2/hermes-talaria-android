@@ -15,6 +15,9 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- A list of notifications, opened from the bell at the top of the Chats tab. It shows what waits for you now on the dashboard in use: chats where the agent waits for an answer (of every bot shown, where the gateway serves them together), unread scheduled reports of every bot shown, and unread replies in the chats of every bot shown. Under that it lists what this phone was told in the last 30 days. Tap the tick to mark one read, or "Mark all as read". The recent list is kept on the phone only.
+- A "Waiting for you" shelf at the top of the chat list, with up to three unread reports and replies of other bots.
+- With real-time notifications on, a command to allow or a question to answer is announced on the "Needs your answer" channel; tapping it opens the chat.
 - Real-time notifications without Google services, under Settings → Notifications → Real-time notifications. With a UnifiedPush distributor app such as ntfy on the phone, Hermes 0.23.6 or newer, and the Talaria Notify plugin installed on that Hermes (`hermes plugins install 0t2/hermes-talaria-notify --enable`), scheduled reports and replies are announced within seconds, also while the phone is idle. It is off until you turn it on for a dashboard, and Talaria works without it: its own checks then find the same news a few minutes later. Turning it on registers this phone with every profile of the dashboard; several devices can receive from the same profile. The page says what is missing when the plugin is not installed, not running, or of a version the app cannot talk to.
 - On a tablet or wide window, a second chat opened beside the first no longer pushes the chat list away where the window is at least 1000 dp wide. A button at the top of the side rail hides and shows the list, and dragging the list's edge far enough folds it away.
 - With no chat chosen on a wide window, the pane beside the list is a new chat, ready to be written in.
@@ -27,6 +30,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- Tapping a bundle of Talaria notifications no longer takes all of them away. Notifications are now grouped under a summary of the app's own: tapping it opens the list of notifications and leaves the others, and each one still opens its own chat or report.
 - A scheduled task that answers `[SILENT]` because it has nothing to report is no longer announced by the background check, which used to show a notification saying `[SILENT]`.
 - On a wide window, the gap between the list and the chat no longer shows as a black bar when Talaria is light and the phone is dark.
 - Chat list previews no longer show Markdown marks such as `#`, `**` or table pipes.

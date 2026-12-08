@@ -304,13 +304,14 @@ class Push(
         if (dashboards.record(instance)?.notify == false) return@launch
         when (val route = routePush(preview)) {
             is PushRoute.Report -> ScheduledReports.pushed(app, on, route.profile, route.sessionId, route.title, route.text)
-            is PushRoute.Reply -> reply(on, route)
+            is PushRoute.Reply -> reply(on, PushRoute.Reply(route.profile, route.sessionId, route.title, route.text), needsAnswer = false)
+            is PushRoute.Request -> reply(on, PushRoute.Reply(route.profile, route.sessionId, route.title, route.text), needsAnswer = true)
             is PushRoute.Ignored -> Log.i(TAG, "Ignored a push: ${route.why}")
         }
     }
 
     /** A reply, announced as the periodic check announces one, and marked so that the check does not announce it again. */
-    private suspend fun reply(on: Dashboard, route: PushRoute.Reply) {
+    private suspend fun reply(on: Dashboard, route: PushRoute.Reply, needsAnswer: Boolean) {
         // On screen, the chat list and the chat itself show what is new on the dashboard in use.
         if (inForeground() && dashboards.active?.id == on.id) return
         val session = on.session
@@ -321,13 +322,18 @@ class Push(
         val shownFor = if (own) session.profile.orEmpty() else route.profile
         // The app itself was following this reply (it was asked for from here) and has just said so.
         if (ChatNotifications.justPosted(app, on.id, route.sessionId, shownFor, TWICE_MILLIS)) return
+        // The app's own watch shows a request with its answers on it; a push knows only that there is one.
+        if (needsAnswer && ChatNotifications.asksNow(app, on.id, route.sessionId, shownFor)) return
         on.seen.sawChat(scope, route.sessionId)
         val title = RecentChats.read(on.cache, scope)?.firstOrNull { it.id == route.sessionId }?.label()?.ifBlank { null } ?: route.title
-        val text = ChatNotifications.plain(route.text) ?: app.getString(R.string.notify_reply_done)
+        val words = ChatNotifications.plain(route.text)
+        // As the app's own watch words a request: that Hermes waits first, then what it asks.
+        val text = if (needsAnswer) listOfNotNull(app.getString(R.string.notify_needs_answer), words).joinToString("\n")
+            else words ?: app.getString(R.string.notify_reply_done)
         if (own) {
-            ChatNotifications.post(app, on.id, route.sessionId, title, text, actionProfile = shownFor)
+            ChatNotifications.post(app, on.id, route.sessionId, title, text, actionProfile = shownFor, needsAnswer = needsAnswer)
         } else {
-            ChatNotifications.post(app, on.id, route.sessionId, title, text, profile = route.profile)
+            ChatNotifications.post(app, on.id, route.sessionId, title, text, profile = route.profile, needsAnswer = needsAnswer)
         }
     }
 

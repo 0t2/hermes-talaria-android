@@ -72,6 +72,9 @@ import androidx.lifecycle.SavedStateHandle
 import me.zerot2.talaria.ui.WorkspaceRoute
 import me.zerot2.talaria.ui.transcript.LocalNewChatStart
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import me.zerot2.talaria.AppContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -415,8 +418,29 @@ internal fun ChatWorkspace(
                         )
                     }
                     val onMove = { id: String -> navController.navigate(MoveChatRoute(profile.ifEmpty { null }, id)) }
+                    val waiting = me.zerot2.talaria.ui.notifications.attentionViewModel(container, dash)
+                    androidx.lifecycle.compose.LifecycleStartEffect(waiting) {
+                        waiting.refresh()
+                        onStopOrDispose { }
+                    }
+                    // A report that arrives while the list is on screen: the checks count it, and the shelf follows.
+                    LaunchedEffect(waiting, dash) {
+                        dash.reports.unread.map { all -> all?.sumOf { it.count } }.distinctUntilChanged().drop(1).collect { waiting.refresh() }
+                    }
+                    val waitingNow = waiting.state.attention
+                    val openWaiting = { item: me.zerot2.talaria.notify.AttentionItem ->
+                        if (item.kind != me.zerot2.talaria.notify.NoteKind.Report && item.profile == null) onOpenChat(item.target, item.title)
+                        else navController.navigate(me.zerot2.talaria.ui.notifications.attentionRoute(item.kind, item.profile, item.target, item.title, false))
+                    }
                     ChatListScreen(
                         viewModel = chats,
+                        attention = me.zerot2.talaria.ui.chats.HomeAttention(
+                            count = waitingNow?.items?.size ?: 0,
+                            items = waitingNow?.beyondChatList().orEmpty(),
+                            onOpen = openWaiting,
+                            onRead = { waiting.markRead(listOf(it)) },
+                            onAll = { navController.navigate(me.zerot2.talaria.ui.NotificationsRoute) { launchSingleTop = true } },
+                        ),
                         onOpenMatch = { id, title, query ->
                             navController.navigate(TranscriptRoute(id, title, findQuery = query))
                         },
