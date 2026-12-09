@@ -445,7 +445,7 @@ internal fun CombinedChatsScreen(
                     CombinedSearchFilter(stringResource(R.string.profile_title), all, profile,
                         model.result?.profiles.orEmpty().map { it.name to it.label.ifBlank { it.name.ifBlank { all } } }) { profile = it }
                     CombinedSearchFilter(stringResource(R.string.combined_search_source), all, source,
-                        ChatSources.OWN.filter(String::isNotEmpty).map { it to ChatSources.name(it) }) { source = it }
+                        ChatSources.OWN_FILED.map { it to ChatSources.name(it) }) { source = it }
                 }
             }
             if (loadingAccounts || current == null) {
