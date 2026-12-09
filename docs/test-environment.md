@@ -37,7 +37,7 @@ python3 -B scripts/test-env.py up
 程式碼變更分兩個層級驗證。
 
 - **開發中**：跑 JVM 單元測試（`./gradlew :app:testDebugUnitTest`），再用 `python3 -B scripts/test-env.py live --hermes both` 跑兩版整合測試，約需 12 分鐘。修改範圍較小時，可以用 `--live-class` 只跑相關類別。
-- **開 PR 前**：跑一次 `python3 -B scripts/test-env.py test --hermes both`。若之後又改了程式碼，至少重跑開發中的快速驗證。
+- **開 PR 前**：把改到的功能在兩個 Hermes 版本上各實際驗一遍（模擬器，或涵蓋它的 live 類別），並在 PR 說明寫明跑了什麼、沒跑什麼。完整驗證 `python3 -B scripts/test-env.py test --hermes both` 約一小時，維護者指定時才跑；覺得某個改動需要時先問。完整驗證之後又改了程式碼，至少重跑開發中的快速驗證。
 
 | 目的 | 從專案根目錄執行 |
 | --- | --- |

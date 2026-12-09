@@ -9,8 +9,15 @@ import androidx.compose.ui.graphics.Color
  * does (`apps/desktop/src/lib/session-source.ts`).
  */
 internal object ChatSources {
-    /** Sources that are simply "a chat with the agent": the apps and the command line. */
-    val OWN = setOf("", "tui", "desktop", "cli", "local", "acp", "codex", "gateway")
+    /**
+     * Sources that are simply "a chat with the agent": the apps and the command line. `gui` is what
+     * a chat made in an app is stored as while its first reply is written; Hermes files it as `local`
+     * once that reply ends, so without it a chat begun elsewhere stays out of the list until then.
+     */
+    val OWN = setOf("", "tui", "gui", "desktop", "cli", "local", "acp", "codex", "gateway")
+
+    /** The sources of [OWN] a chat stays filed under, for choosing one to search in. */
+    val OWN_FILED = OWN.filter { it.isNotEmpty() && it != "gui" }
 
     /** [OWN] as the server's `sources` and `exclude_sources` take it. */
     val OWN_QUERY = OWN.filter(String::isNotEmpty).joinToString(",")

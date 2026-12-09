@@ -444,6 +444,27 @@ class ViewModelTest {
     }
 
     @Test
+    fun aChatStillOnItsFirstReplyIsListedWithTheUsersOwn() {
+        // Hermes stores a chat made in an app as `gui` until its first reply ends, then as `local`.
+        dashboard.api["/api/sessions"] = { url ->
+            val wanted = url.queryParameter("sources")?.split(",")
+            val left = url.queryParameter("exclude_sources").orEmpty().split(",")
+            val row = """{"id":"new","source":"gui","preview":"Just sent from the web"}"""
+            val listed = if (wanted != null) "gui" in wanted else "gui" !in left
+            FakeDashboard.json(200, """{"sessions":[${if (listed) row else ""}],"total":${if (listed) 1 else 0}}""")
+        }
+        val model = ChatListViewModel(chats)
+        waitUntil("the list is shown") { model.state.loaded }
+        assertEquals(listOf("new"), model.state.chats.map { it.id })
+
+        // It is not a chat from a messaging platform.
+        model.showPlatforms(true)
+        waitUntil("the platforms' chats are shown") { model.state.platforms && model.state.loaded }
+        assertEquals(emptyList<String>(), model.state.chats.map { it.id })
+        assertEquals(emptyList<String>(), model.state.sources)
+    }
+
+    @Test
     fun aFailedRefreshKeepsTheChatsAlreadyShown() {
         dashboard.api["/api/sessions"] = { FakeDashboard.json(200, """{"sessions":[${sessionRows(listOf("a", "b"))}],"total":2}""") }
         val model = ChatListViewModel(chats)

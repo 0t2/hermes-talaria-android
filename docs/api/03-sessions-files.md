@@ -287,7 +287,7 @@ Two structural differences to plan for:
   - `archived` `exclude` (default) | `only` | `include`; else 400
   - `order` `created` (default, by `started_at`) | `recent` (by `last_active`, compression-chain aware); else 400
   - `source` string: only this source. Wins over `sources`.
-  - `sources` comma-separated list
+  - `sources` comma-separated list. A chat made in an app is stored as `gui` while its first reply is written (the dashboard relay also turns a `desktop` creation label into `gui`); Hermes then files it as `local`: measured on 0.23.6 and 1.0.0, the row reads `gui` until the first reply ends and `local` after it (1.0.0 names the rewritten labels in `gateway/session_policy.py`, `STORED_AS_LOCAL`). A list of the user's own chats must name `gui`, or a chat begun on another client is missing until its first reply ends.
   - `exclude_sources` comma-separated list
   - `cwd_prefix` string
   - `full` bool, default false: include `system_prompt` and `model_config`

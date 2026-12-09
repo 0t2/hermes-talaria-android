@@ -38,6 +38,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- A chat started in a browser, on another phone or in another Hermes app shows in the chat list as soon as its first message is sent. It used to appear only once Hermes had finished the first reply.
 - Large text attachments no longer cause the chat list to close on low-memory devices. The list uses Hermes' summary when a preview is too large.
 - Test on an MCP server always makes a fresh connection to check what the server offers.
 - The model picker recognizes the current custom model when Hermes lists its provider without the stored prefix.
