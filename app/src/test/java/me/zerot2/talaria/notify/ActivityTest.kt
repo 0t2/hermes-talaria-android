@@ -5,7 +5,11 @@ import me.zerot2.talaria.groups.parseEvent
 import me.zerot2.talaria.groups.Room
 import me.zerot2.talaria.groups.Member
 import me.zerot2.talaria.chat.SessionRow
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import me.zerot2.talaria.cache.DiskCache
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -118,6 +122,55 @@ class ActivityTest {
         val (again, third) = movedRooms(second, listOf(room("a", 2, epoch = 2), room("b", 9, gone = true)))
         assertEquals(listOf("a"), again.map { it.id })
         assertEquals(setOf("a"), third.keys)
+    }
+
+    @Test
+    fun aRoomCheckKeepsMarksSeenSinceTheRoomListWasRequested() = runTest {
+        val folder = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val store = RoomSeenStore(DiskCache(folder, StandardTestDispatcher(testScheduler)))
+            val scope = "account"
+            store.checked(scope, listOf(room("a", 10), room("b", 4), room("c", 8)), emptyMap())
+            val before = store.read(scope)
+
+            store.saw(scope, "new", epoch = 1, seq = 1)
+            val saw = launch { store.saw(scope, "a", epoch = 1, seq = 13) }
+            val checked = async {
+                store.checked(scope, listOf(room("a", 12), room("b", 5)), before)
+            }
+            saw.join()
+            val news = checked.await()
+
+            store.saw(scope, "b", epoch = 1, seq = 4)
+            assertEquals(
+                mapOf("a" to RoomMark(1, 13), "b" to RoomMark(1, 5), "new" to RoomMark(1, 1)),
+                store.read(scope),
+            )
+            assertEquals(listOf(room("b", 5) to 4L), news)
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aDifferentRoomEpochStartsAgainFromZero() = runTest {
+        val folder = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val store = RoomSeenStore(DiskCache(folder, StandardTestDispatcher(testScheduler)))
+            val scope = "account"
+            store.saw(scope, "a", epoch = 3, seq = 20)
+            val before = store.read(scope)
+
+            val listed = room("a", 10, epoch = 2)
+            assertEquals(listOf(listed to 0L), store.checked(scope, listOf(listed), before))
+            assertEquals(mapOf("a" to RoomMark(2, 10)), store.read(scope))
+            assertTrue(store.checked(scope, listOf(listed), store.read(scope)).isEmpty())
+
+            store.saw(scope, "a", epoch = 1, seq = 2)
+            assertEquals(mapOf("a" to RoomMark(1, 2)), store.read(scope))
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 
     @Test

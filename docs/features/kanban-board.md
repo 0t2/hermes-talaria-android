@@ -22,6 +22,8 @@ The Boards tab shows the Kanban plugin's board as columns side by side. Each tas
 - **Task page.** Status, assignee and priority are chips that change them. It also shows the server's diagnostics; a running worker, with Stop (`/reclaim`); the description, result or latest update; the tasks it waits for and its subtasks, with links added and removed through `/links`; files, which can be attached, opened and removed; per-task notification channels (`/home-channels`); the model and thinking level its worker uses; attempts; the worker log; activity; and comments. The menu has the AI helpers (`/specify`, `/decompose`), Archive and Delete. The pencil edits the title and description.
 - **New task.** Title and description, who works on it, where it starts, priority, the tasks it waits for, and under More options the model, thinking level, skills, workspace, time limit, goal mode, project and tenant. A dispatcher warning in the reply is shown before the page closes.
 
+Board, task detail and worker-log responses are decoded off the UI thread.
+
 ## What the server does with a new task
 
 Observed on Hermes 0.23.5 with its dispatcher running:

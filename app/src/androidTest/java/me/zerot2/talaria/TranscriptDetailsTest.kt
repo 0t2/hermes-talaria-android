@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.test.platform.app.InstrumentationRegistry
@@ -35,6 +37,7 @@ import me.zerot2.talaria.chat.UserItem
 import me.zerot2.talaria.chat.ToolItem
 import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.groups.Member
+import me.zerot2.talaria.ui.files.LocalOpenPath
 import me.zerot2.talaria.ui.groups.RoomMemberName
 import me.zerot2.talaria.ui.components.LocalOpenBotDetails
 import me.zerot2.talaria.ui.theme.AppAppearance
@@ -43,8 +46,10 @@ import me.zerot2.talaria.ui.transcript.Messages
 import me.zerot2.talaria.ui.transcript.PromptTimelineDialog
 import me.zerot2.talaria.ui.transcript.PromptTimelineState
 import me.zerot2.talaria.ui.transcript.QuoteReviewDialog
+import me.zerot2.talaria.ui.transcript.ReplyBody
 import me.zerot2.talaria.ui.transcript.TranscriptState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -85,6 +90,45 @@ class TranscriptDetailsTest {
             } finally {
                 event.recycle()
             }
+        }
+    }
+
+    @Test fun replyLinksConfirmWebAddressesAndKeepHostPathsInTheApp() {
+        val context = test.targetContext
+        val opened = AtomicReference<String>()
+        val hostFile = AtomicReference<String>()
+        val web = "https://example.com/docs"
+        val links = object : UriHandler {
+            override fun openUri(uri: String) = opened.set(uri)
+        }
+        withTranscriptDialog({
+            CompositionLocalProvider(LocalUriHandler provides links, LocalOpenPath provides hostFile::set) {
+                ReplyBody(
+                    "[Unsupported link](custom:example)\n\n[Host file](/tmp/result.pdf)\n\n[Documentation]($web)",
+                    key = "links",
+                )
+            }
+        }) {
+            fun tapLink(label: String) {
+                val area = bounds(waitFor { it.text?.toString() == label })
+                area.right = minOf(area.right, area.left + 48)
+                tap(area)
+            }
+            tapLink("Unsupported link")
+            test.waitForIdleSync()
+            assertNull(opened.get())
+            assertNull(current { it.text?.toString() == context.getString(R.string.group_link_title) })
+
+            tapLink("Host file")
+            test.waitForIdleSync()
+            assertEquals("/tmp/result.pdf", hostFile.get())
+
+            tapLink("Documentation")
+            waitFor { it.text?.toString() == web }
+            assertNull(opened.get())
+            clickLabel(context.getString(R.string.group_link_open))
+            test.waitForIdleSync()
+            assertEquals(web, opened.get())
         }
     }
 

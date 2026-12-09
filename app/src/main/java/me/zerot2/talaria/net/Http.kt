@@ -4,7 +4,9 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -59,6 +61,10 @@ class Reply(val status: Int, val headers: Headers, val text: String) {
         return if (detail is JsonPrimitive && detail.isString) detail.content else detail.toString()
     }
 }
+
+/** Decodes a potentially large body without tying up the caller's thread. */
+internal suspend inline fun <reified T> Reply.decodeOnDefault(): T? =
+    withContext(Dispatchers.Default) { decode<T>() }
 
 /**
  * What a 401 means. Hermes's own says so in a JSON `detail`: the session is renewed, or over.

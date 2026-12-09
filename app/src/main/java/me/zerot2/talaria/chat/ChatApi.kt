@@ -14,6 +14,7 @@ import kotlinx.serialization.json.put
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.Reply
+import me.zerot2.talaria.net.decodeOnDefault
 import me.zerot2.talaria.net.failure
 import me.zerot2.talaria.net.pathSegment
 
@@ -37,7 +38,7 @@ class ChatApi(private val api: DashboardApi, private val profile: () -> String? 
         me.zerot2.talaria.ops.HostUploads(me.zerot2.talaria.ops.FilesApi(api, profile)) {
             val reply = api.get("/api/config", "profile" to profile())
             if (reply.status != 200) throw reply.failure()
-            reply.decode<JsonObject>() ?: throw HermesException.NotHermes()
+            reply.decodeOnDefault<JsonObject>() ?: throw HermesException.NotHermes()
         }
 
 
@@ -121,11 +122,13 @@ class ChatApi(private val api: DashboardApi, private val profile: () -> String? 
             "profile" to profile(),
         )
         if (reply.status in setOf(404, 405, 501)) return null
-        if (reply.status != 200) throw reply.failure()
-        val page = reply.decode<MessagePage>() ?: throw HermesException.NotHermes()
-        val prompt = page.messages.singleOrNull() ?: throw HermesException.NotHermes()
-        if (prompt.id != row || prompt.role != "user") throw HistoryChanged()
-        return prompt
+        return withContext(Dispatchers.Default) {
+            if (reply.status != 200) throw reply.failure()
+            val page = reply.decode<MessagePage>() ?: throw HermesException.NotHermes()
+            val prompt = page.messages.singleOrNull() ?: throw HermesException.NotHermes()
+            if (prompt.id != row || prompt.role != "user") throw HistoryChanged()
+            prompt
+        }
     }
 
     internal suspend fun restoredAttachment(path: String, sessionId: String): RemoteFile =
@@ -187,8 +190,10 @@ class ChatApi(private val api: DashboardApi, private val profile: () -> String? 
             "inline_images" to "false",
             "profile" to profile(),
         )
-        if (reply.status != 200) throw reply.failure()
-        return reply.decode<MessagePage>() ?: throw HermesException.NotHermes()
+        return withContext(Dispatchers.Default) {
+            if (reply.status != 200) throw reply.failure()
+            reply.decode<MessagePage>() ?: throw HermesException.NotHermes()
+        }
     }
 
     /** A read-only scan of the selected sources' history, including archived conversations. */
@@ -208,8 +213,10 @@ class ChatApi(private val api: DashboardApi, private val profile: () -> String? 
         val reply = api.get("/api/sessions/${pathSegment(sessionId)}/messages",
             "limit" to pageSize.toString(), "offset" to offset.toString(), "order" to "oldest",
             "include_compacted" to "true", "inline_images" to "false", "profile" to profile())
-        if (reply.status != 200) throw reply.failure()
-        return reply.decode<MessagePage>() ?: throw HermesException.NotHermes()
+        return withContext(Dispatchers.Default) {
+            if (reply.status != 200) throw reply.failure()
+            reply.decode<MessagePage>() ?: throw HermesException.NotHermes()
+        }
     }
 
     /** Read a small history tail for one visible list row, omitting inline media. */

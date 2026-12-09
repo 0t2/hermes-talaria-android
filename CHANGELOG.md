@@ -6,6 +6,14 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the interface responsive while decoding large chat histories, attached images and other large dashboard responses.
+- Show the full web address before opening a link from a one-to-one reply. Tappable Hermes file paths still open in Talaria, and other link schemes appear as text. Reuse the link guard while replies stream.
+- Scale very tall PDF pages to fit the viewer's bitmap budget and close the renderer safely when you leave during rendering.
+- Preserve room read marks when a background check overlaps with reading a room. Restart tracking when a room’s authority epoch changes.
+- Ask before downloading a PDF for preview under the same conditions as “Open with” and show download progress with a Cancel button.
+
 ## [0.2.0] - 2026-12-10
 
 ### Changed

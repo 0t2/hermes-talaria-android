@@ -1,5 +1,10 @@
 # Rich rendering in a chat
 
+In one-to-one replies and room Markdown, tapping an HTTP or HTTPS link shows its full address before
+opening it. Other schemes render as plain labels. In replies where files can be opened, links to Hermes
+host paths go straight to Talaria's file viewer. Chat history JSON and attached image JSON and base64
+are decoded off the UI thread.
+
 Rich content in a chat that Talaria did not draw when this was written, and how to build it on
 Android against a **stock** Hermes dashboard. Server source read at v0.23.5 (`refs/hermes-agent`,
 commit `a428f53`). Nothing here was run: no build, no emulator, no server.

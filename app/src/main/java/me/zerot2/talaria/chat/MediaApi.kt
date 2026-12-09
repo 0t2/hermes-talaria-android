@@ -1,6 +1,9 @@
 package me.zerot2.talaria.chat
 
 import java.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.failure
@@ -18,15 +21,20 @@ class MediaApi(private val api: DashboardApi, private val profile: () -> String?
      */
     suspend fun read(path: String, sessionId: String? = null): RemoteFile {
         val reply = api.getLarge("/api/fs/read-data-url", "path" to path, "profile" to profile(), "session_id" to sessionId)
-        if (reply.status != 200) throw reply.failure()
-        val url = reply.string("dataUrl") ?: throw HermesException.NotHermes()
-        val comma = url.indexOf(',')
-        if (!url.startsWith("data:") || comma < 0) throw HermesException.NotHermes()
-        val bytes = try {
-            Base64.getDecoder().decode(url.substring(comma + 1))
-        } catch (_: IllegalArgumentException) {
-            throw HermesException.NotHermes()
+        return withContext(Dispatchers.Default) {
+            if (reply.status != 200) throw reply.failure()
+            val url = reply.decode<DataUrl>()?.dataUrl ?: throw HermesException.NotHermes()
+            val comma = url.indexOf(',')
+            if (!url.startsWith("data:") || comma < 0) throw HermesException.NotHermes()
+            val bytes = try {
+                Base64.getDecoder().decode(url.substring(comma + 1))
+            } catch (_: IllegalArgumentException) {
+                throw HermesException.NotHermes()
+            }
+            RemoteFile(mime = url.substring(5, comma).substringBefore(';'), bytes = bytes)
         }
-        return RemoteFile(mime = url.substring(5, comma).substringBefore(';'), bytes = bytes)
     }
 }
+
+@Serializable
+private class DataUrl(val dataUrl: String)

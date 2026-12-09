@@ -378,6 +378,27 @@ class DeviceTests(unittest.TestCase):
             self.assertEqual(0, sent.returncode, "The second client could not submit the prompt")
             self.assertEqual("submitted", output.strip())
 
+    def test_reply_link_and_large_pdf_require_confirmation(self):
+        chat = self.cross_client("create", "viewer")
+        self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")
+        launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+
+        def tap_link(label):
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", node(label, timeout=45).get("bounds")))
+            shell("input", "tap", x1 + min(24, (x2 - x1) // 2), (y1 + y2) // 2)
+
+        tap_link("Documentation")
+        node(TEXT["group_link_title"])
+        node("https://example.com/qa")
+        click("action_cancel")
+        tap_link("Large PDF fixture")
+        node("talaria-qa-large-preview.pdf")
+        node(TEXT["files_ask_download"].split("%1$s")[0], text_contains=True)
+        click("action_cancel")
+        node(TEXT["files_download"])
+        shell("input", "keyevent", "KEYCODE_BACK")
+        node("Large PDF fixture")
+
     def test_large_attachment_uses_the_chat_list_summary(self):
         chat = self.cross_client("create", "large")
         self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")

@@ -2,6 +2,8 @@ package me.zerot2.talaria.ops
 
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -17,6 +19,7 @@ import me.zerot2.talaria.auth.TaskPlacementFailed
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.Reply
+import me.zerot2.talaria.net.decodeOnDefault
 import me.zerot2.talaria.net.failure
 import me.zerot2.talaria.net.pathSegment
 
@@ -98,7 +101,7 @@ class OpsApi(private val api: DashboardApi, private val profile: () -> String?) 
 
     /** @throws HermesException */
     suspend fun cronJobs(): List<CronJob> =
-        api.get("/api/cron/jobs", "profile" to profile()).ok().decode<List<CronJob>>() ?: throw HermesException.NotHermes()
+        api.get("/api/cron/jobs", "profile" to profile()).ok().decodeOnDefault<List<CronJob>>() ?: throw HermesException.NotHermes()
 
     /**
      * @param schedule a cron expression, an interval such as "every 30m", or words such as "every day at 9am"
@@ -199,7 +202,7 @@ class OpsApi(private val api: DashboardApi, private val profile: () -> String?) 
      */
     suspend fun boardView(slug: String, archived: Boolean = false, tenant: String? = null): BoardView =
         api.get("/api/plugins/kanban/board", "board" to slug, "include_archived" to archived.takeIf { it }?.toString(), "tenant" to tenant)
-            .ok().decode<BoardView>() ?: throw HermesException.NotHermes()
+            .ok().decodeOnDefault<BoardView>() ?: throw HermesException.NotHermes()
 
     /** The columns and the moves a person may make. @throws HermesException */
     suspend fun workflow(): Workflow =
@@ -226,7 +229,7 @@ class OpsApi(private val api: DashboardApi, private val profile: () -> String?) 
 
     /** @throws HermesException */
     suspend fun task(board: String, id: String): TaskDetail =
-        api.get("/api/plugins/kanban/tasks/${pathSegment(id)}", "board" to board).ok().decode<TaskDetail>()
+        api.get("/api/plugins/kanban/tasks/${pathSegment(id)}", "board" to board).ok().decodeOnDefault<TaskDetail>()
             ?: throw HermesException.NotHermes()
 
     /** @throws HermesException */
@@ -422,9 +425,12 @@ class OpsApi(private val api: DashboardApi, private val profile: () -> String?) 
     }
 
     /** The end of the worker's log. @throws HermesException */
-    suspend fun taskLog(board: String, id: String, tail: Int = 64 * 1024): TaskLog =
-        api.getLarge("/api/plugins/kanban/tasks/${pathSegment(id)}/log", "board" to board, "tail" to tail.toString()).ok().decode<TaskLog>()
-            ?: throw HermesException.NotHermes()
+    suspend fun taskLog(board: String, id: String, tail: Int = 64 * 1024): TaskLog {
+        val reply = api.getLarge("/api/plugins/kanban/tasks/${pathSegment(id)}/log", "board" to board, "tail" to tail.toString())
+        return withContext(Dispatchers.Default) {
+            reply.ok().decode<TaskLog>() ?: throw HermesException.NotHermes()
+        }
+    }
 
     /** @throws HermesException `Server(413)` over the server's size limit */
     suspend fun attachToTask(board: String, id: String, name: String, mime: String, length: Long, open: () -> java.io.InputStream) {

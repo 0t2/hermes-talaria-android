@@ -408,9 +408,17 @@ Open with, Share, Save to device, Copy path, and Edit for text.
 | Text, code | Existing text view | `read-text` |
 | Markdown | Rendered with `MessageMarkdown`, "Show source" toggle | `read-text` |
 | Pictures | Existing `RemoteImage`, full screen with zoom | `read-data-url` (16 MiB), else download |
-| PDF | Pages drawn with the platform `PdfRenderer` in a lazy list | Download to cache first |
+| PDF | Pages drawn with the platform `PdfRenderer` in a lazy list | Download to cache first, using the same confirmation and progress as Open with |
 | Audio, video | Media3 ExoPlayer | Streamed, see below |
 | Anything else | A card: name, type, size, and the menu | Download on demand |
+
+Directory listings and text-file responses are decoded off the UI thread.
+
+The PDF preview asks before fetching a file over 100 MiB on an unmetered connection, or over 10 MiB
+or of unknown size on a metered connection. It shows bytes downloaded and Cancel while fetching.
+The renderer closes on a background dispatcher after any drawing in progress. The viewer scales pages
+proportionally within a 1,600-pixel width, 4,096-pixel height and 4 Mi-pixel budget per bitmap. A failed
+page shows the same failure text as a PDF the viewer cannot open.
 
 **Download.** `GET /api/fs/download?path=&profile=&session_id=` (`files.py:1559-1583`). No size
 cap. A file on the dashboard host is a Starlette `FileResponse`: `Content-Length`, `ETag`,

@@ -6,17 +6,12 @@ import me.zerot2.talaria.ui.theme.AppStyle
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.pdf.PdfRenderer
 import android.net.ConnectivityManager
-import android.os.ParcelFileDescriptor
 import android.text.format.Formatter
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +23,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -46,23 +40,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -71,15 +62,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
-import androidx.core.graphics.createBitmap
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.zerot2.talaria.R
 import me.zerot2.talaria.auth.HermesException
@@ -116,6 +104,7 @@ val LocalOpenPath = staticCompositionLocalOf<((path: String) -> Unit)?> { null }
 /** What the viewer shows for a file. */
 private sealed interface Shown {
     data object Loading : Shown
+    data object PdfDownload : Shown
     class Failed(val error: Throwable) : Shown
     class Text(val file: TextFile, val markdown: Boolean) : Shown
     class Pdf(val file: File) : Shown
@@ -126,7 +115,7 @@ private sealed interface Shown {
 }
 
 /** Something the viewer does with the phone's copy of the file. */
-private enum class With { OpenWith, Share, Save }
+private enum class With { PreviewPdf, OpenWith, Share, Save }
 
 /**
  * A file on the Hermes host, opened on the whole screen in the viewer for its kind. Every kind
@@ -148,44 +137,32 @@ fun FileViewer(path: String, sessionId: String? = null, onDismiss: () -> Unit, o
         return
     }
     val files = LocalFiles.current
+    key(files, path, sessionId) {
+        FileViewerContent(files, path, sessionId, onDismiss, onFolder, onChanged)
+    }
+}
+
+@Composable
+private fun FileViewerContent(
+    files: FileAccess?,
+    path: String,
+    sessionId: String?,
+    onDismiss: () -> Unit,
+    onFolder: ((String) -> Unit)?,
+    onChanged: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val name = path.trimEnd('/').substringAfterLast('/').ifEmpty { path }
     val extension = name.substringAfterLast('.', "").lowercase()
     var reads by remember { mutableIntStateOf(0) }
-    val shown by produceState<Shown>(Shown.Loading, path, sessionId, reads) {
-        value = Shown.Loading
-        value = try {
-            when {
-                files == null -> Shown.Failed(HermesException.NotHermes())
-                extension == "pdf" -> Shown.Pdf(files.cache.fetch(files.api, files.scope, path, sessionId).file)
-                extension in FilesApi.STREAMED -> Shown.Media(files.api.streamAddress(path, sessionId).toString())
-                else -> {
-                    val text = files.api.readText(path, sessionId)
-                    if (text.binary) {
-                        val info = files.api.info(path, sessionId)
-                        Shown.Other(info.size ?: text.byteSize, info.type)
-                    } else {
-                        Shown.Text(text, markdown = extension in setOf("md", "markdown"))
-                    }
-                }
-            }
-        } catch (e: HermesException) {
-            // The server says a folder is not a file in two ways, depending on which route was asked.
-            if (onFolder != null && e is HermesException.Server && e.status == 400) {
-                onFolder(path)
-                Shown.Loading
-            } else {
-                Shown.Failed(e)
-            }
-        }
-    }
-
+    var shown by remember { mutableStateOf<Shown>(Shown.Loading) }
     var menu by remember { mutableStateOf(false) }
     var source by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<Throwable?>(null) }
-    var progress by remember { mutableStateOf<Pair<Long, Long?>?>(null) }
+    var transfer by remember { mutableStateOf<State<Pair<Long, Long?>>?>(null) }
+    val progress = transfer?.value
     var work by remember { mutableStateOf<Job?>(null) }
     var asking by remember { mutableStateOf<Pair<With, Long?>?>(null) }
     var saving by remember { mutableStateOf<Fetched?>(null) }
@@ -211,20 +188,25 @@ fun FileViewer(path: String, sessionId: String? = null, onDismiss: () -> Unit, o
     /** Fetches the file, if the phone does not hold it as it is now, and does [what] with the copy. */
     fun with(what: With, asked: Boolean = false) {
         val access = files ?: return
-        if (work?.isActive == true) return
+        if (work?.isCompleted == false || asking != null) return
+        val preview = what == With.PreviewPdf
+        if (preview) shown = Shown.Loading
         work = scope.launch {
             try {
-                if (!asked) {
-                    val size = access.api.info(path, sessionId).size
-                    if (asksFirst(size, context.isMetered(), upload = false)) {
-                        asking = what to size
-                        return@launch
-                    }
+                val size = if (!asked) access.api.info(path, sessionId).size else null
+                if (!asked && asksFirst(size, context.isMetered(), upload = false)) {
+                    if (preview) shown = Shown.PdfDownload
+                    asking = what to size
+                    return@launch
                 }
-                progress = 0L to null
-                val fetched = access.cache.fetch(access.api, access.scope, path, sessionId, snapshot = true) { have, total -> progress = have to total }
-                progress = null
+                val progress = mutableStateOf(0L to size)
+                transfer = progress
+                val fetched = access.cache.fetch(access.api, access.scope, path, sessionId, snapshot = !preview) { have, total ->
+                    progress.value = have to total
+                }
+                transfer = null
                 when (what) {
+                    With.PreviewPdf -> shown = Shown.Pdf(fetched.file)
                     With.Save -> {
                         saving = fetched
                         saveAs.launchSafely(cleanName(name), context)
@@ -245,13 +227,49 @@ fun FileViewer(path: String, sessionId: String? = null, onDismiss: () -> Unit, o
                     }
                 }
             } catch (e: HermesException) {
-                failure = e
+                when {
+                    !preview -> failure = e
+                    onFolder != null && e is HermesException.Server && e.status == 400 -> onFolder(path)
+                    else -> shown = Shown.Failed(e)
+                }
             } catch (e: IOException) {
-                failure = e
+                if (preview) shown = Shown.Failed(e) else failure = e
             } catch (e: CancellationException) {
+                if (preview) shown = Shown.PdfDownload
                 throw e
             } finally {
-                progress = null
+                transfer = null
+            }
+        }
+    }
+
+    LaunchedEffect(reads) {
+        if (extension == "pdf" && files != null) {
+            with(With.PreviewPdf)
+            return@LaunchedEffect
+        }
+        shown = Shown.Loading
+        shown = try {
+            when {
+                files == null -> Shown.Failed(HermesException.NotHermes())
+                extension in FilesApi.STREAMED -> Shown.Media(files.api.streamAddress(path, sessionId).toString())
+                else -> {
+                    val text = files.api.readText(path, sessionId)
+                    if (text.binary) {
+                        val info = files.api.info(path, sessionId)
+                        Shown.Other(info.size ?: text.byteSize, info.type)
+                    } else {
+                        Shown.Text(text, markdown = extension in setOf("md", "markdown"))
+                    }
+                }
+            }
+        } catch (e: HermesException) {
+            // The server says a folder is not a file in two ways, depending on which route was asked.
+            if (onFolder != null && e is HermesException.Server && e.status == 400) {
+                onFolder(path)
+                Shown.Loading
+            } else {
+                Shown.Failed(e)
             }
         }
     }
@@ -350,7 +368,11 @@ fun FileViewer(path: String, sessionId: String? = null, onDismiss: () -> Unit, o
                 Box(Modifier.fillMaxSize()) {
                     val edited = draft
                     when (val file = shown) {
-                        Shown.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                        Shown.Loading -> if (progress == null) CircularProgressIndicator(Modifier.align(Alignment.Center)) else Unit
+                        Shown.PdfDownload -> TextButton(
+                            onClick = { with(With.PreviewPdf) },
+                            modifier = Modifier.align(Alignment.Center),
+                        ) { Text(stringResource(R.string.files_download)) }
                         is Shown.Failed -> Text(
                             text = if ((file.error as? HermesException.Server)?.status == 404) stringResource(R.string.files_not_on_server) else errorText(file.error),
                             modifier = Modifier.align(Alignment.Center).padding(Spacing.roomy),
@@ -449,54 +471,3 @@ fun FileViewer(path: String, sessionId: String? = null, onDismiss: () -> Unit, o
 
 /** Whether the connection in use is one that is paid for by the megabyte. */
 internal fun Context.isMetered(): Boolean = getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true
-
-/** The pages of a PDF, drawn by the platform as they come on screen. */
-@Composable
-private fun PdfPages(file: File) {
-    val renderer = remember(file) {
-        try {
-            PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
-        } catch (_: IOException) {
-            null
-        } catch (_: SecurityException) {
-            // A PDF with a password.
-            null
-        }
-    }
-    DisposableEffect(renderer) { onDispose { renderer?.close() } }
-    if (renderer == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.files_pdf_failed), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        return
-    }
-    // The renderer draws one page at a time.
-    val oneAtATime = remember(renderer) { Mutex() }
-    val width = LocalWindowInfo.current.containerSize.width.coerceAtMost(1600)
-    LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-        items(renderer.pageCount, key = { it }) { index ->
-            val page by produceState<Bitmap?>(null, renderer, index, width) {
-                value = withContext(Dispatchers.Default) {
-                    oneAtATime.withLock {
-                        try {
-                            renderer.openPage(index).use { page ->
-                                val height = (width.toFloat() * page.height / page.width).toInt().coerceAtLeast(1)
-                                createBitmap(width, height).also {
-                                    it.eraseColor(android.graphics.Color.WHITE)
-                                    page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                }
-                            }
-                        } catch (_: IllegalStateException) {
-                            // The viewer was closed while the page was being drawn.
-                            null
-                        }
-                    }
-                }
-            }
-            val drawn = page
-            if (drawn != null) {
-                Image(drawn.asImageBitmap(), stringResource(R.string.files_pdf_page, index + 1), Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
-            } else {
-                Box(Modifier.fillMaxWidth().padding(vertical = 120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
-            }
-        }
-    }
-}

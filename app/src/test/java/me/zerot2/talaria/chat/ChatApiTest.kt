@@ -1,10 +1,12 @@
 package me.zerot2.talaria.chat
 
+import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import me.zerot2.talaria.auth.FakeDashboard
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.SignedInFixture
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -80,6 +82,28 @@ class ChatApiTest {
         val message = buildTranscript(page.messages).single() as UserItem
         assertEquals("Read this", message.text)
         assertEquals(listOf("notes.txt"), message.attachments)
+    }
+
+    @Test fun aLargeMediaBodyKeepsTheDecodedBytesAndRequestScope() = runBlocking {
+        val bytes = ByteArray(4 * 1024 * 1024) { it.toByte() }
+        val encoded = Base64.getEncoder().encodeToString(bytes)
+        dashboard.api["/api/fs/read-data-url"] = { url ->
+            assertEquals("writing", url.queryParameter("profile"))
+            assertEquals("drawing", url.queryParameter("session_id"))
+            assertEquals("chart.png", url.queryParameter("path"))
+            FakeDashboard.json(200, """{"unrelated":{"nested":true},"dataUrl":"data:image/png;base64,$encoded"}""")
+        }
+        val file = MediaApi(fixture.api) { "writing" }.read("chart.png", "drawing")
+        assertEquals("image/png", file.mime)
+        assertArrayEquals(bytes, file.bytes)
+    }
+
+    @Test fun mediaReadRejectsInvalidBase64() = runBlocking {
+        dashboard.api["/api/fs/read-data-url"] = {
+            FakeDashboard.json(200, """{"dataUrl":"data:image/png;base64,%%%"}""")
+        }
+        val failed = runCatching { MediaApi(fixture.api) { null }.read("chart.png") }.exceptionOrNull()
+        assertTrue(failed is HermesException.NotHermes)
     }
 
     @Test fun registryActivityRequiresTheStoredConversationAndLeavesIdleRowsUnmarked() {

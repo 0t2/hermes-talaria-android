@@ -1,6 +1,7 @@
 """Seed a QA transcript or operate a second native client inside the QA dashboard container."""
 import json
 import os
+from pathlib import Path
 import sys
 import uuid
 
@@ -12,16 +13,27 @@ mode = sys.argv[1]
 if mode == "create":
     from hermes_state import SessionDB
 
-    large = sys.argv[2:] == ["large"]
+    fixture = sys.argv[2:]
     stored = "qa_cross_client_" + uuid.uuid4().hex[:16]
     words = "Initial message"
-    if large:
+    if fixture == ["large"]:
         words = f"Read the attached notes {stored[-8:]}\n@file:notes.txt\n\n--- Attached Context ---\n" + "x" * (4_200 * 1024)
+    reply = "Initial reply"
+    if fixture == ["viewer"]:
+        pdf = Path("/opt/data/talaria-qa-large-preview.pdf")
+        if not pdf.exists():
+            # Only HEAD is needed. A sparse fixture crosses the size threshold without a big write.
+            with pdf.open("wb") as stream:
+                stream.truncate(101 * 1024 * 1024)
+        reply = (
+            "[Documentation](https://example.com/qa)\n\n"
+            "[Large PDF fixture](%s)" % pdf
+        )
     db = SessionDB()
     db.create_session(stored, "desktop")
     db.set_session_title(stored, "QA cross-client " + stored[-8:])
     db.append_message(stored, "user", words)
-    db.append_message(stored, "assistant", "Initial reply")
+    db.append_message(stored, "assistant", reply)
     db.close()
     print(stored)
     raise SystemExit(0)
