@@ -89,7 +89,6 @@
 
 你需要 Android 9 以上，以及一個手機連得到的 Hermes dashboard：在同一個網路、透過 [Tailscale](https://tailscale.com)，或放在 HTTPS 後面。
 
-- **Google Play**：即將推出。
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**：挑一個 APK 下載。
 
 | 檔案 | 適用於 |
@@ -98,8 +97,6 @@
 | `talaria-<version>-armeabi-v7a.apk` | 使用 32 位元處理器的舊手機。 |
 | `talaria-<version>-x86_64.apk` | 模擬器，以及搭載 Intel 或 AMD 處理器的 Chromebook。 |
 | `talaria-<version>-universal.apk` | 任何裝置。檔案較大，因為包含上述全部版本。 |
-
-GitHub 上的 APK 和 Google Play 上的 App 使用同一把金鑰簽署，所以兩者之間切換也不會被登出。
 
 ## 開始使用
 

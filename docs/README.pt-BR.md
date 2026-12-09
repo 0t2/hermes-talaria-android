@@ -89,7 +89,6 @@ Sem servidor extra: ele entra no painel que você já usa.
 
 Você precisa do Android 9 ou mais recente e de um painel do Hermes que o celular consiga acessar: na mesma rede, pelo [Tailscale](https://tailscale.com) ou atrás de HTTPS.
 
-- **Google Play**: em breve.
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**: escolha um APK.
 
 | Arquivo | Para |
@@ -98,8 +97,6 @@ Você precisa do Android 9 ou mais recente e de um painel do Hermes que o celula
 | `talaria-<version>-armeabi-v7a.apk` | Celulares mais antigos com processador de 32 bits. |
 | `talaria-<version>-x86_64.apk` | Emuladores e Chromebooks com processador Intel ou AMD. |
 | `talaria-<version>-universal.apk` | Qualquer aparelho. É maior porque inclui todos os anteriores. |
-
-Os APKs do GitHub e o app do Google Play são assinados com a mesma chave, então você pode trocar de um para o outro sem perder o login.
 
 ## Primeiros passos
 
