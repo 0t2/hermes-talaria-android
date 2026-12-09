@@ -6,6 +6,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
 ### Changed
 
 - The Thinking menu shows the levels Hermes declares for the selected model. Your current level stays visible if the list leaves it out.
@@ -91,5 +93,6 @@ The first public release.
 - App lock, layouts for large screens and foldables, keyboard shortcuts, and an offline copy of recent chats.
 - English, Traditional Chinese, Simplified Chinese, Japanese, Korean, Spanish, Portuguese, French, German and Italian.
 
-[Unreleased]: https://github.com/0t2/hermes-talaria-android/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/0t2/hermes-talaria-android/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/0t2/hermes-talaria-android/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/0t2/hermes-talaria-android/releases/tag/v0.1.0
