@@ -141,6 +141,8 @@ class ChatConnection(
     private val sentSince: (row: Long, text: String) -> Boolean = { _, _ -> false },
     private val cutShort: () -> Boolean = { false },
     private val awaiting: (UnconfirmedSend?) -> Unit = {},
+    /** A broadcast says that stored chats changed, possibly from another client. */
+    private val storeChanged: () -> Unit = {},
 ) {
     internal var windowRequest: (suspend (String, JsonObject) -> JsonObject?)? = null
     internal var revealPane: ((String) -> Unit)? = null
@@ -275,6 +277,7 @@ class ChatConnection(
                 acceptsActivity = capabilities.bool("client_activity") == true
                 declinesNotShown = capabilities.bool("declines_not_shown") == true
                 socket = opened
+                live.configureServerQueue(opened.hello.sessionAuthority)
                 attach(opened)
                 attempt = 0
                 publish(Link.Ready)
@@ -568,6 +571,7 @@ class ChatConnection(
         } }
     })
     internal val hasServerQueue get() = socket?.hello?.sessionAuthority == true
+    internal val canHoldServerQueue get() = hasServerQueue && live.canHoldQueue
     internal val chatActions get() = additionalChatOperations.filter { operation ->
         when (operation.route) {
             in authorityActions -> hasServerQueue
@@ -775,7 +779,32 @@ class ChatConnection(
         socket.chatCall("session.interrupt", buildJsonObject {
             put("session_id", runtime)
             if (socket.hello.sessionAuthority) put("execution_generation", generation)
+            // The user's stop: what is queued waits for them too, where the server can hold it.
+            if (canHoldServerQueue) put("hold_queue", true)
         })
+    }
+
+    /** Lets the queue a stop was holding run again. Sending a new message does the same. */
+    suspend fun resumeQueue() {
+        val socket = socket ?: throw HermesException.Unreachable(IOException("Not connected"))
+        val runtime = runtimeId ?: return
+        socket.chatCall("prompt.resume_queue", buildJsonObject { put("session_id", runtime) })
+    }
+
+    /**
+     * Gives up the replies the server lost to a restart: it cannot say how they ended, and holds
+     * everything queued behind them until it is told they will not be waited for.
+     */
+    suspend fun discardLost() {
+        val socket = socket ?: throw HermesException.Unreachable(IOException("Not connected"))
+        val runtime = runtimeId ?: return
+        for (turn in live.snapshot().lost) {
+            socket.chatCall("prompt.resolve_unknown", buildJsonObject {
+                put("session_id", runtime)
+                put("admission_id", turn.admissionId)
+                put("execution_generation", turn.generation)
+            })
+        }
     }
 
     /** Answers an approval with one of its [ApprovalRequest.choices]. */
@@ -965,6 +994,7 @@ class ChatConnection(
                 }
             }
         }
+        if (socket.hello.sessionAuthority) live.applyServerQueue(snapshot)
         if (socket.hello.sessionAuthority && reloaded) {
             for (row in (snapshot["pending"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
                 if (row.string("display_kind") != "hidden" && (row.string("status") == "queued" || row.bool("steering") == true)) {
@@ -1373,6 +1403,9 @@ class ChatConnection(
     suspend fun usage(): UsageSnapshot {
         val socket = socket ?: throw HermesException.Unreachable(IOException("Not connected"))
         ensureLive(socket)
+        // A gateway that runs the sessions itself has no such method: there the counters come only as
+        // events, so the ones already here are the current ones.
+        if (socket.hello.sessionAuthority) return live.snapshot().usage ?: UsageSnapshot()
         val result = withSession(socket) { socket.chatCall("session.usage", buildJsonObject { put("session_id", runtimeId) }, timeoutMillis = 60_000) }
         return parseUsage(result)
     }
@@ -1555,6 +1588,10 @@ class ChatConnection(
     private suspend fun handle(socket: GatewaySocket, frame: Inbound) {
         when (frame) {
             is Inbound.Event -> {
+                if (frame.type == "sessions.changed") {
+                    if (storedId != null) storeChanged()
+                    return
+                }
                 // Broadcasts have no session id; everything else must be about this chat.
                 if (frame.type == "session.reclaimed" && frame.payload.string("session_id") == runtimeId && runtimeId != null) {
                     runtimeId = null

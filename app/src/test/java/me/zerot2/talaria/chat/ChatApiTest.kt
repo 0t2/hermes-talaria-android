@@ -61,6 +61,27 @@ class ChatApiTest {
         assertEquals(VisibleChatPreview("My latest prompt", true), ChatApi(fixture.api) { "writing" }.latestPreview("chat"))
     }
 
+    @Test fun anOversizedHistoryTailIsRejectedForAPreview() = runBlocking {
+        val context = "x".repeat(512 * 1024)
+        dashboard.api["/api/sessions/chat/messages"] = {
+            FakeDashboard.json(200, """{"session_id":"chat","messages":[{"id":1,"role":"user","content":"Read this\n@file:notes.txt\n\n--- Attached Context ---\n$context"}]}""")
+        }
+        val failure = runCatching { chats.latestPreview("chat") }.exceptionOrNull()
+        assertTrue(failure is HermesException.NotHermes)
+    }
+
+    @Test fun aLongAttachedTextDoesNotCutOffTheStoredMessagePage() = runBlocking {
+        val context = "x".repeat(5 * 1024 * 1024)
+        dashboard.api["/api/sessions/chat/messages"] = { url ->
+            assertEquals("false", url.queryParameter("inline_images"))
+            FakeDashboard.json(200, """{"session_id":"chat","messages":[{"id":1,"role":"user","content":"Read this\n@file:notes.txt\n\n--- Attached Context ---\n$context"}]}""")
+        }
+        val page = chats.messages("chat", 0)
+        val message = buildTranscript(page.messages).single() as UserItem
+        assertEquals("Read this", message.text)
+        assertEquals(listOf("notes.txt"), message.attachments)
+    }
+
     @Test fun registryActivityRequiresTheStoredConversationAndLeavesIdleRowsUnmarked() {
         val active = listOf(
             ActiveChatSession("one", "waiting", 100.0),

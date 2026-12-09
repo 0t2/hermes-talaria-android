@@ -266,7 +266,11 @@ object ChatNotifications {
     }
 
     fun cancel(context: Context, dashboard: String, chatId: String, profile: String?) {
-        context.getSystemService(NotificationManager::class.java).cancel(notificationTag(dashboard, chatId, profile, false), 0)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val tag = notificationTag(dashboard, chatId, profile, false)
+        manager.cancel(tag, LEGACY_CHAT_ID)
+        manager.cancel(tag, REPLY_ID)
+        manager.cancel(tag, REQUEST_ID)
         tidy(context)
     }
 
@@ -359,6 +363,7 @@ object ChatNotifications {
      * summary of the app's own: left to Android, the notifications are bundled under one that
      * opens the app and takes all of them away when it is tapped.
      */
+    @Synchronized
     private fun show(context: Context, tag: String, builder: NotificationCompat.Builder) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val swiped = PendingIntent.getBroadcast(
@@ -367,7 +372,18 @@ object ChatNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = builder.setGroup(GROUP).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).setDeleteIntent(swiped).build()
-        manager.notify(tag, 0, notification)
+        // Cancellation is asynchronous. Reusing the same key across channels can make Android
+        // treat the replacement as an update and drop it before processing the cancel.
+        val id = when (notification.channelId) {
+            CHANNEL_REQUESTS, CHANNEL_REPLIES -> {
+                val asks = notification.channelId == CHANNEL_REQUESTS
+                manager.cancel(tag, LEGACY_CHAT_ID)
+                manager.cancel(tag, if (asks) REPLY_ID else REQUEST_ID)
+                if (asks) REQUEST_ID else REPLY_ID
+            }
+            else -> 0
+        }
+        manager.notify(tag, id, notification)
         // The one just shown may not be listed yet: it is counted by hand.
         val others = manager.activeNotifications.filter { it.isOfGroup() && it.tag != tag }
         summarise(context, notification.channelId, listOf(notification.title()) + others.sortedByDescending { it.postTime }.map { it.notification.title() })
@@ -435,6 +451,9 @@ object ChatNotifications {
 
     /** One group for every notification about a chat or a report, on any dashboard. */
     private const val GROUP = "me.zerot2.talaria.NOTIFICATIONS"
+    private const val LEGACY_CHAT_ID = 0
+    private const val REPLY_ID = 1
+    private const val REQUEST_ID = 2
 
     /** Not under a dashboard's prefix: [cancelAll] leaves it, and [tidy] decides. */
     internal const val SUMMARY_TAG = "talaria-notification://summary"

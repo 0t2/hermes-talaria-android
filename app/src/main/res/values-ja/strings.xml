@@ -526,6 +526,9 @@
     <string name="waiting_label">未送信：返信の終了を待っています。</string>
     <string name="waiting_held">未送信：返信を停止しました。</string>
     <string name="action_send_now">今すぐ送信</string>
+    <string name="queue_held_notice">サーバーで待機中：返信を停止しました。</string>
+    <string name="lost_turn_notice">返信の途中で Hermes が再起動しました。その返信を破棄するまで、送信したメッセージは待機します。</string>
+    <string name="lost_turn_discard">破棄</string>
     <string name="action_remove">削除</string>
     <string name="code_plain">コード</string>
     <string name="transcript_copy_message">メッセージ全体をコピー</string>
@@ -802,6 +805,7 @@
     <string name="caps_auth_oauth">ログイン</string>
     <string name="caps_auth_token">トークン</string>
     <string name="caps_catalog">カタログ</string>
+    <string name="caps_catalog_empty">この Hermes には MCP カタログがありません。サーバーはアドレスを指定して追加してください。</string>
     <string name="hub_title">スキルハブ</string>
     <string name="hub_about">追加のスキルを検索してインストールできます。</string>
     <string name="hub_featured">おすすめ</string>

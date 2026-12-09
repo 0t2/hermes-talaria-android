@@ -4,6 +4,7 @@ import me.zerot2.talaria.notify.movedRooms
 import me.zerot2.talaria.notify.lastMemberWords
 import me.zerot2.talaria.groups.text
 import me.zerot2.talaria.groups.texts
+import me.zerot2.talaria.groups.flag
 import me.zerot2.talaria.groups.RoomContext
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -152,8 +153,7 @@ class LiveGroupsTest {
     /**
      * What came after the first version: a room renamed, told what it is for and who answers,
      * a file sent with a message and fetched back, a discussion given more rounds, and the marks
-     * the background check goes by. About a minute; the part about more rounds depends on the
-     * bots talking long enough to reach the limit, and says so when they did not.
+     * the background check goes by. The resumed round can end with more messages or a recorded pass.
      */
     @Test
     fun aRoomIsRenamedDirectedAndSentFiles() = runBlocking {
@@ -204,7 +204,7 @@ class LiveGroupsTest {
             assertEquals("file", file.kind)
             room.send("What is the launch word in the attached file? Answer with that word only.", attachments = listOf(file))
             state = room.await("the lead has answered") { s -> s.idle() && s.events.any { it.kind == "message.member" } }
-            var items = buildRoomItems(state.room, state.events)
+            val items = buildRoomItems(state.room, state.events)
             val mine = items.filterIsInstance<RoomMessage>().first { it.mine }
             assertEquals(listOf(file), mine.attachments)
             val answers = items.filterIsInstance<RoomMessage>().filter { !it.mine }
@@ -224,36 +224,47 @@ class LiveGroupsTest {
             // A discussion that reaches its limit of rounds can be given more.
             room.setContext("Testing Talaria", "", "everyone", null)
             room.await("everyone answers again") { it.context?.routing == "everyone" }
-            room.send("Debate whether tea or coffee is the better drink: alice argues for tea, bob for coffee. Every time it is your turn you must answer the other with one new argument in one sentence. Never pass, never agree, never stop. Do not use tools.")
+            val debate = "Debate whether tea or coffee is better. @alice argues for tea and @bob for coffee. " +
+                "Address the other bot by @name with one new argument in one sentence. Do not use tools."
+            room.send(debate)
             state = room.await("the counting has stopped", seconds = 240) { s ->
-                // After the message that asked for the debate, which reaches the log a moment after it was sent.
-                val asked = s.events.lastOrNull { it.kind == "message.user" && it.payload.text("text").startsWith("Debate") }?.seq ?: Long.MAX_VALUE
-                s.idle() && s.events.any { it.kind == "room.activity" && it.seq > asked && it.payload.text("status") in setOf("bounded", "settled") }
+                val asked = s.events.lastOrNull { it.kind == "message.user" && it.payload.text("text") == debate }
+                s.idle() && asked != null && s.events.any { it.seq > asked.seq && it.kind == "room.activity" &&
+                    it.payload.text("discussion_event_id") == asked.eventId &&
+                    it.payload.text("status") in setOf("bounded", "settled") }
             }
-            items = buildRoomItems(state.room, state.events)
-            val limit = items.filterIsInstance<RoomNotice>().lastOrNull { it.kind == RoomNotice.Kind.LimitReached && it.discussion.isNotEmpty() }
-            val counted = state.events.count { it.kind == "message.member" }
-            println("Rounds spoken: ${state.events.filter { it.kind == "message.member" }.takeLast(8).map { it.actor.id + "#" + it.payload["round_index"] }}")
-            if (limit == null) {
-                println("The bots stopped by themselves (${state.events.last { it.kind == "room.activity" }.payload}); 'more rounds' was not tried.")
-            } else {
-                println("Stopped at the limit after $counted member messages; discussion=${limit.discussion}")
-                room.continueDiscussion(limit.discussion)
-                state = room.await("the continued discussion finished", seconds = 240) { s ->
-                    val continued = s.events.lastOrNull { it.kind == "room.continued" }?.seq ?: Long.MAX_VALUE
-                    s.idle() && s.events.any { it.seq > continued && it.kind == "room.activity" &&
-                        it.payload.text("status") in setOf("bounded", "settled") }
-                }
-                println("After more rounds: ${state.events.count { it.kind == "message.member" }} member messages; last activity ${state.events.last { it.kind == "room.activity" }.payload}")
-                assertTrue("more was said after the discussion was continued", state.events.count { it.kind == "message.member" } > counted)
-                val notices = buildRoomItems(state.room, state.events).filterIsInstance<RoomNotice>()
-                val original = notices.single { it.key == limit.key }
-                assertEquals("the original notice no longer offers more rounds", "", original.discussion)
-                if (state.driver?.maxRounds == 1) {
-                    assertTrue("the next limit offers another round on the same discussion",
-                        notices.any { it.key != limit.key && it.discussion == limit.discussion })
-                }
+            val discussion = state.events.single { it.kind == "message.user" && it.payload.text("text") == debate }.eventId
+            val limit = checkNotNull(buildRoomItems(state.room, state.events).filterIsInstance<RoomNotice>()
+                .lastOrNull { it.kind == RoomNotice.Kind.LimitReached && it.discussion == discussion }) {
+                "The debate did not reach its round limit"
             }
+            val beforeContinue = state.events.last().seq
+            room.continueDiscussion(discussion)
+            state = room.await("the continued discussion finished", seconds = 240) { s ->
+                val continued = s.events.lastOrNull { it.seq > beforeContinue && it.kind == "room.continued" &&
+                    it.payload.text("discussion_event_id") == discussion }
+                s.idle() && continued != null && s.events.any { it.seq > continued.seq && it.kind == "room.activity" &&
+                    it.payload.text("discussion_event_id") == discussion &&
+                    it.payload.text("status") in setOf("bounded", "settled") }
+            }
+            val resumed = state.events.filter { it.seq > beforeContinue && it.payload.text("discussion_event_id") == discussion }
+            val activity = resumed.last { it.kind == "room.activity" }.payload
+            val completed = resumed.filter { it.kind == "turn.settled" }
+            val replies = resumed.count { it.kind == "message.member" }
+            assertTrue("a bot completed a turn after the discussion continued", completed.isNotEmpty())
+            assertFalse("the resumed discussion had no failed member turns",
+                resumed.any { it.kind in setOf("turn.failed", "turn.cancelled", "member.unavailable") })
+            if (replies == 0) {
+                assertEquals("settled", activity.text("status"))
+                assertEquals("silent_round", activity.text("reason_code"))
+                assertTrue("each completed turn recorded a pass", completed.all { it.payload.flag("passed") })
+            }
+            val notices = buildRoomItems(state.room, state.events).filterIsInstance<RoomNotice>()
+            val original = notices.single { it.key == limit.key }
+            assertEquals("the original notice no longer offers more rounds", "", original.discussion)
+            assertEquals("a new limit offers another round on the same discussion", activity.text("status") == "bounded",
+                notices.any { it.key != limit.key && it.discussion == discussion })
+            println("After more rounds: $replies new member messages, ${completed.count { it.payload.flag("passed") }} passes, activity ${activity.text("reason_code")}")
         } finally {
             running.cancelAndJoin()
             try {

@@ -28,10 +28,14 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class LiveEnvironmentVariablesTest {
+    private val qaUrl = System.getenv("TALARIA_LIVE_URL").orEmpty()
+    private val qaContainer = System.getenv("TALARIA_LIVE_CONTAINER").orEmpty()
+
     @Test fun secureEditorChangesOnlyTheDockerQaProfileAndCleansUp() = runBlocking {
-        assumeTrue("Requires the Docker QA lane", System.getenv("TALARIA_LIVE_URL") == QA_URL &&
-            System.getenv("TALARIA_LIVE_CONTAINER") == "talaria-qa")
-        verifyQaContainer()
+        assumeTrue("Requires the Docker QA lane", qaContainer in setOf("talaria-qa", "talaria-qa-0236"))
+        val destination = qaUrl.toHttpUrl()
+        check(destination.host == "127.0.0.1" && destination.scheme == "http")
+        verifyQaContainer(destination.port)
 
         val certificate = HeldCertificate.Builder().addSubjectAlternativeName("127.0.0.1").build()
         val serverTls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
@@ -40,7 +44,7 @@ class LiveEnvironmentVariablesTest {
 
         MockWebServer().use { proxy ->
             proxy.useHttps(serverTls.sslSocketFactory())
-            proxy.dispatcher = QaProxy()
+            proxy.dispatcher = QaProxy(destination)
             proxy.start(InetAddress.getByName("127.0.0.1"), 0)
             val auth = AuthApi(client)
             val session = Session(auth, MemoryStore(), SignInFlow(auth))
@@ -87,19 +91,18 @@ class LiveEnvironmentVariablesTest {
         }
     }
 
-    private fun verifyQaContainer() {
-        val format = "{{.State.Running}}|{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}};{{end}}|" +
+    private fun verifyQaContainer(port: Int) {
+        val format = "{{.State.Running}}|{{index .Config.Labels \"me.zerot2.talaria.test-env\"}}|{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}};{{end}}|" +
             "{{range (index .HostConfig.PortBindings \"9119/tcp\")}}{{.HostIp}}:{{.HostPort}}{{end}}"
-        val process = ProcessBuilder("docker", "inspect", "--type=container", "--format", format, "talaria-qa").start()
+        val process = ProcessBuilder("docker", "inspect", "--type=container", "--format", format, qaContainer).start()
         val configuration = process.inputStream.bufferedReader().use { it.readText().trim() }
-        check(process.waitFor() == 0 && configuration == "true|volume:talaria-qa-data:/opt/data;|127.0.0.1:9139") {
+        check(process.waitFor() == 0 && configuration == "true|1|volume:$qaContainer-data:/opt/data;|127.0.0.1:$port") {
             "Expected a running QA container with an isolated named volume and loopback port"
         }
     }
 
     /** TLS terminates in the test. Only the QA Docker mapping can receive its requests. */
-    private class QaProxy : Dispatcher() {
-        private val destination = QA_URL.toHttpUrl()
+    private class QaProxy(private val destination: okhttp3.HttpUrl) : Dispatcher() {
         private val upstream = newHttpClient()
 
         override fun dispatch(request: RecordedRequest): MockResponse {
@@ -124,7 +127,4 @@ class LiveEnvironmentVariablesTest {
             "/auth/native/token", "/auth/native/refresh", "/api/auth/me", "/auth/logout", "/api/env", "/api/env/reveal")
     }
 
-    companion object {
-        private const val QA_URL = "http://127.0.0.1:9139"
-    }
 }

@@ -1,10 +1,9 @@
-"""Seed a display-only chat via the stock gateway. Run inside talaria-qa."""
-import json
+"""Seed a display-only chat in the QA dashboard container."""
+import uuid
 import os
 from pathlib import Path
 
 import requests
-from websockets.sync.client import connect
 
 base = "http://127.0.0.1:9119"
 http = requests.Session()
@@ -48,22 +47,15 @@ if marker.is_file():
     if untouched(previous):
         print(previous)
         raise SystemExit(0)
-ticket = http.post(base + "/api/auth/ws-ticket", timeout=10)
-ticket.raise_for_status()
-with connect("ws://127.0.0.1:9119/api/ws?ticket=" + ticket.json()["ticket"], open_timeout=10) as ws:
-    ws.send(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "session.create", "params": {
-        "cols": 80, "source": "desktop", "messages": [
-            {"role": "user", "content": PROMPT}, {"role": "assistant", "content": content}]}}))
-    while True:
-        frame = json.loads(ws.recv(timeout=30))
-        if frame.get("id") != 1:
-            continue
-        if "error" in frame:
-            raise RuntimeError("Fixture creation failed with RPC code " + str(frame["error"].get("code")))
-        result = frame["result"]
-        stored = result.get("stored_session_id") or (result.get("info") or {}).get("stored_session_id")
-        if not stored:
-            raise RuntimeError("No stored chat ID in response fields " + str(sorted(result)))
-        marker.write_text(stored)
-        print(stored)
-        break
+# Both Hermes dialects read this store. Seed directly so the rendering test needs no model.
+from hermes_state import SessionDB
+
+stored = "qa_ui_" + uuid.uuid4().hex[:16]
+db = SessionDB()
+db.create_session(stored, "desktop")
+db.set_session_title(stored, "QA rendering fixture " + stored[-8:])
+db.append_message(stored, "user", PROMPT)
+db.append_message(stored, "assistant", content)
+db.close()
+marker.write_text(stored)
+print(stored)

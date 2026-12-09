@@ -526,6 +526,9 @@
     <string name="waiting_label">아직 보내지 않음: 답변이 끝나기를 기다리고 있습니다.</string>
     <string name="waiting_held">보내지 않음: 답변을 중지했습니다.</string>
     <string name="action_send_now">지금 보내기</string>
+    <string name="queue_held_notice">서버에서 대기 중: 답변을 중지했습니다.</string>
+    <string name="lost_turn_notice">답변 도중에 Hermes가 다시 시작되었습니다. 그 답변을 버릴 때까지 보낸 메시지는 대기합니다.</string>
+    <string name="lost_turn_discard">버리기</string>
     <string name="action_remove">제거</string>
     <string name="code_plain">코드</string>
     <string name="transcript_copy_message">전체 메시지 복사</string>
@@ -802,6 +805,7 @@
     <string name="caps_auth_oauth">로그인</string>
     <string name="caps_auth_token">토큰</string>
     <string name="caps_catalog">카탈로그</string>
+    <string name="caps_catalog_empty">이 Hermes에는 MCP 카탈로그가 없습니다. 서버는 주소로 추가하세요.</string>
     <string name="hub_title">스킬 허브</string>
     <string name="hub_about">추가 스킬을 찾아 설치하세요.</string>
     <string name="hub_featured">추천</string>

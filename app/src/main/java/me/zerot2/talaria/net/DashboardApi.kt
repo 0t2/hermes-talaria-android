@@ -56,6 +56,10 @@ class DashboardApi(private val http: OkHttpClient, private val session: Session)
      */
     suspend fun get(route: String, vararg query: Pair<String, String?>): Reply = send("GET", route, query, body = null)
 
+    /** [get] with a smaller body budget for callers that can fall back when the JSON is too large. */
+    internal suspend fun getBounded(route: String, maxBodyBytes: Long, vararg query: Pair<String, String?>): Reply =
+        send("GET", route, query, body = null, maxBodyBytes = maxBodyBytes)
+
     /** [get] for a route that answers with a whole file inside its JSON (up to 16 MiB before encoding). */
     suspend fun getLarge(route: String, vararg query: Pair<String, String?>): Reply =
         send("GET", route, query, body = null, maxBodyBytes = 24L * 1024 * 1024)

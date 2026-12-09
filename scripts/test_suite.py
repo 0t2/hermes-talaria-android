@@ -1,6 +1,5 @@
 """Run each test lane and preserve its results before Gradle replaces them."""
-from contextlib import contextmanager
-from datetime import datetime
+from contextlib import contextmanager, ExitStack
 import hashlib
 import json
 import os
@@ -11,10 +10,33 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import urlencode
 import xml.etree.ElementTree as ET
 
 # Unit tests that skip unless the machine provides their inputs (here TALARIA_VOICE_SAMPLES).
-OPT_IN_SKIPS = {"me.zerot2.talaria.voice.TurnFeaturesTest.theFeaturesAreWhisperFeatureExtractors"}
+OPT_IN_SKIPS = {
+    "me.zerot2.talaria.voice.TurnFeaturesTest.theFeaturesAreWhisperFeatureExtractors": "TALARIA_VOICE_SAMPLES is unset",
+}
+GC_THRASHING = "garbage collector is thrashing"
+
+
+def instrumentation_cases(log):
+    cases = []
+    fields = {}
+    for line in log.splitlines():
+        if line.startswith("INSTRUMENTATION_STATUS: "):
+            field, _, value = line.removeprefix("INSTRUMENTATION_STATUS: ").partition("=")
+            fields[field] = value
+        if line.startswith("INSTRUMENTATION_STATUS_CODE: "):
+            code = int(line.removeprefix("INSTRUMENTATION_STATUS_CODE: "))
+            if "class" in fields and "test" in fields and code <= 0:
+                status = "passed" if code == 0 else "skipped" if code in (-3, -4) else "failure"
+                case = {"class": fields["class"], "name": fields["test"], "status": status}
+                if status == "skipped":
+                    case["reason"] = fields.get("stack", "").partition(": ")[2] or "Ignored by AndroidJUnitRunner"
+                cases.append(case)
+            fields.clear()
+    return cases
 
 
 @contextmanager
@@ -27,35 +49,56 @@ def staged_project(root):
         for name in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties", "gradlew"):
             shutil.copy(root / name, stage / name)
         (stage / "scripts").mkdir()
-        for name in ("test-env.py", "test-device.py", "test-render-fixture.py", "test_suite.py"):
+        for name in ("test-env.py", "test-device.py", "test-render-fixture.py", "test-cross-client-fixture.py", "test-model-proxy.py", "test_suite.py"):
             shutil.copy(root / "scripts" / name, stage / "scripts" / name)
         yield stage
 
 
-def install_debug(root, device):
+def install_debug(root, device, url):
     adb = [str(Path(os.environ["ANDROID_HOME"]) / "platform-tools/adb"), "-s", device]
     package = "me.zerot2.talaria.debug"
-    installed = subprocess.run(adb + ["shell", "pm", "path", package], text=True, capture_output=True)
     with staged_project(root) as stage:
         subprocess.run(["./gradlew", "--console=plain", ":app:assembleDebug"], cwd=stage, check=True)
         subprocess.run(adb + ["install", "-r", str(stage / "app/build/outputs/apk/debug/app-debug.apk")], check=True)
-    if installed.stdout.startswith("package:"):
-        launch = ["-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER",
-                  "-n", package + "/me.zerot2.talaria.MainActivity"]
-    else:
-        launch = ["-a", "android.intent.action.VIEW", "-d", "talaria://connect?url=http%3A%2F%2F127.0.0.1%3A9139", "-p", package]
-    subprocess.run(adb + ["shell", "am", "start", "-W", *launch], check=True)
+    link = "talaria://connect?" + urlencode({"url": url})
+    subprocess.run(adb + ["shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", link, "-p", package], check=True)
 
 
-def run_suite(root, device, login, selected=None, include_live=True, runtime_only=False, legacy_ui=False, legacy_device=None):
+@contextmanager
+def live_gradle(stage, env):
+    registry = stage / "daemon"
+    gradle = ["./gradlew", "--console=plain", f"-Dorg.gradle.daemon.registry.base={registry}"]
+    try:
+        # Two live builds use at most two 2 GiB Gradle heaps, with Kotlin compiled in-process.
+        yield gradle + ["--max-workers=2", "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8",
+                        "-Pkotlin.compiler.execution.strategy=in-process"]
+    finally:
+        pids = [match.group(1) for log in registry.glob("*/daemon-*.out.log")
+                if (match := re.fullmatch(r"daemon-(\d+)\.out\.log", log.name))]
+        subprocess.run(gradle + ["--stop"], cwd=stage, env=env,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        if pids:
+            # --stop acknowledges the request before the daemon's JVM shutdown hook
+            # finishes updating its registry. Keep the staging tree until the writer exits.
+            deadline = time.monotonic() + 30
+            while True:
+                status = subprocess.run(["ps", "-o", "stat=", "-p", ",".join(pids)], capture_output=True, text=True)
+                if not any(state and not state.startswith("Z") for state in status.stdout.split()):
+                    break
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"Gradle daemons {', '.join(pids)} did not exit after --stop")
+                time.sleep(0.1)
+
+
+def run_suite(root, report, device, qa, login, dialect, selected=None, include_live=True, runtime_only=False,
+              legacy_ui=False, legacy_device=None, live_only=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith("TALARIA_LIVE_")}
     env.pop("GLM_API_KEY", None)
     if device:
         env["ANDROID_SERIAL"] = device
-        env["TALARIA_QA_LOGIN_FILE"] = str(root / ".dev/qa-login.json")
-    auth = {key: value for key, value in login.items() if key in ("HERMES_DASHBOARD_BASIC_AUTH_USERNAME", "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD")}
-    live = dict(env, **auth, TALARIA_LIVE_URL="http://127.0.0.1:9139",
-                TALARIA_LIVE_OIDC_URL="http://127.0.0.1:9140", TALARIA_LIVE_CONTAINER="talaria-qa",
+    ui_env = dict(env, **login, TALARIA_QA_URL=qa.url, TALARIA_QA_CONTAINER=qa.server)
+    live = dict(env, **login, TALARIA_LIVE_URL=qa.url,
+                TALARIA_LIVE_OIDC_URL=qa.oidc_url, TALARIA_LIVE_CONTAINER=qa.server,
                 TALARIA_LIVE_NETWORK="1")
     all_live_classes = sorted(p.stem for p in (root / "app/src/test/java/me/zerot2/talaria").glob("Live*Test.kt"))
     # These lanes require dedicated authority hosts or permission to provision isolated replica hosts.
@@ -78,11 +121,11 @@ def run_suite(root, device, login, selected=None, include_live=True, runtime_onl
     env.pop("TALARIA_ROOM_FAILOVER_TEST", None)
     if selected and selected not in classes:
         raise SystemExit("Unknown live class: " + selected)
-    report = root / ".dev/test-results" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    report.mkdir(parents=True)
-    summary = {}
-    print(f"Results: {report}", flush=True)
-    with staged_project(root) as stage:
+    summary = json.loads((report / "summary.json").read_text())
+    summary["dashboard_dialect"] = dialect
+    (report / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    with ExitStack() as resources:
+        stage = resources.enter_context(staged_project(root))
         digest = hashlib.sha256()
         for file in sorted(path for path in stage.rglob("*") if path.is_file()):
             digest.update(file.relative_to(stage).as_posix().encode() + b"\0")
@@ -90,10 +133,17 @@ def run_suite(root, device, login, selected=None, include_live=True, runtime_onl
         (report / "source.sha256").write_text(digest.hexdigest() + "\n")
 
         def lane(name, args, environment, junit=False):
-            print(f"Running {name}", flush=True)
-            with (report / (name + ".log")).open("w") as log:
+            print(f"Hermes {qa.version}: running {name}", flush=True)
+            log_path = report / (name + ".log")
+            with log_path.open("w") as log:
                 proc = subprocess.run(args, cwd=stage, env=environment, stdout=log, stderr=subprocess.STDOUT)
             result = {"exit": proc.returncode}
+            if not live_only and proc.returncode and args[0] == "./gradlew" and GC_THRASHING in log_path.read_text():
+                log_path.rename(report / (name + "-first-attempt.log"))
+                print(f"Retrying {name} after the Gradle daemon stopped", flush=True)
+                with log_path.open("w") as log:
+                    proc = subprocess.run(args, cwd=stage, env=environment, stdout=log, stderr=subprocess.STDOUT)
+                result = {"exit": proc.returncode, "retried": True}
             if junit:
                 cases = []
                 diagnostic = []
@@ -115,11 +165,18 @@ def run_suite(root, device, login, selected=None, include_live=True, runtime_onl
                     cases = [c for c in cases if c["class"] == "me.zerot2.talaria." + name]
                 if diagnostic:
                     (report / (name + "-failures.json")).write_text(json.dumps(diagnostic, indent=2))
+                if name != "unit" and any(output_messages):
+                    # What the class printed: a live test narrates each step, which is what tells a failure apart.
+                    (report / (name + ".out.txt")).write_text("\n".join(output_messages))
+                expected = {} if os.environ.get("TALARIA_VOICE_SAMPLES") else OPT_IN_SKIPS
+                for case in cases:
+                    if case["status"] == "skipped":
+                        case["reason"] = expected.get(case["class"] + "." + case["name"], "Unexpected JUnit skip")
                 (report / (name + ".json")).write_text(json.dumps(cases, indent=2))
                 result.update(cases=len(cases), passed=sum(c["status"] == "passed" for c in cases),
-                              skipped=sum(c["status"] == "skipped" for c in cases))
+                              skipped=sum(c["status"] == "skipped" for c in cases),
+                              failed=sum(c["status"] in ("failure", "error") for c in cases))
                 # A test that needs files this machine was not given skips itself; only that skip is allowed.
-                expected = set() if os.environ.get("TALARIA_VOICE_SAMPLES") else OPT_IN_SKIPS
                 unexpected = [c for c in cases if c["status"] != "passed" and (c["status"] != "skipped" or c["class"] + "." + c["name"] not in expected)]
                 result["ok"] = bool(cases) and not unexpected and proc.returncode == 0
                 markers = {
@@ -132,27 +189,45 @@ def run_suite(root, device, login, selected=None, include_live=True, runtime_onl
                     covered = any(marker in message for message in output_messages)
                     result["scenarios"] = {scenario: covered}
                     result["ok"] = result["ok"] and covered
-            elif name.startswith(("device", "instrumentation")):
-                log_text = (report / (name + ".log")).read_text()
-                pattern = r"^Ran (\d+) tests? in" if name.startswith("device") else r"^(?:OK \((\d+) tests?\)|Tests run: (\d+))"
-                count = re.search(pattern, log_text, re.M)
-                result["cases"] = int(next(group for group in count.groups() if group)) if count else 0
-                # am instrument exits 0 even when a test fails, so only its OK line counts as a pass.
-                passed = r"^OK$" if name.startswith("device") else r"^OK \(\d+ tests?\)"
-                result["ok"] = proc.returncode == 0 and result["cases"] > 0 and re.search(passed, log_text, re.M) is not None
+            elif name.startswith("instrumentation"):
+                log_text = log_path.read_text()
+                cases = instrumentation_cases(log_text)
+                (report / (name + ".json")).write_text(json.dumps(cases, indent=2))
+                result.update(cases=len(cases), passed=sum(c["status"] == "passed" for c in cases),
+                              skipped=sum(c["status"] == "skipped" for c in cases),
+                              failed=sum(c["status"] == "failure" for c in cases))
+                # am instrument can exit 0 even when it failed or the app process crashed.
+                result["ok"] = (proc.returncode == 0 and bool(cases) and result["failed"] == 0
+                                and "INSTRUMENTATION_CODE: -1" in log_text
+                                and "INSTRUMENTATION_RESULT: shortMsg=" not in log_text
+                                and "INSTRUMENTATION_FAILED:" not in log_text)
+            elif name.startswith("device"):
+                log_text = log_path.read_text()
+                count = re.search(r"^Ran (\d+) tests? in", log_text, re.M)
+                failures = re.search(r"^FAILED \(([^)]*)\)", log_text, re.M)
+                failed = sum(int(n) for n in re.findall(r"(?:failures|errors)=(\d+)", failures.group(1))) if failures else 0
+                skips = re.findall(r"^(\w+) .* \.\.\. skipped '(.+)'$", log_text, re.M)
+                if skips:
+                    (report / (name + "-skipped.json")).write_text(json.dumps(dict(skips), indent=2))
+                result["cases"] = int(count.group(1)) if count else 0
+                result.update(failed=failed, skipped=len(skips), passed=max(0, result["cases"] - failed - len(skips)))
+                result["ok"] = (proc.returncode == 0 and result["cases"] > 0
+                                and re.search(r"^OK(?: \(skipped=\d+\))?$", log_text, re.M) is not None)
             else:
                 result["ok"] = proc.returncode == 0
             summary[name] = result
             (report / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-            print(name, result, flush=True)
+            print(f"Hermes {qa.version}: {name} {result}", flush=True)
         gradle = ["./gradlew", "--console=plain"]
+        if live_only:
+            gradle = resources.enter_context(live_gradle(stage, env))
         if device and not selected:
             if not runtime_only:
                 lane("unit", gradle + [":app:testDebugUnitTest", "--rerun"], env, junit=True)
-            tasks = [":app:assembleDebug", ":app:assembleDebugAndroidTest"]
+            lane("build-runtime", gradle + [":app:assembleDebug", ":app:assembleDebugAndroidTest"], env)
             if not runtime_only:
-                tasks += [":app:lintDebug", ":app:assembleRelease"]
-            lane("build-runtime" if runtime_only else "build-lint", gradle + ["--continue", *tasks], env)
+                lane("lint", gradle + [":app:lintDebug"], env)
+                lane("build-release", gradle + [":app:assembleRelease"], env)
             lint = stage / "app/build/reports/lint-results-debug.xml"
             if lint.is_file():
                 shutil.copy(lint, report / lint.name)
@@ -169,15 +244,16 @@ def run_suite(root, device, login, selected=None, include_live=True, runtime_onl
                 lane("install-app" + suffix, adb + ["install", "-r", str(apk)], env)
                 lane("install-tests" + suffix, adb + ["install", "-r", str(test_apk)], env)
                 if summary["install-app" + suffix]["ok"] and summary["install-tests" + suffix]["ok"]:
-                    lane("instrumentation" + suffix, adb + ["shell", "am", "instrument", "-w",
+                    lane("instrumentation" + suffix, adb + ["shell", "am", "instrument", "-w", "-r",
                          "me.zerot2.talaria.debug.test/androidx.test.runner.AndroidJUnitRunner"], env)
                 if not runtime_only or source_fallback:
                     ui = [sys.executable, str(stage / "scripts/test-device.py"), serial, str(apk)]
                     if source_fallback:
                         ui.extend(["DeviceTests.test_seeded_transcript_displays_code_and_diagram",
+                                   "DeviceTests.test_large_attachment_uses_the_chat_list_summary",
                                    "DeviceTests.test_cancel_picture_and_file_pickers_returns_to_chat",
                                    "DeviceTests.test_camera_photo_returns_to_the_chat"])
-                    lane("device" + suffix, ui, env)
+                    lane("device" + suffix, ui, ui_env)
         recent = []
         live_classes = [selected] if selected else classes
         for cls in live_classes if include_live else []:
@@ -187,4 +263,4 @@ def run_suite(root, device, login, selected=None, include_live=True, runtime_onl
             recent.append(time.monotonic())
             lane(cls, gradle + [":app:testDebugUnitTest", "--tests", "me.zerot2.talaria." + cls, "--rerun"], live, junit=True)
     (report / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    return 0 if all(r["ok"] for r in summary.values()) else 1
+    return 0 if all(r["ok"] for r in summary.values() if isinstance(r, dict)) else 1

@@ -536,6 +536,9 @@
     <string name="waiting_label">Not sent yet: waiting for the reply to end.</string>
     <string name="waiting_held">Not sent: you stopped the reply.</string>
     <string name="action_send_now">Send now</string>
+    <string name="queue_held_notice">Waiting on the server: you stopped the reply.</string>
+    <string name="lost_turn_notice">Hermes restarted in the middle of a reply. What you send waits until that reply is discarded.</string>
+    <string name="lost_turn_discard">Discard</string>
     <string name="action_remove">Remove</string>
     <string name="code_plain">Code</string>
     <string name="transcript_copy_message">Copy the whole message</string>
@@ -816,6 +819,7 @@
     <string name="caps_auth_oauth">Sign in</string>
     <string name="caps_auth_token">Token</string>
     <string name="caps_catalog">Catalog</string>
+    <string name="caps_catalog_empty">This Hermes has no MCP catalog. Add a server by its address instead.</string>
     <string name="hub_title">Skills hub</string>
     <string name="hub_about">Find and install more skills.</string>
     <string name="hub_featured">Featured</string>

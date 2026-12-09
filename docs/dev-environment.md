@@ -1,13 +1,29 @@
 # Local test Hermes (Docker)
 
-For a fresh checkout, use the [automated Android and Docker setup](test-environment.md). The commands below describe the original development fixture on port 9119.
+Talaria supports Hermes 0.23.6 and 1.0.0. Use the automated QA fixture to try either release with its own data volume.
+
+```sh
+python3 -B scripts/test-env.py up --hermes 1.0.0
+python3 -B scripts/test-env.py stop --hermes 1.0.0
+python3 -B scripts/test-env.py up --hermes 0.23.6
+python3 -B scripts/test-env.py stop --hermes 0.23.6
+```
+
+Hermes 0.23.6 serves legacy chat from its standalone dashboard. Hermes 1.0.0 uses the gateway for chat by default. Talaria reads the dialect and capabilities from the socket. See the [automated Android and Docker setup](test-environment.md) for ports and test commands.
+
+Run the JVM live suite on both releases at once with `python3 -B scripts/test-env.py live --hermes both`.
+Add `--live-class LiveDashboardTest` to run just that class on both releases. Each version has its own QA containers, ports, build, and result directory. The runner stops both QA sets when they finish. Use `--hermes both` with `local`, `runtime`, or `test` to run one release at a time on the dedicated test emulator setup.
+
+On the same host, all 15 classes passed on each release in 11m 51.94s with `live --hermes both`. The standalone runs took 10m 27.70s on 0.23.6 and 11m 38.60s on 1.0.0, totaling 22m 6.30s. These timings include starting and stopping the QA containers.
+
+The commands below describe the separate development fixture on port 9119.
 
 A throwaway Hermes Agent with the dashboard on, for developing the Android app against.
 It is separate from any real `~/.hermes`: its data lives in `.dev/hermes-data/` (gitignored).
 
 | | |
 |---|---|
-| Container | `hermes-android-dev` (image `nousresearch/hermes-agent:latest`, v0.23.5 when created) |
+| Container | `hermes-android-dev` (image `nousresearch/hermes-agent`) |
 | Dashboard from the Mac | `http://127.0.0.1:9119` (bound to loopback only) |
 | Dashboard from the Android emulator | `http://10.0.2.2:9119` |
 | Sign-in | username and password are in `.dev/test-login.env` (`HERMES_DASHBOARD_BASIC_AUTH_USERNAME`, `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD`); see below |
@@ -82,7 +98,7 @@ set -a; . .dev/test-login.env; set +a; TALARIA_LIVE_URL=http://127.0.0.1:9119 ./
   skill's key.
 - `LiveRestartTest`: restarts this container in the middle of a reply, once in an orderly way and once
   by killing it, and checks that the app reconnects and the chat goes on. It needs the container's name:
-  add `TALARIA_LIVE_CONTAINER=hermes-android-dev`. About a minute.
+  add `TALARIA_LIVE_CONTAINER=hermes-android-dev`. After a crash, Hermes 1.0.0 may take several minutes to release its turn lease. The test gives that step seven minutes.
 
 - `LiveBotsTest`: the bot roster, finding or creating a bot's own chat (the same one every time), and a
   conversation in it under the bot's profile. It uses the profile `alice`, or the one named by
@@ -93,7 +109,8 @@ set -a; . .dev/test-login.env; set +a; TALARIA_LIVE_URL=http://127.0.0.1:9119 ./
   both answer, an approval denied, a turn stopped, disband. About a minute; the room is disbanded at the
   end even when the test fails. A second test renames a room, sets its purpose and lead, sends a file a
   member reads and fetches it back, and checks the marks the background check goes by; it also tries to
-  give a discussion more rounds, and says so when the bots stopped before the limit (they usually do).
+  continue a discussion after it reaches the round limit. The test checks the resumed turn and the limit notice.
+  Hermes can record a successful turn that passes without posting a message.
 
   A stuck turn, to try Retry and Discard by hand: send a member something long, then
   `docker kill hermes-android-dev; docker start hermes-android-dev`. The room is blocked a few seconds

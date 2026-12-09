@@ -54,7 +54,8 @@ class LiveCapabilitiesTest {
             assertTrue(caps.skillContent(skills.first().name).isNotBlank())
             assertTrue(caps.toolsets().isNotEmpty())
             caps.mcpServers()
-            assertTrue(caps.mcpCatalog().isNotEmpty())
+            // Hermes 1.0 took the built-in MCP catalog out: the route stays and answers with no entries.
+            println("MCP catalog entries: ${caps.mcpCatalog().size}")
             assertTrue(caps.plugins().isNotEmpty())
             val env = providers.env()
             assertTrue(keyProviders(env).isNotEmpty())

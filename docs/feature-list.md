@@ -2,6 +2,8 @@
 
 The full list, for people who want the detail. The [README](../README.md) has the short version.
 
+Talaria supports Hermes 0.23.6 and 1.0.0. The server announces which chat protocol and features it offers on each connection. See the [test environment](test-environment.md) to run either version.
+
 - **Sign-in** with a dashboard username and password, or in a browser when the dashboard signs in
   through the Dashboard’s configured OIDC identity provider. The session is saved encrypted and renews itself.
 - **Several dashboards**: each saved one has its own row (the card at the top of Settings → Dashboards, or the menu
@@ -30,13 +32,19 @@ The full list, for people who want the detail. The [README](../README.md) has th
   follow it instead (redirect). Pictures and files can only wait. A message that waits is kept in the app
   until the reply ends, and can be changed or removed until then; stopping the reply holds it back until
   it is sent by hand. Leaving the chat hands what waits to Hermes's own queue, where it can no longer be
-  changed and a Stop discards it. What waits in the app is lost if Android ends the app.
+  changed. Stop discards it on a dashboard that runs the chats itself. On a gateway with queue holding
+  (Hermes 1.0 by default), a line above the message box says what waits, and **Send now** or the next
+  message lets it run. An older gateway can continue with the next queued message after Stop. What
+  waits in the app is lost if Android ends the app.
+- **A reply lost to a restart**: when Hermes is killed in the middle of a reply, a gateway that runs the
+  chats cannot say how that turn ended and starts nothing more in the chat. The app says so above the
+  message box, and **Discard** gives the lost reply up so that what was sent since is answered.
 - **Slash commands**: typing `/` lists the commands and skills of this Hermes; what a command prints is
   shown below the conversation, marked as not part of it. `/stop`, `/model`, `/compress`, `/queue` and
   `/steer` use the app's own controls.
 - **Usage and compression** shows how much of the context window is in use. Open Usage from the chat's
-  More menu or from the meter on wider screens to see tokens, requests, speed and cost. Cost comes from
-  the chat's stored record. “Compress now” has Hermes summarise older messages while keeping them readable.
+  More menu or from the meter on wider screens to see tokens, requests, speed and cost. Where the
+  gateway runs the chat, the sheet reads the usage reported with replies. Cost comes from the chat's stored record. “Compress now” has Hermes summarise older messages while keeping them readable.
 - **The agent's task list**, when it keeps one, above the message field.
 - **Replies drawn in full**: code blocks with the language, a Copy button and colours (17 languages;
   others get general colouring); task lists with checkboxes; `<details>` as a fold; `<mark>`, `<kbd>`,
@@ -89,7 +97,7 @@ The full list, for people who want the detail. The [README](../README.md) has th
     with what a member said last.
 - **Models and profiles**: switch a chat's model and thinking level, set a profile's default model,
   switch between Hermes profiles.
-- **Scheduled tasks**: list, create, edit, pause, run now, delete, past runs. The bell at the top opens
+- **Scheduled tasks**: list, create, edit, pause, run now, delete, past runs. **Run now** follows the task until it finishes. The bell at the top opens
   the report inbox, with the number of unread reports; the same number is on the Scheduled tasks row
   in Settings.
 - **Boards**: the Kanban plugin's boards as columns with draggable cards; assigning tasks to bots, subtasks and dependencies, files, comments, worker logs and the AI helpers on each task's page.
@@ -174,7 +182,7 @@ The full list, for people who want the detail. The [README](../README.md) has th
 - **Capabilities** (Settings → Capabilities), for one profile: skills (read a SKILL.md, switch on or off),
   toolsets, MCP servers (add by address or command, test, sign in, switch, remove, install from the
   catalog), plugins (switched only for the profile the dashboard itself runs as), and the apps connected
-  through Nous Portal (read-only). The **skills hub**: browse, search, look at a skill and the host's
+  through Nous Portal (read-only). The catalog sheet says when Hermes has no catalog. The **skills hub**: browse, search, look at a skill and the host's
   security scan of it, and install only what the scan allows outright; uninstall.
 - **Providers** (Account → Providers), for one profile: which providers work now and their quota when the
   server reports one; an API key per provider (add, replace, remove); device-code sign-in for supported

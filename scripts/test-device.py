@@ -10,11 +10,16 @@ import subprocess
 import sys
 import time
 import unittest
+from urllib.parse import urlencode
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 SERIAL, APK = sys.argv[1:3]
 PACKAGE = "me.zerot2.talaria.debug"
+QA_URL = os.environ["TALARIA_QA_URL"]
+QA_CONTAINER = os.environ["TALARIA_QA_CONTAINER"]
+USERNAME = "HERMES_DASHBOARD_BASIC_AUTH_USERNAME"
+PASSWORD = "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"
 MAIN = PACKAGE + "/me.zerot2.talaria.MainActivity"
 TEXT = {s.get("name"): (s.text or "").replace("\\'", "'")
         for filename in ("strings.xml", "environment_settings.xml")
@@ -85,9 +90,12 @@ def launch(*args):
 class DeviceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.api = int(shell("getprop", "ro.build.version.sdk"))
-        if f"Talaria_Test_API_{cls.api}" not in adb("emu", "avd", "name").splitlines() or cls.api not in (28, 36):
+        expected = {"emulator-5554": "Talaria_Test_API_36", "emulator-5556": "Talaria_Test_API_28"}.get(SERIAL)
+        if not expected or expected not in adb("emu", "avd", "name").splitlines():
             raise RuntimeError("The UI suite requires the dedicated test AVD")
+        if QA_CONTAINER not in ("talaria-qa", "talaria-qa-0236"):
+            raise RuntimeError("The UI suite requires a dedicated QA dashboard")
+        cls.api = int(shell("getprop", "ro.build.version.sdk"))
         adb("install", "-r", APK)
         shell("pm", "clear", PACKAGE)
         if cls.api >= 33:
@@ -96,26 +104,32 @@ class DeviceTests(unittest.TestCase):
         shell("wm", "density", "320")
         shell("input", "keyevent", "KEYCODE_WAKEUP")
         shell("wm", "dismiss-keyguard")
-        login_path = Path(os.environ.get("TALARIA_QA_LOGIN_FILE", ROOT / ".dev/qa-login.json"))
-        login = json.loads(login_path.read_text())
-        launch("-a", "android.intent.action.VIEW", "-d",
-               "talaria://connect?url=http%3A%2F%2F127.0.0.1%3A9139&username=talaria", "-p", PACKAGE)
-        node("http://127.0.0.1:9139")
+        login = {key: os.environ[key] for key in (USERNAME, PASSWORD)}
+        link = "talaria://connect?" + urlencode({"url": QA_URL, "username": login[USERNAME]})
+        launch("-a", "android.intent.action.VIEW", "-d", link, "-p", PACKAGE)
+        node(QA_URL)
         tap(scroll_to(TEXT["connect_continue"]))
         node(TEXT["field_password"])
         fields = [n for n in tree() if n.get("class") == "android.widget.EditText"]
-        if len(fields) != 3 or fields[1].get("text") != login["HERMES_DASHBOARD_BASIC_AUTH_USERNAME"]:
+        if len(fields) != 3 or fields[1].get("text") != login[USERNAME]:
             raise AssertionError("The connect link should prefill the endpoint and QA username")
         tap(fields[-1])
         # The fixture generates a hexadecimal password. Feed it over stdin so it never appears in argv or test logs.
-        password = login["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"]
+        password = login[PASSWORD]
         if not re.fullmatch(r"[0-9a-f]{32}", password):
             raise ValueError("Unexpected QA credential format")
         adb("shell", input="input text " + password + "\ninput keyevent 66\n")
         node(TEXT["action_more"], 35)
+        # Sign-in publishes the dashboard before the encrypted file is replaced. The first test
+        # force-stops the app, so wait for that atomic replacement without reading the file.
+        deadline = time.monotonic() + 25
+        while shell("run-as", PACKAGE, "sh", "-c", "if test -s no_backup/dashboards.bin; then echo saved; fi") != "saved":
+            if time.monotonic() >= deadline:
+                raise AssertionError("The QA dashboard was not saved after sign-in")
+            time.sleep(0.2)
 
         with (ROOT / "scripts/test-render-fixture.py").open() as fixture:
-            chat = subprocess.run(["docker", "exec", "-i", "-u", "hermes", "talaria-qa",
+            chat = subprocess.run(["docker", "exec", "-i", "-u", "hermes", QA_CONTAINER,
                                    "/opt/hermes/.venv/bin/python", "-"],
                                   stdin=fixture, check=True, text=True, capture_output=True).stdout.strip()
         cls.fixture_chat = chat
@@ -124,6 +138,13 @@ class DeviceTests(unittest.TestCase):
 
     def open_fixture(self):
         launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + self.fixture_chat, "-p", PACKAGE)
+
+    def cross_client(self, mode, *args):
+        with (ROOT / "scripts/test-cross-client-fixture.py").open() as fixture:
+            result = subprocess.run(["docker", "exec", "-i", "-u", "hermes", QA_CONTAINER,
+                                     "/opt/hermes/.venv/bin/python", "-", mode, *args],
+                                    stdin=fixture, check=True, text=True, capture_output=True, timeout=150)
+        return result.stdout.strip()
 
     def setUp(self):
         self.restart_at_home()
@@ -226,6 +247,11 @@ class DeviceTests(unittest.TestCase):
         click("action_cancel")
         click("model_title_default")
         node("Drag handle")
+        node(TEXT["model_favorite"], timeout=35)
+        tap(node(TEXT["reasoning_title"] + " · ", text_contains=True))
+        node(TEXT["reasoning_low"])
+        shell("input", "keyevent", "KEYCODE_BACK")
+        node(TEXT["model_picker_search"])
         shell("input", "keyevent", "KEYCODE_BACK")
         click("bot_change_avatar")
         deadline = time.monotonic() + 18
@@ -333,6 +359,44 @@ class DeviceTests(unittest.TestCase):
             node(TEXT["web_diagram"])
             node(TEXT["web_copy_source"])
         node("kotlin")
+
+    def test_open_chat_receives_another_clients_message(self):
+        chat = self.cross_client("create")
+        self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")
+        launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+        node("Initial message", timeout=35)
+        marker = "Sent from another client " + secrets.token_hex(5)
+        # The Android screen stays open while the other native client submits the prompt.
+        with (ROOT / "scripts/test-cross-client-fixture.py").open() as fixture:
+            sent = subprocess.Popen(["docker", "exec", "-i", "-u", "hermes", QA_CONTAINER,
+                                     "/opt/hermes/.venv/bin/python", "-", "send", chat, marker],
+                                    stdin=fixture, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            try:
+                node(marker, timeout=90)
+            finally:
+                output, _ = sent.communicate(timeout=150)
+            self.assertEqual(0, sent.returncode, "The second client could not submit the prompt")
+            self.assertEqual("submitted", output.strip())
+
+    def test_large_attachment_uses_the_chat_list_summary(self):
+        chat = self.cross_client("create", "large")
+        self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")
+        prompt = "Read the attached notes " + chat[-8:]
+        title = "QA cross-client " + chat[-8:]
+        self.restart_at_home()
+        try:
+            node(title, timeout=8)
+        except AssertionError:
+            # The SQLite fixture bypasses the gateway's change events. Refresh a list that still
+            # shows its previous rows after the restart.
+            width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1])
+            shell("input", "swipe", width // 2, height // 4, width // 2, height * 3 // 5, 500)
+            node(title, timeout=35)
+        node(prompt, timeout=35, text_contains=True)
+        if self.api >= 36:
+            launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+            node(prompt, timeout=45)
+            node("notes.txt", timeout=45, text_contains=True)
 
     def test_secondary_chat_window_restores_its_task_after_process_death(self):
         old_size = re.search(r"Override size: (\d+x\d+)", shell("wm", "size"))

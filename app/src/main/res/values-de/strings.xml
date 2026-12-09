@@ -528,6 +528,9 @@
     <string name="waiting_label">Noch nicht gesendet: Wartet auf das Ende der Antwort.</string>
     <string name="waiting_held">Nicht gesendet: Sie haben die Antwort gestoppt.</string>
     <string name="action_send_now">Jetzt senden</string>
+    <string name="queue_held_notice">Wartet auf dem Server: Sie haben die Antwort gestoppt.</string>
+    <string name="lost_turn_notice">Hermes wurde mitten in einer Antwort neu gestartet. Neue Nachrichten warten, bis diese Antwort verworfen wird.</string>
+    <string name="lost_turn_discard">Verwerfen</string>
     <string name="action_remove">Entfernen</string>
     <string name="code_plain">Code</string>
     <string name="transcript_copy_message">Gesamte Nachricht kopieren</string>
@@ -808,6 +811,7 @@
     <string name="caps_auth_oauth">Anmelden</string>
     <string name="caps_auth_token">Token</string>
     <string name="caps_catalog">Katalog</string>
+    <string name="caps_catalog_empty">Dieses Hermes hat keinen MCP-Katalog. Fügen Sie stattdessen einen Server über seine Adresse hinzu.</string>
     <string name="hub_title">Skill-Zentrale</string>
     <string name="hub_about">Weitere Skills suchen und installieren.</string>
     <string name="hub_featured">Empfohlen</string>

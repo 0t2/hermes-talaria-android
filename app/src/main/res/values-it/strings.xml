@@ -534,6 +534,9 @@
     <string name="waiting_label">Invio in attesa del termine della risposta.</string>
     <string name="waiting_held">Messaggio non inviato: hai interrotto la risposta.</string>
     <string name="action_send_now">Invia ora</string>
+    <string name="queue_held_notice">In attesa sul server: hai interrotto la risposta.</string>
+    <string name="lost_turn_notice">Hermes si è riavviato nel mezzo di una risposta. Ciò che invii attende finché quella risposta non viene scartata.</string>
+    <string name="lost_turn_discard">Scarta</string>
     <string name="action_remove">Rimuovi</string>
     <string name="code_plain">Codice</string>
     <string name="transcript_copy_message">Copia l’intero messaggio</string>
@@ -818,6 +821,7 @@
     <string name="caps_auth_oauth">Accedi</string>
     <string name="caps_auth_token">Token</string>
     <string name="caps_catalog">Catalogo</string>
+    <string name="caps_catalog_empty">Questo Hermes non ha un catalogo MCP. Aggiungi invece un server tramite il suo indirizzo.</string>
     <string name="hub_title">Raccolta di competenze</string>
     <string name="hub_about">Trova e installa altre competenze.</string>
     <string name="hub_featured">In evidenza</string>

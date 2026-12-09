@@ -300,7 +300,8 @@ class CapabilitiesApi(private val api: DashboardApi, val profile: String?) {
     suspend fun mcpServers(): List<McpServer> = api.get("/api/mcp/servers", whose).read<McpServers>().servers
 
     /** Connects to the server for real and says what it offers. Can take two minutes. */
-    suspend fun testMcpServer(name: String): McpTest = api.postSlow("/api/mcp/servers/${pathSegment(name)}/test", body {}, whose).read()
+    suspend fun testMcpServer(name: String): McpTest =
+        api.postSlow("/api/mcp/servers/${pathSegment(name)}/test", body {}, whose, "refresh" to "true").read()
 
     suspend fun setMcpServerEnabled(name: String, enabled: Boolean) {
         api.put("/api/mcp/servers/${pathSegment(name)}/enabled", body { put("enabled", enabled) }, whose).ok()

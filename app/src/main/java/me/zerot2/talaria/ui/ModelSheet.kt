@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import me.zerot2.talaria.R
+import me.zerot2.talaria.chat.ModelCapability
 import me.zerot2.talaria.chat.ModelOptions
 import me.zerot2.talaria.chat.REPLY_SPEEDS
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -79,6 +80,12 @@ class PendingModelPick(val provider: String, val model: String, val message: Str
 
 /** Thinking levels the server understands, weakest first. `none` turns thinking off. */
 val REASONING_LEVELS = listOf("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+
+internal fun reasoningChoices(capability: ModelCapability?, current: String): List<String> {
+    val offered = capability?.reasoningEfforts.orEmpty().ifEmpty { REASONING_LEVELS }
+    val choices = offered.filter { it != "none" || capability?.canDisableReasoning != false }
+    return if (current.isNotEmpty() && current !in choices) choices + current else choices
+}
 
 @Composable
 fun reasoningLabel(level: String): String = stringResource(
@@ -153,7 +160,7 @@ fun ModelSheet(
                 CircularProgressIndicator()
             }
             else -> {
-                val current = ModelChoice(state.provider, state.model)
+                val current = ModelChoice(options.pickerProvider(state.provider, state.model), state.model)
                 val providerNames = options.providers.associate { it.slug to it.name.ifBlank { it.slug } }
                 val capability = options.providers.firstOrNull { it.slug == current.provider }?.capabilities?.get(current.model)
                 val listState = rememberLazyListState()
@@ -210,7 +217,8 @@ fun ModelSheet(
                 if (showReasoning || showSpeed) {
                     FlowRow(Modifier.padding(horizontal = Spacing.medium)) {
                         if (showReasoning) {
-                            ReasoningPicker(reasoning.orEmpty(), state.busy, capability?.canDisableReasoning != false, onReasoning)
+                            val level = reasoning.orEmpty()
+                            ReasoningPicker(level, state.busy, reasoningChoices(capability, level), onReasoning)
                         }
                         if (showSpeed) {
                             SpeedPicker(speed.orEmpty(), state.busy, capability?.ultrafast == true, onSpeed)
@@ -245,7 +253,7 @@ fun ModelSheet(
                         if (open) {
                             items(group.models.distinctBy { it.provider to it.model }, key = { "${group.key}:${it.provider}:${it.model}" }) { choice ->
                                 val subtitle = if (group.showProvider) providerNames[choice.provider].orEmpty() else ""
-                                ModelChoiceRow(choice, state, store, subtitle) { apply(choice.provider, choice.model) }
+                                ModelChoiceRow(choice, selected = choice == current, busy = state.busy, store = store, subtitle = subtitle) { apply(choice.provider, choice.model) }
                             }
                         }
                     }
@@ -297,7 +305,7 @@ private fun ModelGroupHeader(label: String, expanded: Boolean, canToggle: Boolea
 }
 
 @Composable
-private fun ReasoningPicker(level: String, busy: Boolean, canTurnOff: Boolean, onPick: (String) -> Unit) {
+private fun ReasoningPicker(level: String, busy: Boolean, choices: List<String>, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         TextButton(enabled = !busy, onClick = { open = true }) {
@@ -305,8 +313,7 @@ private fun ReasoningPicker(level: String, busy: Boolean, canTurnOff: Boolean, o
             Icon(painterResource(R.drawable.ic_expand), null)
         }
         DropdownMenu(open, { open = false }) {
-            for (choice in REASONING_LEVELS) {
-                if (choice == "none" && !canTurnOff) continue
+            for (choice in choices) {
                 DropdownMenuItem(
                     text = { Text(reasoningLabel(choice)) },
                     leadingIcon = { RadioButton(selected = choice == level, onClick = null) },
@@ -347,19 +354,19 @@ private fun SpeedPicker(speed: String, busy: Boolean, offersUltrafast: Boolean, 
 @Composable
 private fun ModelChoiceRow(
     choice: ModelChoice,
-    state: ModelPickerState,
+    selected: Boolean,
+    busy: Boolean,
     store: ModelChoiceStore,
     subtitle: String = "",
     onPick: () -> Unit,
 ) {
-    val selected = choice.provider == state.provider && choice.model == state.model
     val hidden = choice in store.choices.hidden
     val starred = choice in store.choices.favorites
     val starAction = stringResource(if (starred) R.string.model_unfavorite else R.string.model_favorite)
     var menu by remember { mutableStateOf(false) }
     AppListItem(
         modifier = Modifier
-            .then(if (!state.busy && !selected && !hidden) Modifier.clickable(onClick = onPick) else Modifier)
+            .then(if (!busy && !selected && !hidden) Modifier.clickable(onClick = onPick) else Modifier)
             .padding(horizontal = Spacing.small),
         headlineContent = { Text(choice.model) },
         supportingContent = subtitle.takeIf(String::isNotBlank)?.let { { Text(it) } },

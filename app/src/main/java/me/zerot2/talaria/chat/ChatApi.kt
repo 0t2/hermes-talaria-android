@@ -177,7 +177,8 @@ class ChatApi(private val api: DashboardApi, private val profile: () -> String? 
      * @throws HermesException
      */
     suspend fun messages(sessionId: String, offset: Int): MessagePage {
-        val reply = api.get(
+        // A stored user row may include the text of an attached file, even with inline images off.
+        val reply = api.getLarge(
             "/api/sessions/${pathSegment(sessionId)}/messages",
             "limit" to MESSAGE_PAGE_SIZE.toString(),
             "offset" to offset.toString(),
@@ -213,7 +214,9 @@ class ChatApi(private val api: DashboardApi, private val profile: () -> String? 
 
     /** Read a small history tail for one visible list row, omitting inline media. */
     internal suspend fun latestPreview(sessionId: String): VisibleChatPreview? {
-        val reply = api.get("/api/sessions/${pathSegment(sessionId)}/messages",
+        // Several rows can load at once, and even one stored message can contain megabytes of
+        // attached text. Keep those reads small so the list can use the server's summary instead.
+        val reply = api.getBounded("/api/sessions/${pathSegment(sessionId)}/messages", 256L * 1024,
             "limit" to "12", "order" to "latest", "inline_images" to "false", "profile" to profile())
         if (reply.status != 200) throw reply.failure()
         return withContext(Dispatchers.Default) {

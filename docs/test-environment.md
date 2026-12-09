@@ -3,15 +3,15 @@
 在專案根目錄執行下列指令，即可建立獨立的 Android 16 與 Android 9 模擬器、Hermes dashboard、OIDC dashboard 和測試身分提供者，從原始碼建置 APK，並執行完整測試。首次執行會下載 SDK、Gradle 相依套件和 Docker 映像。
 
 ```sh
-python3 -B scripts/test-env.py test
+python3 -B scripts/test-env.py test --hermes both
 ```
 
 ## 第一次執行
 
 1. 安裝 Python 3.9 以上、Docker CLI 及可用的 Docker 引擎、JDK 與 Android SDK Command-line Tools。專案原本使用 JDK 21，本次也以 Android Studio 內附的 JBR 25 驗證。Colima 使用者可先選好 `colima` Docker context，引擎關閉時腳本會嘗試啟動。
 2. 設定 `JAVA_HOME` 與 `ANDROID_HOME`，讓 SDK 的 `platform-tools` 位於 `PATH`。下方為 macOS 預設路徑範例，SDK 裝在外接磁碟時請使用實際位置。首次安裝 SDK 時由開發者閱讀並接受 Android 授權。
-3. 提供 z.ai 的 `GLM_API_KEY`。腳本依序讀取已匯出的同名環境變數、忽略追蹤的 `.dev/hermes.env`，或在互動式終端隱藏輸入。測試 dashboard 的帳號密碼由腳本產生並保存在 `.dev/qa-login.json`。請將整個 `.dev/` 留在本機。
-4. 預留兩個 dashboard 埠和一個 OIDC 埠。Docker 映像固定為 `nousresearch/hermes-agent:v0.23.5`。測試會實際使用 z.ai token，也會在拋棄式容器安裝再移除技能，以及重啟該容器。
+3. 提供 z.ai 的 `GLM_API_KEY`。首次建立各版 QA dashboard 時，腳本讀取同名環境變數或在互動式終端隱藏輸入。測試 dashboard 的登入資料由腳本產生，後續執行沿用容器的設定。請將整個 `.dev/` 留在本機。
+4. 每個版本使用兩個 dashboard 埠和一個 OIDC 埠。Docker 映像依 `--hermes` 固定為 `nousresearch/hermes-agent:v1.0.0` 或 `nousresearch/hermes-agent:v0.23.6`。測試會實際使用 z.ai token，也會在拋棄式容器安裝再移除技能，以及重啟該容器。
 
 ```sh
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
@@ -25,33 +25,63 @@ python3 -B scripts/test-env.py up
 
 | 元件 | 位置與用途 |
 | --- | --- |
-| `talaria-qa` | 主機 `http://127.0.0.1:9139`，專用模擬器也可用同一網址。使用 `zai / glm-5.3-flash`、low reasoning、手動核准、群組每次限一輪，建立 `work`、`alice`、`bob` 與秘密輸入測試技能。 |
-| `talaria-qa-oidc`、`talaria-qa-idp` | 本機 9140 與 9330。瀏覽器登入測試使用本地模擬身分提供者。三個對外映射埠均綁定 loopback。 |
+| Hermes 1.0.0（預設） | `talaria-qa`、`talaria-qa-oidc`、`talaria-qa-idp`，分別使用 9139、9140、9330。沿用既有資料卷。 |
+| Hermes 0.23.6 | `talaria-qa-0236`、`talaria-qa-oidc-0236`、`talaria-qa-idp-0236`，分別使用 9239、9240、9430。使用獨立資料卷。 |
 | `Talaria_Test_API_36`、`Talaria_Test_API_28` | 專用 AVD。完整測試在 API 36 跑主要介面，在 API 28 額外驗證舊 WebView、拍照及系統選擇器。介面測試會清除對應模擬器內 Talaria debug 的資料、進行登入、切換語系與視窗尺寸。API 36 的 App 鎖案例會設定一次性系統 PIN，結束時移除並還原原先的鎖定畫面設定。 |
 | 開發用 `hermes-android-dev` | 日常開發的 dashboard 仍使用 9119。測試套件的資料卷、埠與容器名稱各自獨立。 |
 
+兩組映射皆綁定本機 loopback，模擬器透過 ADB reverse 使用相同連接埠。兩版皆使用 `zai / glm-5.3-flash`、手動核准、`work`、`alice`、`bob` 與秘密輸入測試技能。若測試 bot 沒有自己的模型憑據，則透過容器內的 loopback 端點呼叫同一個模型。若既有容器的映像或資料卷與所選版本不符，腳本會拒絕啟動該組。
+
 ## 重跑與定位失敗
+
+程式碼變更分兩個層級驗證。
+
+- **開發中**：跑 JVM 單元測試（`./gradlew :app:testDebugUnitTest`），再用 `python3 -B scripts/test-env.py live --hermes both` 跑兩版整合測試，約需 12 分鐘。修改範圍較小時，可以用 `--live-class` 只跑相關類別。
+- **開 PR 前**：跑一次 `python3 -B scripts/test-env.py test --hermes both`。若之後又改了程式碼，至少重跑開發中的快速驗證。
 
 | 目的 | 從專案根目錄執行 |
 | --- | --- |
 | 啟動或恢復整套環境，建置、安裝並在 API 36 開啟 Talaria | `python3 -B scripts/test-env.py up` |
 | 只啟動 Docker 或 Android | `python3 -B scripts/test-env.py servers` 或 `python3 -B scripts/test-env.py android` |
 | 建置 debug 與未簽署的 release APK、Lint、JVM、裝置 runtime 與介面測試 | `python3 -B scripts/test-env.py local` |
+| 只測 Android 16 模擬器的裝置 runtime（不啟動 Hermes，也不跑 UI 腳本） | `python3 -B scripts/test-env.py runtime --api 36` |
 | 單獨測 Android runtime（最低支援版本） | `python3 -B scripts/test-env.py runtime --api 28`，也涵蓋舊 WebView 的圖表原始碼備援、拍照與選擇器 |
 | 全部需要 Hermes 的 JVM 整合測試 | `python3 -B scripts/test-env.py live` |
+| 同時跑兩版的全部 JVM 整合測試 | `python3 -B scripts/test-env.py live --hermes both` |
 | 重跑一個實際連線的類別 | `python3 -B scripts/test-env.py live --live-class LiveGroupsTest` |
+| 用 Hermes 0.23.6 跑同一套整合與裝置測試 | `python3 -B scripts/test-env.py test --hermes 0.23.6` |
 | 驗證 Docker Dashboard 登入及 Console／TUI | `python3 -B scripts/test-env.py live --live-class LiveDashboardTerminalTest` |
 | 驗證 Docker QA 環境變數 | `python3 -B scripts/test-env.py live --live-class LiveEnvironmentVariablesTest` |
-| 執行以上完整驗證 | `python3 -B scripts/test-env.py test` |
+| 依序在兩個 Hermes 版本上執行完整驗證 | `python3 -B scripts/test-env.py test --hermes both` |
 
-每輪結果位於 `.dev/test-results/<時間>/summary.json`。`source.sha256` 是此次實際建置的來源快照指紋。同一資料夾含各階段的 log、JUnit 個案名稱與狀態、Lint XML，以及失敗案例的堆疊摘要。每個 live 類別都強制重跑，分開保存結果；報告另記錄 Kanban 操作、秘密輸入與群組續談是否實際執行。有這些情境未觸發、案例略過、無測試被發現或任一階段失敗時，整體指令會回傳非零。只重跑單一類別會另開結果目錄，保留前一輪的失敗紀錄。完整執行期間讓它獨佔 QA 裝置與容器，以免重啟案例中斷另一個案例。各個 checkout 與 worktree 共用同一組 QA 容器與模擬器，腳本因此一次只允許一個執行，另一個 checkout 同時執行時會直接停止並提示稍後再跑。容器保留建立時的登入資料，`.dev/qa-login.json` 與容器不符時（例如新的 worktree），腳本會改用容器的資料並更新該檔。`TurnFeaturesTest` 的語音特徵比對需要 `TALARIA_VOICE_SAMPLES`，未設定時這一個略過不算失敗。測試端的認證限流、模型未依要求呼叫工具、服務額度與網路故障都可能使 live 測試失敗。
+預設使用 1.0.0，可用 `--hermes 0.23.6` 指定舊版。`live --hermes both` 同時啟動兩組 QA 容器，且無需模擬器。兩版各自使用原始碼暫存副本、建置目錄、Gradle daemon 與結果目錄。每個 live daemon 的 heap 上限為 2 GiB，最多使用兩個 worker，Kotlin 在 daemon 內編譯。單版 `live` 使用相同的 Gradle 設定。
 
-要停止 QA 服務並保留資料，可執行 `docker stop talaria-qa-idp talaria-qa-oidc talaria-qa`。可用 `adb devices -l` 與 `adb -s <序號> emu avd name` 核對裝置，再用 `adb -s <序號> emu kill` 停止該模擬器。API 28 AVD 預設在背景執行。下次執行 `up` 會重用資料卷與 AVD。
+```sh
+python3 -B scripts/test-env.py live --hermes both
+python3 -B scripts/test-env.py live --hermes both --live-class LiveDashboardTest
+python3 -B scripts/test-env.py local --hermes both
+```
+
+`android`、`local`、`runtime` 和 `test` 搭配 `--hermes both` 時順序執行 0.23.6 和 1.0.0，各版依序使用同一套專用模擬器。`up` 和 `servers` 每次選一個版本。`stop --hermes both` 會停止兩組 QA 容器。
+
+在同一台主機實測，兩版各 15 個 live 類別都通過。並行執行耗時 11 分 51.94 秒，單獨執行 0.23.6 和 1.0.0 分別耗時 10 分 27.70 秒與 11 分 38.60 秒，合計 22 分 6.30 秒。計時包含 QA 容器的啟動與停止。
+
+每版結果位於 `.dev/test-results/<時間>-hermes-<版本>/`。`summary.json` 記錄所選版本、dashboard socket 自行宣告的協定及該版耗時。`source.sha256` 是此次建置的來源快照指紋。同一資料夾含各階段的 log、JUnit 個案名稱與狀態、Lint XML，以及失敗案例的堆疊摘要。每個 live 類別都重新執行，分開保存結果。兩版模式結束時各印一行結果，任一版失敗會使指令回傳非零狀態。若一組 QA 容器啟動失敗，另一版的 live 測試仍會執行。
+
+容器與模擬器由整輪測試獨佔，以免重啟案例中斷另一個案例。`TurnFeaturesTest` 的語音特徵比對需要 `TALARIA_VOICE_SAMPLES`。測試端的認證限流、模型未依要求呼叫工具、服務額度與網路故障都可能使 live 測試失敗。
+
+## 0.23.6 與 1.0.0 相容驗證
+
+Hermes 0.23.6 的獨立 dashboard 使用舊式協定，Hermes 1.0.0 的預設 `dashboard.sessions` 由 gateway 執行聊天。Android 依每條 WebSocket 的 `gateway.ready.session_authority` 選擇協定。即使走 gateway，Android 也會等伺服器送出 `queue_held`，才會在停止時要求保留佇列。Hermes 1.0.0 的強制重啟案例會等待伺服器的 turn lease 到期，該步驟最多等七分鐘。
+
+跨客戶端案例在 Android 保持聊天開啟時，用第二條 WebSocket 的 `session.resume` 和 `prompt.submit` 送出訊息。大型附件案例預先建立含約 4.1 MiB 文字的歷史訊息，驗證 Android 能從 REST 讀回並顯示正文與附件名稱。
+
+`test`、`live`、`local` 與 `runtime` 結束時會停止該輪啟動的 QA 容器並保留資料卷。`stop` 可關閉用 `up` 或 `servers` 啟動的容器。可用 `adb -s emulator-5554 emu avd name` 核對 `Talaria_Test_API_36`，再用 `adb -s emulator-5554 emu kill` 停止。API 28 的 `Talaria_Test_API_28` 使用 `emulator-5556`。
 
 ## Docker Dashboard 終端實測
 
 `live --live-class LiveDashboardTerminalTest` 會用 QA 帳號登入
-`talaria-qa`（Hermes v0.23.5，本機 9139）。測試在 Console 執行
+所選版本的 QA dashboard。測試在 Console 執行
 `help`，核對一項設定指令出現確認要求後取消。接著開啟 TUI、調整終端
 尺寸並輸入 `/help`，核對 ANSI 輸出和快捷鍵說明。這個案例在 JVM 上
 直接連到 Docker 的 WebSocket，無需啟動模擬器，指令也無須呼叫模型。
@@ -67,20 +97,10 @@ Gateway Webapp 的主機 Shell 使用自己的連線票證。設定下方的
 
 ## Docker 環境變數驗收
 
-`LiveEnvironmentVariablesTest` 先核對 `talaria-qa` 使用專用資料卷
-`talaria-qa-data` 和迴路連接埠 9139。Android 客戶端以測試憑證
+`LiveEnvironmentVariablesTest` 先核對所選 QA 容器的標籤、專用資料卷及 dashboard 的 loopback 埠。Android 客戶端以測試憑證
 信任暫時的 HTTPS 轉送器，由轉送器連到專用容器。案例使用隨機建立的
 測試變數，驗證預設關閉、即時讀取、原值顯示、更新、刪除和 Profile
 隔離。案例結束會清理該測試變數，測試憑證隨程序結束移除。
-
-## 聊天續接與 Webapp 附件上限
-
-使用 Hermes v0.23.5 映像啟動無網路容器，並以 tmpfs 放置臨時
-Hermes 資料。續接案例建立一個壓縮後的續接與一個手動分支，
-核對 `latest-descendant` 只回傳續接。上傳案例驗證
-Dashboard 對空探測回傳 404，Webapp 回傳缺少 `file` 的驗證錯誤。
-Webapp 接受 16 MiB 並回傳暫存憑據，也會拒絕超出一個位元組的檔案。
-容器結束後刪除測試資料。
 
 ## 排程收件匣與房間授權實測
 
@@ -107,7 +127,7 @@ python3 -B scripts/test-env.py test
 
 ## 房間副本接手實測
 
-設定 `TALARIA_ROOM_FAILOVER_TEST=1`，完整套件會一併執行 `LiveRoomFailoverTest`。也可單獨執行以下指令。需要可用的 Docker 與 `nousresearch/hermes-agent:v0.23.5` 映像。
+設定 `TALARIA_ROOM_FAILOVER_TEST=1`，完整套件會一併執行 `LiveRoomFailoverTest`。也可單獨執行以下指令。需要可用的 Docker 與 `nousresearch/hermes-agent:v1.0.0` 映像。
 
 ```sh
 TALARIA_ROOM_FAILOVER_TEST=1 python3 -B scripts/test-env.py live --live-class LiveRoomFailoverTest
@@ -127,7 +147,7 @@ TALARIA_ROOM_FAILOVER_TEST=1 python3 -B scripts/test-env.py live --live-class Li
 | 聊天、離線與串流 | `chat/`、`cache/`、`ViewModelTest` 測儲存與重播、草稿、搜尋、匯出及等待訊息。`LiveChatTest`、`LiveSendModesTest`、`LiveMessageActionsTest`、`LiveRestartTest` 經 API 驗證模型回覆、核准、分支、表情、委派與重新連線。 |
 | 通知頻道 | `AndroidRuntimeTest` 確認三個通知頻道（回覆、需要你處理、等待回覆中）的重要性，以及一般回覆走回覆頻道、等待許可或回答的對話與群組通知走「需要你處理」頻道。 |
 | 聊天列表的專案 | `ChatProjectsViewModelTest` 驗證 chips 排序（預設專案在前，其餘依最近對話；Hermes 找到的專案與未指派只在有對話時出現）、新對話的資料夾（所選專案、預設專案、Hermes 預設）、選取後只列該專案未封存的對話、專案消失時回到全部、新專案以所選資料夾為主要資料夾、專案表單依資料夾帶入名稱與編輯時改名換資料夾，以及設定、取消預設專案與把 Hermes 找到的專案存成預設。`ProjectChipsTest` 在裝置上確認載入中的佔位 chip、預設專案的標示、＋點一下開始、右上 bot 頭像切換 bot、點選 chips 與右上選單的專案項目，自動找到的專案只能設為預設。裝置測試從選單開啟專案表單與資料夾選擇畫面，確認新對話點一下直接開始、空白對話的「開始於」選單與其他資料夾，分享直接開新對話，以及設定頁的預設專案。 |
-| 圖文、數學與 Mermaid | 分段、Markdown、數學、路徑與頁面規則在 JVM 驗證。固定對話從 gateway 建立，裝置測試開啟實際對話；API 36 的 Android WebView 以 App 隨附的 KaTeX、Mermaid 產生 MathML 和 SVG。API 28 原廠映像內的 WebView 66 無法解析這版 Mermaid，舊版裝置案例會檢查使用者能看到原圖表程式碼。 |
+| 圖文、數學與 Mermaid | 分段、Markdown、數學、路徑與頁面規則在 JVM 驗證。固定對話寫入 Hermes 的測試資料卷，裝置測試開啟實際對話；API 36 的 Android WebView 以 App 隨附的 KaTeX、Mermaid 產生 MathML 和 SVG。API 28 原廠映像內的 WebView 66 無法解析這版 Mermaid，舊版裝置案例會檢查使用者能看到原圖表程式碼。 |
 | 檔案、附件與匯出 | `FilesTest`、`PathLinksTest`、`WholeChatTest`、`LiveFilesTest` 測上下載、續傳、衝突、搬移、附件與 Markdown 匯出。目的端檔案不完整時檢查來源仍在且暫存已清除。`AttachmentDropTest` 驗證 Android 原生拖放能把 Content URI 交給附件準備流程。`ChatConnectionTest` 驗證較大的 Webapp 附件走 multipart 並帶暫存憑據。裝置測試會用系統相機拍照，檢查照片回到聊天草稿後可以移除，並驗證取消系統照片與檔案選擇器後回到聊天。另透過 FileProvider 讀回 App 分享的檔案。 |
 | 終端及預覽 | `LiveDashboardTerminalTest` 對 Docker Dashboard 測 Console 確認、取消和 TUI 按鍵與 ANSI 輸出。`ChatConnectionTest` 核對請求只能由同一段對話處理，`PreviewPromptTest` 在 WebView 驗證開啟中的頁面可以列出和定位元素、捲動、標註、歷史翻頁，以及確認點擊、表單輸入、按鍵和送出提示。 |
 | Bot、群組與多輪討論 | `LiveBotsTest`、`LiveBotAdminTest`、`LiveGroupsTest` 測建立、對話、附件、核准及解散。JVM 測試可重現未確認訊息、Retry、Discard、Continue 和同一討論再次達到上限。 |

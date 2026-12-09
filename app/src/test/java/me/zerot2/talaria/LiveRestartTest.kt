@@ -18,6 +18,7 @@ import me.zerot2.talaria.chat.ChatConnection
 import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.chat.LiveState
 import me.zerot2.talaria.chat.NoticeItem
+import me.zerot2.talaria.chat.SecretRequest
 import me.zerot2.talaria.chat.ToolItem
 import me.zerot2.talaria.chat.UserItem
 import me.zerot2.talaria.chat.buildTranscript
@@ -43,7 +44,15 @@ class LiveRestartTest {
 
     private suspend fun ChatConnection.await(what: String, seconds: Long = 120, condition: (LiveState) -> Boolean): LiveState =
         try {
-            withTimeout(seconds * 1000) { state.first(condition) }
+            withTimeout(seconds * 1000) {
+                state.first {
+                    it.live.pending.filterIsInstance<SecretRequest>().firstOrNull()?.let { request ->
+                        val tool = it.live.items.filterIsInstance<ToolItem>().lastOrNull()?.name ?: "none"
+                        throw AssertionError("Unexpected secret request (${request.subject}) while waiting until $what. Last tool: $tool.")
+                    }
+                    condition(it)
+                }
+            }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
             throw AssertionError("Timed out waiting until $what. State: ${state.value}", e)
         }
@@ -80,7 +89,10 @@ class LiveRestartTest {
         chat.await("the socket is ready") { it.link == Link.Ready }
 
         suspend fun startEssay(marker: String, topic: String) {
-            chat.send("Use your terminal tool to run exactly: echo $marker  Then, without more tools, write a 600-word essay about $topic.")
+            chat.send(
+                "Call the terminal tool once to run exactly `echo $marker`. " +
+                    "Use only that tool and skip loading skills. Then write a 600-word essay about $topic from your own knowledge.",
+            )
             chat.await("the essay after the tool call has started") { s ->
                 s.live.items.any { it is ToolItem && !it.running && it.summary.contains(marker) } &&
                     (s.live.items.last() as? AssistantItem)?.text.orEmpty().length > 200
@@ -88,7 +100,8 @@ class LiveRestartTest {
         }
 
         // 1. An orderly restart: the server stops the reply and keeps what was written of it.
-        startEssay("talaria-restart", "harbours")
+        val restartMarker = "restart-check"
+        startEssay(restartMarker, "harbours")
         val stored = chat.storedId!!
         var started = System.currentTimeMillis()
         withContext(Dispatchers.IO) { docker("restart", container) }
@@ -98,15 +111,15 @@ class LiveRestartTest {
         assertEquals("the stored transcript was read again", listOf(stored), reloads)
         var kept = buildTranscript(chats.messages(stored, offset = 0).messages)
         println("Restart: stored ${describe(kept)}")
-        assertTrue("the prompt survived", kept.any { it is UserItem && it.text.contains("talaria-restart") })
+        assertTrue("the prompt survived", kept.any { it is UserItem && it.text.contains(restartMarker) })
         assertTrue("what was written of the reply was kept", (kept.last() as? AssistantItem)?.text.orEmpty().length > 100)
-        chat.send("Reply with exactly: still here")
+        chat.send("Reply with exactly: still here. Use no tools or skills.")
         chat.await("the reply after the restart is complete") { it.link == Link.Ready && !it.live.running && (it.live.items.lastOrNull() as? AssistantItem)?.text?.contains("still here") == true }
 
         // 2. A crash: the process is killed. The server takes the reply up again by itself when
         // the chat is attached to, and the app follows it.
         reloads.clear()
-        startEssay("talaria-crash", "lighthouses")
+        startEssay("crash-check", "lighthouses")
         started = System.currentTimeMillis()
         withContext(Dispatchers.IO) {
             docker("kill", container)
@@ -117,21 +130,31 @@ class LiveRestartTest {
         println("Crash: reconnected after ${(System.currentTimeMillis() - started) / 1000}s, running=${state.live.running}, live=${describe(state.live.items)}")
         kept = buildTranscript(chats.messages(stored, offset = 0).messages)
         println("Crash: stored right after ${describe(kept.takeLast(4))}")
-        val continued = try {
-            withTimeout(60_000) { chat.state.first { it.live.running } }
-            true
-        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
-            false
-        }
-        println("Crash: the server continues the reply by itself: $continued; status='${chat.state.value.live.status}'")
-        if (continued) {
-            state = chat.await("the continued reply is over", seconds = 240) { it.link == Link.Ready && !it.live.running }
-            println("Crash: live after the continuation ${describe(state.live.items)}")
+        if (chat.hasServerQueue) {
+            // The authority waits for the user to settle the interrupted admission.
+            state = chat.await("the lost reply is reported") { it.live.lost.isNotEmpty() }
+            println("Crash: lost ${state.live.lost.size} turn(s)")
+            chat.discardLost()
+            chat.await("nothing is lost any more") { it.live.lost.isEmpty() }
+        } else {
+            val continued = try {
+                withTimeout(60_000) { chat.state.first { it.live.running } }
+                true
+            } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                false
+            }
+            println("Crash: the server continues the reply by itself: $continued")
+            if (continued) {
+                state = chat.await("the continued reply is over", seconds = 240) { it.link == Link.Ready && !it.live.running }
+                println("Crash: live after the continuation ${describe(state.live.items)}")
+            }
         }
         kept = buildTranscript(chats.messages(stored, offset = 0).messages)
         println("Crash: stored in the end ${describe(kept.takeLast(6))}")
-        chat.send("Reply with exactly: still here too")
-        chat.await("the reply after the crash is complete") { it.link == Link.Ready && !it.live.running && (it.live.items.lastOrNull() as? AssistantItem)?.text?.contains("still here too") == true }
+        chat.send("Reply with exactly: still here too. Use no tools or skills.")
+        // The killed process still holds the chat's turn lease, which nothing releases before it expires
+        // (five minutes at most): a gateway makes the new turn wait for that, and says so in the chat.
+        chat.await("the reply after the crash is complete", seconds = if (chat.hasServerQueue) 420 else 120) { it.link == Link.Ready && !it.live.running && (it.live.items.lastOrNull() as? AssistantItem)?.text?.contains("still here too") == true }
 
         running.cancelAndJoin()
         chats.delete(stored)

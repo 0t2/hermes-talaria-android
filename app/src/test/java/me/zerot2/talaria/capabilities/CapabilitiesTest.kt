@@ -67,6 +67,23 @@ class CapabilitiesTest {
         }
     }
 
+    @Test
+    fun testingAnMcpServerRequestsAFreshProbeAndAcceptsMissingCounts() = runBlocking {
+        on("/api/mcp/servers/fixture/test") { request ->
+            if (request.url.queryParameter("refresh") == "true") {
+                json(200, """{"ok":true,"tools":[{"name":"list","description":"Lists items"}]}""")
+            } else {
+                json(400, """{"detail":"Expected refresh=true"}""")
+            }
+        }
+        val result = caps.testMcpServer("fixture")
+        assertTrue(result.ok)
+        assertEquals("list", result.tools.single().name)
+        val request = calls.single()
+        assertEquals("POST", request.method)
+        assertEquals("work", request.profile)
+    }
+
     private fun waitUntil(what: String, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 5_000
         while (!condition()) {

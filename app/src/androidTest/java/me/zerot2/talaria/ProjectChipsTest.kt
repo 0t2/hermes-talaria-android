@@ -1,6 +1,8 @@
 package me.zerot2.talaria
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
@@ -45,7 +47,14 @@ class ProjectChipsTest {
         val newProject = AtomicReference(false)
         val started = AtomicInteger()
         val switched = AtomicReference<String?>(null)
+        val automation = test.uiAutomation
+        val flags = automation.serviceInfo.flags
         try {
+            // On Android 9, window-manager updates keep accessibility's active window
+            // current when an accessibility click dismisses a Compose popup.
+            automation.serviceInfo = automation.serviceInfo.apply {
+                this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
             test.runOnMainSync { activity.setContent {
                 TalariaTheme {
                     ChatListContent(
@@ -67,7 +76,18 @@ class ProjectChipsTest {
                 }
             } }
             val all = context.getString(R.string.project_all)
-            await("Placeholders while the projects are read") { find(all) != null && find(context.getString(R.string.projects_loading)) != null }
+            val loading = context.getString(R.string.projects_loading)
+            val activityWindowId = waitFor("Placeholders while the projects are read") {
+                activeWindowRoot()?.takeIf { findNode(it, all) != null && findNode(it, loading) != null }
+            }.windowId
+
+            fun chooseMenuItem(label: String) {
+                click(label)
+                await("Activity window active after choosing $label") {
+                    activeWindowRoot()?.windowId == activityWindowId
+                }
+            }
+
             test.runOnMainSync { loaded.value = true }
             await("Every chat once they are") { find("Talaria") != null && find("Project chat") != null && find("Other chat") != null }
             assertTrue("No placeholders left", find(context.getString(R.string.projects_loading)) == null)
@@ -83,11 +103,6 @@ class ProjectChipsTest {
             click(context.getString(R.string.chat_new))
             await("New chat started") { started.get() == 1 }
 
-            // The portrait at the top right names the bot in use and switches to another.
-            click(context.getString(R.string.bot_switch, "Alice"))
-            click("Bob")
-            await("Switched") { switched.get() == "bob" }
-
             click("Talaria")
             await("Only the project's chats") { find("Project chat") != null && find("Other chat") == null }
 
@@ -95,7 +110,7 @@ class ProjectChipsTest {
             click(context.getString(R.string.action_more))
             await("Default can be cleared") { find(context.getString(R.string.project_default_unset)) != null }
             assertTrue(find(context.getString(R.string.project_archive_action)) != null)
-            click(context.getString(R.string.project_edit))
+            chooseMenuItem(context.getString(R.string.project_edit))
             await("Edit asked") { asked.get() == ProjectAction.Edit to "p1" }
 
             // A project Hermes found can only be made the default.
@@ -104,17 +119,25 @@ class ProjectChipsTest {
             await("Default offered") { find(context.getString(R.string.project_default_set)) != null }
             assertTrue("A found project cannot be edited", find(context.getString(R.string.project_edit)) == null)
             assertTrue("A found project cannot be archived", find(context.getString(R.string.project_archive_action)) == null)
-            click(context.getString(R.string.project_default_set))
+            chooseMenuItem(context.getString(R.string.project_default_set))
             await("Default asked") { asked.get() == ProjectAction.SetDefault to "auto:/work/blog" }
 
             click(all)
             await("Every chat again") { find("Other chat") != null }
             // The + after the chips can be scrolled out of sight; the menu always has the entry.
             click(context.getString(R.string.action_more))
-            click(context.getString(R.string.project_new))
+            chooseMenuItem(context.getString(R.string.project_new))
             await("New project asked") { newProject.get() }
             assertEquals(null, chosen.value)
-        } finally { test.runOnMainSync { activity.finish() } }
+
+            // The portrait at the top right switches the bot.
+            click(context.getString(R.string.bot_switch, "Alice"))
+            chooseMenuItem("Bob")
+            await("Switched") { switched.get() == "bob" }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
+            test.runOnMainSync { activity.finish() }
+        }
     }
 
     private fun clickable(label: String): AccessibilityNodeInfo? {
@@ -124,12 +147,18 @@ class ProjectChipsTest {
     }
 
     private fun click(label: String) {
-        await(label) { find(label) != null }
-        assertTrue(label, clickable(label)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true)
+        await(label) { clickable(label)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true }
+    }
+
+    private fun activeWindowRoot(): AccessibilityNodeInfo? {
+        val automation = test.uiAutomation
+        // Fetching a window root can still leave Compose descendants in the cache.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) automation.clearCache()
+        return automation.windows.firstOrNull { it.isActive && it.isFocused }?.root
     }
 
     private fun find(text: String): AccessibilityNodeInfo? =
-        findNode(test.uiAutomation.rootInActiveWindow, text)
+        findNode(activeWindowRoot(), text)
 
     private fun findNode(node: AccessibilityNodeInfo?, text: String): AccessibilityNodeInfo? {
         if (node == null) return null
@@ -141,12 +170,16 @@ class ProjectChipsTest {
     }
 
     private fun await(label: String, condition: () -> Boolean) {
+        waitFor(label) { Unit.takeIf { condition() } }
+    }
+
+    private fun <T : Any> waitFor(label: String, read: () -> T?): T {
         val until = SystemClock.uptimeMillis() + 8000
         while (SystemClock.uptimeMillis() < until) {
-            test.waitForIdleSync()
-            if (condition()) return
+            // The loading placeholders animate until the test supplies the projects.
+            read()?.let { return it }
             SystemClock.sleep(30)
         }
-        throw AssertionError(label)
+        throw AssertionError("$label; accessibility windows: ${test.uiAutomation.windows}")
     }
 }

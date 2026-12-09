@@ -27,7 +27,6 @@ import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.ServerAddress
 import me.zerot2.talaria.net.newHttpClient
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -114,16 +113,30 @@ class LiveSendModesTest {
             println("After the redirect: ${state.live.items.filterIsInstance<AssistantItem>().last().text.trim().takeLast(60)}")
             println("Stored after the redirect: ${storedTail(4)}")
 
-            // 4. Stop discards what waits: no second reply starts.
+            // 4. Stop with a queued message. The authority may support holding its queue.
             slowReply(20, "never-finished")
-            chat.send("Reply with exactly: never-answered", mode = SendMode.Queue)
+            val queued = "Reply with exactly: queued-after-stop"
+            chat.send(queued, mode = SendMode.Queue)
+            val canHold = chat.canHoldServerQueue
             chat.interrupt()
-            state = chat.await("the stopped reply is over") { it.idle() }
-            assertEquals(UserTag.Dropped, state.user("Reply with exactly: never-answered")!!.tag)
-            delay(8_000)
-            state = chat.state.value
-            assertTrue("nothing started by itself", state.idle())
-            assertFalse(state.live.items.filterIsInstance<AssistantItem>().any { it.text.contains("never-answered") && !it.text.contains("exactly") })
+            if (canHold) {
+                state = chat.await("the server says its queue is held") { it.idle() && it.live.queueHeld }
+                assertEquals(UserTag.Queued, state.user(queued)!!.tag)
+                delay(8_000)
+                assertTrue("nothing started while the queue was held", chat.state.value.idle())
+                chat.resumeQueue()
+            } else if (!chat.hasServerQueue) {
+                state = chat.await("the stopped reply is over") { it.idle() }
+                assertEquals(UserTag.Dropped, state.user(queued)!!.tag)
+                delay(8_000)
+                assertTrue("nothing started after the queue was dropped", chat.state.value.idle())
+            }
+            if (chat.hasServerQueue) {
+                chat.await("the queued message is answered") {
+                    it.idle() && !it.live.queueHeld &&
+                        it.live.items.filterIsInstance<AssistantItem>().lastOrNull()?.text?.contains("queued-after-stop") == true
+                }
+            }
             println("Stored after Stop with a message waiting: ${storedTail(4)}")
         } finally {
             running.cancelAndJoin()

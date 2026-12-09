@@ -1,7 +1,9 @@
 package me.zerot2.talaria
 
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -132,10 +134,13 @@ class SignInScreenTest {
         awaitLabel(context.getString(R.string.signin_browser))
         assertNull(find(missed))
         test.runOnMainSync { setup.value = Setup(missed = missed) }
+        test.waitForIdleSync()
         awaitLabel(missed)
-        // Gone with the wait for the browser, along with the other ways in.
+        // Wait for the browser UI before checking that the previous UI has gone.
         test.runOnMainSync { setup.value = Setup(missed = missed, inBrowser = true) }
-        awaitTrue("hint hidden while waiting") { find(missed) == null }
+        test.waitForIdleSync()
+        awaitLabel(context.getString(R.string.sign_in_browser_waiting))
+        assertNull(find(missed))
     }
 
     @Test
@@ -156,19 +161,19 @@ class SignInScreenTest {
         awaitLabel(context.getString(R.string.guide_open))
         assertNull("menu items stay hidden until Advanced is opened", find(saved))
         tap(advanced)
-        awaitLabel(saved)
-        tap(headers)
+        awaitLabel(saved, scrollForm = false)
+        tap(headers, scrollForm = false)
         awaitCount(headerOpens, 1)
         // Choosing closes the menu.
         awaitTrue("menu closed") { find(saved) == null }
         tap(advanced)
-        tap(saved)
+        tap(saved, scrollForm = false)
         awaitCount(dashboardOpens, 1)
 
         // No headers typed yet: the item has no count.
         test.runOnMainSync { setup.value = Setup(headerCount = 0) }
         tap(advanced)
-        awaitLabel(context.getString(R.string.headers_title))
+        awaitLabel(context.getString(R.string.headers_title), scrollForm = false)
         assertNull(find(headers))
     }
 
@@ -176,13 +181,13 @@ class SignInScreenTest {
     fun advancedLeavesOutWhatIsNotOffered() = show(Setup(headers = false)) {
         val advanced = context.getString(R.string.signin_advanced)
         tap(advanced)
-        awaitLabel(context.getString(R.string.dashboards_saved))
+        awaitLabel(context.getString(R.string.dashboards_saved), scrollForm = false)
         assertNull(find(context.getString(R.string.headers_title)))
         dismissMenu()
 
         test.runOnMainSync { setup.value = Setup(dashboards = false) }
         tap(advanced)
-        awaitLabel(context.getString(R.string.headers_title))
+        awaitLabel(context.getString(R.string.headers_title), scrollForm = false)
         assertNull(find(context.getString(R.string.dashboards_saved)))
         dismissMenu()
 
@@ -212,6 +217,7 @@ class SignInScreenTest {
 
         // The wait over, the other ways in come back.
         test.runOnMainSync { setup.value = Setup() }
+        test.waitForIdleSync()
         awaitLabel(context.getString(R.string.signin_browser))
         assertNull(find(context.getString(R.string.sign_in_browser_waiting)))
         assertNull(find(context.getString(R.string.action_cancel)))
@@ -234,15 +240,31 @@ class SignInScreenTest {
      * Waits for [label], scrolling the form when it is not there: on a small screen the note and
      * the footer start below the fold, and older Android leaves what is off screen out of the tree.
      */
-    private suspend fun awaitLabel(label: String): AccessibilityNodeInfo {
+    private suspend fun awaitLabel(label: String, scrollForm: Boolean = true): AccessibilityNodeInfo {
         var forward = true
+        val deadline = System.nanoTime() + 8_000_000_000
         while (true) {
-            find(label)?.let { return it }
-            val scrollable = find(test.uiAutomation.rootInActiveWindow) { it.isScrollable }
+            val root = test.uiAutomation.rootInActiveWindow
+            val target = find(root) { it.text?.toString() == label || it.contentDescription?.toString() == label }
+            if (target?.isVisibleToUser == true) return target
+            check(System.nanoTime() < deadline) {
+                "Timed out waiting for the sign-in label '$label' (window ${root?.windowId}, label in tree: ${target != null})"
+            }
+            // While a menu opens, the form can still be the active window. A swipe then dismisses the menu.
+            val scrollable = if (scrollForm) find(root) { it.isVisibleToUser && it.isScrollable } else null
             if (scrollable != null) {
-                val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-                // At either end, turn around.
-                if (!scrollable.performAction(action)) forward = !forward
+                val actions = scrollable.actionList.map { it.id }
+                val supported = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                if (supported !in actions) forward = !forward
+                // Rapid accessibility scroll actions can be accepted without advancing the form.
+                val bounds = Rect().also(scrollable::getBoundsInScreen)
+                val x = bounds.centerX()
+                val top = bounds.top + bounds.height() / 4
+                val bottom = bounds.bottom - bounds.height() / 4
+                val from = if (forward) bottom else top
+                val to = if (forward) top else bottom
+                val swipe = test.uiAutomation.executeShellCommand("input swipe $x $from $x $to 250")
+                ParcelFileDescriptor.AutoCloseInputStream(swipe).use { it.readBytes() }
             }
             delay(100)
         }
@@ -264,9 +286,9 @@ class SignInScreenTest {
     }
 
     /** Taps the enabled button carrying [label]; an update can enable it a moment after it appears. */
-    private suspend fun tap(label: String) {
+    private suspend fun tap(label: String, scrollForm: Boolean = true) {
         while (true) {
-            val target = button(awaitLabel(label))
+            val target = button(awaitLabel(label, scrollForm))
             if (target.isEnabled && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
             // Pushed out of sight, by the keyboard for one, a button does not take a click: bring it back first.
             target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
@@ -276,10 +298,13 @@ class SignInScreenTest {
 
     /** Types into the address field, the first field of the form, as the keyboard would. */
     private suspend fun typeAddress(text: String) {
-        awaitTrue("address field") { find(test.uiAutomation.rootInActiveWindow) { it.isEditable } != null }
-        val field = checkNotNull(find(test.uiAutomation.rootInActiveWindow) { it.isEditable })
         val arguments = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
-        assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments))
+        awaitTrue("address field accepts text") {
+            // Opening the keyboard can replace the accessibility node between finding it and typing.
+            val field = find(test.uiAutomation.rootInActiveWindow) { it.isEditable }
+            field?.takeIf { it.isEnabled && it.isVisibleToUser }
+                ?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments) == true
+        }
         awaitTrue("address is \"$text\"") { address.value == text }
         // The buttons read the address when drawn: wait until the field shows it before anything is tapped.
         if (text.isNotEmpty()) {
