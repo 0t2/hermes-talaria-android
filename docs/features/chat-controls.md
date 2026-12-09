@@ -6,6 +6,12 @@ Source paths are relative to `refs/hermes-agent`. Everything was read from sourc
 
 Out of scope: voice; the session-authority dialect; anything not served by a stock dashboard.
 
+## Stored history and connection recovery
+
+The gateway's `sessions.changed` broadcast carries no author or chat ID. An open chat picks up stored changes after a brief settle. During a reply, it holds the notice until the reply has ended and the link is ready. A successful reconnect read covers any notice already held when that read began. Messages from another client that only reach this view through REST are included in these reads. A reconnect reconciles stored history before replaying the live turn. Android's default-network callback interrupts the retry back-off, and the retry notice can be tapped.
+
+Find, Share chat and Branch load the remaining pages in one operation and publish the assembled transcript together. The Chats list refreshes its loaded range and follows up when a change arrives while the range is being read.
+
 ## Findings that change the plan
 
 | # | Finding | Source |

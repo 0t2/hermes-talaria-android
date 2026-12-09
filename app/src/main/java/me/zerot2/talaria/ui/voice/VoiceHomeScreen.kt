@@ -466,7 +466,7 @@ private fun ColumnScope.Conversation(container: AppContainer, dash: Dashboard, b
                 failed != null -> Notice(errorText(failed))
                 unspoken != null -> Notice(stringResource(R.string.voice_home_unspoken, errorText(unspoken)))
                 liveNotice != 0 -> Notice(stringResource(liveNotice), isError = false)
-                else -> LinkNotice(state.link)
+                else -> LinkNotice(state.link, model::retryNow)
             }
         },
     )

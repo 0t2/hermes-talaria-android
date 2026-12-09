@@ -169,18 +169,22 @@ internal fun NavGraphBuilder.operationsDestinations(
             val owner = rememberSaveable(dash.id) { profileInUse }.ifEmpty { null }
             val unread by dash.reports.unread.collectAsState()
             val application = LocalContext.current.applicationContext
+            val schedules = viewModel {
+                // A task made or changed here is waited for from now on, not from the next periodic check.
+                CronViewModel(OpsApi(dash.dashboard) { owner }, onJobs = { ReportAlarms.noted(application, dash, it) }) { profile ->
+                    SettingsApi(dash.dashboard) { profile ?: owner }.modelOptions()
+                }
+            }
             CronScreen(
                 unreadReports = unread?.sumOf { it.count },
                 onInbox = { navController.navigate(InboxRoute(owner)) },
-                changes = remember(dash, owner) { Management(dash.dashboard, dash.session, dash.socketHttp, owner).changes(setOf("cron.changed")) },
+                changes = remember(dash, owner, schedules) {
+                    Management(dash.dashboard, dash.session, dash.socketHttp, owner)
+                        .changes(setOf("cron.changed"), schedules::onChangesConnected)
+                },
                 onOptions = { navController.navigate(ManagementRoute(owner, ManagementArea.Schedules.name)) },
                 onBlueprints = { navController.navigate(BlueprintRoute(owner)) },
-                viewModel = viewModel {
-                    // A task made or changed here is waited for from now on, not from the next periodic check.
-                    CronViewModel(OpsApi(dash.dashboard) { owner }, onJobs = { ReportAlarms.noted(application, dash, it) }) { profile ->
-                        SettingsApi(dash.dashboard) { profile ?: owner }.modelOptions()
-                    }
-                },
+                viewModel = schedules,
                 onOpenChat = { id, title, profile -> navController.navigate(TranscriptRoute(id, title, profile ?: owner)) },
                 onBack = { navController.popBackStack() },
             )

@@ -548,6 +548,7 @@ internal fun TranscriptScreen(
         onSendWaiting = viewModel::sendWaitingNow,
         onResumeQueue = viewModel::resumeQueue,
         onDiscardLost = viewModel::discardLost,
+        onRetry = viewModel::retryNow,
         // A bot has one chat; a branch of it would be a chat with no place in the app.
         onAgent = viewModel::controlAgent,
         onBranch = if (onOpenChat != null && viewModel.profile == null) viewModel::branchFrom else null,
@@ -658,6 +659,7 @@ private fun TranscriptContent(
     onSendWaiting: () -> Unit,
     onResumeQueue: () -> Unit = {},
     onDiscardLost: () -> Unit = {},
+    onRetry: (() -> Unit)? = null,
     commands: CommandCatalog? = null,
     onSlash: () -> Unit = {},
     onFind: () -> Unit = {},
@@ -818,7 +820,7 @@ private fun TranscriptContent(
                     .padding(horizontal = Spacing.medium, vertical = Spacing.small),
                 verticalArrangement = Arrangement.spacedBy(Spacing.small),
             ) {
-                LinkNotice(state.link)
+                LinkNotice(state.link, onRetry)
                 // The server is holding the chat back, and only the user can let it go on.
                 if (state.lostTurns > 0) {
                     QueueNotice(stringResource(R.string.lost_turn_notice), stringResource(R.string.lost_turn_discard),

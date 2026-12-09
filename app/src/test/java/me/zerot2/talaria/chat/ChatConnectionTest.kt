@@ -67,6 +67,27 @@ class ChatConnectionTest {
 
     private val resumeIdle = """{"session_id":"S1","resumed":"K","session_key":"K","running":false,"info":{"title":"Old chat"},"open_requests":[]}"""
 
+    @Test fun aRestoredNetworkAndAnExplicitRetryInterruptTheBackoff() {
+        val restored = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        fixture.session.networkAvailable = restored
+        gateway.handler = { method, _ -> if (method == "session.resume") resumeIdle else "{}" }
+        val chat = ChatConnection(fixture.session, newHttpClient(), "K", reload = { true }, retryDelaysMillis = listOf(30_000))
+        connected(chat) {
+            chat.await("the socket is ready") { it.link == Link.Ready }
+            gateway.drop()
+            chat.await("the socket is retrying") { it.link is Link.Offline }
+            restored.emit(Unit)
+            chat.await("network return reattaches at once") { it.link == Link.Ready }
+
+            gateway.drop()
+            chat.await("the socket is retrying again") { it.link is Link.Offline }
+            chat.retryNow()
+            chat.await("manual retry reattaches at once") { it.link == Link.Ready }
+            assertEquals(3, gateway.connections.get())
+        }
+        assertEquals(0, restored.subscriptionCount.value)
+    }
+
     @Test fun readsTheCurrentContinuationAndWebappUploadBudgetForTheBoundProfile() = runBlocking {
         val api = ChatApi(fixture.api) { "work" }
         fixture.dashboard.routes["/api/sessions/old/latest-descendant"] = { req ->

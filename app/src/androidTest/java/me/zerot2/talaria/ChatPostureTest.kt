@@ -1,6 +1,10 @@
 package me.zerot2.talaria
 
 import android.content.Intent
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import androidx.compose.ui.Alignment
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
@@ -18,6 +22,52 @@ import org.junit.Test
 import java.util.concurrent.atomic.AtomicReference
 
 class ChatPostureTest {
+    @Test fun retryingConnectionNoticeCanBeTapped() {
+        val test = InstrumentationRegistry.getInstrumentation()
+        val activity = test.startActivitySync(Intent(test.targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val retried = java.util.concurrent.atomic.AtomicBoolean()
+        val bounds = AtomicReference(Rect.Zero)
+        try {
+            test.runOnMainSync {
+                activity.setContent {
+                    TalariaTheme {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Box(Modifier.onGloballyPositioned { bounds.set(it.boundsInWindow()) }) {
+                                me.zerot2.talaria.ui.transcript.LinkNotice(
+                                    me.zerot2.talaria.chat.Link.Offline(
+                                        me.zerot2.talaria.auth.HermesException.Unreachable(java.io.IOException()),
+                                        final = false,
+                                    ),
+                                    onRetry = { retried.set(true) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            runBlocking {
+                withTimeout(10_000) {
+                    while (bounds.get().isEmpty) delay(25)
+                    val centre = bounds.get().center
+                    val down = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, centre.x, centre.y, 0)
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        try {
+                            test.uiAutomation.injectInputEvent(event, true)
+                        } finally {
+                            event.recycle()
+                        }
+                    }
+                    while (!retried.get()) delay(25)
+                }
+            }
+        } finally {
+            test.runOnMainSync { activity.finish() }
+        }
+    }
+
     @Test fun transcriptAndSingleDraftSurviveTabletopTransitions() {
         val test = InstrumentationRegistry.getInstrumentation()
         val activity = test.startActivitySync(Intent(test.targetContext, MainActivity::class.java)

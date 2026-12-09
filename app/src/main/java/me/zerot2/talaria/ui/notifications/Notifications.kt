@@ -54,6 +54,7 @@ import me.zerot2.talaria.R
 import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.chat.ChatApi
+import me.zerot2.talaria.gateway.GatewaySocket
 import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.management.ScheduledInbox
 import me.zerot2.talaria.notify.Attention
@@ -91,12 +92,12 @@ internal class AttentionViewModel(
     private var reading: Job? = null
 
     /** Reads again; a read under way is left to finish. */
-    fun refresh() {
+    fun refresh(changeSocket: GatewaySocket? = null) {
         if (reading?.isActive == true) return
         state = state.copy(refreshing = true)
         reading = viewModelScope.launch {
             state = try {
-                AttentionState(readAttention(dash, untitled))
+                AttentionState(readAttention(dash, untitled, changeSocket = changeSocket))
             } catch (e: Exception) {
                 // A damaged chat store or an answer Hermes does not send is shown as any failed read is.
                 if (!isAttentionFailure(e)) throw e
@@ -274,7 +275,7 @@ internal fun NotificationsScreen(
             }
         },
     ) { inner ->
-        PullToRefreshBox(isRefreshing = state.refreshing && state.attention != null, onRefresh = viewModel::refresh, modifier = Modifier.padding(inner).fillMaxSize()) {
+        PullToRefreshBox(isRefreshing = state.refreshing && state.attention != null, onRefresh = { viewModel.refresh() }, modifier = Modifier.padding(inner).fillMaxSize()) {
             // Always a list, so that pulling down reads again from an empty one too.
             LazyColumn(Modifier.fillMaxSize()) {
                 if (state.error != null || state.attention?.partial == true) item(key = "partial") {

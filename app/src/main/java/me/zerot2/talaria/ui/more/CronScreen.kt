@@ -45,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import me.zerot2.talaria.R
 import me.zerot2.talaria.ops.CronJob
 import me.zerot2.talaria.ops.CronPins
@@ -83,13 +85,18 @@ import me.zerot2.talaria.ui.theme.Spacing
  */
 fun CronScreen(viewModel: CronViewModel, changes: kotlinx.coroutines.flow.Flow<Unit>? = null, unreadReports: Int? = null, onInbox: () -> Unit = {}, onBlueprints: () -> Unit, onOptions: () -> Unit, onOpenChat: (id: String, title: String, profile: String?) -> Unit, onBack: () -> Unit) {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(changes, lifecycle) {
-        if (changes != null) lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            changes.retryWhen { cause, attempt ->
+    LifecycleStartEffect(viewModel) {
+        viewModel.setShown(true)
+        onStopOrDispose { viewModel.setShown(false) }
+    }
+    LaunchedEffect(viewModel, changes, lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            launch { viewModel.watchWithoutChanges() }
+            changes?.retryWhen { cause, attempt ->
                 if (cause is kotlinx.coroutines.CancellationException) throw cause
                 kotlinx.coroutines.delay((attempt + 1).coerceAtMost(5) * 2000)
                 true
-            }.conflate().collect { viewModel.refresh() }
+            }?.conflate()?.collect { viewModel.refresh() }
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }

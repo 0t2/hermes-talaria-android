@@ -115,14 +115,18 @@ internal class Prepared(val path: String, val body: JsonObject, val query: List<
 /** Scoped to the dashboard and profile captured by the navigation entry. Calls are user initiated. */
 internal class Management(private val api: DashboardApi, private val session: Session, private val http: OkHttpClient, val profile: String?) {
     /** Broadcasts invalidate a view. The view reads fresh data through its bound profile. */
-    fun eventUpdates(events: Set<String>) = kotlinx.coroutines.flow.flow {
+    fun eventUpdates(events: Set<String>, onListening: ((Boolean) -> Unit)? = null) = kotlinx.coroutines.flow.flow {
         val socket = session.withTicket { server, ticket -> GatewaySocket.open(http, server, ticket) }
         try {
+            onListening?.invoke(socket.hello.changeEvents)
             for (frame in socket.inbound) if (frame is Inbound.Event && frame.type in events) emit(frame)
-        } finally { socket.close() }
+        } finally {
+            onListening?.invoke(false)
+            socket.close()
+        }
     }
 
-    fun changes(events: Set<String>) = eventUpdates(events).map { Unit }
+    fun changes(events: Set<String>, onListening: ((Boolean) -> Unit)? = null) = eventUpdates(events, onListening).map { Unit }
 
     suspend fun installDisplay(log: (String) -> Unit, password: suspend () -> String): JsonObject {
         val socket = session.withTicket { server, ticket -> GatewaySocket.open(http, server, ticket) }

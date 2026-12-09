@@ -25,6 +25,7 @@ import me.zerot2.talaria.cache.DiskCache
 import me.zerot2.talaria.gateway.GatewaySocket
 import me.zerot2.talaria.gateway.Inbound
 import me.zerot2.talaria.gateway.RpcException
+import me.zerot2.talaria.net.ReconnectWake
 import okhttp3.OkHttpClient
 
 /** Where the connection to a room stands. */
@@ -127,9 +128,15 @@ class GroupConnection(
 
     /** Stays connected, reading at a rate that follows what the room is doing, until cancelled or until it cannot work at all. */
     suspend fun run() {
+        val retry = ReconnectWake()
+        retry.observe(session.networkAvailable) { stayConnected(retry) }
+    }
+
+    private suspend fun stayConnected(retry: ReconnectWake) {
         restore()
         var attempt = 0
         while (true) {
+            retry.attempting()
             update { it.copy(link = GroupLink.Connecting) }
             var opened: GatewaySocket? = null
             val failure: Throwable = try {
@@ -159,7 +166,7 @@ class GroupConnection(
             }
             // The live status is only true while connected, and so is the permission to act.
             update { it.copy(link = GroupLink.Offline(failure, final = false), capabilities = null, driver = null, stop = StopState.None) }
-            delay(retryDelaysMillis[minOf(attempt, retryDelaysMillis.lastIndex)])
+            retry.waitMillis(retryDelaysMillis[minOf(attempt, retryDelaysMillis.lastIndex)])
             attempt++
         }
     }

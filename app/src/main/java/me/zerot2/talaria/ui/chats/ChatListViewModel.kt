@@ -30,6 +30,7 @@ import me.zerot2.talaria.chat.ActiveChatSession
 import me.zerot2.talaria.chat.APPROVAL_CHECK_BATCH
 import me.zerot2.talaria.chat.VisibleChatPreview
 import me.zerot2.talaria.chat.activity
+import me.zerot2.talaria.net.ReconnectWake
 import me.zerot2.talaria.gateway.GatewaySocket
 import me.zerot2.talaria.gateway.Inbound
 import me.zerot2.talaria.gateway.RpcException
@@ -79,12 +80,13 @@ internal class ChatListViewModel(
     private val cache: DiskCache? = null,
     private val scope: String = "",
     private val seen: SeenStore? = null,
-    /** Reads which of the given chats are running or waiting; the profile is null for the bot in use. */
-    private val activeSessions: (suspend (String?, List<SessionRow>, Int) -> List<ActiveChatSession>)? = null,
+    /** Reads which of the given chats are running or waiting, reusing the change socket when present. */
+    private val activeSessions: (suspend (GatewaySocket?, List<SessionRow>, Int) -> List<ActiveChatSession>)? = null,
     /** Called with the list each time it was read afresh: what is shown outside the app follows it. */
-    private val onListed: (List<SessionRow>) -> Unit = {},
+    private val onListed: (List<SessionRow>, changed: Boolean) -> Unit = { _, _ -> },
     /** Opens a connection to the gateway to hear its change events; null leaves the list to polling alone. */
     private val openGateway: (suspend () -> GatewaySocket)? = null,
+    private val networkAvailable: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow(),
 ) : ViewModel() {
     /** Where the user's own chats are scrolled to, kept with the list so that coming back from another tab finds the same place. */
     val listState = LazyListState()
@@ -93,6 +95,7 @@ internal class ChatListViewModel(
         private set
 
     private var job: Job? = null
+    private var pendingRefresh: Boolean? = null
     private var search: Job? = null
     private var nextOffset = 0
     private var total = 0
@@ -133,14 +136,15 @@ internal class ChatListViewModel(
     }
 
     /** True while the server's change events are being heard: polling is then only a backstop. */
-    private var following = false
+    internal var changeSocket: GatewaySocket? = null
+        private set
 
     /** How long to wait before asking again which chats are running or waiting. */
     fun activityPollMillis(): Long {
         val running = ChatActivity.Running in state.activity.values
         return when {
             // Events tell when the bot in use starts or ends a reply; other bots' chats may not raise them.
-            following -> if (running) 10_000 else 60_000
+            changeSocket != null -> if (running) 10_000 else 60_000
             running -> 5_000
             else -> 15_000
         }
@@ -151,14 +155,20 @@ internal class ChatListViewModel(
      * Returns at once when the server sends no change events. Reconnects after a failure; cancel to stop.
      */
     suspend fun followChanges() {
+        val retry = ReconnectWake()
+        retry.observe(networkAvailable) { followChanges(retry) }
+    }
+
+    private suspend fun followChanges(retry: ReconnectWake) {
         val open = openGateway ?: return
         var attempt = 0
         while (true) {
+            retry.attempting()
             var socket: GatewaySocket? = null
             try {
                 socket = open()
                 if (!socket.hello.changeEvents) return
-                following = true
+                changeSocket = socket
                 attempt = 0
                 while (true) {
                     when (val frame = socket.inbound.receive()) {
@@ -183,10 +193,10 @@ internal class ChatListViewModel(
             } catch (_: RpcException) {
             } catch (_: ClosedReceiveChannelException) {
             } finally {
-                following = false
+                if (changeSocket === socket) changeSocket = null
                 socket?.close()
             }
-            delay(CHANGE_RETRY_MILLIS[minOf(attempt, CHANGE_RETRY_MILLIS.lastIndex)])
+            retry.waitMillis(CHANGE_RETRY_MILLIS[minOf(attempt, CHANGE_RETRY_MILLIS.lastIndex)])
             attempt++
         }
     }
@@ -196,7 +206,7 @@ internal class ChatListViewModel(
         if (state.archived || state.platforms) return
         val chats = state.chats
         val rows = try {
-            reader(null, chats, approvalStart).also { approvalStart += APPROVAL_CHECK_BATCH }
+            reader(changeSocket, chats, approvalStart).also { approvalStart += APPROVAL_CHECK_BATCH }
         } catch (_: HermesException) {
             null
         } catch (_: RpcException) {
@@ -233,34 +243,59 @@ internal class ChatListViewModel(
         refresh(byUser = false)
     }
 
-    /** Reads the list again from the top. A failure keeps the chats already shown. */
+    /** Reads the loaded range again. A failure keeps the chats already shown. */
     fun refresh(byUser: Boolean) {
-        if (job?.isActive == true) return
+        if (job?.isActive == true) {
+            pendingRefresh = byUser || pendingRefresh == true
+            return
+        }
+        job = viewModelScope.launch { refreshes(byUser) }
+    }
+
+    /** A change noticed during either kind of read still needs a read after it. */
+    private suspend fun refreshes(first: Boolean?) {
+        var requested = first
+        while (requested != null) {
+            pendingRefresh = null
+            refreshLoaded(requested)
+            requested = pendingRefresh
+        }
+    }
+
+    private suspend fun refreshLoaded(byUser: Boolean) {
         state = state.copy(refreshing = byUser)
         val archived = state.archived
         val platforms = state.platforms
         val source = state.source
-        job = viewModelScope.launch {
-            state = try {
-                val page = listed(0, archived, platforms, source)
-                nextOffset = ChatApi.SESSION_PAGE_SIZE
-                total = page.total
-                val mine = arrange(page.sessions)
-                // What is kept and shown outside the app is the user's own chats.
-                if (!archived && !platforms) {
-                    cache?.let { RecentChats.write(it, scope, mine) }
-                    onListed(mine)
-                    // The user is looking at these: the background check need not announce them.
-                    seen?.sawList(scope, mine)
-                }
-                val chats = mine
-                state.copy(chats = chats, error = null, sources = sourcesWith(chats, platforms, source), activity = activityById(chats))
-            } catch (e: HermesException) {
-                state.copy(error = e)
-            } catch (e: ChatStoreUnavailable) {
-                state.copy(error = e)
-            }.copy(loaded = true, refreshing = false)
-        }
+        state = try {
+            // /api/sessions caps limit at 100. Use offsets, as pinned rows can repeat.
+            val through = nextOffset
+            var offset = 0
+            val rows = mutableListOf<SessionRow>()
+            var serverTotal: Int
+            do {
+                val page = listed(offset, archived, platforms, source)
+                rows += page.sessions
+                serverTotal = page.total
+                offset += ChatApi.SESSION_PAGE_SIZE
+            } while (offset < through && offset < serverTotal)
+            nextOffset = offset
+            total = serverTotal
+            val chats = arrange(rows)
+            if (!archived && !platforms) {
+                // Externally visible recents use the first page as before.
+                val recents = chats.take(ChatApi.SESSION_PAGE_SIZE)
+                val changed = cache?.let { RecentChats.writeIfChanged(it, scope, recents) } ?: true
+                onListed(recents, changed)
+                // The user is looking at these: the background check need not announce them.
+                seen?.sawList(scope, recents)
+            }
+            state.copy(chats = chats, error = null, sources = sourcesWith(chats, platforms, source), activity = activityById(chats))
+        } catch (e: HermesException) {
+            state.copy(error = e)
+        } catch (e: ChatStoreUnavailable) {
+            state.copy(error = e)
+        }.copy(loaded = true, refreshing = false)
     }
 
     /** Reads the next page, if there is one. Called as the list nears its end. */
@@ -283,6 +318,7 @@ internal class ChatListViewModel(
             } catch (e: ChatStoreUnavailable) {
                 state.copy(error = e)
             }.copy(loadingMore = false)
+            refreshes(pendingRefresh)
         }
     }
 
@@ -305,6 +341,10 @@ internal class ChatListViewModel(
     fun showPlatforms(platforms: Boolean) {
         if (platforms == state.platforms) return
         job?.cancel()
+        job = null
+        pendingRefresh = null
+        nextOffset = 0
+        total = 0
         state = ChatListState(platforms = platforms)
         refresh(byUser = false)
     }
@@ -313,6 +353,10 @@ internal class ChatListViewModel(
     fun showSource(source: String?) {
         if (source == state.source || !state.platforms) return
         job?.cancel()
+        job = null
+        pendingRefresh = null
+        nextOffset = 0
+        total = 0
         state = state.copy(source = source, chats = emptyList(), loaded = false, error = null, loadingMore = false, refreshing = false)
         refresh(byUser = false)
     }
@@ -321,6 +365,10 @@ internal class ChatListViewModel(
     fun showArchived(archived: Boolean) {
         if (archived == state.archived) return
         job?.cancel()
+        job = null
+        pendingRefresh = null
+        nextOffset = 0
+        total = 0
         state = ChatListState(archived = archived)
         refresh(byUser = false)
     }

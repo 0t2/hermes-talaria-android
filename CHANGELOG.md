@@ -14,6 +14,14 @@ Every change a user would notice is listed here, newest first. The format follow
 - Preserve room read marks when a background check overlaps with reading a room. Restart tracking when a room’s authority epoch changes.
 - Ask before downloading a PDF for preview under the same conditions as “Open with” and show download progress with a Cancel button.
 
+- Read an open chat's stored history once after a streamed reply and pick up messages sent from another client, including after reconnecting to a finished reply.
+- Load the remaining pages together for Find in chat, sharing a chat, and branching from history.
+- Keep the pages already loaded when Chats refreshes, and follow up on changes that arrive during a page load.
+- Reuse a gateway connection for Chats activity and the notification shelf.
+- Ask the push distributor for its current endpoint at every start and reuse recent dashboard pairings when the endpoint and keys still match. Skip republishing unchanged launcher shortcuts and the chat widget on background starts.
+- Reconnect when Android reports a newly available network, and tap the retry notice in a chat or on the Voice screen to retry now.
+- Update running schedules from the dashboard's change events. Where polling is needed, it runs while Schedules is visible.
+
 ## [0.2.0] - 2026-12-10
 
 ### Changed

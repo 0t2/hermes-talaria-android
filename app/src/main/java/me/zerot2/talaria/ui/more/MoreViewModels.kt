@@ -3,8 +3,12 @@ package me.zerot2.talaria.ui.more
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.chat.ModelOptions
@@ -75,9 +79,38 @@ class CronViewModel(
         refresh()
     }
 
-    fun refresh() = load {
+    private var shown = false
+    private var hearingChanges by mutableStateOf(false)
+
+    internal fun setShown(shown: Boolean) {
+        this.shown = shown
+    }
+
+    internal fun onChangesConnected(connected: Boolean) {
+        hearingChanges = connected
+    }
+
+    fun refresh() = load { readJobs() }
+
+    private suspend fun readJobs() {
         jobs = api.cronJobs()
         onJobs(jobs)
+    }
+
+    /** Changes keep the jobs current where offered. Poll only on the screen, as a fallback. */
+    internal suspend fun watchWithoutChanges() {
+        snapshotFlow { !hearingChanges && jobs.any { it.running } }.collectLatest { poll ->
+            if (poll) withTimeoutOrNull(600_000L) {
+                while (true) {
+                    delay(3_000)
+                    try {
+                        readJobs()
+                    } catch (_: HermesException) {
+                        // Keep what was shown and try again while the fallback is still needed.
+                    }
+                }
+            }
+        }
     }
 
     fun loadRuns(job: CronJob) {
@@ -109,22 +142,14 @@ class CronViewModel(
 
     fun setEnabled(job: CronJob, enabled: Boolean) = act(::refresh) { api.setCronJobEnabled(job.id, enabled, job.profile) }
 
-    /**
-     * Runs the job now. A dashboard that runs it itself answers when the run is over, which can take
-     * minutes; one that hands it to its gateway (Hermes 1.0) answers at once, and the job is then
-     * read again until it says the run has ended.
-     */
+    /** Runs the job now. The request can stay open until the run ends or return once accepted. */
     fun runNow(job: CronJob) {
         running = running + job.id
         act(after = {
             running = running - job.id
-            refresh()
+            if (shown) refresh()
         }) {
             api.runCronJob(job.id, job.profile)
-            val until = System.nanoTime() + 600_000_000_000
-            while (api.cronJobs().any { it.id == job.id && it.profile == job.profile && it.running } && System.nanoTime() < until) {
-                kotlinx.coroutines.delay(3_000)
-            }
         }
     }
 

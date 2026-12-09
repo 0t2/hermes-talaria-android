@@ -133,7 +133,11 @@ internal fun isAttentionFailure(e: Exception): Boolean =
  *
  * @throws Exception one that [isAttentionFailure] holds for, when nothing could be read at all
  */
-internal suspend fun readAttention(on: Dashboard, untitled: String = ""): Attention {
+internal suspend fun readAttention(
+    on: Dashboard,
+    untitled: String = "",
+    changeSocket: GatewaySocket? = null,
+): Attention {
     val session = on.session
     val selected = session.profile
     var partial = false
@@ -146,11 +150,18 @@ internal suspend fun readAttention(on: Dashboard, untitled: String = ""): Attent
         failure = e
         emptyList()
     }
-    var roster: List<Bot> = emptyList()
-    var inboxes: List<Triple<String?, String, List<InboxEntry>>> = emptyList()
+    val socket = changeSocket ?: try {
+        session.withTicket { server, ticket -> GatewaySocket.open(on.socketHttp, server, ticket) }
+    } catch (e: Exception) {
+        if (!isAttentionFailure(e)) throw e
+        failure?.let { first -> throw if (e is HermesException) e else first }
+        partial = true
+        null
+    }
     try {
-        val socket = session.withTicket { server, ticket -> GatewaySocket.open(on.socketHttp, server, ticket) }
-        try {
+        var roster: List<Bot> = emptyList()
+        var inboxes: List<Triple<String?, String, List<InboxEntry>>> = emptyList()
+        if (socket != null) try {
             val read = ScheduledReports.read(socket, selected)
             roster = read.roster.orEmpty()
             // A server without an inbox has none to show: its reports are told as chats are.
@@ -158,52 +169,54 @@ internal suspend fun readAttention(on: Dashboard, untitled: String = ""): Attent
             read.inboxes?.let { all ->
                 on.reports.counted(all.map { InboxUnread(it.profile, it.title, it.page.unreadCount ?: it.page.items.count { item -> item.unread }) })
             }
-        } finally {
-            socket.close()
+        } catch (e: Exception) {
+            if (!isAttentionFailure(e)) throw e
+            failure?.let { first -> throw if (e is HermesException) e else first }
+            partial = true
         }
-    } catch (e: Exception) {
-        if (!isAttentionFailure(e)) throw e
-        // Neither the chats nor the inboxes: that Hermes cannot be reached says more than what the chats failed with.
-        failure?.let { first -> throw if (e is HermesException) e else first }
-        partial = true
-    }
-    val waiting = if (chats.isEmpty()) emptySet() else try {
-        val live = activeChats(session, on.socketHttp, selected, chats)
-        chats.filter { live.activity(it).let { doing -> doing == ChatActivity.NeedsApproval || doing == ChatActivity.Waiting } }.mapTo(HashSet()) { it.id }
-    } catch (e: Exception) {
-        if (!isAttentionFailure(e)) throw e
-        partial = true
-        emptySet()
-    }
-    val shown = roster.filter { !it.hidden && it.profile != selected }.take(OTHER_BOTS_MAX)
-    // Each bot's live chats are read over a socket of their own: a few at a time.
-    val sockets = Semaphore(3)
-    val others = coroutineScope {
-        shown.map { bot ->
-            async {
-                val rows = try {
-                    ChatApi(on.dashboard) { bot.profile }.sessions(offset = 0).sessions
-                } catch (e: Exception) {
-                    if (!isAttentionFailure(e)) throw e
-                    return@async null
+        val waiting = if (socket == null || chats.isEmpty()) emptySet() else try {
+            waitingChats(socket, selected, chats)
+        } catch (e: Exception) {
+            if (!isAttentionFailure(e)) throw e
+            partial = true
+            emptySet()
+        }
+        val shown = roster.filter { !it.hidden && it.profile != selected }.take(OTHER_BOTS_MAX)
+        // Each call names its own profile. Bound the concurrent activity checks on the shared socket.
+        val calls = Semaphore(3)
+        val others = coroutineScope {
+            shown.map { bot ->
+                async {
+                    val rows = try {
+                        ChatApi(on.dashboard) { bot.profile }.sessions(offset = 0).sessions
+                    } catch (e: Exception) {
+                        if (!isAttentionFailure(e)) throw e
+                        return@async null
+                    }
+                    val asks = if (socket == null || rows.isEmpty()) emptySet() else try {
+                        calls.withPermit { waitingChats(socket, bot.profile, rows) }
+                    } catch (e: Exception) {
+                        if (!isAttentionFailure(e)) throw e
+                        // A gateway that does not serve this bot (profile_mismatch) says nothing about its activity.
+                        emptySet()
+                    }
+                    Triple(bot.profile, rows, asks)
                 }
-                val asks = if (rows.isEmpty()) emptySet() else try {
-                    val live = sockets.withPermit { activeChats(session, on.socketHttp, bot.profile, rows) }
-                    rows.filter { live.activity(it).let { doing -> doing == ChatActivity.NeedsApproval || doing == ChatActivity.Waiting } }.mapTo(HashSet()) { it.id }
-                } catch (e: Exception) {
-                    if (!isAttentionFailure(e)) throw e
-                    // Among them a gateway that does not serve this bot (`profile_mismatch`).
-                    emptySet()
-                }
-                Triple(bot.profile, rows, asks)
-            }
-        }.awaitAll()
+            }.awaitAll()
+        }
+        if (others.any { it == null }) partial = true
+        val otherChats = others.filterNotNull().associate { it.first to it.second }
+        val otherWaiting = others.filterNotNull().associate { it.first to it.third }
+        val seen = on.cache.read(session.dataScope, BOTS_SEEN_KEY, MapSerializer(String.serializer(), Double.serializer())).orEmpty()
+        return Attention(attention(inboxes, chats, waiting, roster.filterNot { it.hidden }, seen, selected, untitled, otherChats, otherWaiting), partial)
+    } finally {
+        if (changeSocket == null) socket?.close()
     }
-    if (others.any { it == null }) partial = true
-    val otherChats = others.filterNotNull().associate { it.first to it.second }
-    val otherWaiting = others.filterNotNull().associate { it.first to it.third }
-    val seen = on.cache.read(session.dataScope, BOTS_SEEN_KEY, MapSerializer(String.serializer(), Double.serializer())).orEmpty()
-    return Attention(attention(inboxes, chats, waiting, roster.filterNot { it.hidden }, seen, selected, untitled, otherChats, otherWaiting), partial)
+}
+
+private suspend fun waitingChats(socket: GatewaySocket, profile: String?, chats: List<SessionRow>): Set<String> {
+    val live = activeChats(socket, profile, chats)
+    return chats.filter { live.activity(it) in setOf(ChatActivity.NeedsApproval, ChatActivity.Waiting) }.mapTo(HashSet()) { it.id }
 }
 
 /** Each bot's chats are one request: no more bots than this are asked. */

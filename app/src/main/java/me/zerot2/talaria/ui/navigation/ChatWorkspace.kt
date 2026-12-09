@@ -407,25 +407,28 @@ internal fun ChatWorkspace(
                     val chats = viewModel(keptOwner(dash), key = "chats:${dash.id}:$account:$profile") {
                         val whose = dash.session.dataScope(profile)
                         ChatListViewModel(ChatApi(dash.dashboard) { profile.ifEmpty { null } }, dash.cache, whose, dash.seen,
-                            activeSessions = { other, rows, start ->
-                                activeChats(dash.session, dash.socketHttp, other ?: profile.ifEmpty { null }, rows, approvalStart = start)
+                            activeSessions = { socket, rows, start ->
+                                val selected = profile.ifEmpty { null }
+                                if (socket == null) activeChats(dash.session, dash.socketHttp, selected, rows, approvalStart = start)
+                                else activeChats(socket, selected, rows, approvalStart = start)
                             },
-                            onListed = { chats ->
+                            onListed = { chats, changed ->
                                 ChatShortcuts.publish(context, whose, chats)
-                                ChatsWidget.refresh(context)
+                                if (changed) ChatsWidget.refresh(context)
                             },
                             openGateway = { dash.session.withTicket { server, ticket -> GatewaySocket.open(dash.socketHttp, server, ticket) } },
+                            networkAvailable = dash.session.networkAvailable,
                         )
                     }
                     val onMove = { id: String -> navController.navigate(MoveChatRoute(profile.ifEmpty { null }, id)) }
                     val waiting = me.zerot2.talaria.ui.notifications.attentionViewModel(container, dash)
                     androidx.lifecycle.compose.LifecycleStartEffect(waiting) {
-                        waiting.refresh()
+                        waiting.refresh(chats.changeSocket)
                         onStopOrDispose { }
                     }
                     // A report that arrives while the list is on screen: the checks count it, and the shelf follows.
                     LaunchedEffect(waiting, dash) {
-                        dash.reports.unread.map { all -> all?.sumOf { it.count } }.distinctUntilChanged().drop(1).collect { waiting.refresh() }
+                        dash.reports.unread.map { all -> all?.sumOf { it.count } }.distinctUntilChanged().drop(1).collect { waiting.refresh(chats.changeSocket) }
                     }
                     val waitingNow = waiting.state.attention
                     val openWaiting = { item: me.zerot2.talaria.notify.AttentionItem ->

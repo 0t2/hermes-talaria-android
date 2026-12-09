@@ -11,11 +11,11 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.decodeFromJsonElement
+import me.zerot2.talaria.net.ReconnectWake
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.HermesJson
 import kotlinx.serialization.json.JsonArray
@@ -242,6 +242,11 @@ class ChatConnection(
 
     /** [run] is going: only then does an attach follow a lost connection. */
     private var looping = false
+    private val retry = ReconnectWake()
+
+    internal fun retryNow() {
+        if ((link as? Link.Offline)?.final == false) retry.wake()
+    }
 
     /**
      * Connects and stays connected, reconnecting with a growing delay, until cancelled or until
@@ -250,7 +255,7 @@ class ChatConnection(
     suspend fun run() {
         looping = true
         try {
-            stayConnected()
+            retry.observe(session.networkAvailable) { stayConnected() }
         } finally {
             looping = false
             // No attach will tell any more: the words go back to whoever sent them.
@@ -261,6 +266,7 @@ class ChatConnection(
     private suspend fun stayConnected() {
         var attempt = 0
         while (true) {
+            retry.attempting()
             publish(Link.Connecting)
             val history = session.disconnects
             val openedAt = java.util.concurrent.atomic.AtomicReference<Long?>()
@@ -332,7 +338,7 @@ class ChatConnection(
             record(failure)
             live.connectionLost()
             publish(Link.Offline(failure, final = false))
-            delay(retryDelaysMillis[minOf(attempt, retryDelaysMillis.lastIndex)])
+            retry.waitMillis(retryDelaysMillis[minOf(attempt, retryDelaysMillis.lastIndex)])
             attempt++
         }
     }
