@@ -89,7 +89,6 @@
 
 你需要 Android 9 或更高版本，以及一个手机能访问到的 Hermes 控制台：在同一网络内、通过 [Tailscale](https://tailscale.com)，或部署在 HTTPS 之后。
 
-- **Google Play**：即将上线。
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**：选一个 APK 下载。
 
 | 文件 | 适用于 |
@@ -98,8 +97,6 @@
 | `talaria-<version>-armeabi-v7a.apk` | 使用 32 位处理器的老手机。 |
 | `talaria-<version>-x86_64.apk` | 模拟器，以及搭载 Intel 或 AMD 处理器的 Chromebook。 |
 | `talaria-<version>-universal.apk` | 任何设备。体积较大，因为包含了以上全部版本。 |
-
-GitHub 上的 APK 与 Google Play 上的应用使用同一把密钥签名，因此在两者之间切换不会丢失登录状态。
 
 ## 快速开始
 

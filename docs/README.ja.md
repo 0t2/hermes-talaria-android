@@ -89,7 +89,6 @@
 
 Android 9 以降と、スマートフォンからアクセスできる Hermes ダッシュボードが必要です。同じネットワーク内、[Tailscale](https://tailscale.com) 経由、または HTTPS の背後のいずれかで公開してください。
 
-- **Google Play**：近日公開。
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**：APK をひとつ選んでください。
 
 | ファイル | 対象 |
@@ -98,8 +97,6 @@ Android 9 以降と、スマートフォンからアクセスできる Hermes �
 | `talaria-<version>-armeabi-v7a.apk` | 32 ビットプロセッサを搭載した古いスマートフォン。 |
 | `talaria-<version>-x86_64.apk` | エミュレーター、および Intel または AMD プロセッサ搭載の Chromebook。 |
 | `talaria-<version>-universal.apk` | すべての端末。上記をすべて含むため、サイズが大きくなります。 |
-
-GitHub の APK と Google Play のアプリは同じ鍵で署名されているので、ログインしたまま相互に乗り換えられます。
 
 ## はじめに
 

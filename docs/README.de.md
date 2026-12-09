@@ -89,7 +89,6 @@ Kein zusätzlicher Server: Die App meldet sich bei dem Dashboard an, das Sie ber
 
 Sie benötigen Android 9 oder neuer und ein Hermes-Dashboard, das Ihr Smartphone erreichen kann: im selben Netzwerk, über [Tailscale](https://tailscale.com) oder hinter HTTPS.
 
-- **Google Play**: demnächst.
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**: Wählen Sie ein APK.
 
 | Datei | Für |
@@ -98,8 +97,6 @@ Sie benötigen Android 9 oder neuer und ein Hermes-Dashboard, das Ihr Smartphone
 | `talaria-<version>-armeabi-v7a.apk` | Ältere Smartphones mit 32-Bit-Prozessor. |
 | `talaria-<version>-x86_64.apk` | Emulatoren und Chromebooks mit Intel- oder AMD-Prozessor. |
 | `talaria-<version>-universal.apk` | Jedes Gerät. Größer, weil alle oben genannten enthalten sind. |
-
-Die APKs auf GitHub und die App bei Google Play sind mit demselben Schlüssel signiert. Sie können also zwischen ihnen wechseln, ohne sich neu anmelden zu müssen.
 
 ## Erste Schritte
 

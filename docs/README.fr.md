@@ -89,7 +89,6 @@ Aucun serveur supplémentaire : il se connecte au tableau de bord que vous utili
 
 Il vous faut Android 9 ou version ultérieure, et un tableau de bord Hermes accessible depuis votre téléphone : sur le même réseau, via [Tailscale](https://tailscale.com) ou derrière HTTPS.
 
-- **Google Play** : bientôt disponible.
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)** : choisissez un APK.
 
 | Fichier | Pour |
@@ -98,8 +97,6 @@ Il vous faut Android 9 ou version ultérieure, et un tableau de bord Hermes acce
 | `talaria-<version>-armeabi-v7a.apk` | Les téléphones plus anciens dotés d’un processeur 32 bits. |
 | `talaria-<version>-x86_64.apk` | Les émulateurs et Chromebooks équipés d’un processeur Intel ou AMD. |
 | `talaria-<version>-universal.apk` | Tous les appareils. Plus volumineux, car il contient tous les précédents. |
-
-Les APK de GitHub et l’app de Google Play sont signés avec la même clé : vous pouvez passer de l’un à l’autre sans perdre votre connexion.
 
 ## Premiers pas
 

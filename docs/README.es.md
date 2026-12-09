@@ -89,7 +89,6 @@ Sin servidor adicional: inicia sesión en el panel que ya tienes en marcha.
 
 Necesitas Android 9 o posterior y un panel de Hermes al que tu teléfono pueda llegar: en la misma red, a través de [Tailscale](https://tailscale.com) o detrás de HTTPS.
 
-- **Google Play**: próximamente.
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**: elige un APK.
 
 | Archivo | Para |
@@ -98,8 +97,6 @@ Necesitas Android 9 o posterior y un panel de Hermes al que tu teléfono pueda l
 | `talaria-<version>-armeabi-v7a.apk` | Teléfonos más antiguos con procesador de 32 bits. |
 | `talaria-<version>-x86_64.apk` | Emuladores y Chromebooks con procesador Intel o AMD. |
 | `talaria-<version>-universal.apk` | Cualquier dispositivo. Ocupa más porque incluye todos los anteriores. |
-
-Los APK de GitHub y la app de Google Play están firmados con la misma clave, así que puedes cambiar de uno a otro sin perder la sesión.
 
 ## Primeros pasos
 

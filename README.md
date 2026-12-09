@@ -90,7 +90,6 @@ You need Android 9 or later and a Hermes dashboard your phone can reach: on the 
 
 Talaria supports Hermes 0.23.6 and 1.0.0. The app follows the capabilities your dashboard announces, regardless of the version string it reports.
 
-- **Google Play**: coming soon.
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**: pick one APK.
 
 | File | For |
@@ -99,8 +98,6 @@ Talaria supports Hermes 0.23.6 and 1.0.0. The app follows the capabilities your 
 | `talaria-<version>-armeabi-v7a.apk` | Older phones with a 32-bit processor. |
 | `talaria-<version>-x86_64.apk` | Emulators and Chromebooks with an Intel or AMD processor. |
 | `talaria-<version>-universal.apk` | Any device. Larger, because it carries all of the above. |
-
-The APKs on GitHub and the app on Google Play are signed with the same key, so you can switch between them without losing your sign-in.
 
 ## Getting started
 

@@ -89,7 +89,6 @@
 
 Android 9 이상과, 휴대폰에서 접속할 수 있는 Hermes 대시보드가 필요합니다. 같은 네트워크에 있거나, [Tailscale](https://tailscale.com)을 거치거나, HTTPS 뒤에 두면 됩니다.
 
-- **Google Play**: 곧 출시됩니다.
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**: APK 하나를 골라 받으세요.
 
 | 파일 | 대상 |
@@ -98,8 +97,6 @@ Android 9 이상과, 휴대폰에서 접속할 수 있는 Hermes 대시보드가
 | `talaria-<version>-armeabi-v7a.apk` | 32비트 프로세서를 쓰는 오래된 휴대폰. |
 | `talaria-<version>-x86_64.apk` | 에뮬레이터, 그리고 Intel 또는 AMD 프로세서를 쓰는 Chromebook. |
 | `talaria-<version>-universal.apk` | 모든 기기. 위의 버전을 모두 담고 있어 용량이 더 큽니다. |
-
-GitHub의 APK와 Google Play의 앱은 같은 키로 서명되어 있어, 서로 바꿔 설치해도 로그인이 유지됩니다.
 
 ## 시작하기
 
