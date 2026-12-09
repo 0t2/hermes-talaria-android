@@ -348,6 +348,9 @@ fun CapabilitiesScreen(viewModel: CapabilitiesViewModel, onHub: () -> Unit, onBa
             val entries = viewModel.catalog
             if (entries == null) {
                 Box(Modifier.fillMaxWidth().padding(Spacing.roomy), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else if (entries.isEmpty()) {
+                // Hermes 1.0 took its built-in catalog out; the route still answers, with nothing in it.
+                Text(stringResource(R.string.caps_catalog_empty), Modifier.padding(Spacing.large), color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = Spacing.extraLarge)) {
                     for (entry in entries) {

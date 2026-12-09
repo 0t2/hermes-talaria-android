@@ -30,8 +30,9 @@ class NotificationSetupTest {
 
     @Test
     fun choosingNotificationsRequestsPermissionAndOffersOptionalBatterySettingsAfterGrant() {
-        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        assumeTrue("Android 13 introduced runtime notification permission", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         assumeFalse(
+            "Notification permission is already granted",
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
         )
         val packageInfo = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)

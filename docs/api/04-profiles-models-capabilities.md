@@ -250,23 +250,24 @@ What the API tells a client about a model:
 |---|---|---|
 | Model supports reasoning at all | `GET /api/model/options` | `providers[].capabilities[<model>].reasoning` (bool; defaults to `true` when the catalog is silent) |
 | Reasoning cannot be turned off | `GET /api/model/options` | `providers[].capabilities[<model>].can_disable_reasoning` (bool; present only on `nous` and `openrouter` rows) |
+| Model declares specific reasoning-effort levels | `GET /api/model/options` and `model.options` | `providers[].capabilities[<model>].reasoning_efforts` (optional string[]) |
 | Fast / priority tier available | `GET /api/model/options` | `capabilities[<model>].fast`, `.ultrafast`, `.daybreak` |
 | Model unavailable on the current plan | `GET /api/model/options` | `providers[].unavailable_models` (Nous rows) |
 | Tools / vision / context window of the configured model | `GET /api/model/info` | `capabilities.supports_tools`, `.supports_vision`, `.supports_reasoning`, `.context_window`, `.max_output_tokens` |
 | Level actually sent for a running chat | WebSocket `session.info` (file 02) | `reasoning_effort_wire` next to `reasoning_effort` (`tui_gateway/server.py:1471`) |
 
-What it does **not** tell a client: the list of reasoning-effort levels a given model accepts. `hermes_cli/inventory.py:526` (`_apply_capabilities`) states that `supported_efforts` is deliberately not forwarded.
+Hermes 1.0.0 can include `reasoning_efforts` for models that declare levels in the provider config or the managed local catalog (`hermes_cli/inventory.py:526`, `agent/reasoning_effort.py:303`). Hermes 0.23.6 omits this field. On both versions the inventory leaves out the catalog's inferred `supported_efforts`.
 
-How the server handles levels instead (`agent/reasoning_effort.py`):
+How the server handles levels (`agent/reasoning_effort.py`):
 
 - The full vocabulary is `none` plus `minimal, low, medium, high, xhigh, max, ultra` (`hermes_constants.py:1198`, `VALID_REASONING_EFFORTS`).
 - Before a request reaches the provider the level is clamped to the provider's declared set: unchanged if supported, otherwise the nearest weaker level, otherwise the weakest supported one (`clamp_effort`, line 164). The clamp is silent; no error reaches the client.
 - Per-provider sets are hard-coded in the server, for example Kimi K3 `low/high/max` (with `medium` mapped to `high`), OpenCode "Ox Alpha" `low/high/max`, GLM-5.2 `high/max`.
-- `reasoning_effort_wire` in `session.info` only reflects the entry clamp (OpenAI Codex models and managed local models; everything else reports the wide OpenAI-compatible set). A narrower provider-level clamp, such as z.ai's, happens later inside the provider plugin and is not reported back.
+- `reasoning_effort_wire` in `session.info` reflects the entry clamp. Hermes 1.0.0 applies explicitly declared levels there too. A narrower provider-level clamp, such as z.ai's, happens later inside the provider plugin.
 
 The z.ai example. At this commit `plugins/model-providers/zai/__init__.py:31-42` treats every model whose id contains `glm-5.3` (so `glm-5.3-flash` too) as accepting `low, medium, high, max`, maps `xhigh` to `max`, and turns a disabled-reasoning request into `low`. It sends `medium` to z.ai unchanged. `UNVERIFIED`: whether the live z.ai endpoint rejects `medium` for `glm-5.3-flash` (accepting only low/high/max). That cannot be determined from source and no server was contacted; if it does, v0.23.5 has no rule for it and a turn at `medium` would fail upstream rather than be clamped.
 
-Recommendation for Android: offer the fixed ladder, hide the control when `capabilities[model].reasoning` is `false`, hide "Off" when `can_disable_reasoning` is `false`, display `reasoning_effort_wire` when it differs from the chosen level, and keep any stricter per-model table on the client.
+Talaria offers the declared levels in the server's order when the list has entries. It uses the full ladder when the list is absent or empty. The control is hidden when `reasoning` is false, and `can_disable_reasoning: false` prevents choosing Off. The current level stays marked in the menu even when it is outside the offered choices.
 
 ---
 
@@ -476,7 +477,7 @@ Source file: `hermes_cli/web_routers/models.py`. Payload builder: `hermes_cli/in
   - `api_url`: string — on user-defined rows.
   - `aliases`: string[] — on user-defined rows; other spellings of the slug (the top-level `provider` may read `custom:<key>` while the row's `slug` is the bare key, so match by membership).
   - `authenticated`: bool; and on unauthenticated skeleton rows `auth_type`: string, `key_env`: string, `warning`: string.
-  - `capabilities`: `{<model>: {"fast": bool, "reasoning": bool, "ultrafast"?: true, "daybreak"?: true, "can_disable_reasoning"?: bool}}`.
+  - `capabilities`: `{<model>: {"fast": bool, "reasoning": bool, "ultrafast"?: true, "daybreak"?: true, "can_disable_reasoning"?: bool, "reasoning_efforts"?: string[]}}`.
   - `featured_models`: string[] — shortlist for aggregator rows (empty elsewhere).
   - `pricing`: `{<model>: {"input": string, "output": string, "cache": string | null, "free": bool}}` — formatted price strings; may be absent while a cache warms.
   - `limit`: `{"scope": "account", "resets_at": ISO8601}` or `{"scope": "models", "models": {<model>: ISO8601}}` — present when the provider's credentials are rate-limited.
@@ -1130,11 +1131,11 @@ Source file: `hermes_cli/web_routers/mcp.py`; helpers `hermes_cli/web_server_mcp
 - Android priority: P1 — view MCP servers.
 
 ### POST /api/mcp/servers/{name}/test
-- Source: `hermes_cli/web_routers/mcp.py:204` (`test_mcp_server`)
+- Source: `hermes_cli/web_routers/mcp.py` (`test_mcp_server`), `hermes_cli/mcp_config.py` (`probe_or_live_mcp_server` in 1.0.0)
 - Auth: dashboard
-- Request: path `name`; query `profile` optional; no body.
-- Response: always `200` once the server is found: `{"ok": true, "tools": [{"name": string, "description": string, "schema_chars"?: int}], "prompts": int, "resources": int}` or `{"ok": false, "error": string, "tools": []}`. `404 "Server '<name>' not found"`. Connects to the server, so it can take a long time (allow 120 s).
-- Android priority: P1 — the only way to see a server's tools and whether it connects.
+- Request: path `name`, optional query `profile`, optional query `refresh` (boolean, default false on 1.0.0), no required body.
+- Response: `200` with `{"ok": true, "tools": [{"name": string, "description": string, "schema_chars"?: int}], "prompts"?: int, "resources"?: int}` or `{"ok": false, "error": string, "tools": []}`. A missing server returns `404 "Server '<name>' not found"`.
+- Hermes 1.0.0 can return cached tools for a connected server when `refresh` is false and can omit the prompt and resource counts. Talaria sends `refresh=true` to probe the connection and allows 120 s. Live QA confirmed that Hermes 0.23.6 accepts the extra query parameter and probes as usual.
 
 ### POST /api/mcp/servers
 - Source: `hermes_cli/web_routers/mcp.py:110` (`add_mcp_server`); body `MCPServerCreate` (`web_models.py:367`); validation `web_server_mcp.py:17`
@@ -1374,7 +1375,7 @@ Everything below uses stock routes and the dashboard credential from file 01. `<
    - `ok: false` with `confirm_required: true` → show `confirm_message`, and on acceptance resend with `"confirm_expensive_model": true`.
    - This affects **new chats only**.
 6. **Change the model of the open chat.** On the WebSocket: `config.set` with `{"key": "model", "session_id": "<sid>", "value": "<id> --provider <slug> --session"}`; same `confirm_required` handshake; `deferred: true` means it applies at the next turn. Details in file 02.
-7. **Reasoning effort (optional for v1).** Open chat: `config.set` with `{"key": "reasoning", "session_id": "<sid>", "value": "<level>"}`. Profile default: `PUT /api/config?profile=<p>` with `{"config": {"agent": {"reasoning_effort": "<level>"}}, "profile": "<p>"}`. Levels: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`; the server clamps what the model does not accept.
+7. **Reasoning effort (optional for v1).** Open chat: `config.set` with `{"key": "reasoning", "session_id": "<sid>", "value": "<level>"}`. Profile default: `PUT /api/config?profile=<p>` with `{"config": {"agent": {"reasoning_effort": "<level>"}}, "profile": "<p>"}`. Read the [model's declared levels](#per-model-constraints) from the model inventory, with the full ladder as the fallback.
 
 Request count for the core path: three GETs to render (profiles, active, model options) and one POST to switch.
 

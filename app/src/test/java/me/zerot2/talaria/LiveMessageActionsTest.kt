@@ -101,15 +101,17 @@ class LiveMessageActionsTest {
                 fail("a row that does not exist took a reaction")
             } catch (e: RpcException) {
                 println("A reaction to a row that does not exist: ${e.code} ${e.message}")
-                assertEquals(4040, e.code)
+                // 4040 from a dashboard that runs the chats itself, 4001 `not_found` from a gateway.
+                assertTrue("refused as not found: ${e.code} ${e.message}", e.code == 4040 || (e.code == 4001 && e.message.orEmpty().contains("not_found")))
             }
 
             // 2. Branch at the second reply: a new chat with the first two exchanges; this one unchanged.
             val rows = chats.messages(parent, offset = 0).messages
             val second = buildTranscript(rows).first { it is AssistantItem && it.text.contains("bravo", ignoreCase = true) }
-            val seeds = branchSeeds(rows, storedRowId(second.key)!!)
+            val through = storedRowId(second.key)!!
+            val seeds = branchSeeds(rows, through)
             assertEquals(4, seeds.size)
-            child = chat.branch(seeds)
+            child = chat.branch(seeds, through)
             assertNotEquals(parent, child)
             assertEquals("this chat is still this chat", parent, chat.storedId)
             val childRows = chats.messages(child, offset = 0).messages

@@ -33,7 +33,7 @@ class LiveRoomFailoverTest {
         private val id = docker("create", "--label", "me.zerot2.talaria.test-env=replica", "--user", "hermes",
             "-p", "127.0.0.1::9119", "-e", "HERMES_HOME=/tmp/replica-test",
             "-e", "HERMES_DASHBOARD_BASIC_AUTH_USERNAME", "-e", "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD",
-            "-e", "HERMES_DASHBOARD_BASIC_AUTH_SECRET", "--entrypoint", "sh", "nousresearch/hermes-agent:v0.23.5",
+            "-e", "HERMES_DASHBOARD_BASIC_AUTH_SECRET", "--entrypoint", "sh", "nousresearch/hermes-agent:v1.0.0",
             "-ec", "mkdir -p /tmp/replica-test/profiles/ops; touch /tmp/replica-test/profiles/ops/config.yaml; " +
                 "exec /opt/hermes/.venv/bin/hermes dashboard --host 0.0.0.0 --port 9119 --no-open").lineSequence().last()
         suspend fun start(): AuthorityTestHost {

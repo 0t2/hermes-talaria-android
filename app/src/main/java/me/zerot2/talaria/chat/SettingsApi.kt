@@ -53,6 +53,8 @@ data class ModelCapability(
     val fast: Boolean? = null,
     /** The route also offers the ultrafast tier. */
     val ultrafast: Boolean? = null,
+    /** The model's declared thinking levels. An absent or empty list uses the full ladder. */
+    @SerialName("reasoning_efforts") val reasoningEfforts: List<String>? = null,
 )
 
 /** Reply speeds the server understands, as `agent.service_tier` words. `normal` is the provider's own speed. */
@@ -75,7 +77,14 @@ data class ModelOptions(
     val providers: List<ModelProvider> = emptyList(),
     val model: String = "",
     val provider: String = "",
-)
+) {
+    /** The legacy model catalog can list a custom provider without the stored `custom:` prefix. */
+    fun pickerProvider(id: String, model: String): String {
+        if (!id.startsWith("custom:") || providers.any { it.slug == id }) return id
+        val alias = id.removePrefix("custom:")
+        return providers.firstOrNull { it.slug == alias && model in it.models }?.slug ?: id
+    }
+}
 
 /** What new chats inherit besides the model: a thinking level (blank for the model's own) and one of [REPLY_SPEEDS]. */
 data class AgentDefaults(val reasoning: String, val speed: String)
@@ -132,7 +141,8 @@ class SettingsApi(private val api: DashboardApi, private val profile: () -> Stri
             "refresh" to if (refresh) "true" else null,
         )
         if (reply.status != 200) throw reply.failure()
-        return reply.decode<ModelOptions>() ?: throw HermesException.NotHermes()
+        val options = reply.decode<ModelOptions>() ?: throw HermesException.NotHermes()
+        return options.copy(provider = options.pickerProvider(options.provider, options.model))
     }
 
     /**

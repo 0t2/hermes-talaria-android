@@ -530,6 +530,9 @@
     <string name="waiting_label">Ainda não enviada: aguardando o fim da resposta.</string>
     <string name="waiting_held">Não enviada: você interrompeu a resposta.</string>
     <string name="action_send_now">Enviar agora</string>
+    <string name="queue_held_notice">Aguardando no servidor: você interrompeu a resposta.</string>
+    <string name="lost_turn_notice">O Hermes reiniciou no meio de uma resposta. O que você enviar espera até que essa resposta seja descartada.</string>
+    <string name="lost_turn_discard">Descartar</string>
     <string name="action_remove">Remover</string>
     <string name="code_plain">Código</string>
     <string name="transcript_copy_message">Copiar a mensagem inteira</string>
@@ -814,6 +817,7 @@
     <string name="caps_auth_oauth">Entrar</string>
     <string name="caps_auth_token">Token</string>
     <string name="caps_catalog">Catálogo</string>
+    <string name="caps_catalog_empty">Este Hermes não tem catálogo de MCP. Adicione um servidor pelo endereço.</string>
     <string name="hub_title">Central de habilidades</string>
     <string name="hub_about">Pesquise e instale mais habilidades.</string>
     <string name="hub_featured">Destaques</string>

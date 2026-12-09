@@ -498,6 +498,8 @@ approval or question in a chat (`postRequest`) and an approval waiting in a grou
 **Waiting for a reply** (`watching`, low) for the ongoing watch. Requests have a channel of their own
 so that the system's Do Not Disturb or Modes can let only them through; the app keeps no quiet hours
 of its own. A note that replaces a request after it is answered (`postNote`) goes back on Replies.
+Replies and requests use separate notification IDs under the chat's tag. When posting either one,
+Talaria cancels the other. This lets Android accept the new channel while it processes the cancellation.
 
 **Lock screen.** Reply notifications show reply text. Set `VISIBILITY_PRIVATE` with a public version
 that says only "Hermes has replied", so the user's "hide sensitive content" setting is honoured.

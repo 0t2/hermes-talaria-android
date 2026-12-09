@@ -222,6 +222,8 @@ Other columns present but not needed by a chat client: `handoff_state`, `handoff
 
 **Attachments inside user rows** are text conventions, not fields:
 
+An attached text file can make one stored user row exceed the ordinary Android JSON response budget of 4 MiB. Talaria reads `/api/sessions/{id}/messages` with the existing 24 MiB large-response path, including on the earlier dashboard dialect; `inline_images=false` still keeps images out of that response. `display_content` is preferred when present, and the `--- Attached Context ---` expansion is removed from the bubble when the row includes a file reference.
+
 - `@image:<path>` lines after the caption, one per attached image (`session_history.py:51`). The path is a host path under the profile's `images/` folder; quoted with backticks or quotes when it contains spaces. Older rows use `[Image attached at: <path>]` lines instead (`:137`).
 - `@file:<ref>` for a non-image file staged with `file.attach` (file 02).
 - To show the picture: `GET /api/fs/read-data-url?path=<path>`, or re-read the one row with images inline via `GET /api/sessions/{id}/messages/around?row_id=<id>&limit=1`.

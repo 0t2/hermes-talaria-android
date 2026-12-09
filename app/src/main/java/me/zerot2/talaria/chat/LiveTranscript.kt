@@ -103,7 +103,14 @@ data class LiveSnapshot(
     val preview: GatewayPreview? = null,
     /** The chat's reply speed as a [REPLY_SPEEDS] word; empty until the server says. */
     val speed: String = "",
+    /** The server holds what is queued because the reply before it was stopped: none of it runs until the queue is resumed. */
+    val queueHeld: Boolean = false,
+    /** Replies the server lost to a restart. Until each is discarded, nothing queued behind it runs. */
+    val lost: List<LostTurn> = emptyList(),
 )
+
+/** A turn the server can no longer say the outcome of: its process ended while it ran. */
+data class LostTurn(val admissionId: String, val generation: Long)
 
 /**
  * Builds the live part of a transcript from gateway events, following docs/api/02-chat-streaming.md
@@ -168,10 +175,44 @@ class LiveTranscript {
     /** Messages waiting for the running reply to end. They stay last on screen, after whatever the reply still adds. */
     private val queued = ArrayList<UserItem>()
 
+    /** The server keeps the queue itself (a gateway that runs the sessions), and says what is in it. */
+    var serverQueue = false
+        private set
+    private var queueHeld = false
+    private var lost = emptyList<LostTurn>()
+
+    /** The server can hold its queue at a stop: it has said whether the queue is held. An older one must not be asked to. */
+    var canHoldQueue = false
+        private set
+
+    fun configureServerQueue(authority: Boolean) {
+        serverQueue = authority
+        canHoldQueue = false
+        queueHeld = false
+        lost = emptyList()
+    }
+
     fun snapshot() = LiveSnapshot(
         items + queued, running, status, pending.toList(), title, model, provider, reasoningEffort, coversOpenTurn,
-        usage, todos, compressing, openPrompt, preview, speed,
+        usage, todos, compressing, openPrompt, preview, speed, queueHeld, lost,
     )
+
+    /**
+     * What a gateway that runs the sessions says of its queue, on attaching and with each change:
+     * `pending` lists the inputs not yet settled, `queue_held` says a stop is holding the queued ones.
+     */
+    fun applyServerQueue(info: JsonObject) {
+        (info["pending"] as? JsonArray)?.let { rows ->
+            lost = rows.filterIsInstance<JsonObject>().filter { it.string("status") == "unknown" }.mapNotNull { row ->
+                val id = row.string("admission_id")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                LostTurn(id, (row["execution_generation"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null)
+            }
+        }
+        if ("queue_held" in info) {
+            canHoldQueue = true
+            queueHeld = info.bool("queue_held") == true
+        }
+    }
 
     /**
      * Takes the task list the server reports on attaching. Null clears it: task lists are
@@ -199,7 +240,11 @@ class LiveTranscript {
         turnOpen = true
     }
 
-    fun keys(): Set<String> = (items + queued).mapTo(HashSet()) { it.key }
+    /**
+     * What is on screen from here that the stored transcript has once it is read again. Messages in a
+     * server's own queue are not among them: they are stored only when their turn comes.
+     */
+    fun keys(): Set<String> = (if (serverQueue) items else items + queued).mapTo(HashSet()) { it.key }
 
     /**
      * Takes over the state the server reports when the client attaches to the chat.
@@ -498,6 +543,7 @@ class LiveTranscript {
 
             "session.info" -> {
                 applyInfo(payload)
+                if (serverQueue) applyServerQueue(payload)
                 val nowRunning = payload.bool("running") ?: return false
                 // The authoritative flag. A turn can end without `message.complete` (cancelled
                 // before the agent was ready, or its thread was already gone at an interrupt).
@@ -674,8 +720,9 @@ class LiveTranscript {
         }
         if (status == "interrupted" && payload.bool("paused") != true) {
             items += NoticeItem(nextKey(), "interrupted", "")
-            // Stopping a reply also discards what was waiting behind it.
-            releaseQueued(UserTag.Dropped)
+            // Stopping a reply also discards what was waiting behind it. A gateway that runs the
+            // sessions keeps its queue: held when asked to, otherwise the next message simply starts.
+            if (!serverQueue) releaseQueued(UserTag.Dropped)
         }
         if (status == null || status == "complete") markStoredReplies(payload, alreadyShown)
         turnOpen = true

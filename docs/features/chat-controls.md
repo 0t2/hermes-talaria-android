@@ -31,7 +31,7 @@ While a reply runs, the send button opens three choices instead of sending blind
 | **Steer** | Nudge the agent without stopping it. It reads the text after its current tool call. | Text only. |
 | **Redirect** | Stop what the model is writing now and follow this instead. Finished work is kept. | Text only. |
 
-A queued message shows as a user bubble at the end with a "Queued" label, until its reply starts. A steered or redirected message shows as a user bubble in place, labelled "Steered" / "Redirected", inside the running reply. Stop (`session.interrupt`) also discards queued messages: say so next to the label.
+A queued message shows as a user bubble at the end with a "Queued" label, until its reply starts. A steered or redirected message shows as a user bubble in place, labelled "Steered" / "Redirected", inside the running reply. Stop (`session.interrupt`) also discards queued messages: say so next to the label. That is the legacy dialect. Where the gateway runs the sessions, a Stop leaves the queue alone; from Hermes 1.0 the app sends `hold_queue: true` with it (only to a server whose snapshot carries `queue_held`), the queued bubbles stay "Queued", and a line above the message box offers **Send now** (`prompt.resume_queue`) while `session.info` says `queue_held`. An input the snapshot lists as `unknown` (its turn was cut by a killed process) shows a line with **Discard** there instead (`prompt.resolve_unknown` for each).
 
 Today the app calls plain `prompt.submit` and the server's `display.busy_input_mode` decides (default `interrupt`, `hermes_cli/config_defaults.py:815`). Making Queue the default tap is a behaviour change: decide it once, before building.
 
@@ -187,7 +187,11 @@ On wider chat panes the top bar shows the percentage of the context window in us
 
 The model picker opens at the current model with its provider expanded. Tap another provider to expand it, or search by provider or model. Tap a model's star to include it in **Favorite models** for this profile. Choose **Thinking** above the list to set the effort for this conversation when the model supports reasoning. The default model pickers in Settings and Bot details set the effort inherited by new chats.
 
+**Thinking** lists the levels declared for the current model. The full ladder is available when Hermes sends no levels, as on 0.23.6. **Off** can be chosen only when it is listed and the model allows turning thinking off. Your current level stays selected and visible even if it falls outside the model's choices.
+
 ### Protocol
+
+The picker reads `providers[].capabilities[<model>].reasoning_efforts` and `can_disable_reasoning` from `GET /api/model/options`. An absent or empty effort list uses the full ladder. See the [per-model constraints](../api/04-profiles-models-capabilities.md#per-model-constraints).
 
 The `Usage` object: `_get_usage`, `tui_gateway/server.py:1270`; contract `tui_gateway/contracts/common.py:28`. Fields as in 02 §4.3, with two corrections: **no `cost_usd` / `cost_status`** (finding 2), and `cache_read` / `cache_write` are declared but never set.
 

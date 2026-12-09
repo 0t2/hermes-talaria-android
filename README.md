@@ -88,6 +88,8 @@ No extra server: it signs in to the dashboard you already run.
 
 You need Android 9 or later and a Hermes dashboard your phone can reach: on the same network, over [Tailscale](https://tailscale.com), or behind HTTPS.
 
+Talaria supports Hermes 0.23.6 and 1.0.0. The app follows the capabilities your dashboard announces, regardless of the version string it reports.
+
 - **Google Play**: coming soon.
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**: pick one APK.
 
@@ -169,6 +171,10 @@ cd hermes-talaria-android
 ./gradlew :app:assembleDebug         # debug APK
 ./gradlew :app:testDebugUnitTest     # unit tests
 ```
+
+Before opening a pull request with code changes, test on both Hermes versions with `python3 -B scripts/test-env.py test --hermes both`. To run just the live suite on both versions, use `python3 -B scripts/test-env.py live --hermes both`.
+
+Use only the newest supported Hermes release, currently 1.0.0, when taking screenshots for this README.
 
 For a signed release, put `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in `keystore.properties` at the repository root (it is ignored by git), then:
 

@@ -151,6 +151,36 @@ class ViewModelTest {
         return gateway to TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
     }
 
+    @Test fun aGatewaysHeldQueueAndLostReplyAreShownAndLetGoByHand() {
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        gateway.readyPayload = """{"session_authority":true}"""
+        dashboard.api["/api/sessions/K/messages"] = {
+            FakeDashboard.json(200, """{"session_id":"K","messages":[{"id":2,"role":"user","content":"Original words"},
+                {"id":3,"role":"assistant","content":"Original reply"}]}""")
+        }
+        gateway.handler = { method, _ ->
+            if (method == "session.resume") """{"session_id":"K","stored_session_id":"K","execution_generation":7,"authority_epoch":1,"running":false,
+                "queue_held":true,"pending":[{"admission_id":"lost1","status":"unknown","execution_generation":6,"text":"write an essay"}]}"""
+            else "{}"
+        }
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        model.setActive(true)
+        try {
+            waitUntil("the chat says what the server holds back") { model.state.link == Link.Ready && model.state.lostTurns == 1 && model.state.queueHeld }
+            model.discardLost()
+            waitUntil("the lost reply is given up") { gateway.calls("prompt.resolve_unknown").size == 1 }
+            assertEquals("lost1", gateway.calls("prompt.resolve_unknown").single().string("admission_id"))
+            gateway.event("session.info", "K", """{"running":false,"queue_held":true,"pending":[]}""")
+            waitUntil("only the held queue is left") { model.state.lostTurns == 0 && model.state.queueHeld }
+            model.resumeQueue()
+            waitUntil("the queue is resumed") { gateway.calls("prompt.resume_queue").size == 1 }
+            gateway.event("session.info", "K", """{"running":false,"queue_held":false,"pending":[]}""")
+            waitUntil("nothing is held any more") { !model.state.queueHeld }
+        } finally {
+            model.setActive(false)
+        }
+    }
+
     @Test fun aMessageWhoseAnswerWasLostStaysSentWhenTheTranscriptHasIt() {
         val (gateway, model) = chatThatLosesTheAnswer(taken = true)
         model.setActive(true)
@@ -1039,6 +1069,31 @@ class ViewModelTest {
 
     private val asked = """{"id":2,"role":"user","content":"Original words"}"""
     private val replied = """$asked,{"id":3,"role":"assistant","content":"Original reply"}"""
+
+    private fun aMessageFromAnotherClientAppearsWithoutLeavingTheChat(authority: Boolean) {
+        val incoming = """$replied,{"id":4,"role":"user","content":"Sent from the web"}"""
+        val (reads, gateway) = chatReadAs(replied, incoming)
+        if (authority) gateway.readyPayload = """{"session_authority":true,"change_events":true,"replay_epoch":"E1"}"""
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        chat.setActive(true)
+        try {
+            waitUntil("chat is attached") { chat.state.link == Link.Ready }
+            assertEquals(1, reads.get())
+            gateway.event("sessions.changed", "")
+            waitUntil("new message is visible") { chat.state.items.any { it.key == "m4" } }
+            assertEquals(1, chat.state.items.count { it.key == "m4" })
+            assertEquals("Sent from the web", (chat.state.items.last() as UserItem).text)
+            assertNull(chat.state.error)
+        } finally {
+            chat.setActive(false)
+        }
+    }
+
+    @Test fun aWebMessageAppearsOnTheLegacyDashboard() =
+        aMessageFromAnotherClientAppearsWithoutLeavingTheChat(authority = false)
+
+    @Test fun aWebMessageAppearsOnTheSessionAuthorityGateway() =
+        aMessageFromAnotherClientAppearsWithoutLeavingTheChat(authority = true)
 
     @Test fun aReplyThatEndedBetweenReadingTheChatAndConnectingIsReadToItsEnd() {
         // Read while the reply was being written; over by the time the chat is attached to.

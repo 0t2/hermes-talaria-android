@@ -157,7 +157,7 @@ class PreviewPromptTest {
 
     @Test fun pageCannotSendUntilTheNativeDialogConfirmsTheExactText() = runBlocking {
         val test = InstrumentationRegistry.getInstrumentation()
-        assumeTrue(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+        assumeTrue("WebView does not offer a message listener", WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
         val context = test.targetContext
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         val submitted = CompletableDeferred<String>()

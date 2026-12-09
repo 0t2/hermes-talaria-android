@@ -20,7 +20,6 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
@@ -51,13 +50,16 @@ class LiveBrowserSignInTest {
     private fun browser() = OkHttpClient.Builder().cookieJar(Jar()).followRedirects(true).build()
 
     /** Opens [page] and follows the link with the given id on the page it lands on. */
-    private fun OkHttpClient.openAndPress(page: String, linkId: String): String {
-        val landed = newCall(Request.Builder().url(page).build()).execute()
-        val html = landed.body.string()
-        assertEquals("the provider's sign-in page: $html", 200, landed.code)
-        val href = Regex("""<a id=$linkId href="([^"]+)"""").find(html)!!.groupValues[1].replace("&amp;", "&")
-        val target = landed.request.url.resolve(href)!!
-        return newCall(Request.Builder().url(target).build()).execute().use { it.body.string() }
+    private fun OkHttpClient.openAndPress(page: String, linkId: String) {
+        val target = newCall(Request.Builder().url(page).build()).execute().use { landed ->
+            assertEquals("the provider's sign-in page", 200, landed.code)
+            val href = Regex("""<a id=$linkId href="([^"]+)"""").find(landed.body.string())
+                ?.groupValues?.get(1)?.replace("&amp;", "&")
+            checkNotNull(href?.let(landed.request.url::resolve)) { "No approval link on the provider's page" }
+        }
+        newCall(Request.Builder().url(target).build()).execute().use { callback ->
+            assertEquals("the provider completed sign-in", 200, callback.code)
+        }
     }
 
     @Test
@@ -79,23 +81,18 @@ class LiveBrowserSignInTest {
         }
 
         // The user signs in.
-        var shown = ""
         session.signInWithBrowser(server) { page ->
-            shown = page
-            launch(Dispatchers.IO) {
-                val lastPage = browser().openAndPress(page, "approve")
-                println("The browser ends on: ${lastPage.replace(Regex("<[^>]+>"), " ").trim()}")
-            }
+            launch(Dispatchers.IO) { browser().openAndPress(page, "approve") }
         }
         val signedIn = session.state.value as SessionState.SignedIn
-        println("Signed in as '${signedIn.username}' (${signedIn.displayName}) at ${signedIn.server.value}; page was $shown")
         assertEquals("tester@example.test", signedIn.username)
         assertEquals("Test User", signedIn.displayName)
 
         // The session works like any other: REST, the chat socket, renewal, sign-out.
         val chats = ChatApi(DashboardApi(http, session))
         println("Chats: ${chats.sessions(0).total}")
-        assertFalse(session.withTicket { address, ticket -> GatewayProbe(http).check(address, ticket) }.sessionAuthority)
+        val ready = session.withTicket { address, ticket -> GatewayProbe(http).check(address, ticket) }
+        println("The chat socket's sessions are run by the gateway: ${ready.sessionAuthority}")
         // Past its expiry time the session renews itself, which the dashboard does at the provider.
         val first = store.saved.tokens!!
         println("Tokens from provider '${first.provider}', valid for ${first.expiresAt - now}s")

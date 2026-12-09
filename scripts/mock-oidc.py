@@ -122,8 +122,8 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send(400, {"error": "unsupported_grant_type"})
 
-    def log_message(self, format, *args):
-        print(self.address_string(), format % args, flush=True)
+    def log_request(self, code="-", size="-"):
+        print(self.command, urllib.parse.urlsplit(self.path).path, code, flush=True)
 
 
 if __name__ == "__main__":

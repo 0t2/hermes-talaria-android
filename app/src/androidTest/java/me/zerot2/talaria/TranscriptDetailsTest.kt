@@ -23,7 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.serialization.json.JsonPrimitive
 import me.zerot2.talaria.chat.AssistantItem
+import me.zerot2.talaria.chat.MessageRow
 import me.zerot2.talaria.chat.PromptTimelineEntry
 import me.zerot2.talaria.chat.ModelOptions
 import me.zerot2.talaria.chat.ModelProvider
@@ -31,6 +33,7 @@ import me.zerot2.talaria.ui.ModelPickerState
 import me.zerot2.talaria.ui.ModelSheet
 import me.zerot2.talaria.chat.UserItem
 import me.zerot2.talaria.chat.ToolItem
+import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.groups.Member
 import me.zerot2.talaria.ui.groups.RoomMemberName
 import me.zerot2.talaria.ui.components.LocalOpenBotDetails
@@ -147,6 +150,20 @@ class TranscriptDetailsTest {
         }
     }
 
+    @Test fun aNewStoredUserRowWithLongAttachedTextAppearsOnTheOpenScreen() {
+        val state = mutableStateOf(TranscriptState(loaded = true, items = listOf(UserItem("m1", "Earlier message", emptyList()))))
+        withTranscriptDialog({ Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}) }) {
+            waitFor { it.text?.toString() == "Earlier message" }
+            // The gateway change notice is tested by ViewModelTest; here the same state update
+            // must redraw the open screen, with the attached context out of the user bubble.
+            val content = "Sent from web\n@file:notes.txt\n\n--- Attached Context ---\n" + "x".repeat(5 * 1024 * 1024)
+            val item = buildTranscript(listOf(MessageRow(2, role = "user", content = JsonPrimitive(content)))).single()
+            test.runOnMainSync { state.value = state.value.copy(items = state.value.items + item) }
+            waitFor { it.text?.toString() == "Sent from web" }
+            waitFor { it.text?.toString()?.contains("notes.txt") == true }
+        }
+    }
+
     @Test fun modelPickerSearchPreservesTheProviderOfADuplicateName() {
         val applied = AtomicReference<String>()
         val options = ModelOptions(providers = listOf(
@@ -166,8 +183,11 @@ class TranscriptDetailsTest {
             val field = waitFor { it.isEditable }
             val arguments = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "Second provider") }
             assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments))
-            waitFor { it.text?.toString() == "Second provider" && !it.isEditable }
-            assertTrue(current { it.text?.toString() == "First provider" } == null)
+            waitFor { it.isEditable && it.text?.toString() == "Second provider" }
+            waitFor {
+                it.isVisibleToUser && !it.isEditable && it.text?.toString() == "Second provider" &&
+                    current { other -> other.isVisibleToUser && other.text?.toString() == "First provider" } == null
+            }
             clickLabel("Shared model")
             test.waitForIdleSync()
             assertEquals("second/Shared model", applied.get())
@@ -184,7 +204,7 @@ class TranscriptDetailsTest {
         withTranscriptDialog({
             ModelSheet(
                 title = "Choose a model",
-                state = ModelPickerState(options, provider = "first", model = selectedModel),
+                state = ModelPickerState(options, provider = "custom:first", model = selectedModel),
                 onApply = { _, _, _, _ -> },
                 onCancelConfirm = {},
                 onRetry = {},

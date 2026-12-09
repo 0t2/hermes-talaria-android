@@ -529,6 +529,9 @@
     <string name="waiting_label">尚未发送：等这次回复结束。</string>
     <string name="waiting_held">未发送：你停止了回复。</string>
     <string name="action_send_now">现在发送</string>
+    <string name="queue_held_notice">在服务器上等待：你停止了回复。</string>
+    <string name="lost_turn_notice">Hermes 在回复途中重启了。舍弃那则回复之前，你发送的消息都会等待。</string>
+    <string name="lost_turn_discard">舍弃</string>
     <string name="action_remove">移除</string>
     <string name="code_plain">代码</string>
     <string name="transcript_copy_message">复制整条消息</string>
@@ -805,6 +808,7 @@
     <string name="caps_auth_oauth">账号登录</string>
     <string name="caps_auth_token">令牌</string>
     <string name="caps_catalog">目录</string>
+    <string name="caps_catalog_empty">这个 Hermes 没有 MCP 目录。请改用地址添加服务器。</string>
     <string name="hub_title">技能市集</string>
     <string name="hub_about">寻找并安装更多技能。</string>
     <string name="hub_featured">精选</string>

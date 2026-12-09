@@ -109,13 +109,23 @@ class CronViewModel(
 
     fun setEnabled(job: CronJob, enabled: Boolean) = act(::refresh) { api.setCronJobEnabled(job.id, enabled, job.profile) }
 
-    /** Runs the job now. The server answers when the run is over, which can take minutes. */
+    /**
+     * Runs the job now. A dashboard that runs it itself answers when the run is over, which can take
+     * minutes; one that hands it to its gateway (Hermes 1.0) answers at once, and the job is then
+     * read again until it says the run has ended.
+     */
     fun runNow(job: CronJob) {
         running = running + job.id
         act(after = {
             running = running - job.id
             refresh()
-        }) { api.runCronJob(job.id, job.profile) }
+        }) {
+            api.runCronJob(job.id, job.profile)
+            val until = System.nanoTime() + 600_000_000_000
+            while (api.cronJobs().any { it.id == job.id && it.profile == job.profile && it.running } && System.nanoTime() < until) {
+                kotlinx.coroutines.delay(3_000)
+            }
+        }
     }
 
     fun cancelRun(job: CronJob) = act(::refresh) { api.cancelCronJob(job.id, job.profile) }

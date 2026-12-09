@@ -228,27 +228,33 @@ class AndroidRuntimeTest {
     @Test
     fun aChatsNotificationTellsWhetherItAsksOrOnlyReports() {
         val context = instrumentation.targetContext
+        val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
         val dashboard = "qa-shown"
-        fun shown(chat: String, asks: Boolean): me.zerot2.talaria.push.ShownChat? {
+        val tag = ChatNotifications.notificationTag(dashboard, "chat", "", false)
+        fun active() = manager.activeNotifications.filter { it.tag == tag }
+        fun shownId(channel: String): Int {
             repeat(50) {
-                ChatNotifications.shown(context, dashboard, chat, "")?.takeIf { it.asks == asks }?.let { return it }
+                active().singleOrNull()?.takeIf { it.notification.channelId == channel }?.let { return it.id }
                 Thread.sleep(100)
             }
-            return ChatNotifications.shown(context, dashboard, chat, "")
+            error("Expected one $channel notification for $tag, found ${active().map { it.notification.channelId }}")
         }
         try {
             assertEquals(null, ChatNotifications.shown(context, dashboard, "chat", ""))
             ChatNotifications.post(context, dashboard, "chat", "Chat", "done", profile = "")
-            val reply = shown("chat", asks = false)
+            val replyId = shownId(ChatNotifications.CHANNEL_REPLIES)
+            val reply = ChatNotifications.shown(context, dashboard, "chat", "")
             assertEquals(false, reply?.asks)
             assertTrue(reply!!.ageMillis in 0 until 60_000)
-            // A request takes the reply's place under the same tag, and a reply after it takes the request's.
+            // Android must see a new key when the chat moves to another channel.
             ChatNotifications.postRequest(context, dashboard, "chat", "Chat", "",
                 ApprovalRequest("r1", "Q1", "command", "ls", "", listOf("once", "deny")))
-            assertEquals(true, shown("chat", asks = true)?.asks)
+            assertTrue(replyId != shownId(ChatNotifications.CHANNEL_REQUESTS))
+            assertEquals(true, ChatNotifications.shown(context, dashboard, "chat", "")?.asks)
             ChatNotifications.post(context, dashboard, "chat", "Chat", "done after all", profile = "")
-            assertEquals(false, shown("chat", asks = false)?.asks)
+            assertEquals(replyId, shownId(ChatNotifications.CHANNEL_REPLIES))
+            assertEquals(false, ChatNotifications.shown(context, dashboard, "chat", "")?.asks)
             assertEquals("another profile's chat of the same id is another notification", null, ChatNotifications.shown(context, dashboard, "chat", "work"))
         } finally { ChatNotifications.cancelAll(context, dashboard) }
     }

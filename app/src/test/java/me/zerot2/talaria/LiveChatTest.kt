@@ -61,6 +61,63 @@ class LiveChatTest {
 
     private fun LiveState.idle() = link == Link.Ready && !live.running
 
+    private fun newReplyAfter(count: Int): (LiveState) -> Boolean = { state ->
+        state.idle() && state.live.items.size > count && state.live.items.lastOrNull() is AssistantItem
+    }
+
+    private fun requestOrReplyAfter(count: Int, secretOnly: Boolean = false): (LiveState) -> Boolean = { state ->
+        state.live.pending.any { !secretOnly || it is SecretRequest } || newReplyAfter(count)(state)
+    }
+
+    private fun assertStoredUserWordsMatch(live: List<me.zerot2.talaria.chat.TranscriptItem>, stored: List<me.zerot2.talaria.chat.TranscriptItem>, authority: Boolean) {
+        val liveWords = live.filterIsInstance<UserItem>().map { item ->
+            // A 1.0 authority fills an image-only prompt with these words when it persists the row.
+            if (authority && item.text.isBlank() && item.images.isNotEmpty()) "What do you see in this image?" else item.text
+        }
+        assertEquals(liveWords, stored.filterIsInstance<UserItem>().map { it.text })
+    }
+
+    private fun assertReloadedCurrentChat(chat: ChatConnection, reloads: List<String>) {
+        assertTrue("the stored transcript was read again", reloads.isNotEmpty())
+        assertEquals("the last read follows any stored-id rotation", chat.storedId, reloads.last())
+    }
+
+    private fun caughtUpText(state: LiveState): String? {
+        if (!state.live.coversOpenTurn) return null
+        assertEquals("echo talaria-reconnect", state.live.items.filterIsInstance<ToolItem>().single().summary)
+        val text = (state.live.items.last() as AssistantItem).text
+        assertFalse("the text has its beginning", text.startsWith("…"))
+        assertTrue(text.length > 40)
+        return text
+    }
+
+    private suspend fun attachedTextFileRoundTrip(chat: ChatConnection, chats: ChatApi, stored: String, picture: ByteArray): LiveState {
+        // A picture alone, without words.
+        try {
+            val beforePictureOnly = chat.state.value.live.items.size
+            chat.send("", listOf(OutgoingImage("red2.png", picture)))
+            chat.await("the picture-only turn is complete", condition = newReplyAfter(beforePictureOnly))
+            println("A picture without text is accepted")
+        } catch (e: me.zerot2.talaria.gateway.RpcException) {
+            println("A picture without text is refused: ${e.code} ${e.message}")
+        }
+
+        val question = "What is the secret word in the attached file? Reply with the word only."
+        val fileName = "talaria notes ${System.currentTimeMillis()}.txt"
+        val beforeFile = chat.state.value.live.items.size
+        chat.send(question, files = listOf(OutgoingFile(fileName, "text/plain", "The secret word is marmalade-7731.\n".toByteArray())))
+        val state = chat.await("the file turn is complete", condition = newReplyAfter(beforeFile))
+        println("File reply: ${(state.live.items.last() as AssistantItem).text.take(60)}")
+        assertTrue((state.live.items.last() as AssistantItem).text.contains("marmalade-7731"))
+        val sentWithFile = state.live.items.filterIsInstance<UserItem>().last()
+        assertEquals(question, sentWithFile.text)
+        assertEquals(listOf(fileName), sentWithFile.attachments)
+        val storedFile = buildTranscript(chats.messages(stored, offset = 0).messages).filterIsInstance<UserItem>().last()
+        assertEquals(question, storedFile.text)
+        assertEquals(listOf(fileName), storedFile.attachments)
+        return state
+    }
+
     @Test
     fun newChatApprovalsQuestionsStopAndReattach() = runBlocking {
         assumeTrue("TALARIA_LIVE_URL is not set", url.isNotEmpty())
@@ -122,9 +179,21 @@ class LiveChatTest {
         val printed = chat.runCommand("/usage") { catalog.isSkill(it) }
         println("/usage -> ${printed::class.simpleName}: ${(printed as? me.zerot2.talaria.chat.CommandResult.Output)?.text?.replace("\n", " | ")?.take(160)}")
         assertTrue(printed is me.zerot2.talaria.chat.CommandResult.Output && printed.text.isNotBlank())
-        val stands = chat.runCommand("/queue hello there") { catalog.isSkill(it) }
-        println("/queue hello there -> $stands")
-        assertTrue(stands is me.zerot2.talaria.chat.CommandResult.Send && stands.message.contains("hello there"))
+        if (chat.hasServerQueue) {
+            // A gateway that runs the sessions has no /queue to ask about. The app never asks: it holds
+            // such a message itself (TranscriptViewModel.runCommand).
+            try {
+                chat.runCommand("/queue hello there") { catalog.isSkill(it) }
+                org.junit.Assert.fail("the gateway took /queue")
+            } catch (e: me.zerot2.talaria.gateway.RpcException) {
+                println("/queue hello there is refused: ${e.code} ${e.message}")
+                assertTrue(e.message.orEmpty().contains("unsupported_command"))
+            }
+        } else {
+            val stands = chat.runCommand("/queue hello there") { catalog.isSkill(it) }
+            println("/queue hello there -> $stands")
+            assertTrue(stands is me.zerot2.talaria.chat.CommandResult.Send && stands.message.contains("hello there"))
+        }
         try {
             println("/definitely-not-a-command -> ${chat.runCommand("/definitely-not-a-command") { catalog.isSkill(it) }}")
         } catch (e: me.zerot2.talaria.gateway.RpcException) {
@@ -147,33 +216,17 @@ class LiveChatTest {
         assertEquals(stagedPaths, sentWithPicture.images)
         val storedPicture = buildTranscript(chats.messages(stored, offset = 0).messages).filterIsInstance<UserItem>().last()
         println("Stored as: text='${storedPicture.text}' attachments=${storedPicture.attachments} images=${storedPicture.images}")
-        assertEquals(stagedPaths, storedPicture.images)
+        if (chat.hasServerQueue) {
+            // A gateway that runs the sessions keeps its own copy of what a message carried, under the same name.
+            assertEquals(stagedPaths.map { it.substringAfterLast('/') }, storedPicture.images.map { it.substringAfterLast('/') })
+            assertEquals("image/png", MediaApi(DashboardApi(http, session)) { null }.read(storedPicture.images.single()).mime)
+        } else {
+            assertEquals(stagedPaths, storedPicture.images)
+        }
         val readBack = MediaApi(DashboardApi(http, session)) { null }.read(stagedPaths.single())
         assertEquals("image/png", readBack.mime)
         assertTrue(readBack.bytes.contentEquals(picture))
-        // A picture alone, without words.
-        try {
-            chat.send("", listOf(OutgoingImage("red2.png", picture)))
-            chat.await("the picture-only turn is complete") { it.idle() }
-            println("A picture without text is accepted")
-        } catch (e: me.zerot2.talaria.gateway.RpcException) {
-            println("A picture without text is refused: ${e.code} ${e.message}")
-        }
-
-        // A file that is not a picture: the agent learns of it from the reference in the message.
-        val question = "What is the secret word in the attached file? Reply with the word only."
-        val fileName = "talaria notes ${System.currentTimeMillis()}.txt"
-        chat.send(question, files = listOf(OutgoingFile(fileName, "text/plain", "The secret word is marmalade-7731.\n".toByteArray())))
-        state = chat.await("the file turn is complete") { it.idle() && it.live.items.last() is AssistantItem }
-        println("File reply: ${(state.live.items.last() as AssistantItem).text.take(60)}")
-        assertTrue((state.live.items.last() as AssistantItem).text.contains("marmalade-7731"))
-        val sentWithFile = state.live.items.filterIsInstance<UserItem>().last()
-        assertEquals(question, sentWithFile.text)
-        assertEquals(listOf(fileName), sentWithFile.attachments)
-        val storedFile = buildTranscript(chats.messages(stored, offset = 0).messages).filterIsInstance<UserItem>().last()
-        println("Stored as: text='${storedFile.text}' attachments=${storedFile.attachments}")
-        assertEquals(question, storedFile.text)
-        assertEquals(listOf(fileName), storedFile.attachments)
+        state = attachedTextFileRoundTrip(chat, chats, stored, picture)
 
         // A flagged command asks for approval; denying it lets the turn finish.
         chat.send("Use your terminal tool to run exactly: rm -rf /tmp/talaria-approval-test  Then tell me in one sentence what happened.")
@@ -210,8 +263,9 @@ class LiveChatTest {
 
         // A command with sudo asks for the host's password. It is declined here: the server keeps
         // a password that was typed for as long as it runs and would not ask a second time.
+        val beforeSudo = chat.state.value.live.items.size
         chat.send("Use your terminal tool to run exactly: sudo id  Then tell me in one sentence what happened. Do not try anything else.")
-        state = chat.await("the sudo password is asked for (or the command needs approval first)") { it.live.pending.isNotEmpty() || it.idle() }
+        state = chat.await("the sudo password is asked for (or the command needs approval first)", condition = requestOrReplyAfter(beforeSudo))
         (state.live.pending.firstOrNull() as? ApprovalRequest)?.let { first ->
             println("sudo needs approval first: ${first.description}")
             chat.answer(first, "once")
@@ -242,8 +296,9 @@ class LiveChatTest {
                 ).status
             }
             forgetTestKey()
+            val beforeFirstSkill = chat.state.value.live.items.size
             chat.send("Use your skill_view tool to load the skill named talaria-secret-test, then do what it says.")
-            state = chat.await("the key is asked for") { s -> s.live.pending.any { it is SecretRequest } || (s.idle() && s.live.items.last() is AssistantItem) }
+            state = chat.await("the key is asked for", condition = requestOrReplyAfter(beforeFirstSkill, secretOnly = true))
             var key = state.live.pending.firstOrNull() as? SecretRequest
             println("Secret request: $key")
             assertNotNull("the server should have asked for the skill's key", key)
@@ -254,13 +309,14 @@ class LiveChatTest {
             state = chat.await("the turn after declining is complete") { it.idle() && it.live.pending.isEmpty() }
             println("After declining: ${(state.live.items.last() as? AssistantItem)?.text?.take(120)}")
 
+            val beforeSecondSkill = chat.state.value.live.items.size
             chat.send("Load the skill talaria-secret-test with skill_view once more; this time I will give the key.")
-            state = chat.await("the key is asked for again") { s -> s.live.pending.any { it is SecretRequest } || (s.idle() && s.live.items.last() is AssistantItem) }
+            state = chat.await("the key is asked for again", condition = requestOrReplyAfter(beforeSecondSkill, secretOnly = true))
             key = state.live.pending.firstOrNull() as? SecretRequest
             assertNotNull("the server should have asked again", key)
             chat.answer(key!!, "talaria-test-value")
             state = chat.await("the turn after giving the key is complete") { it.idle() && it.live.pending.isEmpty() }
-            println("After giving the key: ${(state.live.items.last() as? AssistantItem)?.text?.take(120)}")
+            println("After giving the key: the turn completed")
             assertEquals("the key was saved by the server, and is removed again", 200, forgetTestKey())
         } else {
             println("The test skill is not installed: the secret request was not exercised")
@@ -281,7 +337,7 @@ class LiveChatTest {
         val live = state.live.items
         val storedItems = buildTranscript(chats.messages(stored, offset = 0).messages)
         println("Live items: ${live.size}; stored items: ${storedItems.size}")
-        assertEquals(live.filterIsInstance<UserItem>().map { it.text }, storedItems.filterIsInstance<UserItem>().map { it.text })
+        assertStoredUserWordsMatch(live, storedItems, chat.hasServerQueue)
         val streamedCalls = live.filterIsInstance<ToolItem>().map { it.key }
         val storedCalls = storedItems.filterIsInstance<ToolItem>()
         // Hermes persists a validation refusal even when the target tool never starts.
@@ -303,20 +359,18 @@ class LiveChatTest {
         socketHttp.dispatcher.cancelAll()
         chat.await("the drop is noticed") { it.link is Link.Offline }
         state = chat.await("attached again") { it.link == Link.Ready }
-        assertEquals("the stored transcript is read again on re-attaching", listOf(stored), reloads)
+        assertReloadedCurrentChat(chat, reloads)
         println("Re-attached: running=${state.live.running} coversOpenTurn=${state.live.coversOpenTurn} items=${state.live.items.map { it::class.simpleName }}")
         assertTrue("the reply should still be running", state.live.running)
-        assertTrue("the reply is rebuilt from the events the server kept", state.live.coversOpenTurn)
-        assertEquals("echo talaria-reconnect", state.live.items.filterIsInstance<ToolItem>().single().summary)
-        val caughtUp = state.live.items.last() as AssistantItem
-        assertFalse("the text has its beginning", caughtUp.text.startsWith("…"))
-        assertTrue(caughtUp.text.length > 40)
+        // A gateway that cannot replay this turn still has the partial stored rows and the final read.
+        val caughtUp = caughtUpText(state)
         state = chat.await("the reply is over and the transcript re-read") { it.idle() && it.live.items.isEmpty() }
-        assertEquals(listOf(stored, stored), reloads)
+        assertTrue("the end of the reply was read", reloads.size >= 2)
+        assertReloadedCurrentChat(chat, reloads)
         val riverEssay = buildTranscript(chats.messages(stored, offset = 0).messages).filterIsInstance<AssistantItem>().last().text
         println("Reply finished after the reconnect: ${riverEssay.split(Regex("\\s+")).size} words stored")
-        println("Caught up with: '${caughtUp.text.trim().take(50)}' / stored: '${riverEssay.take(50)}'")
-        assertTrue("what was caught up with is the beginning of what was stored", riverEssay.startsWith(caughtUp.text.trim().take(30)))
+        println("Caught up with: '${caughtUp?.trim()?.take(50)}' / stored: '${riverEssay.take(50)}'")
+        if (caughtUp != null) assertTrue("what was caught up with is the beginning of what was stored", riverEssay.startsWith(caughtUp.trim().take(30)))
         assertTrue(riverEssay.split(Regex("\\s+")).size > 150)
         reloads.clear()
 
@@ -329,16 +383,17 @@ class LiveChatTest {
         socketHttp.dispatcher.cancelAll()
         chat.await("the drop is noticed") { it.link is Link.Offline }
         state = chat.await("attached again") { it.link == Link.Ready }
+        val lateJoinComplete = state.live.coversOpenTurn
         val lateJoin = state.live.items.lastOrNull() as? AssistantItem
         println("Re-attached late: running=${state.live.running} coversOpenTurn=${state.live.coversOpenTurn} items=${state.live.items.map { it::class.simpleName }} text=${lateJoin?.text?.length} chars, starts '${lateJoin?.text?.trim()?.take(40)}'")
-        if (state.live.running) {
+        if (state.live.running && lateJoinComplete) {
             assertNotNull("the text being written is shown", lateJoin)
             assertFalse("the text has its beginning", lateJoin!!.text.startsWith("…"))
             assertTrue(lateJoin.text.length > 3500)
         }
         state = chat.await("the long reply is over and the transcript re-read", seconds = 180) { it.idle() && it.live.items.isEmpty() }
         val bridgeEssay = buildTranscript(chats.messages(stored, offset = 0).messages).filterIsInstance<AssistantItem>().last().text
-        if (lateJoin != null) assertTrue("what was shown is the beginning of what was stored", bridgeEssay.startsWith(lateJoin.text.trim().take(30)))
+        if (lateJoinComplete && lateJoin != null) assertTrue("what was shown is the beginning of what was stored", bridgeEssay.startsWith(lateJoin.text.trim().take(30)))
         reloads.clear()
 
         // Compressing: the chat keeps its messages for the reader; the stored transcript is read again.
@@ -357,7 +412,7 @@ class LiveChatTest {
         val again = ChatConnection(session, socketHttp, storedId = stored, reload = { reloads += it; true }, reloadOnAttach = true)
         val runningAgain = launch { again.run() }
         state = again.await("the chat is attached again") { it.link == Link.Ready }
-        assertEquals(listOf(stored), reloads)
+        assertReloadedCurrentChat(again, reloads)
         assertFalse(state.live.running)
         assertTrue(state.live.items.isEmpty())
         again.send("Reply with exactly: back")

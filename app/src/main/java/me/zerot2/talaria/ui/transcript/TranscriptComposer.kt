@@ -128,6 +128,20 @@ internal fun FindBar(
     )
 }
 
+/** Says that the server is holding messages back, with the one thing that lets them go on. */
+@Composable
+internal fun QueueNotice(text: String, action: String, enabled: Boolean, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+        Text(
+            text = text,
+            modifier = Modifier.weight(1f).padding(horizontal = Spacing.extraSmall),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onClick, enabled = enabled) { Text(action) }
+    }
+}
+
 /** Says why sending is not possible right now. Nothing while connected. */
 @Composable
 internal fun LinkNotice(link: Link) {

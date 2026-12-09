@@ -63,9 +63,10 @@ class LiveDashboardTest {
         assertTrue("expires_at should be in the future", first.expiresAt > now)
         assertEquals(username, session.authorized { s, token -> api.me(s, token).userId })
 
-        // The chat socket opens with a ticket and speaks the stock dialect.
+        // The chat socket opens with a ticket. From Hermes 1.0 a dashboard hands its chats to the gateway
+        // (unless `dashboard.sessions` is `legacy`), and says so here; before that it ran them itself.
         val ready = GatewayProbe(http).check(server, session.wsTicket())
-        assertFalse(ready.sessionAuthority)
+        println("The chat socket's sessions are run by the gateway: ${ready.sessionAuthority}")
 
         // A ticket works once.
         val ticket = session.wsTicket()
@@ -145,7 +146,13 @@ class LiveDashboardTest {
             // "Run now": the request answers when the run is over.
             val started = System.currentTimeMillis()
             ops.runCronJob(job.id)
-            val ran = ops.cronJobs().first { it.id == job.id }
+            // A dashboard that hands its sessions to the gateway (Hermes 1.0) answers at once and the run goes on.
+            var ran = ops.cronJobs().first { it.id == job.id }
+            println("Run now answered after ${(System.currentTimeMillis() - started) / 1000}s with running=${ran.running}")
+            while (ran.running && System.currentTimeMillis() - started < 240_000) {
+                kotlinx.coroutines.delay(3_000)
+                ran = ops.cronJobs().first { it.id == job.id }
+            }
             val runs = ops.cronRuns(job.id)
             println("Run now took ${(System.currentTimeMillis() - started) / 1000}s: last_run_at=${ran.lastRunAt} last_status=${ran.lastStatus} last_error=${ran.lastError} running=${ran.running} runs=${runs.map { it.source + ":" + it.title }}")
             assertTrue("the run is recorded on the job", ran.lastRunAt != null)

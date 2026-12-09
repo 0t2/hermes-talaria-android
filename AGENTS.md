@@ -9,6 +9,7 @@ Talaria is a native Kotlin, Jetpack Compose and Material 3 client for the stock 
 - Keep credentials in the ignored local test environment. Never print or commit the contents of `.dev/hermes.env`, a keystore or `keystore.properties`. Keep `local.properties`, build outputs and macOS `._*` metadata out of changes.
 - Add a line under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) for every change a user would notice.
 - Update the tests that cover what you change in the same change: JVM tests, `androidTest` instrumentation tests and the device tests in `scripts/test-device.py`. A test that looks for a label or screen you removed or renamed must follow it.
+- Take README screenshots only on the newest supported Hermes version, currently 1.0.0.
 
 ## Finding the right code
 
@@ -34,6 +35,8 @@ For user-visible changes, check the relevant feature's implementation notes and 
 
 For protocol changes, check the route or event in the API notes, including the index's observations from a running server. The ignored checkouts under `refs/`, when present, are read-only references. `hermes-agent` supplies the server implementation. [API notes](docs/api/README.md)
 
+Talaria supports Hermes 0.23.6 and 1.0.0. Choose app behavior from the fields and capabilities the server announces. Never use a version string to select behavior.
+
 ## Building and testing
 
 Run the Gradle wrapper from the repository root with JDK 21 and Android SDK Platform 37.2. Java source and target compatibility are set to 17. Check SDK settings in [app/build.gradle.kts](app/build.gradle.kts) and dependency versions in [the version catalog](gradle/libs.versions.toml).
@@ -48,11 +51,11 @@ To judge speed, build `./gradlew :app:assembleFast`: it is built as the release 
 
 For a focused check, run `./gradlew :app:testDebugUnitTest --tests '*ChatConnectionTest'`, substituting the affected test class. JVM tests under `app/src/test/java/` include `FakeDashboard` and `FakeGateway` for testing REST and streaming behavior locally.
 
-Run the full suite with the test-environment script. It provisions two dedicated emulators, a disposable Hermes dashboard on port 9139 and a local OIDC fixture. The suite builds the APKs, runs Lint, and exercises both the Android client and Hermes. Several live tests modify data or restart the server.
+Use two tiers of testing for code changes.
 
-```sh
-python3 -B scripts/test-env.py test
-python3 -B scripts/test-env.py live --live-class LiveDashboardTest
-```
+- **While developing.** Run the unit tests and `python3 -B scripts/test-env.py live --hermes both`. The two-version live suite takes about 12 minutes. For a narrow change, use `--live-class` to run only the relevant live classes.
+- **Before opening a PR.** Run `python3 -B scripts/test-env.py test --hermes both` once. If code changes after that run, repeat at least the fast tier.
+
+The test-environment script provisions two dedicated emulators, a disposable Hermes dashboard for each version, and a local OIDC fixture. The full suite builds the APKs, runs Lint, and exercises both the Android client and Hermes. Several live tests modify data or restart the server.
 
 Results are written under `.dev/test-results/`. The development dashboard uses port 9119. [Automated test setup](docs/test-environment.md) · [Development environment](docs/dev-environment.md)

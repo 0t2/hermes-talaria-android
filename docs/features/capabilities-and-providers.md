@@ -92,7 +92,7 @@ The app never shows a stored key, never logs one, never keeps one.
 | `GET /api/skills/hub/search` | up to 30 s | `skills.py:217` |
 | `GET /api/skills/hub/scan` | allow 90 s | `skills.py:283` |
 | `GET /api/skills/hub/updates` | allow 120 s | `skills.py:124` |
-| `POST /api/mcp/servers/{name}/test` | allow 120 s | `mcp.py:204` |
+| `POST /api/mcp/servers/{name}/test?refresh=true` | allow 120 s | `mcp.py`, `test_mcp_server` |
 | `POST /api/mcp/servers/{name}/auth` | waits up to 30 s for the sign-in URL | `mcp.py:306` |
 | `GET /api/providers/oauth/.../poll?wait=` | long-poll, cap 25 s; use `wait=15` | `oauth.py:921` |
 
@@ -184,12 +184,14 @@ names inside each (read-only).
 
 *Sees:* servers with transport (`http`/`stdio`), URL or command, auth kind, a switch, and a
 "plugin" mark for servers a plugin provides (read-only: every write answers `409`). A server page
-has **Test**, **Sign in** (HTTP servers that use OAuth), **Remove**. **Add** opens a form or the catalog.
+has **Test**, **Sign in** (HTTP servers that use OAuth), **Remove**. **Add** opens a form or the catalog. Hermes 1.0 took the built-in MCP catalog out (`GET /api/mcp/catalog` answers with no entries, the install route with 410); the sheet then says so.
+
+**Test** opens a fresh connection to check the server. Talaria passes `refresh=true` so a connected server's cached tools do not stand in for the probe on Hermes 1.0.0.
 
 | Do | Call | Source |
 |---|---|---|
 | List | `GET /api/mcp/servers` → `{servers: [{name, transport, url, command, args, auth, enabled, tools, source, plugin}]}` (`env` is not decoded) | `mcp.py:94`, `web_server_mcp.py:84` |
-| Test | `POST /api/mcp/servers/{name}/test` → `{ok: true, tools: [{name, description}], prompts, resources}` or `{ok: false, error, tools: []}`; `404` | `mcp.py:204` |
+| Test | `POST /api/mcp/servers/{name}/test?refresh=true` → `{ok: true, tools: [{name, description}], prompts?, resources?}` or `{ok: false, error, tools: []}`; `404` | `mcp.py`, `test_mcp_server` |
 | Switch | `PUT /api/mcp/servers/{name}/enabled` `{enabled, profile}` | `mcp.py:371` |
 | Add | `POST /api/mcp/servers` `{name, url \| command, args, env, auth, bearer_token, profile}` → the server row; `400` with the reason, `409` name taken | `mcp.py:110`, `web_server_mcp.py:17` |
 | Remove | `DELETE /api/mcp/servers/{name}` → `{ok}`; `404`, `409` | `mcp.py:183` |
@@ -438,8 +440,8 @@ The editor gains three fields: **Model**, **Thinking level**, **Deliver to**.
   as the hint. If the read fails server-side, only `local` comes back.
 - A stored `deliver` can hold values the picker does not list (`origin`, an explicit channel).
   Keep an unlisted value as its own checked row; never rewrite it on save unless the user changed it.
-- The level a job pins is not checked against the model (`cron/jobs.py:1813`). Use the same ladder
-  as the model sheet and hide it for models whose `capabilities[model].reasoning` is false.
+- A job can pin any level from the full ladder (`cron/jobs.py:1813`). The editor hides the field
+  when `capabilities[model].reasoning` is false, unless the job already has a level to show.
 - `{"updates": {"pinned": true}}` copies the current main model onto the job, but only when the
   job has none (`cron/jobs.py:1997-1999`). The app does not need it; it sends the pair.
 - **Profile.** With no profile chosen, the list is every profile's jobs (`profile` defaults to

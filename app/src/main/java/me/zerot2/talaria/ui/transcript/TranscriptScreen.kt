@@ -546,6 +546,8 @@ internal fun TranscriptScreen(
         onEditWaiting = viewModel::editWaiting,
         onRemoveWaiting = viewModel::removeWaiting,
         onSendWaiting = viewModel::sendWaitingNow,
+        onResumeQueue = viewModel::resumeQueue,
+        onDiscardLost = viewModel::discardLost,
         // A bot has one chat; a branch of it would be a chat with no place in the app.
         onAgent = viewModel::controlAgent,
         onBranch = if (onOpenChat != null && viewModel.profile == null) viewModel::branchFrom else null,
@@ -654,6 +656,8 @@ private fun TranscriptContent(
     onEditWaiting: (key: String) -> Unit,
     onRemoveWaiting: (key: String) -> Unit,
     onSendWaiting: () -> Unit,
+    onResumeQueue: () -> Unit = {},
+    onDiscardLost: () -> Unit = {},
     commands: CommandCatalog? = null,
     onSlash: () -> Unit = {},
     onFind: () -> Unit = {},
@@ -815,6 +819,14 @@ private fun TranscriptContent(
                 verticalArrangement = Arrangement.spacedBy(Spacing.small),
             ) {
                 LinkNotice(state.link)
+                // The server is holding the chat back, and only the user can let it go on.
+                if (state.lostTurns > 0) {
+                    QueueNotice(stringResource(R.string.lost_turn_notice), stringResource(R.string.lost_turn_discard),
+                        enabled = state.link == Link.Ready, onClick = onDiscardLost)
+                } else if (state.queueHeld) {
+                    QueueNotice(stringResource(R.string.queue_held_notice), stringResource(R.string.action_send_now),
+                        enabled = state.link == Link.Ready && !state.running, onClick = onResumeQueue)
+                }
                 gatewayNotices()
                 readAloudControls()
                 // One request at a time, oldest first: the agent is blocked on it.

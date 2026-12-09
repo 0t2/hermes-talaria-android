@@ -1344,6 +1344,90 @@ class ChatConnectionTest {
     }
 
     @Test
+    fun authorityStopHoldsTheServersQueueWhereItCanAndTheQueueIsResumedByHand() {
+        gateway.readyPayload = """{"session_authority":true}"""
+        var snapshot = """{"session_id":"K","stored_session_id":"K","execution_generation":4,"authority_epoch":1,"running":true,"pending":[]}"""
+        gateway.handler = { method, _ ->
+            when (method) {
+                "session.resume" -> snapshot
+                "prompt.submit" -> """{"status":"queued"}"""
+                else -> "{}"
+            }
+        }
+        // A gateway from before the hold never says whether its queue is held, and is not asked to hold it.
+        connection("K").let { chat -> connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            chat.interrupt()
+            assertEquals(setOf("session_id", "execution_generation"), gateway.calls("session.interrupt").single().keys)
+        } }
+        snapshot = """{"session_id":"K","stored_session_id":"K","execution_generation":4,"authority_epoch":1,"running":true,"pending":[],"queue_held":false}"""
+        connection("K").let { chat -> connected(chat) {
+            chat.await("ready") { it.link == Link.Ready && it.live.running }
+            chat.send("later", mode = SendMode.Queue)
+            chat.interrupt()
+            assertEquals("true", gateway.calls("session.interrupt").last()["hold_queue"].toString())
+            gateway.event("message.complete", "K", """{"status":"interrupted"}""")
+            gateway.event("session.info", "K", """{"running":false,"queue_held":true,"pending":[{"admission_id":"a1","status":"queued","execution_generation":null,"text":"later"}]}""")
+            val held = chat.await("the queue is held") { it.live.queueHeld }
+            assertEquals("what waits on the server still waits", UserTag.Queued, held.live.items.filterIsInstance<UserItem>().single { it.text == "later" }.tag)
+            chat.resumeQueue()
+            assertEquals("""{"session_id":"K"}""", gateway.calls("prompt.resume_queue").single().toString())
+            gateway.event("session.info", "K", """{"running":true,"queue_held":false,"pending":[]}""")
+            chat.await("the queue runs again") { !it.live.queueHeld }
+
+            snapshot = """{"session_id":"K","stored_session_id":"K","execution_generation":5,"authority_epoch":2,"running":true,"pending":[]}"""
+            gateway.drop()
+            chat.await("the drop is noticed") { it.link is Link.Offline }
+            chat.await("ready again") { it.link == Link.Ready }
+            chat.interrupt()
+            assertEquals(setOf("session_id", "execution_generation"), gateway.calls("session.interrupt").last().keys)
+        } }
+    }
+
+    @Test
+    fun authorityShowsARepliesLostToARestartAndDiscardsThemSoTheQueueRunsAgain() {
+        gateway.readyPayload = """{"session_authority":true}"""
+        gateway.handler = { method, _ ->
+            when (method) {
+                "session.resume" -> """{"session_id":"K","stored_session_id":"K","execution_generation":7,"authority_epoch":1,"running":false,"queue_held":false,
+                    "pending":[{"admission_id":"lost1","status":"unknown","execution_generation":6,"text":"write an essay"},
+                               {"admission_id":"next","status":"queued","execution_generation":null,"text":"still here"}]}"""
+                else -> "{}"
+            }
+        }
+        connection("K").let { chat -> connected(chat) {
+            val state = chat.await("ready") { it.link == Link.Ready }
+            assertEquals(listOf(LostTurn("lost1", 6)), state.live.lost)
+            chat.discardLost()
+            assertEquals("""{"session_id":"K","admission_id":"lost1","execution_generation":6}""", gateway.calls("prompt.resolve_unknown").single().toString())
+            gateway.event("session.info", "K", """{"running":true,"pending":[{"admission_id":"next","status":"started","execution_generation":8,"text":"still here"}]}""")
+            chat.await("nothing is lost any more") { it.live.lost.isEmpty() }
+        } }
+    }
+
+    @Test
+    fun authorityHasNoUsageMethodSoTheCountersTheEventsBroughtAreTheReading() {
+        gateway.readyPayload = """{"session_authority":true}"""
+        gateway.handler = { method, _ ->
+            when (method) {
+                "session.resume" -> """{"session_id":"K","stored_session_id":"K","execution_generation":4,"authority_epoch":1,"running":false}"""
+                else -> "{}"
+            }
+        }
+        val chat = connection("K")
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            assertEquals("nothing was counted yet", 0L, chat.usage().calls)
+            gateway.event("session.usage", "K", """{"usage":{"input":4,"output":2,"calls":1,"context_used":30,"context_max":100}}""")
+            chat.await("the counters arrived") { it.live.usage?.calls == 1L }
+            val details = chat.usage()
+            assertEquals(1L, details.calls)
+            assertEquals(100L, details.contextMax)
+            assertTrue("the method a gateway does not have was not called", gateway.calls("session.usage").isEmpty())
+        }
+    }
+
+    @Test
     fun authorityCreatesAndSubmitsWithDurableIdsAndExplicitImageReferences() {
         gateway.readyPayload = """{"session_authority":true}"""
         gateway.handler = { method, _ -> when (method) {
@@ -1463,6 +1547,18 @@ class ChatConnectionTest {
             assertEquals("2", mutation["expected_generation"].toString())
             assertEquals("high", chat.state.value.live.reasoningEffort)
         }
+    }
+
+    @Test
+    fun profileCurrentModelUsesTheAdvertisedCustomProviderSlug() = runBlocking {
+        fixture.dashboard.routes["/api/model/options"] = {
+            FakeDashboard.json(200, """{"provider":"custom:local","model":"qa-model","providers":[{"slug":"local","models":["qa-model"]}]}""")
+        }
+        val options = SettingsApi(fixture.api) { "work" }.modelOptions()
+        assertEquals("local", options.provider)
+        assertEquals("custom:local", options.pickerProvider("custom:local", "another-model"))
+        val withExactProvider = options.copy(providers = options.providers + ModelProvider("custom:local"))
+        assertEquals("custom:local", withExactProvider.pickerProvider("custom:local", "qa-model"))
     }
 
     @Test

@@ -152,6 +152,10 @@ data class TranscriptState(
     val waiting: List<WaitingMessage> = emptyList(),
     /** The user stopped the reply the waiting messages were waiting for: they stay until sent by hand. */
     val waitingHeld: Boolean = false,
+    /** The same for messages the server holds in its own queue: it keeps them until told to go on. */
+    val queueHeld: Boolean = false,
+    /** Replies the server lost to a restart; while there are any, it starts nothing that is sent. */
+    val lostTurns: Int = 0,
     /** Find in chat, while it is open. */
     val find: FindState? = null,
     /** The whole chat is being read, to be shared. */
@@ -361,6 +365,7 @@ class TranscriptViewModel(
         ChatConnection(
             session, socketHttp, sessionId,
             initialCwd = initialCwd, reload = ::reloadNewest, profile = { watchProfile.ifEmpty { null } }, reacted = ::reactedElsewhere,
+            storeChanged = ::onStoreChanged,
             newestRow = { rows.keys.maxOrNull() ?: 0 },
             // A send the server never answered is settled by whether the transcript, read again, has it.
             sentSince = ::sentSince,
@@ -386,6 +391,8 @@ class TranscriptViewModel(
     /** The stored row behind a live item, where reacting to it has told. */
     private val liveRows = HashMap<String, Long>()
     private var connecting: Job? = null
+    private var storeChangeRead: Job? = null
+    private var storeChangePending = false
     private var active = false
     private var reportingActivity: Job? = null
     private var lastInput = System.nanoTime()
@@ -536,6 +543,8 @@ class TranscriptViewModel(
                     status = update.live.status,
                     gatewayPreview = update.live.preview,
                     pending = update.live.pending,
+                    queueHeld = update.live.queueHeld,
+                    lostTurns = update.live.lost.size,
                     title = if (profile != null) state.title else update.live.title ?: state.title,
                     model = update.live.model,
                     reasoningEffort = update.live.reasoningEffort,
@@ -601,6 +610,10 @@ class TranscriptViewModel(
     /** The screen is visible ([visible]) or not: the live connection is kept only while it is. */
     fun setActive(visible: Boolean) {
         active = visible
+        if (!visible) {
+            storeChangeRead?.cancel()
+            storeChangePending = false
+        }
         reportingActivity?.cancel()
         if (visible) noteInput()
         reportingActivity = viewModelScope.launch {
@@ -1120,6 +1133,12 @@ class TranscriptViewModel(
         if (state.waiting.isNotEmpty()) state = state.copy(waitingHeld = true)
         act { connection.interrupt() }
     }
+
+    /** Lets the messages the server held at a stop run after all. */
+    fun resumeQueue() = act { connection.resumeQueue() }
+
+    /** Gives up the replies lost to a server restart, so that what was sent since is answered. */
+    fun discardLost() = act { connection.discardLost() }
 
     internal suspend fun voiceTurn(words: String): String {
         check(state.link == Link.Ready && !state.running && state.waiting.isEmpty())
@@ -1816,6 +1835,19 @@ class TranscriptViewModel(
         // A first read that failed is made up for as soon as the connection is there.
         if (state.error != null) connection.reloadOnAttach = true
         connecting = viewModelScope.launch { connection.run() }
+    }
+
+    /** Coalesces the gateway's global change notices, then reads this chat's stored rows. */
+    private fun onStoreChanged() {
+        storeChangePending = true
+        if (storeChangeRead?.isActive == true) return
+        storeChangeRead = viewModelScope.launch {
+            while (active && storeChangePending) {
+                delay(350)
+                storeChangePending = false
+                connection.storedId?.let { reloadNewest(it) }
+            }
+        }
     }
 
     /**

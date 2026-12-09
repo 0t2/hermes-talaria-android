@@ -8,6 +8,10 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Changed
 
+- The Thinking menu shows the levels Hermes declares for the selected model. Your current level stays visible if the list leaves it out.
+- When Hermes can hold its queue, Stop keeps the messages already waiting on the server. "Send now" above the message box lets them run.
+- "Run now" on a scheduled task follows that run until it finishes, even when Hermes answers before the task is done.
+
 - Airy is the appearance Talaria starts with, and the first in the list under Settings → General and on the sign-in screen. If you never chose an appearance, the app changes from Classic to Airy with this update; choose Classic there to go back. An appearance you chose is kept.
 - Hermes projects are now chips at the top of the chat list, the default project first and the rest by their latest chat. Tap one to see only its chats. The chips from last time show at once and update when Hermes answers; on first use, shimmering placeholders hold their place so the list does not jump.
 - Tapping + starts a new chat at once: in the chosen project's folder, else in the default project's, else in Hermes' default folder. Until you send the first message, tap "Start in" on the empty chat to pick another project or folder. This works the same in the new chat beside the list on a tablet or wide window.
@@ -15,6 +19,9 @@ Every change a user would notice is listed here, newest first. The format follow
 - Editing, archiving and setting the default project are in the chat list's menu while a project is chosen, or on a long press of its chip.
 
 ### Added
+
+- The Android QA runner can run the live suite on Hermes 0.23.6 and 1.0.0 concurrently with `live --hermes both`.
+- If Hermes loses a reply during a restart, the chat offers "Discard" so the waiting messages can go ahead.
 
 - A list of notifications, opened from the bell at the top of the Chats tab. It shows what waits for you now on the dashboard in use: chats where the agent waits for an answer (of every bot shown, where the gateway serves them together), unread scheduled reports of every bot shown, and unread replies in the chats of every bot shown. Under that it lists what this phone was told in the last 30 days. Tap the tick to mark one read, or "Mark all as read". The recent list is kept on the phone only.
 - A "Waiting for you" shelf at the top of the chat list, with up to three unread reports and replies of other bots.
@@ -31,6 +38,15 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- Large text attachments no longer cause the chat list to close on low-memory devices. The list uses Hermes' summary when a preview is too large.
+- Test on an MCP server always makes a fresh connection to check what the server offers.
+- The model picker recognizes the current custom model when Hermes lists its provider without the stored prefix.
+
+- The Usage sheet shows the counters where the gateway runs the chats.
+- The MCP catalog sheet says when Hermes has no catalog available.
+
+- Messages sent to an open chat from another client now appear without leaving and reopening the chat. Chats with long text attachments load their stored messages instead of losing the page to the normal response size limit.
+- A chat notification could disappear when switching between a reply and an approval request. Each now reliably replaces the other on its own notification channel.
 - Tapping a bundle of Talaria notifications no longer takes all of them away. Notifications are now grouped under a summary of the app's own: tapping it opens the list of notifications and leaves the others, and each one still opens its own chat or report.
 - A scheduled task that answers `[SILENT]` because it has nothing to report is no longer announced by the background check, which used to show a notification saying `[SILENT]`.
 - On a wide window, the gap between the list and the chat no longer shows as a black bar when Talaria is light and the phone is dark.

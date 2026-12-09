@@ -16,7 +16,7 @@ Facts that shape the client:
 - Each chat has **two ids**: a durable **stored id** (`stored_session_id`, e.g. `20261129_101502_a1b2c3`, the database key used by REST and by `session.resume`) and an ephemeral **runtime id** (`session_id`, 8 hex chars, valid only inside the current server process). All turn methods and events use the runtime id.
 - A turn is opened by `message.start` and closed by exactly one `message.complete` (`status`: `complete` | `error` | `interrupted`), followed by a `session.info` with `running: false`.
 - A turn **survives a socket drop**. Events keep being numbered (`seq`) and stored in a per-session ring while nobody is attached; after reconnecting the client re-attaches with `session.resume` and can replay with `session.events.since`.
-- `hermes dashboard` (standalone, the target of Talaria) answers with the **legacy `tui_gateway` dispatcher** documented here. The same `/api/ws` route answers with a different dialect ("session authority", canonical `hermes-gateway-v1` methods) when the dashboard app is hosted by `hermes gateway`; the server announces which one in `gateway.ready` (`session_authority: true`). Section 1.7 lists the differences; the rest of this file is the legacy dialect.
+- `/api/ws` has two dialects: the legacy `tui_gateway` dispatcher and the canonical `hermes-gateway-v1` session authority. A standalone dashboard before Hermes 1.0 uses legacy; a 1.0 standalone dashboard relays to the gateway by default and uses authority. `gateway.ready.session_authority` announces the dialect on each socket. Section 1.7 lists the differences; the other wire examples in this file primarily describe legacy.
 
 Priority legend: **P0** core (needed for sign in → chat → approve → switch model), **P1** soon, **P2** later, **skip** not for a phone client (must still be declined or ignored correctly where noted).
 
@@ -215,7 +215,7 @@ Immediately after `accept`, before reading anything, the server writes one event
   - `change_events`: bool — always `true` here; the server pushes `sessions.changed` etc.
   - `heartbeat`: bool — always `true` on WebSocket; the reader answers `gateway.ping`.
   - `replay_epoch`: str — opaque id of this server process's `seq` numbering (section 6).
-  - `session_authority`: bool, **only present (true) on a gateway-hosted listener** (section 1.7). Absent on `hermes dashboard`.
+  - `session_authority`: bool, **only present (true) where the gateway runs the sessions** (section 1.7): a gateway-hosted listener, and from Hermes 1.0 a `hermes dashboard` too, unless `dashboard.sessions` is `legacy`. Absent on a dashboard that runs them itself.
 - Example:
   ```json
   {"jsonrpc":"2.0","method":"event","params":{"type":"gateway.ready","payload":{"skin":{"name":"default","colors":{}},"change_events":true,"heartbeat":true,"replay_epoch":"5f0c1d2e9a7b4c3d8e1f2a3b4c5d6e7f"}}}
@@ -306,9 +306,9 @@ Codes worth special-casing: `-32601` (method missing → feature not supported b
 
 ### 1.7 Two dialects on the same route
 
-`handle_ws` routes requests through a session authority when the app state has one (`tui_gateway/ws.py:384-417`). `hermes dashboard` / `hermes serve` never set it (`hermes_cli/web_server_sessions.py:79-85`: "Standalone serve/dashboard (no composed gateway...)"); only the gateway-hosted listener does (`gateway/run_api.py:110`), and then `gateway.ready.payload.session_authority` is `true`.
+`handle_ws` routes requests through a session authority when the app state has one (`tui_gateway/ws.py:384-417`). Before Hermes 1.0, standalone `hermes dashboard` / `hermes serve` used the legacy handlers (`hermes_cli/web_server_sessions.py:79-85`); a gateway-hosted listener used the authority (`gateway/run_api.py:110`). Hermes 1.0 also relays standalone dashboard sockets to the gateway by default. Check `gateway.ready.payload.session_authority` for each connection instead of inferring the dialect from the dashboard URL.
 
-| | Legacy dialect (this file; `hermes dashboard`) | Session-authority dialect (gateway-hosted) |
+| | Legacy dialect (pre-1.0 standalone dashboard, or 1.0 with `dashboard.sessions: legacy`) | Session-authority dialect (gateway-hosted, or 1.0 standalone dashboard by default) |
 |---|---|---|
 | Announced by | `session_authority` absent | `session_authority: true` |
 | Method catalogue | `METHODS` (`tui_gateway/contracts/*.py`) | `CANONICAL_METHODS` (`tui_gateway/contracts/canonical*.py`), validated by `gateway/session_controls.py`; other methods fall back to legacy handlers |
@@ -318,6 +318,22 @@ Codes worth special-casing: `-32601` (method missing → feature not supported b
 | Model switch | `config.set key=model` | `session.mutate` |
 | Compress | `session.compress` | `session.mutate` |
 | Attachments | staged server-side, consumed by the next `prompt.submit` | `prompt.submit` names them in `attachments` |
+
+**Hermes 1.0.** `dashboard.sessions` (`hermes_cli/web_server_session_relay.py`, `sessions_mode()`; `gateway` unless set to `legacy`) makes a standalone dashboard pipe its `/api/ws` sockets to the profile's gateway (`hermes_cli/web_server_app.py:170`). The standalone dashboard uses the left column on Hermes 0.23.6 and with `dashboard.sessions: legacy` on Hermes 1.0.0. A gateway-hosted listener can use authority on 0.23.6 without advertising queue holding. The Android QA suite runs against 0.23.6 and 1.0.0 with separate data volumes. See the [QA commands](../test-environment.md).
+
+Opening a chat socket on a standalone dashboard can start a sessions-only gateway on demand, where automatic startup is allowed (`web_server_session_relay.py`, `dial_gateway` and `_resolve_gateway`). The relay requests WebSocket close code `4403` before accepting a socket when `?profile=` disagrees with the ticket's profile. An accepted socket closes with `4513` when the gateway cannot be reached, or `4514` when the gateway socket is lost without a sendable close code (`SessionRelay.relay` and `_pipe`). Talaria reconnects on any WebSocket close code.
+
+The following differences apply to the authority in 1.0.0.
+
+- `session.usage` is an event only. As a method it answers `-32601` "not available on this Hermes backend", so Talaria reads the counters the events brought.
+- `message.react` on a row that does not exist answers `4001 not_found`, where the legacy dialect answers `4040`.
+- `session.interrupt` stops the turn and the queue runs on: the next queued message starts. `hold_queue: true` (`tui_gateway/contracts/canonical_sessions.py`, `CanonicalInterruptParams`) keeps what is queued until `prompt.resume_queue` or the next `prompt.submit` (`gateway/session_queue_hold.py`). The snapshot of `session.resume` and each `session.info` that carries `pending` say `queue_held`; a server from before the hold sends no such key and must not be sent `hold_queue`. Talaria sends it with the user's Stop when it has seen the key, keeps the waiting messages as queued, and offers to resume while `queue_held` is true.
+- A turn cut short by a killed process leaves its input `unknown` in `pending`, and the session's queue does not run until `prompt.resolve_unknown` (`admission_id`, `execution_generation`) settles it (the log says `paused: unknown_execution`). A message sent meanwhile is accepted and waits. Talaria lists such inputs as lost and offers to discard them in the chat. The turn that follows still waits for the killed process's turn lease to expire (`agent/turn_facade_lease.py`, `LEASE_TTL_SECONDS` = 300): the server prints "Another Hermes process is using this session" and a count every 15 s as `agent.print` notices, then answers.
+- `POST /api/cron/jobs/{id}/trigger` answers at once with the job still `running` (legacy: when the run is over). The schedule screen reads the jobs again until the run has ended.
+- An unknown or unserved slash command (`/queue` among them) is refused as `unsupported_command`. The app never sends `/queue`: it holds such a message itself.
+- A branch (`session.mutate`, `branch`) must name the row it ends at (`through_message_id`).
+- An image-only `prompt.submit` is accepted; the authority persists its otherwise empty user text as `What do you see in this image?` (observed in the v1.0.0 QA chat test). A live optimistic bubble can still have empty text and the image attachment. Compare the stored and live turns by the attached image rather than treating that wording as an extra user send.
+- On v1.0.0's authority socket, re-attaching during a turn can yield no replayed start, or only a late delta with an ellipsis. The stored transcript is still read on attach and at the turn's end. A live test must require complete replay only when `coversOpenTurn` is true; otherwise it verifies the final stored answer.
 
 Talaria selects the dialect per socket. The authority implementation uses the v0.23.5 canonical session contracts for creation, replay, attachments, pending approvals, clarification and versioned mutations. The wire examples below primarily describe a legacy dashboard. See the [native coverage matrix](native-coverage.md) for the Android implementation and tests.
 
@@ -661,6 +677,7 @@ On the [main session authority](https://github.com/NousResearch/hermes-agent/blo
 #### `model.options`
 
 - Source: `tui_gateway/methods_complete.py:320`; contract `contracts/config_free_tier_control.py` (`ModelOptionsParams` / `ModelOptionsResult`, ends `:599`). The list of pickable providers and models. Shape belongs to file 04 (models/providers); it is called over this socket (pooled handler).
+- Optional `providers[].capabilities[<model>].reasoning_efforts` follows the same rules as [GET /api/model/options](04-profiles-models-capabilities.md#get-apimodeloptions).
 - Android priority: P0 — the model picker's data source.
 
 #### `config.get`
@@ -1021,6 +1038,7 @@ Cost: there is no dedicated cost event. `usage.cost_usd` appears when the agent 
 ### 4.8 Other events
 
 - `sessions.changed` (broadcast, payload `{}`; source `tui_gateway/change_watcher.py` `_CHANGE_WATCHES`, contract `contracts/events.py:881`): the session store moved, whichever process wrote it; refetch the session list (file 03). Android priority: P1.
+- An open Android chat also coalesces this broadcast and re-reads its latest stored messages with `GET /api/sessions/{id}/messages`. Another client may have written a user row without a user-message event on this socket. The broadcast has no session id, so a read may find no change; it must leave live reply events in place.
 - `background.complete`, `btw.complete`: `{"task_id": str, "text": str, "question"?: str}` (`contracts/events.py:619`). P2.
 - `review.summary`: `{"text": str}` — background review of the last turn. P2.
 - `reaction`: `{"kind": str}`; `message.reaction`: `{"row_id": int, "reactions": [{"emoji","author","at"?,"seen"?}], "role": str}`. P2.

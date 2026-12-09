@@ -1,0 +1,66 @@
+"""Seed a QA transcript or operate a second native client inside the QA dashboard container."""
+import json
+import os
+import sys
+import uuid
+
+import requests
+from websockets.sync.client import connect
+
+base = "http://127.0.0.1:9119"
+mode = sys.argv[1]
+if mode == "create":
+    from hermes_state import SessionDB
+
+    large = sys.argv[2:] == ["large"]
+    stored = "qa_cross_client_" + uuid.uuid4().hex[:16]
+    words = "Initial message"
+    if large:
+        words = f"Read the attached notes {stored[-8:]}\n@file:notes.txt\n\n--- Attached Context ---\n" + "x" * (4_200 * 1024)
+    db = SessionDB()
+    db.create_session(stored, "desktop")
+    db.set_session_title(stored, "QA cross-client " + stored[-8:])
+    db.append_message(stored, "user", words)
+    db.append_message(stored, "assistant", "Initial reply")
+    db.close()
+    print(stored)
+    raise SystemExit(0)
+
+http = requests.Session()
+http.post(base + "/auth/password-login", json={
+    "provider": "basic",
+    "username": os.environ["HERMES_DASHBOARD_BASIC_AUTH_USERNAME"],
+    "password": os.environ["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"],
+}, timeout=10).raise_for_status()
+ticket = http.post(base + "/api/auth/ws-ticket", timeout=10)
+ticket.raise_for_status()
+
+
+def call(ws, number, method, params):
+    ws.send(json.dumps({"jsonrpc": "2.0", "id": number, "method": method, "params": params}))
+    while True:
+        frame = json.loads(ws.recv(timeout=120))
+        if frame.get("id") != number:
+            continue
+        if "error" in frame:
+            raise RuntimeError(f"{method} failed with RPC code {frame['error'].get('code')}")
+        return frame["result"]
+
+
+with connect("ws://127.0.0.1:9119/api/ws?ticket=" + ticket.json()["ticket"], open_timeout=10, max_size=16 * 1024 * 1024) as ws:
+    ready = json.loads(ws.recv(timeout=10))
+    if ready.get("params", {}).get("type") != "gateway.ready":
+        raise RuntimeError("No gateway.ready")
+    authority = ready["params"]["payload"].get("session_authority") is True
+    if mode == "dialect":
+        print("session_authority" if authority else "legacy")
+    elif mode == "send":
+        stored, words = sys.argv[2:4]
+        resumed = call(ws, 1, "session.resume", {"session_id": stored, "cols": 80, "omit_messages": True})
+        params = {"session_id": resumed["session_id"], "text": words}
+        if authority:
+            params["submission_id"] = str(uuid.uuid4())
+        call(ws, 2, "prompt.submit", params)
+        print("submitted")
+    else:
+        raise ValueError("Expected dialect or send")
