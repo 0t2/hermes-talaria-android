@@ -177,7 +177,7 @@ Talaria は当初の目標を達成したため、メンテナンスモードに
 
 ## 謝辞
 
-Talaria は kaishi00 による iOS クライアント [hermes-conduit](https://github.com/kaishi00/hermes-conduit) に着想を得て、Hermes のネイティブ API をもとにゼロから作りました。名前は Hermes の翼のついたサンダルに由来します。[Hermes Agent](https://github.com/NousResearch/hermes-agent) は Nous Research によるものです。
+Talaria は kaishi00 による iOS クライアント [hermes-conduit](https://github.com/kaishi00/hermes-conduit) に着想を得ています。ただし別個のプロジェクトで、Hermes のネイティブ API をもとにゼロから作りました。hermes-conduit とコードは共有しておらず、Conduit のプラグインやプロトコルとの互換性もありません。名前は Hermes の翼のついたサンダルに由来します。[Hermes Agent](https://github.com/NousResearch/hermes-agent) は Nous Research によるものです。
 
 ## ライセンス
 
