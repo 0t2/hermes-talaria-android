@@ -114,6 +114,7 @@ QA = {
 }
 SUITE_ACTIONS = ("test", "live", "local", "runtime")
 SETUP_LOCK = threading.Lock()
+EMULATOR_LOCK = threading.Lock()
 
 
 def run(*args, **kwargs):
@@ -205,7 +206,7 @@ def model_key(qa):
     return key
 
 
-def prepare_docker(qa, parallel_live=False):
+def prepare_docker(qa, parallel=False):
     with SETUP_LOCK:
         if subprocess.run(["docker", "info"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
             if shutil.which("colima") and output("docker", "context", "show") == "colima":
@@ -213,7 +214,7 @@ def prepare_docker(qa, parallel_live=False):
             else:
                 raise SystemExit("Start the Docker engine and run setup again")
     qa.check_images()
-    if not parallel_live:
+    if not parallel:
         for other in QA.values():
             if other != qa and any(docker_owned("container", name) and is_running(name) for name in other.containers):
                 raise SystemExit(f"Stop the Hermes {other.version} QA containers before starting Hermes {qa.version}")
@@ -378,7 +379,7 @@ def android_up(api, qa):
     return device
 
 
-def run_version(options, qa, report=None, parallel_live=False):
+def run_version(options, qa, report=None, parallel=False, live_first=False):
     if options.action == "stop":
         qa.stop()
         return 0
@@ -389,17 +390,19 @@ def run_version(options, qa, report=None, parallel_live=False):
     setup_complete = False
     try:
         if uses_servers:
-            prepare_docker(qa, parallel_live)
+            prepare_docker(qa, parallel)
             docker_prepared = True
             docker_up(qa)
         device = None
         legacy_device = None
-        if options.action in ("up", "android", "test", "local", "runtime") and not options.live_class:
-            device = android_up(options.api, qa)
-            print(f"Talaria_Test_API_{options.api} ready on {device}", flush=True)
-        if options.action in ("test", "up") and not options.live_class:
-            legacy_device = android_up(28, qa)
-            print(f"Talaria_Test_API_28 ready on {legacy_device}", flush=True)
+        # Two versions that run together ask for the same emulators: the second finds them started.
+        with EMULATOR_LOCK:
+            if options.action in ("up", "android", "test", "local", "runtime") and not options.live_class:
+                device = android_up(options.api, qa)
+                print(f"Talaria_Test_API_{options.api} ready on {device}", flush=True)
+            if options.action in ("test", "up") and not options.live_class:
+                legacy_device = android_up(28, qa)
+                print(f"Talaria_Test_API_28 ready on {legacy_device}", flush=True)
         if options.action == "up":
             from test_suite import install_debug
             install_debug(ROOT, device, qa.url)
@@ -412,6 +415,7 @@ def run_version(options, qa, report=None, parallel_live=False):
                 ROOT, report, device, qa, login, dialect, options.live_class,
                 include_live=options.action in ("test", "live"), runtime_only=options.action == "runtime",
                 legacy_ui=legacy_ui, legacy_device=legacy_device, live_only=options.action == "live",
+                live_first=live_first,
             )
         return 0
     except (SystemExit, Exception) as error:
@@ -450,14 +454,14 @@ def record_failure(report, phase, error):
     print(f"Hermes {summary['hermes_version']} {phase} failed\n{details}", file=sys.stderr, end="", flush=True)
 
 
-def run_with_report(options, qa, stamp, parallel_live):
+def run_with_report(options, qa, stamp, parallel=False, live_first=False):
     started = time.monotonic()
     report = DEV / "test-results" / f"{stamp}-hermes-{qa.version}"
     report.mkdir(parents=True)
     path = report / "summary.json"
     write_summary(path, {"hermes_version": qa.version, "dashboard_dialect": None, "action": options.action})
     print(f"Hermes {qa.version} results: {report.relative_to(ROOT)}", flush=True)
-    status = run_version(options, qa, report, parallel_live)
+    status = run_version(options, qa, report, parallel, live_first)
     summary = json.loads(path.read_text())
     summary["elapsed_seconds"] = round(time.monotonic() - started, 2)
     status = status or int("cleanup" in summary)
@@ -466,18 +470,24 @@ def run_with_report(options, qa, stamp, parallel_live):
 
 
 def run_suites(options, versions):
-    parallel_live = options.action == "live" and len(versions) > 1
-    if parallel_live:
+    started = time.monotonic()
+    # The live classes need no emulator, and each version has its own QA servers. Two versions run
+    # them at once; in test, the first version starts on the emulators while the second starts with
+    # its live classes, and they swap when the emulators are free.
+    if options.action in ("live", "test") and len(versions) > 1:
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         with ThreadPoolExecutor(max_workers=len(versions)) as executor:
-            futures = [executor.submit(run_with_report, options, qa, stamp, True) for qa in versions]
+            futures = [executor.submit(run_with_report, options, qa, stamp, True, live_first=qa != versions[0])
+                       for qa in versions]
         results = [future.result() for future in futures]
     else:
-        results = [run_with_report(options, qa, datetime.now().strftime("%Y%m%d-%H%M%S-%f"), False)
+        results = [run_with_report(options, qa, datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
                    for qa in versions]
     for qa, (status, report, elapsed) in zip(versions, results):
         outcome = "FAILED" if status else "PASSED"
         print(f"Hermes {qa.version}: {outcome} in {elapsed:.2f}s ({report.relative_to(ROOT)})", flush=True)
+    if len(versions) > 1:
+        print(f"All versions: {time.monotonic() - started:.2f}s", flush=True)
     return int(any(status for status, _, _ in results))
 
 
@@ -486,8 +496,9 @@ def main():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("action", choices=["up", "servers", "android", *SUITE_ACTIONS, "stop"])
     args.add_argument("--hermes", choices=[*QA, "both"], default="1.0.0",
-                      help="Hermes version (default: 1.0.0). With both, live runs concurrently. android, test, "
-                           "local, and runtime run the versions sequentially. stop stops both QA sets.")
+                      help="Hermes version (default: 1.0.0). With both, live and test run the versions together, "
+                           "and test takes the emulators one version at a time. android, local, and runtime run "
+                           "the versions sequentially. stop stops both QA sets.")
     args.add_argument("--live-class", help="Run just this live test class")
     args.add_argument("--api", type=int, choices=[28, 36], default=36, help="Android API for the android or runtime command")
     options = args.parse_args()

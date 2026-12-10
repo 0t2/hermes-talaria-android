@@ -37,7 +37,7 @@ python3 -B scripts/test-env.py up
 程式碼變更分兩個層級驗證。
 
 - **開發中**：跑 JVM 單元測試（`./gradlew :app:testDebugUnitTest`），再用 `python3 -B scripts/test-env.py live --hermes both` 跑兩版整合測試，約需 12 分鐘。修改範圍較小時，可以用 `--live-class` 只跑相關類別。
-- **開 PR 前**：把改到的功能在兩個 Hermes 版本上各實際驗一遍（模擬器，或涵蓋它的 live 類別），並在 PR 說明寫明跑了什麼、沒跑什麼。完整驗證 `python3 -B scripts/test-env.py test --hermes both` 約一小時，維護者指定時才跑；覺得某個改動需要時先問。完整驗證之後又改了程式碼，至少重跑開發中的快速驗證。
+- **開 PR 前**：把改到的功能在兩個 Hermes 版本上各實際驗一遍（模擬器，或涵蓋它的 live 類別），並在 PR 說明寫明跑了什麼、沒跑什麼。完整驗證 `python3 -B scripts/test-env.py test --hermes both` 約半小時，維護者指定時才跑；覺得某個改動需要時先問。完整驗證之後又改了程式碼，至少重跑開發中的快速驗證。
 
 | 目的 | 從專案根目錄執行 |
 | --- | --- |
@@ -52,7 +52,7 @@ python3 -B scripts/test-env.py up
 | 用 Hermes 0.23.6 跑同一套整合與裝置測試 | `python3 -B scripts/test-env.py test --hermes 0.23.6` |
 | 驗證 Docker Dashboard 登入及 Console／TUI | `python3 -B scripts/test-env.py live --live-class LiveDashboardTerminalTest` |
 | 驗證 Docker QA 環境變數 | `python3 -B scripts/test-env.py live --live-class LiveEnvironmentVariablesTest` |
-| 依序在兩個 Hermes 版本上執行完整驗證 | `python3 -B scripts/test-env.py test --hermes both` |
+| 兩個 Hermes 版本一起執行完整驗證，模擬器由兩版輪流使用 | `python3 -B scripts/test-env.py test --hermes both` |
 
 預設使用 1.0.0，可用 `--hermes 0.23.6` 指定舊版。`live --hermes both` 同時啟動兩組 QA 容器，且無需模擬器。兩版各自使用原始碼暫存副本、建置目錄、Gradle daemon 與結果目錄。每個 live daemon 的 heap 上限為 2 GiB，最多使用兩個 worker，Kotlin 在 daemon 內編譯。單版 `live` 使用相同的 Gradle 設定。
 
@@ -62,11 +62,17 @@ python3 -B scripts/test-env.py live --hermes both --live-class LiveDashboardTest
 python3 -B scripts/test-env.py local --hermes both
 ```
 
-`android`、`local`、`runtime` 和 `test` 搭配 `--hermes both` 時順序執行 0.23.6 和 1.0.0，各版依序使用同一套專用模擬器。`up` 和 `servers` 每次選一個版本。`stop --hermes both` 會停止兩組 QA 容器。
+`test --hermes both` 也同時跑兩版，專用模擬器只有一套，由兩版輪流使用。0.23.6 先建置並跑裝置測試，最後跑 live 類別。1.0.0 先跑 live 類別，接著建置，等 0.23.6 用完模擬器再跑裝置測試。同一版的裝置測試和 live 類別連的是同一台 QA 伺服器，live 類別會改資料和重啟容器，所以這兩部分一前一後；同時在跑的是不同版本的兩部分，各用自己的伺服器和資料卷。每台模擬器一次只給一個版本，API 36 用完就交給另一版，不必等 API 28 跑完。兩版各有原始碼暫存副本、建置目錄和結果目錄，Gradle daemon 的 heap 依 `gradle.properties` 各為 1536 MiB。單版的 `test` 維持原本的順序。
+
+`android`、`local` 和 `runtime` 搭配 `--hermes both` 時順序執行 0.23.6 和 1.0.0，各版依序使用同一套專用模擬器。`up` 和 `servers` 每次選一個版本。`stop --hermes both` 會停止兩組 QA 容器。
 
 在同一台主機實測，兩版各 15 個 live 類別都通過。並行執行耗時 11 分 51.94 秒，單獨執行 0.23.6 和 1.0.0 分別耗時 10 分 27.70 秒與 11 分 38.60 秒，合計 22 分 6.30 秒。計時包含 QA 容器的啟動與停止。
 
-每版結果位於 `.dev/test-results/<時間>-hermes-<版本>/`。`summary.json` 記錄所選版本、dashboard socket 自行宣告的協定及該版耗時。`source.sha256` 是此次建置的來源快照指紋。同一資料夾含各階段的 log、JUnit 個案名稱與狀態、Lint XML，以及失敗案例的堆疊摘要。每個 live 類別都重新執行，分開保存結果。兩版模式結束時各印一行結果，任一版失敗會使指令回傳非零狀態。若一組 QA 容器啟動失敗，另一版的 live 測試仍會執行。
+完整驗證在同一台主機（18 核心、36 GiB 記憶體，Docker VM 8 GiB）實測，兩版一起跑整輪 26 分 0 秒，全部通過：0.23.6 為 22 分 58 秒，1.0.0 為 26 分 0 秒。前一天依序跑兩版是 26 分 3 秒加 21 分 38 秒，合計 47 分 41 秒。兩版一起跑時，各階段的時間和單獨跑相近：API 36 的 instrumentation 約 110 秒、介面測試約 545 秒，API 28 兩項合計約 130 秒，15 個 live 類別為 8 分（0.23.6）和 11 分 17 秒（1.0.0，其中強制重啟案例等 turn lease 到期佔 5 分 25 秒）。這次建置有快取，Lint 和 release 各約 3 秒；沒有快取時兩項合計約 3 分鐘，整輪約半小時。
+
+整輪的長度等於較慢那一版自己從頭到尾的長度。那次實測 1.0.0 輪到裝置測試時模擬器已經空出來，沒有等待，所以再加一組模擬器也不會更快。只有 1.0.0 的 live 類別很快跑完時才會等：強制重啟案例若只花 45 秒（前一天的數字），1.0.0 約等 4 分鐘，第二組模擬器可讓整輪少約 3 分鐘。代價是多兩台模擬器，約 6 GiB 記憶體（API 36 約 5 GiB、API 28 約 1 至 2 GiB）和 8 個虛擬核心。那次實測的記憶體高峰是模擬器 5.9 GiB、Docker VM 5.5 GiB、Gradle 等 JVM 3.3 GiB，系統可用記憶體最低 42%，沒有用到 swap。腳本因此沒有第二組模擬器的選項。
+
+每版結果位於 `.dev/test-results/<時間>-hermes-<版本>/`。`summary.json` 記錄所選版本、dashboard socket 自行宣告的協定、該版耗時，以及每個階段的秒數（`seconds`）。兩版一起跑時，該版耗時包含等模擬器的時間。`source.sha256` 是此次建置的來源快照指紋。同一資料夾含各階段的 log、JUnit 個案名稱與狀態、Lint XML，以及失敗案例的堆疊摘要。每個 live 類別都重新執行，分開保存結果。兩版模式結束時各印一行結果，再印一行整輪的耗時，任一版失敗會使指令回傳非零狀態。若一組 QA 容器啟動失敗，另一版的測試仍會執行。
 
 容器與模擬器由整輪測試獨佔，以免重啟案例中斷另一個案例。`TurnFeaturesTest` 的語音特徵比對需要 `TALARIA_VOICE_SAMPLES`。測試端的認證限流、模型未依要求呼叫工具、服務額度與網路故障都可能使 live 測試失敗。
 

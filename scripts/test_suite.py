@@ -1,4 +1,5 @@
 """Run each test lane and preserve its results before Gradle replaces them."""
+from collections import defaultdict
 from contextlib import contextmanager, ExitStack
 import hashlib
 import json
@@ -9,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from urllib.parse import urlencode
 import xml.etree.ElementTree as ET
@@ -18,6 +20,8 @@ OPT_IN_SKIPS = {
     "me.zerot2.talaria.voice.TurnFeaturesTest.theFeaturesAreWhisperFeatureExtractors": "TALARIA_VOICE_SAMPLES is unset",
 }
 GC_THRASHING = "garbage collector is thrashing"
+# One lock for each emulator: when two Hermes versions run together, they take turns on it.
+EMULATORS = defaultdict(threading.Lock)
 
 
 def instrumentation_cases(log):
@@ -90,8 +94,20 @@ def live_gradle(stage, env):
                 time.sleep(0.1)
 
 
+@contextmanager
+def emulator_turn(serial, version):
+    turn = EMULATORS[serial]
+    if not turn.acquire(blocking=False):
+        print(f"Hermes {version}: waiting for {serial}", flush=True)
+        turn.acquire()
+    try:
+        yield
+    finally:
+        turn.release()
+
+
 def run_suite(root, report, device, qa, login, dialect, selected=None, include_live=True, runtime_only=False,
-              legacy_ui=False, legacy_device=None, live_only=False):
+              legacy_ui=False, legacy_device=None, live_only=False, live_first=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith("TALARIA_LIVE_")}
     env.pop("GLM_API_KEY", None)
     if device:
@@ -135,6 +151,7 @@ def run_suite(root, report, device, qa, login, dialect, selected=None, include_l
         def lane(name, args, environment, junit=False):
             print(f"Hermes {qa.version}: running {name}", flush=True)
             log_path = report / (name + ".log")
+            started = time.monotonic()
             with log_path.open("w") as log:
                 proc = subprocess.run(args, cwd=stage, env=environment, stdout=log, stderr=subprocess.STDOUT)
             result = {"exit": proc.returncode}
@@ -215,13 +232,15 @@ def run_suite(root, report, device, qa, login, dialect, selected=None, include_l
                                 and re.search(r"^OK(?: \(skipped=\d+\))?$", log_text, re.M) is not None)
             else:
                 result["ok"] = proc.returncode == 0
+            result["seconds"] = round(time.monotonic() - started, 2)
             summary[name] = result
             (report / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
             print(f"Hermes {qa.version}: {name} {result}", flush=True)
         gradle = ["./gradlew", "--console=plain"]
         if live_only:
             gradle = resources.enter_context(live_gradle(stage, env))
-        if device and not selected:
+
+        def local_lanes():
             if not runtime_only:
                 lane("unit", gradle + [":app:testDebugUnitTest", "--rerun"], env, junit=True)
             lane("build-runtime", gradle + [":app:assembleDebug", ":app:assembleDebugAndroidTest"], env)
@@ -241,26 +260,34 @@ def run_suite(root, report, device, qa, login, dialect, selected=None, include_l
                     summary["instrumentation" + suffix] = {"ok": False, "reason": "app or test APK missing"}
                     continue
                 adb = [str(Path(env["ANDROID_HOME"]) / "platform-tools/adb"), "-s", serial]
-                lane("install-app" + suffix, adb + ["install", "-r", str(apk)], env)
-                lane("install-tests" + suffix, adb + ["install", "-r", str(test_apk)], env)
-                if summary["install-app" + suffix]["ok"] and summary["install-tests" + suffix]["ok"]:
-                    lane("instrumentation" + suffix, adb + ["shell", "am", "instrument", "-w", "-r",
-                         "me.zerot2.talaria.debug.test/androidx.test.runner.AndroidJUnitRunner"], env)
-                if not runtime_only or source_fallback:
-                    ui = [sys.executable, str(stage / "scripts/test-device.py"), serial, str(apk)]
-                    if source_fallback:
-                        ui.extend(["DeviceTests.test_seeded_transcript_displays_code_and_diagram",
-                                   "DeviceTests.test_large_attachment_uses_the_chat_list_summary",
-                                   "DeviceTests.test_cancel_picture_and_file_pickers_returns_to_chat",
-                                   "DeviceTests.test_camera_photo_returns_to_the_chat"])
-                    lane("device" + suffix, ui, ui_env)
-        recent = []
-        live_classes = [selected] if selected else classes
-        for cls in live_classes if include_live else []:
-            # The fixture allows ten password sign-ins per minute. Some classes sign in multiple times.
-            if len(recent) == 3:
-                time.sleep(max(0, 61 - (time.monotonic() - recent.pop(0))))
-            recent.append(time.monotonic())
-            lane(cls, gradle + [":app:testDebugUnitTest", "--tests", "me.zerot2.talaria." + cls, "--rerun"], live, junit=True)
+                with emulator_turn(serial, qa.version):
+                    lane("install-app" + suffix, adb + ["install", "-r", str(apk)], env)
+                    lane("install-tests" + suffix, adb + ["install", "-r", str(test_apk)], env)
+                    if summary["install-app" + suffix]["ok"] and summary["install-tests" + suffix]["ok"]:
+                        lane("instrumentation" + suffix, adb + ["shell", "am", "instrument", "-w", "-r",
+                             "me.zerot2.talaria.debug.test/androidx.test.runner.AndroidJUnitRunner"], env)
+                    if not runtime_only or source_fallback:
+                        ui = [sys.executable, str(stage / "scripts/test-device.py"), serial, str(apk)]
+                        if source_fallback:
+                            ui.extend(["DeviceTests.test_seeded_transcript_displays_code_and_diagram",
+                                       "DeviceTests.test_large_attachment_uses_the_chat_list_summary",
+                                       "DeviceTests.test_cancel_picture_and_file_pickers_returns_to_chat",
+                                       "DeviceTests.test_camera_photo_returns_to_the_chat"])
+                        lane("device" + suffix, ui, ui_env)
+
+        def live_lanes():
+            recent = []
+            for cls in [selected] if selected else classes:
+                # The fixture allows ten password sign-ins per minute. Some classes sign in multiple times.
+                if len(recent) == 3:
+                    time.sleep(max(0, 61 - (time.monotonic() - recent.pop(0))))
+                recent.append(time.monotonic())
+                lane(cls, gradle + [":app:testDebugUnitTest", "--tests", "me.zerot2.talaria." + cls, "--rerun"], live, junit=True)
+
+        # The device tests and the live classes of one version use the same QA server, so they never
+        # overlap. With two versions, one starts with its live classes while the other has the emulators.
+        parts = ([local_lanes] if device and not selected else []) + ([live_lanes] if include_live else [])
+        for part in reversed(parts) if live_first else parts:
+            part()
     (report / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return 0 if all(r["ok"] for r in summary.values() if isinstance(r, dict)) else 1

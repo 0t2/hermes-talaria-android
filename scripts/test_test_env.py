@@ -3,10 +3,12 @@ import contextlib
 import importlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -67,16 +69,115 @@ class VersionRunsTest(unittest.TestCase):
     def test_device_suites_finish_each_version_before_starting_the_next(self):
         main_thread = threading.get_ident()
 
-        def run_version(options, qa, report, parallel_live):
+        def run_version(options, qa, report, parallel, live_first):
             self.assertEqual(threading.get_ident(), main_thread)
-            self.assertFalse(parallel_live)
+            self.assertFalse(parallel)
+            self.assertFalse(live_first)
             self.assertTrue(report.name.endswith(f"-hermes-{qa.version}"))
             return int(qa.version == "0.23.6")
 
-        for action in ("test", "local", "runtime"):
+        for action in ("local", "runtime"):
             with self.subTest(action=action), patch.object(test_env, "run_version", side_effect=run_version) as run:
                 self.assertEqual(test_env.run_suites(SimpleNamespace(action=action), self.versions), 1)
                 self.assertEqual([call.args[1] for call in run.call_args_list], self.versions)
+
+    def test_one_version_keeps_its_order_and_reports_alone(self):
+        with patch.object(test_env, "run_version", return_value=0) as run:
+            self.assertEqual(test_env.run_suites(SimpleNamespace(action="test"), self.versions[1:]), 0)
+        self.assertEqual(run.call_args.args[3:], (False, False))
+        self.assertNotIn("All versions", self.output.getvalue())
+
+    def test_two_versions_swap_the_emulators_and_the_live_classes(self):
+        name = "LiveFilesTest"
+        sources = self.root / "app/src/test/java/me/zerot2/talaria"
+        sources.mkdir(parents=True)
+        (sources / f"{name}.kt").touch()
+        both_started = threading.Barrier(2, timeout=5)
+        guard = threading.Lock()
+        lanes = {}
+        busy = set()
+        overlaps = []
+
+        @contextlib.contextmanager
+        def staged_project(root):
+            with tempfile.TemporaryDirectory(dir=root) as work:
+                yield Path(work)
+
+        def gradle(args, cwd, env):
+            results = cwd / "app/build/test-results/testDebugUnitTest"
+            results.mkdir(parents=True, exist_ok=True)
+            if "--tests" in args:
+                lanes.setdefault(cwd, []).append("live " + env["TALARIA_LIVE_URL"])
+                cls = args[args.index("--tests") + 1]
+            elif ":app:testDebugUnitTest" in args:
+                lanes.setdefault(cwd, []).append("unit")
+                cls = "me.zerot2.talaria.SomeTest"
+            else:
+                lanes.setdefault(cwd, []).append("build")
+                for apk in ("debug/app-debug.apk", "androidTest/debug/app-debug-androidTest.apk"):
+                    path = cwd / "app/build/outputs/apk" / apk
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.touch()
+                return
+            (results / f"TEST-{cls}.xml").write_text(f'<testsuite><testcase classname="{cls}" name="works"/></testsuite>')
+
+        def on_emulator(args, cwd, stdout):
+            serial = args[args.index("emulator-5554" if "emulator-5554" in args else "emulator-5556")]
+            with guard:
+                if serial in busy:
+                    overlaps.append(serial)
+                busy.add(serial)
+                if lanes.setdefault(cwd, [])[-1] != serial:
+                    lanes[cwd].append(serial)
+            # Long enough for the other version to reach this emulator if nothing held it back.
+            time.sleep(0.05)
+            if "instrument" in args:
+                stdout.write("INSTRUMENTATION_STATUS: class=me.zerot2.talaria.SomeTest\nINSTRUMENTATION_STATUS: test=works\n"
+                             "INSTRUMENTATION_STATUS_CODE: 0\nINSTRUMENTATION_CODE: -1\n")
+            elif "install" not in args:
+                stdout.write("Ran 1 test in 0.050s\n\nOK\n")
+            stdout.flush()
+            with guard:
+                busy.discard(serial)
+
+        def run(args, cwd=None, env=None, stdout=None, **kwargs):
+            if args[0] == "./gradlew":
+                gradle(args, cwd, env)
+            else:
+                on_emulator(args, cwd, stdout)
+            return subprocess.CompletedProcess(args, 0)
+
+        options = SimpleNamespace(action="test", api=36, live_class=None)
+        with contextlib.ExitStack() as mocks:
+            prepare = mocks.enter_context(patch.object(test_env, "prepare_docker"))
+            mocks.enter_context(patch.object(test_env, "docker_up", side_effect=lambda qa: both_started.wait()))
+            mocks.enter_context(patch.object(test_env, "android_up",
+                                             side_effect=lambda api, qa: "emulator-5554" if api == 36 else "emulator-5556"))
+            mocks.enter_context(patch.object(test_env, "credentials", return_value={}))
+            mocks.enter_context(patch.object(test_env, "dashboard_dialect", return_value="legacy"))
+            stop = mocks.enter_context(patch.object(test_env.Qa, "stop", autospec=True))
+            mocks.enter_context(patch.dict(os.environ, ANDROID_HOME=str(self.root)))
+            mocks.enter_context(patch.object(test_suite, "staged_project", staged_project))
+            mocks.enter_context(patch.object(test_suite.subprocess, "run", side_effect=run))
+            self.assertEqual(test_env.run_suites(options, self.versions), 0)
+
+        first, second = self.versions
+        build = ["unit", "build", "build", "build"]
+        for qa in self.versions:
+            prepare.assert_any_call(qa, True)
+            stop.assert_any_call(qa)
+        self.assertEqual(overlaps, [])
+        self.assertCountEqual(lanes.values(), [
+            build + ["emulator-5554", "emulator-5556", "live " + first.url],
+            ["live " + second.url] + build + ["emulator-5554", "emulator-5556"],
+        ])
+        summaries = self.summaries()
+        for qa in self.versions:
+            for lane in ("unit", "instrumentation", "device", "instrumentation-api28", "device-api28", name):
+                self.assertTrue(summaries[qa.version][lane]["ok"], (qa.version, lane))
+                self.assertGreaterEqual(summaries[qa.version][lane]["seconds"], 0)
+            self.assertIn(f"Hermes {qa.version}: PASSED", self.output.getvalue())
+        self.assertIn("All versions: ", self.output.getvalue())
 
     def test_live_gradle_has_a_bounded_heap_and_stops_its_own_daemon(self):
         with patch.object(test_suite.subprocess, "run") as run:
