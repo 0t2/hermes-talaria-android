@@ -481,6 +481,8 @@ One page, three cards.
 | Entry points | **More**: a "Capabilities" row. **Account**, under the profile and default-model rows: "Providers", "Helper models", "About this profile". **Model sheet**: "Add key" on the missing-key error, and a link to Providers when no provider has models. **Bots** (later): the same pages opened with the bot's profile |
 | Strings | `values/` and `values-zh-rTW/` |
 
+The app decodes skill content, hub and catalog responses, model options, profile configuration, SOUL.md and the scheduled job list off the UI thread.
+
 ## 9. Tests
 
 **JVM, with `FakeDashboard`.** Its `api` handlers see only the URL, and `Seen` keeps no body. Add

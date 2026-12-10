@@ -12,6 +12,7 @@ import kotlinx.serialization.json.put
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.Reply
+import me.zerot2.talaria.net.decodeOnDefault
 import me.zerot2.talaria.net.failure
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
@@ -74,7 +75,7 @@ class FilesApi(private val api: DashboardApi, private val profile: () -> String?
 
     /** The names in a folder. Works for every profile. @throws HermesException */
     suspend fun list(path: String): FileListing =
-        api.get("/api/fs/list", "path" to path, "profile" to profile()).ok().decode<FileListing>() ?: throw HermesException.NotHermes()
+        api.get("/api/fs/list", "path" to path, "profile" to profile()).ok().decodeOnDefault<FileListing>() ?: throw HermesException.NotHermes()
 
     /**
      * Sizes, dates and types for a folder on the dashboard host, and the install's locked root.
@@ -83,7 +84,7 @@ class FilesApi(private val api: DashboardApi, private val profile: () -> String?
      * @throws HermesException
      */
     suspend fun details(path: String? = null): HostListing =
-        api.get("/api/files", "path" to path).ok().decode<HostListing>() ?: throw HermesException.NotHermes()
+        api.get("/api/files", "path" to path).ok().decodeOnDefault<HostListing>() ?: throw HermesException.NotHermes()
 
     /**
      * Where the profile's agent works: `local`, `docker`, `ssh`, ... For `ssh`, the `/api/files`
@@ -99,7 +100,7 @@ class FilesApi(private val api: DashboardApi, private val profile: () -> String?
      * @throws HermesException `Server(400)` for a folder, `Server(413)` when too large to read as text
      */
     suspend fun readText(path: String, sessionId: String? = null): TextFile =
-        api.get("/api/fs/read-text", "path" to path, "profile" to profile(), "session_id" to sessionId).ok().decode<TextFile>()
+        api.get("/api/fs/read-text", "path" to path, "profile" to profile(), "session_id" to sessionId).ok().decodeOnDefault<TextFile>()
             ?: throw HermesException.NotHermes()
 
     /**

@@ -35,7 +35,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,8 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
@@ -78,7 +75,7 @@ import me.zerot2.talaria.ui.theme.AppAppearance
 import me.zerot2.talaria.ui.theme.ClassicFinish
 import me.zerot2.talaria.ui.theme.LocalAppearance
 import me.zerot2.talaria.ui.theme.Spacing
-import me.zerot2.talaria.ui.transcript.MessageMarkdown
+import me.zerot2.talaria.ui.transcript.GuardedMarkdown
 import me.zerot2.talaria.ui.transcript.quotedReplyBlocks
 import me.zerot2.talaria.ui.errorText
 
@@ -398,31 +395,7 @@ private fun RoomText(text: String, plain: Boolean) {
         Text(text, style = MaterialTheme.typography.bodyLarge)
         return
     }
-    val open = LocalUriHandler.current
-    var asked by remember { mutableStateOf<String?>(null) }
-    val guard = remember {
-        object : UriHandler {
-            override fun openUri(uri: String) {
-                // Only web links, and only after a look at the address.
-                if (uri.startsWith("https://", ignoreCase = true) || uri.startsWith("http://", ignoreCase = true)) asked = uri
-            }
-        }
-    }
-    CompositionLocalProvider(LocalUriHandler provides guard) { MessageMarkdown(text) }
-    asked?.let { url ->
-        AlertDialog(
-            onDismissRequest = { asked = null },
-            title = { Text(stringResource(R.string.group_link_title)) },
-            text = { Text(url, fontFamily = AppStyle.codeFont) },
-            confirmButton = {
-                TextButton(onClick = {
-                    asked = null
-                    open.openUri(url)
-                }) { Text(stringResource(R.string.group_link_open)) }
-            },
-            dismissButton = { TextButton(onClick = { asked = null }) { Text(stringResource(R.string.action_cancel)) } },
-        )
-    }
+    GuardedMarkdown(text)
 }
 
 /** The messages of one thread by themselves: what the members had before them when they answered in it. */

@@ -162,18 +162,16 @@ class ActivityCheckJob : JobService() {
             val scope = session.accountScope
             val socket = session.withTicket { server, ticket -> GatewaySocket.open(on.socketHttp, server, ticket) }
             try {
+                val before = on.roomsSeen.read(scope)
                 val rooms = try {
                     socket.call("groups.list").list("rooms").mapNotNull(::parseRoom)
                 } catch (_: RpcException) {
                     // A server without group chats.
                     return
                 }
-                val known = on.roomsSeen.read(scope)
-                val (moved, marks) = movedRooms(known, rooms)
                 // Recorded before notifying: a notification must not repeat when the next step fails.
-                on.roomsSeen.write(scope, marks)
-                for (room in moved.take(MAX_NOTIFICATIONS)) {
-                    val from = known[room.id]?.takeIf { it.epoch == room.epoch }?.seq ?: 0
+                val moved = on.roomsSeen.checked(scope, rooms, before)
+                for ((room, from) in moved.take(MAX_NOTIFICATIONS)) {
                     val news = socket.call(
                         "groups.log",
                         buildJsonObject {

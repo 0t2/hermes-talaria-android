@@ -14,6 +14,7 @@ import kotlinx.serialization.json.putJsonObject
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.Reply
+import me.zerot2.talaria.net.decodeOnDefault
 import me.zerot2.talaria.net.failure
 import me.zerot2.talaria.net.pathSegment
 
@@ -265,10 +266,12 @@ class CapabilitiesApi(private val api: DashboardApi, val profile: String?) {
 
     private inline fun <reified T> Reply.read(): T = ok().decode<T>() ?: throw HermesException.NotHermes()
 
-    suspend fun skills(): List<Skill> = api.get("/api/skills", whose).read()
+    private suspend inline fun <reified T> Reply.readOnDefault(): T = ok().decodeOnDefault<T>() ?: throw HermesException.NotHermes()
+
+    suspend fun skills(): List<Skill> = api.get("/api/skills", whose).readOnDefault()
 
     /** The skill's SKILL.md. */
-    suspend fun skillContent(name: String): String = api.get("/api/skills/content", "name" to name, whose).read<SkillContent>().content
+    suspend fun skillContent(name: String): String = api.get("/api/skills/content", "name" to name, whose).readOnDefault<SkillContent>().content
 
     /** Applies to chats started afterwards. Only a name from [skills]: the server stores any name it is given. */
     suspend fun setSkillEnabled(name: String, enabled: Boolean) {
@@ -334,7 +337,7 @@ class CapabilitiesApi(private val api: DashboardApi, val profile: String?) {
         api.delete("/api/mcp/servers/${pathSegment(name)}", whose).ok()
     }
 
-    suspend fun mcpCatalog(): List<McpCatalogEntry> = api.get("/api/mcp/catalog", whose).read<McpCatalog>().entries
+    suspend fun mcpCatalog(): List<McpCatalogEntry> = api.get("/api/mcp/catalog", whose).readOnDefault<McpCatalog>().entries
 
     /** Installs a catalog entry. The values of [env] are secrets the entry asks for; the server puts them in `.env`. */
     suspend fun installFromCatalog(name: String, env: Map<String, String>): Started =
@@ -363,7 +366,7 @@ class CapabilitiesApi(private val api: DashboardApi, val profile: String?) {
         api.delete("/api/mcp/oauth/flows/${pathSegment(flowId)}")
     }
 
-    suspend fun plugins(): List<Plugin> = api.get("/api/dashboard/plugins/hub", whose).read<Plugins>().plugins.filterNot { it.hidden }
+    suspend fun plugins(): List<Plugin> = api.get("/api/dashboard/plugins/hub", whose).readOnDefault<Plugins>().plugins.filterNot { it.hidden }
 
     /**
      * Switches a plugin of the profile **the dashboard itself runs as**: this call takes no
@@ -386,14 +389,14 @@ class CapabilitiesApi(private val api: DashboardApi, val profile: String?) {
 
     // ---- the skills hub
 
-    suspend fun hubFront(): HubFront = api.get("/api/skills/hub/sources", whose).read()
+    suspend fun hubFront(): HubFront = api.get("/api/skills/hub/sources", whose).readOnDefault()
 
-    suspend fun hubOfficial(): List<HubSkill> = api.get("/api/skills/hub/official", whose).read<HubOfficial>().skills
+    suspend fun hubOfficial(): List<HubSkill> = api.get("/api/skills/hub/official", whose).readOnDefault<HubOfficial>().skills
 
     /** @throws HermesException `Server(502)` when the host cannot reach the hub */
-    suspend fun hubSearch(query: String): HubSearch = api.getSlow("/api/skills/hub/search", "q" to query, "source" to "all", "limit" to "20", whose).read()
+    suspend fun hubSearch(query: String): HubSearch = api.getSlow("/api/skills/hub/search", "q" to query, "source" to "all", "limit" to "20", whose).readOnDefault()
 
-    suspend fun hubPreview(identifier: String): HubSkill = api.getSlow("/api/skills/hub/preview", "identifier" to identifier, whose).read()
+    suspend fun hubPreview(identifier: String): HubSkill = api.getSlow("/api/skills/hub/preview", "identifier" to identifier, whose).readOnDefault()
 
     suspend fun hubScan(identifier: String): HubScan = api.getSlow("/api/skills/hub/scan", "identifier" to identifier, whose).read()
 

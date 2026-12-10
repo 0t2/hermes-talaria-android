@@ -409,8 +409,7 @@ commands.
 | Rule | How |
 |---|---|
 | No image loads by itself | Room text never goes through `splitMedia`, `RemoteImage` or `MediaLoader`. A `MEDIA:` line or an `@file:` reference stays as text. Markdown images render as their alt text or source. |
-| No link opens by itself | Markdown is rendered for reading (bold, lists, code, tables). Links go through a guard: `http` and `https` only; a dialog shows the whole URL and its host; open on confirm. |
-| Private hosts | The guard refuses loopback, link-local and private-range addresses and `.local` names. See open question 8 for Tailscale. |
+| No link opens by itself | Markdown is rendered for reading (bold, lists, code, tables). Room messages use the same link guard as one-to-one replies. A dialog shows the full HTTP or HTTPS address before opening it. Other link targets are displayed as text. |
 | Names and notices | One line, cut at 40 characters for names. Error text is plain, cut at 300 characters, with "Show all". Never Markdown. |
 | Approval text | Monospace, plain, as `ApprovalCard` already does. |
 | Nothing in a message is an instruction to the app | No directive cards, no auto-fill of the composer from message text. |
@@ -556,7 +555,7 @@ What a room notification would take:
 
 | Piece | Work |
 |---|---|
-| A seen marker per room | `(authority_epoch, latest_seq)` in a store like `SeenStore`. `groups.list` carries both, so one call tells which rooms moved. |
+| A seen marker per room | `(authority_epoch, latest_seq)` in `RoomSeenStore`. A check compares and records those marks in one locked update. Within an epoch, the higher sequence wins. When the epoch differs, a check records the mark from `groups.list`, and an open room or reply watcher records the mark it observed. The check keeps marks written during the fetch for rooms missing from the list. |
 | The periodic check | Open a socket inside the job (ticket over REST, then `/api/ws`), `groups.capabilities`, `groups.list`, and for each moved room one `groups.log` page for the last member message. Close. |
 | Watching a running round | When the user leaves a room that works, hand it to the foreground service. It polls `groups.state` until the room stops working, and notifies on the end of the round and on a pending approval. |
 | Opening from a notification | `OpenChat` and the intent extras name a session today. They need a room form, and a route. |
@@ -589,7 +588,7 @@ JSON string, written into the error frame. Without it no group refusal can be sc
   the JSON value `false`.
 - Events → rows: one case per row of [section 8](#8-how-each-event-is-shown), including a scheduled post, a
   passed turn and an unknown kind.
-- The link guard: public hosts pass; loopback, private ranges, `.local`, other schemes do not.
+- The link guard shows the full address for HTTP and HTTPS and leaves other schemes as text.
 
 `groups/GroupConnectionTest.kt`:
 

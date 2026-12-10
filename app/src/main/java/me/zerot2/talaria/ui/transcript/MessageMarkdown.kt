@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -20,12 +22,17 @@ import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mikepenz.markdown.annotator.annotatorSettings
+import com.mikepenz.markdown.annotator.buildMarkdownAnnotatedString
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.LocalMarkdownColors
 import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
@@ -38,10 +45,14 @@ import com.mikepenz.markdown.compose.elements.MarkdownTableRow
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.rememberMarkdownState
+import me.zerot2.talaria.chat.pathOfLink
 import me.zerot2.talaria.ui.theme.AppAppearance
 import me.zerot2.talaria.ui.theme.ClassicFinish
 import me.zerot2.talaria.ui.theme.LocalAppearance
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
@@ -57,7 +68,13 @@ private const val READ_AT_ONCE = 6000
  * @param streaming the text is still being written: its last block may be unfinished
  */
 @Composable
-fun MessageMarkdown(text: String, modifier: Modifier = Modifier, streaming: Boolean = false) {
+fun MessageMarkdown(
+    text: String,
+    modifier: Modifier = Modifier,
+    streaming: Boolean = false,
+    guardLinks: Boolean = false,
+    allowPaths: Boolean = false,
+) {
     val type = MaterialTheme.typography
     val classic = LocalAppearance.current == AppAppearance.Classic
     val body = if (classic) type.bodyLarge.copy(lineHeight = 25.sp, letterSpacing = 0.1.sp) else type.bodyLarge
@@ -66,27 +83,63 @@ fun MessageMarkdown(text: String, modifier: Modifier = Modifier, streaming: Bool
     // of ordinary length is read at once, so that a row scrolling into view has its height from
     // its first frame; a very long one is read in the background and appears a moment later.
     val parsed = rememberMarkdownState(text, retainState = true, immediate = !streaming && text.length <= READ_AT_ONCE)
+    val colors = if (classic) markdownColor(
+        inlineCodeBackground = ClassicFinish.insetFill,
+        dividerColor = ClassicFinish.hairline,
+        tableBackground = MaterialTheme.colorScheme.surface,
+    ) else markdownColor()
+    val typography = markdownTypography(
+        h1 = type.headlineSmall,
+        h2 = type.titleLarge,
+        h3 = type.titleMedium,
+        h4 = type.titleMedium,
+        h5 = type.titleSmall,
+        h6 = type.titleSmall,
+        text = body,
+        paragraph = body,
+        ordered = body,
+        bullet = body,
+        list = body,
+    )
+    val annotator = if (guardLinks) {
+        val state by parsed.state.collectAsState()
+        val settings = annotatorSettings(
+            referenceLinkHandler = state.referenceLinkHandler,
+            linkTextSpanStyle = typography.textLink,
+            codeSpanStyle = typography.code.toSpanStyle().copy(background = colors.inlineCodeBackground),
+            highlightSpanStyle = SpanStyle(color = colors.highlightText, background = colors.highlightBackground),
+        )
+        remember(
+            settings.referenceLinkHandler,
+            settings.linkTextSpanStyle,
+            settings.codeSpanStyle,
+            settings.highlightSpanStyle,
+            settings.annotator,
+            settings.linkInteractionListener,
+            allowPaths,
+        ) {
+            markdownAnnotator { content, node ->
+                if (node.type !in LINK_NODES) return@markdownAnnotator false
+                // Keep the renderer's formatted label, including reference links and autolinks.
+                val rendered = AnnotatedString.Builder().apply {
+                    buildMarkdownAnnotatedString(content, listOf(node), settings)
+                }.toAnnotatedString()
+                val blocked = rendered.getLinkAnnotations(0, rendered.length).filter { link ->
+                    val url = (link.item as? LinkAnnotation.Url)?.url
+                    url != null && !isWebLink(url) && !(allowPaths && pathOfLink(url) != null)
+                }
+                if (blocked.isEmpty()) return@markdownAnnotator false
+                append(rendered.flatMapAnnotations { if (it in blocked) emptyList() else listOf(it) })
+                true
+            }
+        }
+    } else remember { markdownAnnotator() }
     Markdown(
         markdownState = parsed,
+        annotator = annotator,
         modifier = modifier,
-        colors = if (classic) markdownColor(
-            inlineCodeBackground = ClassicFinish.insetFill,
-            dividerColor = ClassicFinish.hairline,
-            tableBackground = MaterialTheme.colorScheme.surface,
-        ) else markdownColor(),
-        typography = markdownTypography(
-            h1 = type.headlineSmall,
-            h2 = type.titleLarge,
-            h3 = type.titleMedium,
-            h4 = type.titleMedium,
-            h5 = type.titleSmall,
-            h6 = type.titleSmall,
-            text = body,
-            paragraph = body,
-            ordered = body,
-            bullet = body,
-            list = body,
-        ),
+        colors = colors,
+        typography = typography,
         components = markdownComponents(
             codeFence = { model ->
                 MarkdownCodeFence(model.content, model.node, model.typography.code) { code, language, _ ->
@@ -181,6 +234,15 @@ private fun CompactTable(content: String, rows: List<List<ASTNode>>, columns: In
         }
     }
 }
+
+private val LINK_NODES = setOf(
+    MarkdownElementTypes.INLINE_LINK,
+    MarkdownElementTypes.FULL_REFERENCE_LINK,
+    MarkdownElementTypes.SHORT_REFERENCE_LINK,
+    MarkdownElementTypes.AUTOLINK,
+    GFMTokenTypes.GFM_AUTOLINK,
+    MarkdownTokenTypes.EMAIL_AUTOLINK,
+)
 
 private val WORD_GAP = Regex("""\s+""")
 

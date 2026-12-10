@@ -14,6 +14,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.net.DashboardApi
+import me.zerot2.talaria.net.decodeOnDefault
 import me.zerot2.talaria.net.failure
 
 /** A Hermes profile: its own configuration, model, memory and chats. */
@@ -141,7 +142,7 @@ class SettingsApi(private val api: DashboardApi, private val profile: () -> Stri
             "refresh" to if (refresh) "true" else null,
         )
         if (reply.status != 200) throw reply.failure()
-        val options = reply.decode<ModelOptions>() ?: throw HermesException.NotHermes()
+        val options = reply.decodeOnDefault<ModelOptions>() ?: throw HermesException.NotHermes()
         return options.copy(provider = options.pickerProvider(options.provider, options.model))
     }
 
@@ -172,7 +173,7 @@ class SettingsApi(private val api: DashboardApi, private val profile: () -> Stri
     suspend fun edgeVoice(): String {
         val reply = api.get("/api/config", "profile" to profile())
         if (reply.status != 200) throw reply.failure()
-        val config = reply.decode<JsonObject>() ?: throw HermesException.NotHermes()
+        val config = reply.decodeOnDefault<JsonObject>() ?: throw HermesException.NotHermes()
         val edge = (config["tts"] as? JsonObject)?.get("edge") as? JsonObject
         return (edge?.get("voice") as? JsonPrimitive)?.contentOrNull.orEmpty()
     }
@@ -189,7 +190,7 @@ class SettingsApi(private val api: DashboardApi, private val profile: () -> Stri
     private suspend fun agentConfig(): JsonObject? {
         val reply = api.get("/api/config", "profile" to profile())
         if (reply.status != 200) throw reply.failure()
-        val config = reply.decode<JsonObject>() ?: throw HermesException.NotHermes()
+        val config = reply.decodeOnDefault<JsonObject>() ?: throw HermesException.NotHermes()
         return config["agent"] as? JsonObject
     }
 
@@ -281,7 +282,7 @@ class SettingsApi(private val api: DashboardApi, private val profile: () -> Stri
     suspend fun soul(name: String): Soul {
         val reply = api.get("/api/profiles/${pathSegment(name)}/soul")
         if (reply.status != 200) throw reply.failure()
-        return reply.decode<Soul>() ?: throw HermesException.NotHermes()
+        return reply.decodeOnDefault<Soul>() ?: throw HermesException.NotHermes()
     }
 
     suspend fun memoryStatus(): MemoryStatus {
