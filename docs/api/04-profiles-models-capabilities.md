@@ -1182,14 +1182,14 @@ Source file: `hermes_cli/web_routers/mcp.py`; helpers `hermes_cli/web_server_mcp
 ### GET /api/mcp/oauth/flows/{flow_id}
 - Source: `hermes_cli/web_routers/mcp.py:312` (`mcp_oauth_flow_status`)
 - Auth: dashboard (+ route check)
-- Request: path `flow_id`.
+- Request: path `flow_id`; query `profile` optional (1.0.0). In 1.0.0 the flow is found only under the profile it was started for, which defaults to the dashboard's own: send the same `profile` as the `POST .../auth`, or a flow started for another profile answers `404`. 0.23.6 takes no `profile` and ignores it.
 - Response: `200` the same snapshot plus `tools` (the server's tools once connected). `404 "OAuth flow not found or expired"` (flows expire after 15 min).
 - Android priority: P2.
 
 ### DELETE /api/mcp/oauth/flows/{flow_id}
 - Source: `hermes_cli/web_routers/mcp.py:324` (`cancel_mcp_oauth_flow`)
 - Auth: dashboard (+ route check)
-- Request: path `flow_id`.
+- Request: path `flow_id`; query `profile` optional (1.0.0), as for `GET`. Under another profile 1.0.0 answers `{"ok": true, "status": "expired"}` and leaves the flow running. 0.23.6 ignores it.
 - Response: `200 {"ok": true, "status": string}` (`"expired"` when the flow is already gone). Idempotent.
 - Android priority: P2.
 

@@ -358,12 +358,21 @@ class CapabilitiesApi(private val api: DashboardApi, val profile: String?) {
      */
     suspend fun startMcpSignIn(name: String): McpFlow = api.postSlow("/api/mcp/servers/${pathSegment(name)}/auth", body {}, whose).read()
 
-    /** @throws HermesException `Server(404)` when the sign-in has run out (15 minutes) */
-    suspend fun mcpSignIn(flowId: String): McpFlow = api.get("/api/mcp/oauth/flows/${pathSegment(flowId)}").read()
+    /**
+     * Hermes 1.0.0 finds a flow only under the profile it was started for, so this sends the
+     * same profile as [startMcpSignIn]. Without it the server looks under its own profile.
+     *
+     * @throws HermesException `Server(404)` when the sign-in has run out (15 minutes)
+     */
+    suspend fun mcpSignIn(flowId: String): McpFlow = api.get("/api/mcp/oauth/flows/${pathSegment(flowId)}", whose).read()
 
-    /** Gives a sign-in up. Without this the next one for the same server is refused until the first runs out. */
+    /**
+     * Gives a sign-in up. Without this the next one for the same server is refused until the first
+     * runs out. Sends the profile for the same reason as [mcpSignIn]: under another one, Hermes
+     * 1.0.0 answers `expired` and leaves the flow running.
+     */
     suspend fun cancelMcpSignIn(flowId: String) {
-        api.delete("/api/mcp/oauth/flows/${pathSegment(flowId)}")
+        api.delete("/api/mcp/oauth/flows/${pathSegment(flowId)}", whose)
     }
 
     suspend fun plugins(): List<Plugin> = api.get("/api/dashboard/plugins/hub", whose).readOnDefault<Plugins>().plugins.filterNot { it.hidden }

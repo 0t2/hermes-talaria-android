@@ -55,7 +55,6 @@ Routes that do **not** follow the profile:
 |---|---|
 | `POST/DELETE /api/dashboard/agent-plugins/...` | Always the dashboard's own profile |
 | `GET /api/dashboard/plugins/catalog` | No profile; installed state is the dashboard's own |
-| `GET/DELETE /api/mcp/oauth/flows/{flow_id}` | Found by flow id |
 | `POST /api/providers/validate`, `.../custom-endpoints/validate` | A probe; nothing is saved |
 | `GET /api/profiles/{name}/soul` | Name in the path |
 | `DELETE /api/credentials/pool/{provider}/{index}` | `400` without a profile on a multi-profile host (`web_routers/_common.py:65`) |
@@ -198,8 +197,8 @@ has **Test**, **Sign in** (HTTP servers that use OAuth), **Remove**. **Add** ope
 | Catalog | `GET /api/mcp/catalog` → `{entries: [{name, description, transport, auth_type, required_env: [{name, prompt, required}], command, args, url, needs_install, installed, enabled, ...}], diagnostics}` | `mcp.py:439` |
 | Catalog install | `POST /api/mcp/catalog/install` `{name, env, enable, profile}` → `{ok, name, background: false}` or `{..., background: true, action}` | `mcp.py:471` |
 | Sign in | `POST /api/mcp/servers/{name}/auth` → `{flow_id, server_name, status, authorization_url, error}` | `mcp.py:254` |
-| Sign-in status | `GET /api/mcp/oauth/flows/{flow_id}` → the same plus `tools`; `404` expired | `mcp.py:312` |
-| Cancel sign-in | `DELETE /api/mcp/oauth/flows/{flow_id}` | `mcp.py:324` |
+| Sign-in status | `GET /api/mcp/oauth/flows/{flow_id}?profile=` → the same plus `tools`; `404` expired | `mcp.py:312` |
+| Cancel sign-in | `DELETE /api/mcp/oauth/flows/{flow_id}?profile=` | `mcp.py:324` |
 
 Add rules (checked by the server): exactly one of `url` or `command`; `args` and `env` only with
 `command`; `auth` is `none`, `oauth` or `header`; `bearer_token` is required with `header` and
@@ -215,6 +214,11 @@ Sign-in flow:
    dashboard at its public URL, or else at the address the app uses.
 4. Poll the flow every 2 s until `status` is `approved` or `error`. Flows expire after 15 minutes.
 5. On leaving the page before the end, cancel the flow, or the next attempt answers `409`.
+
+Poll and cancel send the profile the flow was started for. Hermes 1.0.0 finds a flow only under
+that profile and otherwise looks under its own: the poll answers `404` and the cancel answers
+`{ok: true, status: "expired"}` without stopping the flow. 0.23.6 finds flows by id alone and
+ignores the parameter.
 
 If a provider refuses the dashboard's callback address, there is a second stock path over
 JSON-RPC, `mcp.servers.oauth.start` with `client_redirect_uri` (`tui_gateway/methods_tools.py:1616`):
