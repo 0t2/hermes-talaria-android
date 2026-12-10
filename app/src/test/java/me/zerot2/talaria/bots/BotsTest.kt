@@ -49,7 +49,18 @@ class BotsTest {
         assertEquals(listOf("carol", "alice", "dave", "bob", "default"), bots.map { it.profile })
         val alice = bots.first { it.profile == "alice" }
         assertEquals("the name given on another client wins", "Alice", alice.title)
-        assertEquals("Research", alice.description)
+        // The profile's own description is the one every client edits, and the only one shown: a
+        // cleared one stays cleared, whatever an older Desktop kept in ui_meta.
+        assertEquals("From the profile", alice.description)
+        val metaOnly = parseRoster(HermesJson.decodeFromString<JsonObject>(
+            """{"profiles":[{"name":"eve","description":"","ui_meta":{"hermes-bots":{"description":"Kept by an older Desktop"}}}]}""",
+        )).single()
+        assertEquals("", metaOnly.description)
+        // Portraits elsewhere take each bot's name, and its colour only where one was chosen.
+        val looks = ProfileLooks.of(bots)
+        assertEquals("Alice", looks.titles["alice"])
+        assertEquals("#3366cc", looks.colors["alice"])
+        assertTrue(bots.filter { it.color.isBlank() }.none { it.profile in looks.colors })
         assertEquals("#3366cc", alice.color)
         assertTrue(alice.hasAvatar)
         assertEquals(BotChat("tip", "hello", 2000.5, 6), alice.chat)

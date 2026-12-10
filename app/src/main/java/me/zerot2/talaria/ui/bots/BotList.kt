@@ -25,10 +25,7 @@ internal const val RECENT_DAYS = 30
  * @param now Unix seconds
  */
 internal fun botSections(bots: List<Bot>, now: Double, query: String? = null): List<Pair<BotSection, List<Bot>>> {
-    val wanted = query?.trim().orEmpty()
-    val shown = if (wanted.isEmpty()) bots else bots.filter { bot ->
-        listOf(bot.title, bot.profile, bot.description).any { it.contains(wanted, ignoreCase = true) }
-    }
+    val shown = bots.filter { it.matches(query) }
     val since = now - RECENT_DAYS * 86_400.0
     return shown.groupBy { bot ->
         val last = bot.chat?.takeIf { it.messageCount > 0 }?.lastActive ?: 0.0
@@ -38,6 +35,25 @@ internal fun botSections(bots: List<Bot>, now: Double, query: String? = null): L
             else -> BotSection.Others
         }
     }.toList().sortedBy { it.first.ordinal }
+}
+
+/** Whether a search for [query] keeps the bot: its name, profile or description contains it. A blank query keeps every bot. */
+internal fun Bot.matches(query: String?): Boolean {
+    val wanted = query?.trim().orEmpty()
+    return wanted.isEmpty() || listOf(title, profile, description).any { it.contains(wanted, ignoreCase = true) }
+}
+
+/**
+ * What the Hidden section at the end of the Bots tab shows of the bots hidden from it, as Hermes
+ * Desktop's roster does: nothing unless the user opened it, or a search matches some of them.
+ *
+ * @param expanded the user opened the section
+ * @return the rows to show, and whether the section's heading is there at all
+ */
+internal fun hiddenSection(hidden: List<Bot>, expanded: Boolean, query: String?): Pair<Boolean, List<Bot>> {
+    if (query.isNullOrBlank()) return (hidden.isNotEmpty()) to (if (expanded) hidden else emptyList())
+    val found = hidden.filter { it.matches(query) }
+    return found.isNotEmpty() to found
 }
 
 /**

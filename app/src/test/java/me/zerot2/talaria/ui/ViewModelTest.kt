@@ -780,6 +780,7 @@ class ViewModelTest {
         bots.setActive(true)
         waitUntil("the roster is shown") { bots.state.bots.size == 2 }
         assertEquals("a bot hidden on another client is left out", listOf("alice", "bob"), bots.state.bots.map { it.profile })
+        assertEquals("and kept for the Hidden section", listOf("ghost"), bots.state.hiddenBots.map { it.profile })
 
         assertEquals(listOf<Byte>(1, 2, 3), decoded.get(5, java.util.concurrent.TimeUnit.SECONDS))
         val asset = gateway.calls("profiles.get_asset").single()
@@ -816,6 +817,116 @@ class ViewModelTest {
         waitUntil("the read has failed") { again.state.error != null }
         assertEquals(listOf("alice", "bob", "carol"), again.state.bots.map { it.profile })
         again.setActive(false)
+    }
+
+    @Test
+    fun hidingABotMovesItAtOnceAndBackWhenTheServerRefuses() {
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        var meta = mapOf("alice" to """{"title":"Alice"}""", "bob" to """{"hidden":true}""")
+        var refuse = false
+        var failReads = false
+        var failReadsAfterWrite = false
+        gateway.handler = { method, params ->
+            when (method) {
+                "profiles.list" -> if (failReads) throw FakeRpcError(5000, "busy") else
+                    """{"profiles":[${meta.entries.joinToString(",") { (name, m) -> """{"name":"$name","ui_meta_revisions":{"hermes-bots":1},"ui_meta":{"hermes-bots":$m}}""" }}]}"""
+                "profiles.configure" -> if (refuse) """{"ok":true,"applied":{"ui_meta":false}}""" else {
+                    val name = params["name"].toString().trim('"')
+                    meta = meta + (name to ((params["ui_meta"] as kotlinx.serialization.json.JsonObject)["hermes-bots"]).toString())
+                    // Another client adds a bot meanwhile: only a read after the write can show it.
+                    if ("carol" !in meta) meta = meta + ("carol" to "{}")
+                    if (failReadsAfterWrite) failReads = true
+                    """{"ok":true,"applied":{"ui_meta":true}}"""
+                }
+                else -> "{}"
+            }
+        }
+        val bots = BotsViewModel(
+            fixture.session, newHttpClient(),
+            BotChats(fixture.session, newHttpClient()) { profile -> ChatApi(fixture.api) { profile } },
+            retryDelaysMillis = listOf(50), includeRooms = false,
+        )
+        bots.setActive(true)
+        waitUntil("the roster is shown") { bots.state.bots.map { it.profile } == listOf("alice") }
+        assertEquals(listOf("bob"), bots.state.hiddenBots.map { it.profile })
+
+        // Shown again: false, as Hermes Desktop writes it, not a removed key.
+        bots.setHidden(bots.state.hiddenBots.single(), false)
+        assertEquals("it moves at once", listOf("alice", "bob"), bots.state.bots.map { it.profile }.sorted())
+        waitUntil("the server has it") { meta["bob"] == """{"hidden":false}""" }
+        waitUntil("the roster was read again after the write") { bots.state.bots.any { it.profile == "carol" } }
+        assertTrue(bots.state.hiddenBots.isEmpty())
+
+        // Once the server has the change, a read after it that fails neither undoes it nor says so.
+        failReadsAfterWrite = true
+        val reads = gateway.calls("profiles.list").size
+        bots.setHidden(bots.state.bots.first { it.profile == "carol" }, true)
+        waitUntil("the server has it") { meta["carol"] == """{"hidden":true}""" }
+        waitUntil("the roster was asked for again") { gateway.calls("profiles.list").size > reads + 1 }
+        Thread.sleep(200)
+        assertNull(bots.state.hideError)
+        assertEquals(listOf("carol"), bots.state.hiddenBots.map { it.profile })
+        assertEquals(listOf("alice", "bob"), bots.state.bots.map { it.profile }.sorted())
+        failReadsAfterWrite = false
+        failReads = false
+
+        // A write the server keeps refusing puts only that bot back and says so.
+        refuse = true
+        bots.setHidden(bots.state.bots.first { it.profile == "alice" }, true)
+        waitUntil("the refusal is shown") { bots.state.hideError != null }
+        assertTrue(bots.state.hideError is me.zerot2.talaria.bots.BotMetaNotSaved)
+        assertEquals(listOf("alice", "bob"), bots.state.bots.map { it.profile }.sorted())
+        assertEquals(listOf("carol"), bots.state.hiddenBots.map { it.profile })
+        bots.dismissHideError()
+        bots.setActive(false)
+    }
+
+    @Test
+    fun theCacheKeepsHiddenBotsWithTheirNameAndColour() {
+        val cache = DiskCache(java.nio.file.Files.createTempDirectory("talaria-cache").toFile())
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        var meta = mapOf("alice" to """{"title":"Alice"}""", "ghost" to """{"title":"Ghost","color":"#4b94dd","hidden":true}""")
+        gateway.handler = { method, params ->
+            when (method) {
+                "profiles.list" -> """{"profiles":[${meta.entries.joinToString(",") { (name, m) -> """{"name":"$name","ui_meta_revisions":{"hermes-bots":1},"ui_meta":{"hermes-bots":$m}}""" }}]}"""
+                "profiles.configure" -> {
+                    val name = params["name"].toString().trim('"')
+                    meta = meta + (name to ((params["ui_meta"] as kotlinx.serialization.json.JsonObject)["hermes-bots"]).toString())
+                    """{"ok":true,"applied":{"ui_meta":true}}"""
+                }
+                else -> "{}"
+            }
+        }
+        fun model() = BotsViewModel(
+            fixture.session, newHttpClient(),
+            BotChats(fixture.session, newHttpClient()) { profile -> ChatApi(fixture.api) { profile } },
+            cache, "me", retryDelaysMillis = listOf(50), includeRooms = false,
+        )
+        fun cached() = runBlocking { cache.read("me", me.zerot2.talaria.ui.bots.BOTS_CACHE_KEY, kotlinx.serialization.builtins.ListSerializer(me.zerot2.talaria.bots.Bot.serializer())) }.orEmpty()
+        val bots = model()
+        bots.setActive(true)
+        waitUntil("the roster is shown") { bots.state.bots.map { it.profile } == listOf("alice") }
+        waitUntil("the whole roster is cached") { cached().size == 2 }
+        val ghost = cached().single { it.profile == "ghost" }
+        assertTrue(ghost.hidden)
+        assertEquals("Ghost", ghost.title)
+        assertEquals("#4b94dd", ghost.color)
+
+        // The list shows a pin at once; the cache takes it when the server's roster says so, though
+        // the list already looked that way.
+        bots.setPinned(bots.state.bots.single(), true)
+        assertTrue(bots.state.bots.single().pinned)
+        waitUntil("the pin is cached") { cached().single { it.profile == "alice" }.pinned }
+        bots.setActive(false)
+
+        // The next time, before any read, the hidden bot waits under Hidden with its name and colour.
+        dashboard.gateway = null
+        val again = model()
+        waitUntil("the cache is read") { again.state.loaded }
+        assertEquals(listOf("alice"), again.state.bots.map { it.profile })
+        val hidden = again.state.hiddenBots.single()
+        assertEquals("Ghost", hidden.title)
+        assertEquals("#4b94dd", hidden.color)
     }
 
     @Test

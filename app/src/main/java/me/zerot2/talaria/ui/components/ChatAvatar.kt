@@ -36,12 +36,19 @@ internal val LocalChatProfile = compositionLocalOf { "" }
 /** Each bot's display name by profile, so a portrait's initial matches the Bots tab. */
 internal val LocalChatProfileTitles = compositionLocalOf<Map<String, String>> { emptyMap() }
 
+/**
+ * The colour chosen for each bot, by profile, as `ui_meta["hermes-bots"].color` holds it; a bot
+ * without one is absent. Portraits without a picture use it, as the Bots tab does.
+ */
+internal val LocalChatProfileColors = compositionLocalOf<Map<String, String>> { emptyMap() }
+
 /** The portrait of the bot a chat belongs to: its picture, else its initial in its own tint. */
 @Composable
 internal fun ChatAvatar(modifier: Modifier = Modifier) {
     val portrait = LocalChatAvatar.current
     val profile = LocalChatProfile.current
     val title = LocalChatProfileTitles.current[profile]?.trim()?.ifEmpty { null } ?: profile
+    val color = LocalChatProfileColors.current[profile].orEmpty()
     val frame = modifier.size(ChatAvatarSize)
     val look = LocalAppearance.current.look
     if (portrait != null) {
@@ -49,13 +56,13 @@ internal fun ChatAvatar(modifier: Modifier = Modifier) {
         return
     }
     if (look == null) {
-        BotAvatar(profile, "", title, ChatAvatarSize, textStyle = MaterialTheme.typography.titleMedium, modifier = modifier)
+        BotAvatar(profile, color, title, ChatAvatarSize, textStyle = MaterialTheme.typography.titleMedium, modifier = modifier)
         return
     }
     val colors = MaterialTheme.colorScheme
     if (profile.isNotBlank()) {
         // Each bot in its own tint and initial, so the chats of several bots can be told apart in one list.
-        val hue = botColor(profile, "")
+        val hue = botColor(profile, color)
         val ink = if (colors.surface.luminance() < .5f) Color.White else Color.Black
         Box(
             frame.background(lerp(colors.surface, hue, .22f), CircleShape).clearAndSetSemantics {},

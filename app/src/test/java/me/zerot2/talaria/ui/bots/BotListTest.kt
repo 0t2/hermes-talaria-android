@@ -38,6 +38,22 @@ class BotListTest {
         assertTrue(botSections(bots, now, "nothing").isEmpty())
     }
 
+    @Test fun theHiddenSectionIsFoldedUntilOpenedOrSearched() {
+        val hidden = listOf(bot("ghost", 1.0, description = "Old helper"), bot("shade"))
+        // Nothing hidden: no heading at all.
+        assertEquals(false to emptyList<Bot>(), hiddenSection(emptyList(), expanded = true, query = null))
+        // A heading, closed until the user opens it.
+        assertEquals(true to emptyList<Bot>(), hiddenSection(hidden, expanded = false, query = null))
+        assertEquals(listOf("ghost", "shade"), hiddenSection(hidden, expanded = true, query = null).second.map { it.profile })
+        // An open search with nothing typed is no search.
+        assertEquals(true to emptyList<Bot>(), hiddenSection(hidden, expanded = false, query = " "))
+        // A search shows the hidden bots it matches, folded or not, by the same rule as the others.
+        assertEquals(true to listOf("ghost"), hiddenSection(hidden, expanded = false, query = "HELPER").let { it.first to it.second.map(Bot::profile) })
+        assertEquals(false to emptyList<Bot>(), hiddenSection(hidden, expanded = true, query = "nothing"))
+        assertTrue(hidden[0].matches("gho"))
+        assertFalse(hidden[1].matches("helper"))
+    }
+
     @Test fun aChatThatMovedOnSinceItWasSeenIsUnread() {
         val b = bot("a", 1.0)
         val last = b.chat!!.lastActive

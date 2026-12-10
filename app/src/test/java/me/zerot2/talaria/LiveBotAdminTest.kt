@@ -11,6 +11,7 @@ import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.MemoryStore
 import me.zerot2.talaria.auth.Session
 import me.zerot2.talaria.auth.SignInFlow
+import me.zerot2.talaria.bots.BOT_COLORS
 import me.zerot2.talaria.bots.BotAdmin
 import me.zerot2.talaria.bots.parseRoster
 import me.zerot2.talaria.bots.readAvatar
@@ -112,6 +113,25 @@ class LiveBotAdminTest {
 
                 admin.setSoul(id, "You are a test bot. Answer in two words.")
                 assertEquals("You are a test bot. Answer in two words.", admin.soul(id).trim())
+
+                // The bot settings on its details page: a colour, hiding, and the profile's description.
+                admin.setColor(id, BOT_COLORS[3])
+                admin.setHidden(id, true)
+                roster().single { it.profile == id }.let { bot ->
+                    assertEquals(BOT_COLORS[3], bot.color)
+                    assertTrue(bot.hidden)
+                    assertEquals("the name survives the other writes", "Renamed Bot", bot.title)
+                }
+                admin.setColor(id, null)
+                admin.setHidden(id, false)
+                roster().single { it.profile == id }.let { bot ->
+                    assertEquals("", bot.color)
+                    assertFalse(bot.hidden)
+                }
+                assertEquals("Reads papers", admin.setDescription(id, "  Reads papers "))
+                assertEquals("Reads papers", roster().single { it.profile == id }.description)
+                assertEquals("", admin.setDescription(id, ""))
+                assertEquals("", roster().single { it.profile == id }.description)
 
                 // The pages about a profile open for it as for any other.
                 assertTrue(CapabilitiesApi(api, id).skills().isNotEmpty())

@@ -13,13 +13,18 @@ Every change a user would notice is listed here, newest first. The format follow
 - Turn single tools of an MCP server on and off after testing it, with Hermes 1.0.0. Each switch is saved at once; a server whose tools the administrator manages says so.
 - See the config warnings Hermes reports for a bot on its details page, with Hermes 1.0.0: errors first, each with Hermes's hint. Nothing shows when there are none.
 - A failed reply now says in your language what to do about it: check the provider's key, credits, a custom endpoint, the host's disk, compress a long chat, or try again after the time a rate limit lifts.
+- Give a bot a colour on its details page, from Hermes Desktop's twelve. It shows behind the bot's initial wherever the app has no picture for it, and on Talaria web; Automatic goes back to the one made from its name, also for a colour Hermes Desktop chose.
+- Hide a bot from the Bots tab, on its details page or with a long press on its row, as Hermes Desktop does; Talaria web leaves hidden bots out too. Hidden bots wait under Hidden at the end of the list, where a long press shows one again. A hidden bot keeps working and stays in its group chats.
+- Edit a bot's description on its details page. It shows under the bot's name in the Bots tab until the bot has a chat, and Hermes uses it to choose which bot takes a board task.
 
 ### Changed
 
 - The chat list refreshes without downloading it again when nothing changed, with Hermes 1.0.0.
+- The Bots tab shows a bot's own profile description, the one every client edits, instead of an older copy Hermes Desktop may have kept with the bot's name.
 
 ### Fixed
 
+- Archiving a board no longer promises that the Hermes dashboard can bring it back: Hermes keeps the board's files on the host, but neither Hermes nor Talaria has a way to restore it. The dialog names the board and how many tasks go with it, and says workers stop taking them.
 - The Rename, Move and Copy dialogs for files no longer end their title with an ellipsis; the menu items still do.
 - A failed reply no longer shows raw fields such as `failure_reason` and `error_surface`; the server's warning text still shows.
 - Finish an MCP sign-in for a profile other than the one Hermes runs as, and give it up when you close the sheet. With Hermes 1.0.0 the app lost track of such a sign-in.

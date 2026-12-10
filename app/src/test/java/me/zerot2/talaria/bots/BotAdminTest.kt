@@ -208,6 +208,87 @@ class BotAdminTest {
     }
 
     @Test
+    fun aColourOrHidingIsWrittenBesideTheOtherSettingsAndAClearedOneIsTakenAway() {
+        val row = Json.parseToJsonElement(
+            """{"name":"alice","ui_meta_revisions":{"hermes-bots":3},"ui_meta":{"hermes-bots":{"title":"Alice","color":"#123456","hidden":true,"shape":"squircle"}}}""",
+        ).jsonObject
+        fun meta(change: JsonObject) = (change["ui_meta"] as JsonObject)["hermes-bots"] as JsonObject
+        val parse = { text: String -> Json.parseToJsonElement(text) }
+        // A colour from the palette, marked as the user's own as Hermes Desktop marks it.
+        assertEquals(parse("""{"title":"Alice","color":"#4b94dd","hidden":true,"shape":"squircle","custom":true}"""), meta(metaChange(row, colorChanges("#4b94dd"))))
+        // Automatic: a null colour, as Hermes Desktop resets one, so that every client makes one from
+        // the name; a removed key would leave the old colour on a Desktop that keeps it locally.
+        assertEquals(parse("""{"title":"Alice","color":null,"hidden":true,"shape":"squircle","custom":true}"""), meta(metaChange(row, colorChanges(null))))
+        // Shown again: false, as Desktop writes it, for the same reason.
+        assertEquals(parse("""{"title":"Alice","color":"#123456","hidden":false,"shape":"squircle"}"""), meta(metaChange(row, hiddenChanges(false))))
+        // Read back, null and false are Automatic and shown.
+        val cleared = parseRoster(parse("""{"profiles":[{"name":"alice","ui_meta":{"hermes-bots":{"color":null,"hidden":false,"pinned":false}}}]}""").jsonObject).single()
+        assertEquals("", cleared.color)
+        assertFalse(cleared.hidden)
+        assertFalse(cleared.pinned)
+        assertEquals("true", (meta(metaChange(row, hiddenChanges(true)))["hidden"] as JsonPrimitive).content)
+        assertEquals("3", ((metaChange(row, hiddenChanges(true))["ui_meta_expected_revisions"] as JsonObject)["hermes-bots"] as JsonPrimitive).content)
+    }
+
+    @Test
+    fun thePaletteIsHermesDesktopsTwelveSwatchesWrittenInHex() {
+        // PROFILE_SWATCHES in apps/desktop/src/lib/profile-color.ts: hsl(i * 30, 68%, 58%), by CSS's own formula.
+        fun hsl(h: Double, s: Double, l: Double): String {
+            val a = s * minOf(l, 1 - l)
+            fun f(n: Int): Int {
+                val k = (n + h / 30) % 12
+                return Math.round((l - a * maxOf(-1.0, minOf(k - 3, 9 - k, 1.0))) * 255).toInt()
+            }
+            return "#%02x%02x%02x".format(f(0), f(8), f(4))
+        }
+        assertEquals((0 until 12).map { hsl(it * 30.0, .68, .58) }, BOT_COLORS)
+        // Each is a colour Talaria web reads (bots.ts: /^#[0-9a-f]{3,8}$/i).
+        assertTrue(BOT_COLORS.all { Regex("#[0-9a-f]{6}").matches(it) })
+    }
+
+    @Test
+    fun aColourHidingAndADescriptionReachTheServerForTheNamedBot() = runBlocking {
+        var stored = """{"title":"Alice"}"""
+        var refuse = false
+        gateway.handler = { method, params ->
+            when (method) {
+                "profiles.list" -> """{"profiles":[{"name":"alice","description":"Old","ui_meta_revisions":{"hermes-bots":1},"ui_meta":{"hermes-bots":$stored}}]}"""
+                "profiles.configure" -> if (refuse) """{"ok":true,"applied":{"ui_meta":false}}""" else {
+                    assertEquals("alice", (params["name"] as JsonPrimitive).content)
+                    stored = ((params["ui_meta"] as JsonObject)["hermes-bots"]).toString()
+                    """{"ok":true,"applied":{"ui_meta":true}}"""
+                }
+                else -> "{}"
+            }
+        }
+        admin.setColor("alice", "#dd4b4b")
+        assertEquals(Json.parseToJsonElement("""{"title":"Alice","color":"#dd4b4b","custom":true}"""), Json.parseToJsonElement(stored))
+        admin.setHidden("alice", true)
+        admin.setColor("alice", null)
+        assertEquals(Json.parseToJsonElement("""{"title":"Alice","color":null,"custom":true,"hidden":true}"""), Json.parseToJsonElement(stored))
+        val bot = admin.bot("alice")!!
+        assertTrue(bot.hidden)
+        assertEquals("", bot.color)
+        assertEquals("Old", bot.description)
+        assertNull(admin.bot("nobody"))
+        admin.setHidden("alice", false)
+        assertFalse(admin.bot("alice")!!.hidden)
+        assertEquals(Json.parseToJsonElement("""{"title":"Alice","color":null,"custom":true,"hidden":false}"""), Json.parseToJsonElement(stored))
+
+        // The description is the profile's own, through the dashboard (hermes_cli/web_routers/profiles.py).
+        on("/api/profiles/alice/description") { json(200, """{"ok":true,"description":"Reads papers","description_auto":false}""") }
+        assertEquals("Reads papers", admin.setDescription("alice", "  Reads papers \n"))
+        val put = calls.single()
+        assertEquals("PUT", put.method)
+        assertEquals(Json.parseToJsonElement("""{"description":"Reads papers"}"""), put.body)
+
+        // A change that keeps losing to another client says so, and not as a lost name.
+        refuse = true
+        val lost = runCatching { admin.setHidden("alice", true) }.exceptionOrNull()
+        assertTrue(lost is BotMetaNotSaved && lost !is BotNameNotSaved)
+    }
+
+    @Test
     fun unpinningKeepsTheNameAndTheOtherSettings() {
         val row = Json.parseToJsonElement(
             """{"name":"alice","ui_meta_revisions":{"hermes-bots":2},"ui_meta":{"hermes-bots":{"title":"Alice","pinned":true}}}""",
