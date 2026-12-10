@@ -179,7 +179,7 @@ cd hermes-talaria-android
 
 ## 專案狀態
 
-Talaria 已經完成當初設定的目標，因此進入維護模式：以修正錯誤和跟上 Hermes 的變動為優先，不太會再加入新功能。歡迎到 [Issues](https://github.com/0t2/hermes-talaria-android/issues) 回報錯誤。想要新功能的話，自己 fork 是最快的方式，[fork 介面指南](fork-ui.md)會告訴你從哪裡著手。
+Talaria 是個人專案。以修正錯誤和跟上 Hermes 的變動為優先；新功能（包含 Hermes 1.0 新增的）依我自己用到的頻率陸續加入，沒有固定時程。歡迎到 [Issues](https://github.com/0t2/hermes-talaria-android/issues) 回報錯誤。想要新功能的話，自己 fork 是最快的方式，[fork 介面指南](fork-ui.md)會告訴你從哪裡著手。
 
 ## 致謝
 

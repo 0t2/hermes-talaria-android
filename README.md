@@ -184,7 +184,7 @@ For a signed release, put `storeFile`, `storePassword`, `keyAlias` and `keyPassw
 
 ## Status
 
-Talaria does what it set out to do, so it is in maintenance mode: bug fixes and changes in Hermes come first, and new features are unlikely. Bug reports are welcome in [Issues](https://github.com/0t2/hermes-talaria-android/issues). For a feature, a fork is the quickest way, and the [fork UI guide](docs/fork-ui.md) shows where to start.
+Talaria is a personal project. Bug fixes and changes in Hermes come first. New features, including those new in Hermes 1.0, are added as I come to need them in my own use, so there is no schedule. Bug reports are welcome in [Issues](https://github.com/0t2/hermes-talaria-android/issues). For a feature, a fork is the quickest way, and the [fork UI guide](docs/fork-ui.md) shows where to start.
 
 ## Acknowledgements
 

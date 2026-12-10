@@ -173,7 +173,7 @@ cd hermes-talaria-android
 
 ## 開発状況
 
-Talaria は当初の目標を達成したため、メンテナンスモードに入っています。バグ修正と Hermes 側の変更への追従を優先し、新機能が加わる見込みは低めです。バグ報告は [Issues](https://github.com/0t2/hermes-talaria-android/issues) で歓迎しています。新機能が欲しい場合はフォークするのが一番の近道で、[フォーク UI ガイド](fork-ui.md)にどこから手を付ければよいかを書いています。
+Talaria は個人のプロジェクトです。バグ修正と Hermes 側の変更への追従を優先します。Hermes 1.0 で加わったものを含め、新機能は自分が使う中で必要になったものから追加していくため、決まった予定はありません。バグ報告は [Issues](https://github.com/0t2/hermes-talaria-android/issues) で歓迎しています。新機能が欲しい場合はフォークするのが一番の近道で、[フォーク UI ガイド](fork-ui.md)にどこから手を付ければよいかを書いています。
 
 ## 謝辞
 
