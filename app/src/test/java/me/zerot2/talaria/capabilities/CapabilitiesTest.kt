@@ -355,6 +355,10 @@ class CapabilitiesTest {
         model.closeSignIn()
         Thread.sleep(50)
         assertEquals(1, calls.count { it.method == "DELETE" })
+        // Hermes 1.0.0 finds a flow only under the profile it was started for.
+        val flowCalls = calls.filter { it.path.startsWith("/api/mcp/oauth/flows/") || it.path == "/api/mcp/servers/git/auth" }
+        assertTrue(flowCalls.any { it.method == "GET" } && flowCalls.any { it.method == "DELETE" })
+        assertEquals(listOf("work"), flowCalls.map { it.profile }.distinct())
     }
 
     @Test

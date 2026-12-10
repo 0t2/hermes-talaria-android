@@ -8,6 +8,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- Finish an MCP sign-in for a profile other than the one Hermes runs as, and give it up when you close the sheet. With Hermes 1.0.0 the app lost track of such a sign-in.
 - Keep the interface responsive while decoding large chat histories, attached images and other large dashboard responses.
 - Show the full web address before opening a link from a one-to-one reply. Tappable Hermes file paths still open in Talaria, and other link schemes appear as text. Reuse the link guard while replies stream.
 - Scale very tall PDF pages to fit the viewer's bitmap budget and close the renderer safely when you leave during rendering.
