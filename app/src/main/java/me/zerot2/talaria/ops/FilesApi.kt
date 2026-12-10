@@ -15,6 +15,7 @@ import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.Reply
 import me.zerot2.talaria.net.decodeOnDefault
 import me.zerot2.talaria.net.failure
+import me.zerot2.talaria.net.isAbsentRoute
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 
@@ -177,17 +178,6 @@ class FilesApi(private val api: DashboardApi, private val profile: () -> String?
             reply.status == 501 && reply.string("code") in RENAME_UNSUPPORTED -> RenameOutcome.Unsupported
             else -> throw reply.failure()
         }
-    }
-
-    /**
-     * An answer that says the route is not there, rather than the route's own refusal. A Hermes
-     * without it answers a POST with 405, because only its web pages match the path, and only for
-     * GET; without those pages, or from a proxy, 404 `Not Found`. The route's own 404s name what
-     * is missing (`Path not found`, `Parent directory not found`).
-     */
-    private fun Reply.isAbsentRoute(): Boolean {
-        val detail = detail()
-        return status == 405 || (status == 404 && (detail == null || detail == "Not Found" || detail.startsWith("No such API endpoint")))
     }
 
     /** Makes an empty file. @throws HermesException `Server(409)` when the name is taken */

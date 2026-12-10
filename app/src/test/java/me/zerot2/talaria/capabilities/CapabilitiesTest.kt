@@ -18,6 +18,7 @@ import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.SignedInFixture
 import me.zerot2.talaria.chat.ModelProvider
 import me.zerot2.talaria.chat.SettingsApi
+import me.zerot2.talaria.chat.ConfigIssue
 import me.zerot2.talaria.chat.quotaOf
 import me.zerot2.talaria.net.HermesJson
 import me.zerot2.talaria.ops.CronJob
@@ -82,6 +83,85 @@ class CapabilitiesTest {
         val request = calls.single()
         assertEquals("POST", request.method)
         assertEquals("work", request.profile)
+    }
+
+    @Test
+    fun aServerToolFilterIsOfferedOnlyWhereTheRouteAnswersAndSavedAsTheServerTakesIt() = runBlocking {
+        // Hermes 1.0.0 turns down an empty name before it looks at anything.
+        on("/api/mcp/servers/git/tools") { asked ->
+            val body = Json.parseToJsonElement(asked.body.utf8()).jsonObject
+            when {
+                body["include"].toString() == "[\"\"]" -> json(400, """{"detail":"tools.include entries must be non-empty strings"}""")
+                else -> json(200, """{"ok":true,"name":"git","tools":{"exclude":["write"]}}""")
+            }
+        }
+        assertTrue(caps.mcpToolsOffered("git"))
+        assertFalse(caps.mcpToolsRouteMissing)
+
+        val saved = caps.setMcpTools("git", McpToolFilter().with("write", on = false))
+        assertEquals(McpToolFilter(exclude = listOf("write")), saved)
+        val put = calls.last()
+        assertEquals("PUT", put.method)
+        assertEquals("work", put.profile)
+        assertEquals("""{"exclude":["write"],"profile":"work"}""", put.body.toString())
+
+        // An include list is sent as one, even when empty.
+        caps.setMcpTools("git", McpToolFilter(include = emptyList()))
+        assertEquals("""{"include":[],"profile":"work"}""", calls.last().body.toString())
+    }
+
+    @Test
+    fun anOlderHermesIsAskedAboutTheToolFilterOnce() = runBlocking {
+        // Hermes 0.23.6: only its web pages match the path, and only for GET.
+        on("/api/mcp/servers/git/tools") { json(405, """{"detail":"Method Not Allowed"}""") }
+        assertFalse(caps.mcpToolsOffered("git"))
+        assertTrue(caps.mcpToolsRouteMissing)
+        assertFalse(caps.mcpToolsOffered("other"))
+        assertEquals("remembered for the sign-in", 1, calls.size)
+    }
+
+    @Test
+    fun aManagedToolSettingIsRefusedInWords() = runBlocking {
+        on("/api/mcp/servers/git/tools") { json(403, """{"detail":"MCP tool setting 'mcp_servers.git.tools' is administrator-managed"}""") }
+        try {
+            caps.setMcpTools("git", McpToolFilter(exclude = listOf("write")))
+            throw AssertionError("expected a refusal")
+        } catch (_: McpToolsManaged) {
+        }
+    }
+
+    @Test
+    fun theServerListCarriesEachServersToolFilter() = runBlocking {
+        on("/api/mcp/servers") {
+            json(200, """{"servers":[{"name":"a","tools":{"exclude":["x"],"prompts":false}},{"name":"b","tools":null},{"name":"c","plugin":"p","source":"plugin","tools":{"include":["y"]}}]}""")
+        }
+        val servers = caps.mcpServers().associateBy { it.name }
+        assertEquals(McpToolFilter(exclude = listOf("x")), servers.getValue("a").toolFilter)
+        assertNull(servers.getValue("b").toolFilter)
+        assertEquals(McpToolFilter(include = listOf("y")), servers.getValue("c").toolFilter)
+    }
+
+    @Test
+    fun configIssuesAreReadErrorsFirstAndNothingWhereTheServerHasNoSuchCheck() = runBlocking {
+        on("/api/config/issues") {
+            json(200, """{"issues":[{"severity":"warning","message":"Unknown timezone","hint":"Use an IANA name"},{"severity":"error","message":"custom_providers[0] has no base_url","hint":""},{"severity":"warning","message":" ","hint":"x"}]}""")
+        }
+        val issues = settings.configIssues()
+        assertEquals(listOf("custom_providers[0] has no base_url", "Unknown timezone"), issues.map { it.message })
+        assertTrue(issues[0].isError)
+        assertEquals("Use an IANA name", issues[1].hint)
+        assertEquals("work", calls.last().profile)
+
+        on("/api/config/issues") { json(503, """{"detail":"config backend unavailable"}""") }
+        assertEquals(emptyList<ConfigIssue>(), settings.configIssues())
+    }
+
+    @Test
+    fun anOlderHermesHasNoConfigIssuesAndIsAskedOnce() = runBlocking {
+        on("/api/config/issues") { json(404, """{"detail":"No such API endpoint: /api/config/issues"}""") }
+        assertTrue(settings.configIssues().isEmpty())
+        assertTrue(settings.configIssues().isEmpty())
+        assertEquals(1, calls.size)
     }
 
     private fun waitUntil(what: String, condition: () -> Boolean) {
@@ -238,6 +318,55 @@ class CapabilitiesTest {
     fun aChangeOfMainModelSaysWhichHelpersStillUseAnotherProvider() = runBlocking {
         on("/api/model/set") { json(200, """{"ok":true,"provider":"zai","model":"glm","stale_aux":[{"task":"vision","provider":"openrouter"},{"task":"compression","provider":"openrouter"}]}""") }
         assertEquals(2, settings.setDefaultModel("zai", "glm").staleAux.size)
+    }
+
+    @Test
+    fun aTestedServersToolsAreSwitchedOneByOneOnlyWhereTheServerCanSaveThem() {
+        var filter = "null"
+        on("/api/skills") { json(200, "[]") }
+        on("/api/tools/toolsets") { json(200, "[]") }
+        on("/api/mcp/servers") { json(200, """{"servers":[{"name":"git","transport":"http","tools":$filter}]}""") }
+        on("/api/dashboard/plugins/hub") { json(200, """{"plugins":[]}""") }
+        on("/api/mcp/servers/git/test") { json(200, """{"ok":true,"tools":[{"name":"read"},{"name":"write"}]}""") }
+        on("/api/mcp/servers/git/tools") { asked ->
+            val body = Json.parseToJsonElement(asked.body.utf8()).jsonObject
+            if (body["include"].toString() == "[\"\"]") {
+                json(400, """{"detail":"tools.include entries must be non-empty strings"}""")
+            } else {
+                filter = """{"exclude":["write"]}"""
+                json(200, """{"ok":true,"name":"git","tools":{"exclude":["write"]}}""")
+            }
+        }
+        val model = CapabilitiesViewModel(caps, ownProfile = "default")
+        waitUntil("the lists are read") { model.loaded && model.servers.isNotEmpty() }
+        model.test(model.servers.single())
+        waitUntil("the test is over") { model.test?.second != null }
+        assertEquals("git", model.toolSwitches)
+
+        model.setTool(model.servers.single(), "write", on = false)
+        waitUntil("the servers are read again") { model.servers.single().toolFilter != null }
+        assertEquals("""{"exclude":["write"],"profile":"work"}""", calls.last { it.method == "PUT" }.body.toString())
+        assertFalse(model.servers.single().toolFilter!!.allows("write"))
+        assertNull(model.toolError)
+        model.closeTest()
+        assertNull(model.toolSwitches)
+    }
+
+    @Test
+    fun anOlderHermesShowsATestedServersToolsWithoutSwitches() {
+        on("/api/skills") { json(200, "[]") }
+        on("/api/tools/toolsets") { json(200, "[]") }
+        on("/api/mcp/servers") { json(200, """{"servers":[{"name":"git","transport":"http"}]}""") }
+        on("/api/dashboard/plugins/hub") { json(200, """{"plugins":[]}""") }
+        on("/api/mcp/servers/git/test") { json(200, """{"ok":true,"tools":[{"name":"read"}]}""") }
+        on("/api/mcp/servers/git/tools") { json(405, """{"detail":"Method Not Allowed"}""") }
+        val model = CapabilitiesViewModel(caps, ownProfile = "default")
+        waitUntil("the lists are read") { model.loaded && model.servers.isNotEmpty() }
+        model.test(model.servers.single())
+        waitUntil("the test is over") { model.test?.second != null }
+        assertNull(model.toolSwitches)
+        assertTrue(model.test!!.second!!.ok)
+        assertNull("nothing to show the user", model.actionError)
     }
 
     @Test

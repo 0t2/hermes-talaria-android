@@ -1416,4 +1416,25 @@
     <string name="files_rename_in_place">O Hermes renomeia no próprio lugar. A data e as permissões são preservadas.</string>
     <string name="files_carry_about_copy_move">O Hermes não consegue mover ou copiar um arquivo por conta própria. O Talaria baixa o arquivo neste celular e o envia ao novo destino. A data e as permissões não são preservadas.</string>
     <string name="files_rename_unsupported">O Hermes não consegue renomear isto aqui.</string>
+    <string name="files_rename_title">Renomear</string>
+    <string name="files_move_title">Mover</string>
+    <string name="files_copy_title">Copiar</string>
+    <string name="caps_server_tools_about">Desative as ferramentas que o agente não deve usar. Cada mudança é salva na hora.</string>
+    <string name="caps_server_tools_pattern">Um padrão de nomes nas configurações do servidor decide as ferramentas que não podem ser alternadas aqui.</string>
+    <string name="caps_server_tools_managed">O administrador gerencia as ferramentas deste servidor, então elas não podem ser alteradas aqui.</string>
+    <string name="bot_config_issues">Avisos de configuração</string>
+    <string name="bot_config_issues_about">O Hermes encontrou isto no config.yaml do perfil. Até serem corrigidos, ele pode ignorar as configurações afetadas.</string>
+    <string name="bot_config_error">Erro</string>
+    <string name="bot_config_warning">Aviso</string>
+    <string name="turn_failure_auth">O provedor do modelo recusou as credenciais. Verifique a chave do provedor em Provedores.</string>
+    <string name="turn_failure_billing">O provedor do modelo informa que não há mais crédito. Verifique os créditos ou o faturamento da conta.</string>
+    <string name="turn_failure_endpoint">Não foi possível alcançar o endpoint de modelo personalizado. Verifique se ele está em execução.</string>
+    <string name="turn_failure_streaming">A conexão com o provedor do modelo caiu no meio da resposta. Tente de novo.</string>
+    <string name="turn_failure_gateway">O próprio Hermes falhou ao executar este turno. Tente de novo.</string>
+    <string name="turn_failure_disk">O disco do host do Hermes está cheio. Libere espaço e tente de novo.</string>
+    <string name="turn_failure_provider">A API do provedor do modelo retornou um erro. Tente de novo ou escolha outro modelo.</string>
+    <string name="turn_failure_context">A conversa é longa demais para este modelo. Compacte-a ou escolha um modelo com contexto maior.</string>
+    <string name="turn_failure_no_provider">Nenhum provedor de modelos está configurado para este perfil. Adicione um em Provedores.</string>
+    <string name="turn_failure_rate_limit">O provedor do modelo está limitando as solicitações. Aguarde um pouco e tente de novo.</string>
+    <string name="turn_failure_rate_limit_until">O provedor do modelo está limitando as solicitações. Tente de novo depois de %1$s.</string>
 </resources>

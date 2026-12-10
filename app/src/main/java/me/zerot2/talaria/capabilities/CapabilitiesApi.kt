@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -16,6 +17,7 @@ import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.Reply
 import me.zerot2.talaria.net.decodeOnDefault
 import me.zerot2.talaria.net.failure
+import me.zerot2.talaria.net.isAbsentRoute
 import me.zerot2.talaria.net.pathSegment
 
 /** One skill of a profile. */
@@ -94,9 +96,14 @@ data class McpServer(
     val auth: String? = null,
     val enabled: Boolean = true,
     private val plugin: JsonElement? = null,
+    /** The tool filter and other switches, as stored; read through [toolFilter]. */
+    private val tools: JsonElement? = null,
 ) {
     /** Provided by a plugin: it cannot be switched or removed here. */
     val fromPlugin: Boolean get() = plugin != null && plugin !is JsonNull && plugin.toString() !in setOf("false", "\"\"")
+
+    /** Which of its tools the agent gets, or null for all of them. For a plugin's server, with the user's own choice applied. */
+    val toolFilter: McpToolFilter? get() = McpToolFilter.of(tools)
 }
 
 @Serializable
@@ -310,6 +317,62 @@ class CapabilitiesApi(private val api: DashboardApi, val profile: String?) {
         api.put("/api/mcp/servers/${pathSegment(name)}/enabled", body { put("enabled", enabled) }, whose).ok()
     }
 
+    /** This dashboard already answered that it cannot save a server's tool filter. */
+    val mcpToolsRouteMissing: Boolean get() = MCP_TOOLS in api.absentRoutes
+
+    /**
+     * Whether this Hermes can save which of a server's tools the agent gets (`PUT
+     * /api/mcp/servers/{name}/tools`, Hermes 1.0.0). Asked with a list the route turns down
+     * before it looks at the server or the config: an empty name, answered 400. A Hermes without
+     * the route answers 405, and that is remembered for this sign-in. Any other answer says
+     * neither, and is taken as no for now.
+     *
+     * @throws HermesException
+     */
+    suspend fun mcpToolsOffered(name: String): Boolean {
+        if (mcpToolsRouteMissing) return false
+        val reply = api.put(toolsRoute(name), body { putJsonArray("include") { add(JsonPrimitive("")) } }, whose)
+        return when {
+            reply.status == 400 && reply.detail() != null -> true
+            reply.isAbsentRoute() -> {
+                api.absentRoutes += MCP_TOOLS
+                false
+            }
+            else -> false
+        }
+    }
+
+    /**
+     * Saves which of the server's tools the agent gets: [filter]'s include list when it has
+     * one, else its exclude list, which the server drops when it is empty. Works for a plugin's
+     * server too; Hermes keeps that choice apart from the plugin's own settings.
+     *
+     * @return the filter as the server stored it, or null for none
+     * @throws McpToolsManaged when the install or an administrator fixes the setting
+     * @throws HermesException `Server(404)` for a server that is gone, `Server(400)` for a list the server refuses
+     */
+    suspend fun setMcpTools(name: String, filter: McpToolFilter): McpToolFilter? {
+        val reply = api.put(
+            toolsRoute(name),
+            body {
+                putJsonArray(if (filter.include != null) "include" else "exclude") {
+                    for (tool in filter.include ?: filter.exclude) add(JsonPrimitive(tool))
+                }
+            },
+            whose,
+        )
+        when {
+            reply.status == 403 && reply.detail() != null -> throw McpToolsManaged(reply.detail().orEmpty())
+            reply.isAbsentRoute() -> {
+                api.absentRoutes += MCP_TOOLS
+                throw reply.failure()
+            }
+        }
+        return McpToolFilter.of(reply.ok().decode<JsonObject>()?.get("tools"))
+    }
+
+    private fun toolsRoute(name: String) = "/api/mcp/servers/${pathSegment(name)}/tools"
+
     /**
      * Adds a server reached at [url], or one the host starts with [command] and [args]: exactly
      * one of the two. A [bearerToken] goes into the profile's `.env`, not into its config.
@@ -431,7 +494,14 @@ class CapabilitiesApi(private val api: DashboardApi, val profile: String?) {
 
     /** A request that carried a secret: a refusal's own words may repeat it, so they are not passed on. */
     private fun Reply.secret(): Reply = if (status == 422) throw SecretRefused() else ok()
+
+    private companion object {
+        const val MCP_TOOLS = "/api/mcp/servers/{name}/tools"
+    }
 }
+
+/** Hermes refused to change an MCP server's tools: a managed install, or a setting an administrator fixed. */
+class McpToolsManaged(detail: String) : Exception(detail)
 
 /** The server refused a request that carried a key or a token. Its own message is not shown: it can repeat what was sent. */
 class SecretRefused : Exception("The server refused the value")

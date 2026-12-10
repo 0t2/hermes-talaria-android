@@ -344,7 +344,8 @@ private fun CarryDialog(kind: Carry, row: FileRow, viewModel: FilesViewModel, on
     var folder by remember { mutableStateOf(here) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(when (kind) { Carry.Rename -> R.string.files_rename; Carry.Move -> R.string.files_move; Carry.Copy -> R.string.files_copy })) },
+        // The menu items end in an ellipsis because they open this dialog; its title does not.
+        title = { Text(stringResource(when (kind) { Carry.Rename -> R.string.files_rename_title; Carry.Move -> R.string.files_move_title; Carry.Copy -> R.string.files_copy_title })) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
                 if (kind == Carry.Move) {

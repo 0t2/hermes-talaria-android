@@ -16,6 +16,7 @@ import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.decodeOnDefault
 import me.zerot2.talaria.net.failure
+import me.zerot2.talaria.net.isAbsentRoute
 
 /** A Hermes profile: its own configuration, model, memory and chats. */
 @Serializable
@@ -102,6 +103,24 @@ class ModelSetResult(
     val provider: String = "",
     val model: String = "",
 )
+
+/**
+ * Something wrong in a profile's `config.yaml` that Hermes reports at start and then works
+ * around, often by ignoring a section (`GET /api/config/issues`, Hermes 1.0.0).
+ */
+@Serializable
+data class ConfigIssue(
+    /** `error` or `warning`. */
+    val severity: String = "",
+    val message: String = "",
+    /** What to change, in Hermes's words; may be empty. */
+    val hint: String = "",
+) {
+    val isError: Boolean get() = severity == "error"
+}
+
+@Serializable
+private class ConfigIssues(val issues: List<ConfigIssue> = emptyList())
 
 /**
  * Profiles and models over REST. Protocol reference: docs/api/04-profiles-models-capabilities.md.
@@ -285,6 +304,29 @@ class SettingsApi(private val api: DashboardApi, private val profile: () -> Stri
         return reply.decodeOnDefault<Soul>() ?: throw HermesException.NotHermes()
     }
 
+    /**
+     * What Hermes found wrong in the profile's config, errors first. Empty when nothing is
+     * wrong, when this Hermes does not check (older than 1.0.0: remembered for the sign-in), or
+     * when it cannot read its config just now (503).
+     *
+     * @throws HermesException
+     */
+    suspend fun configIssues(): List<ConfigIssue> {
+        if (CONFIG_ISSUES in api.absentRoutes) return emptyList()
+        val reply = api.get(CONFIG_ISSUES, "profile" to profile())
+        return when {
+            reply.status == 200 -> reply.decode<ConfigIssues>()?.issues.orEmpty()
+                .filter { it.message.isNotBlank() }
+                .sortedBy { if (it.isError) 0 else 1 }
+            reply.isAbsentRoute() -> {
+                api.absentRoutes += CONFIG_ISSUES
+                emptyList()
+            }
+            reply.status == 503 -> emptyList()
+            else -> throw reply.failure()
+        }
+    }
+
     suspend fun memoryStatus(): MemoryStatus {
         val reply = api.get("/api/memory", "profile" to profile())
         if (reply.status != 200) throw reply.failure()
@@ -295,6 +337,7 @@ class SettingsApi(private val api: DashboardApi, private val profile: () -> Stri
         /** The provider value of a helper model that is not pinned. */
         const val AUTOMATIC = "auto"
         private const val RESET_ALL = "__reset__"
+        private const val CONFIG_ISSUES = "/api/config/issues"
     }
 }
 

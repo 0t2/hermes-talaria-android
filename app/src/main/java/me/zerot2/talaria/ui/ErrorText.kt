@@ -71,6 +71,7 @@ fun errorText(error: Throwable): String = when (error) {
     is me.zerot2.talaria.ui.transcript.PromptUnavailable -> stringResource(R.string.prompt_timeline_unavailable)
     is me.zerot2.talaria.ui.transcript.PinnedReplyUnavailable -> stringResource(R.string.reply_pins_unavailable)
     is me.zerot2.talaria.chat.HistoryChanged -> stringResource(R.string.history_changed)
+    is me.zerot2.talaria.capabilities.McpToolsManaged -> stringResource(R.string.caps_server_tools_managed)
     is ChatStoreUnavailable -> stringResource(R.string.error_chat_store)
     // The gateway explains its refusals in its own words (English).
     is RpcException -> stringResource(R.string.error_gateway, error.message.orEmpty().ifEmpty { error.code.toString() })

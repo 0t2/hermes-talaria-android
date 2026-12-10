@@ -595,6 +595,7 @@ class LiveTranscript {
             "error" -> {
                 open = -1
                 items += AssistantItem(nextKey(), payload.string("message").orEmpty(), "", failed = true)
+                failureNotice(payload)
                 turnOpen = true
                 return endTurn()
             }
@@ -709,14 +710,15 @@ class LiveTranscript {
         payload.string("reasoning")?.takeIf { it.isNotBlank() && !alreadyShown }?.let { final ->
             updateOpen { it.copy(reasoning = final) }
         }
-        val outcome = payload.detailFields("warning", "failure_reason", "error_surface", "recoverable", "partial")
-        if (outcome.isNotEmpty()) items += NoticeItem(nextKey(), "turn_outcome", outcome.entries.joinToString("\n") { "${it.key}: ${it.value}" })
+        // A note from the server about how the turn went, in its own words.
+        payload.string("warning")?.takeIf { it.isNotBlank() }?.let { items += NoticeItem(nextKey(), "turn_outcome", it.take(8192)) }
         if (status == "error") {
             if (open < 0) {
                 items += AssistantItem(nextKey(), payload.string("error").orEmpty(), "", failed = true)
             } else {
                 items[open] = assistant(open).copy(failed = true)
             }
+            failureNotice(payload)
         }
         if (status == "interrupted" && payload.bool("paused") != true) {
             items += NoticeItem(nextKey(), "interrupted", "")
@@ -727,6 +729,12 @@ class LiveTranscript {
         if (status == null || status == "complete") markStoredReplies(payload, alreadyShown)
         turnOpen = true
         return endTurn().also { closingInfoDue = true }
+    }
+
+    /** What to do about a failed turn, from how Hermes classified it; nothing when it did not, or the app has no words for it. */
+    private fun failureNotice(payload: JsonObject) {
+        val failure = failureOf(payload) ?: return
+        if (hintFor(failure) != null) items += NoticeItem(nextKey(), "turn_failure", "", failure = failure)
     }
 
     private fun markStoredReplies(payload: JsonObject, alreadyShown: Boolean) {

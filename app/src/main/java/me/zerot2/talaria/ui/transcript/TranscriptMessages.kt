@@ -70,6 +70,9 @@ import me.zerot2.talaria.chat.AgentItem
 import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.chat.NoticeItem
+import me.zerot2.talaria.chat.FailureHint
+import me.zerot2.talaria.chat.TurnFailure
+import me.zerot2.talaria.chat.hintFor
 import me.zerot2.talaria.chat.Reaction
 import me.zerot2.talaria.chat.ToolItem
 import me.zerot2.talaria.chat.TranscriptItem
@@ -744,6 +747,35 @@ private fun MessageMenu(
     }
 }
 
+/** What to do about a failed turn, in the app's words, or null when the app has none for how Hermes classified it. */
+@Composable
+internal fun failureHintText(failure: TurnFailure): String? = when (val hint = hintFor(failure)) {
+    null -> null
+    FailureHint.Auth -> stringResource(R.string.turn_failure_auth)
+    FailureHint.Billing -> stringResource(R.string.turn_failure_billing)
+    FailureHint.Endpoint -> stringResource(R.string.turn_failure_endpoint)
+    FailureHint.Streaming -> stringResource(R.string.turn_failure_streaming)
+    FailureHint.Gateway -> stringResource(R.string.turn_failure_gateway)
+    FailureHint.Disk -> stringResource(R.string.turn_failure_disk)
+    FailureHint.Provider -> stringResource(R.string.turn_failure_provider)
+    FailureHint.ContextOverflow -> stringResource(R.string.turn_failure_context)
+    FailureHint.NoProvider -> stringResource(R.string.turn_failure_no_provider)
+    is FailureHint.RateLimit -> {
+        val millis = hint.resetsAt?.let { (it * 1000).toLong() }?.takeIf { it > System.currentTimeMillis() }
+        if (millis == null) {
+            stringResource(R.string.turn_failure_rate_limit)
+        } else {
+            val context = LocalContext.current
+            val sameDay = DateUtils.isToday(millis)
+            val time = DateUtils.formatDateTime(
+                context, millis,
+                DateUtils.FORMAT_SHOW_TIME or (if (sameDay) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH),
+            )
+            stringResource(R.string.turn_failure_rate_limit_until, time)
+        }
+    }
+}
+
 /** The reactions offered in a message's menu. */
 private val QUICK_REACTIONS = listOf("👍", "❤️", "😂", "🎉", "🤔", "👎")
 
@@ -758,7 +790,8 @@ private fun Notice(item: NoticeItem) {
         GatewayEventCard(item, item.details)
         return
     }
-    val label = stringResource(
+    val hint = item.failure?.let { failureHintText(it) }
+    val label = hint ?: stringResource(
         when (item.kind) {
             "review.summary" -> R.string.review_summary_title
             "voice_silence" -> R.string.review_voice_silence
@@ -779,7 +812,7 @@ private fun Notice(item: NoticeItem) {
     ) {
         HorizontalDivider(Modifier.weight(1f))
         Text(
-            text = if (item.detail.isEmpty()) label else "$label · ${item.detail}",
+            text = if (item.detail.isEmpty() || hint != null) label else "$label · ${item.detail}",
             modifier = Modifier.weight(3f, fill = false),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

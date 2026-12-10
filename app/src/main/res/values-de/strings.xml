@@ -1404,4 +1404,25 @@
     <string name="files_rename_in_place">Hermes benennt den Eintrag direkt um. Datum und Berechtigungen bleiben erhalten.</string>
     <string name="files_carry_about_copy_move">Hermes kann Dateien nicht selbst verschieben oder kopieren. Talaria lädt die Datei auf dieses Smartphone und von dort zum Ziel. Datum und Berechtigungen werden nicht übernommen.</string>
     <string name="files_rename_unsupported">Hermes kann dies hier nicht umbenennen.</string>
+    <string name="files_rename_title">Umbenennen</string>
+    <string name="files_move_title">Verschieben</string>
+    <string name="files_copy_title">Kopieren</string>
+    <string name="caps_server_tools_about">Schalte die Tools aus, die der Agent nicht verwenden soll. Jede Änderung wird sofort gespeichert.</string>
+    <string name="caps_server_tools_pattern">Ein Namensmuster in den Servereinstellungen bestimmt die Tools, die sich hier nicht schalten lassen.</string>
+    <string name="caps_server_tools_managed">Die Tools dieses Servers verwaltet der Administrator, daher lassen sie sich hier nicht ändern.</string>
+    <string name="bot_config_issues">Konfigurationswarnungen</string>
+    <string name="bot_config_issues_about">Hermes hat dies in der config.yaml des Profils gefunden. Bis es behoben ist, ignoriert Hermes die betroffenen Einstellungen womöglich.</string>
+    <string name="bot_config_error">Fehler</string>
+    <string name="bot_config_warning">Warnung</string>
+    <string name="turn_failure_auth">Der Modellanbieter hat die Zugangsdaten abgelehnt. Prüfe den Schlüssel des Anbieters unter Anbieter.</string>
+    <string name="turn_failure_billing">Der Modellanbieter meldet kein Guthaben mehr. Prüfe Guthaben oder Abrechnung des Kontos.</string>
+    <string name="turn_failure_endpoint">Der eigene Modell-Endpunkt ist nicht erreichbar. Prüfe, ob er läuft.</string>
+    <string name="turn_failure_streaming">Die Verbindung zum Modellanbieter ist mitten in der Antwort abgebrochen. Versuche es erneut.</string>
+    <string name="turn_failure_gateway">Hermes selbst ist bei diesem Durchgang gescheitert. Versuche es erneut.</string>
+    <string name="turn_failure_disk">Die Festplatte des Hermes-Hosts ist voll. Schaffe Platz und versuche es dann erneut.</string>
+    <string name="turn_failure_provider">Die API des Modellanbieters hat einen Fehler gemeldet. Versuche es erneut oder wähle ein anderes Modell.</string>
+    <string name="turn_failure_context">Der Chat ist für dieses Modell zu lang. Komprimiere ihn oder wähle ein Modell mit größerem Kontext.</string>
+    <string name="turn_failure_no_provider">Für dieses Profil ist kein Modellanbieter eingerichtet. Füge unter Anbieter einen hinzu.</string>
+    <string name="turn_failure_rate_limit">Der Modellanbieter begrenzt die Anfragen. Warte kurz und versuche es dann erneut.</string>
+    <string name="turn_failure_rate_limit_until">Der Modellanbieter begrenzt die Anfragen. Versuche es nach %1$s erneut.</string>
 </resources>

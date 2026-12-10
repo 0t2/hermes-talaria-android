@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.bots.BotAdmin
 import me.zerot2.talaria.bots.BotNameNotSaved
+import me.zerot2.talaria.chat.ConfigIssue
 import me.zerot2.talaria.chat.SettingsApi
 import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.ui.ModelPickerState
@@ -47,7 +48,12 @@ class BotManageViewModel(
 
     var defaultModel by mutableStateOf<Result<String>?>(null)
         private set
+
+    /** What Hermes found wrong in the bot's config. Empty while unread, on an older Hermes, or when it cannot be read. */
+    var configIssues by mutableStateOf<List<ConfigIssue>>(emptyList())
+        private set
     private var modelRead: Job? = null
+    private var issuesRead: Job? = null
     private var nameRead: Job? = null
 
     init {
@@ -133,6 +139,19 @@ class BotManageViewModel(
                 Result.success(api.modelInfo().model)
             } catch (e: HermesException) {
                 Result.failure(e)
+            }
+        }
+    }
+
+    /** Reads the config warnings again. Advisory: a failed read shows none rather than an error. */
+    fun refreshConfigIssues() {
+        val api = settings ?: return
+        issuesRead?.cancel()
+        issuesRead = viewModelScope.launch {
+            configIssues = try {
+                api.configIssues()
+            } catch (_: HermesException) {
+                emptyList()
             }
         }
     }

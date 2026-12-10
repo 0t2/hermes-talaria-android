@@ -1415,4 +1415,25 @@
     <string name="files_rename_in_place">Hermes renames it where it is. Its date and permissions stay.</string>
     <string name="files_carry_about_copy_move">Hermes cannot move or copy a file itself. Talaria fetches the file to this phone and sends it to the new place. Its date and permissions are not kept.</string>
     <string name="files_rename_unsupported">Hermes cannot rename this here.</string>
+    <string name="files_rename_title">Rename</string>
+    <string name="files_move_title">Move</string>
+    <string name="files_copy_title">Copy</string>
+    <string name="caps_server_tools_about">Switch off the tools the agent should not use. Each change is saved at once.</string>
+    <string name="caps_server_tools_pattern">A name pattern in the server\'s settings decides the tools that cannot be switched here.</string>
+    <string name="caps_server_tools_managed">The administrator manages this server\'s tools, so they cannot be changed here.</string>
+    <string name="bot_config_issues">Config warnings</string>
+    <string name="bot_config_issues_about">Hermes found these in the profile\'s config.yaml. Until they are fixed, it may ignore the settings concerned.</string>
+    <string name="bot_config_error">Error</string>
+    <string name="bot_config_warning">Warning</string>
+    <string name="turn_failure_auth">The model provider refused the credentials. Check the provider\'s key under Providers.</string>
+    <string name="turn_failure_billing">The model provider reports no credit left. Check the account\'s credits or billing.</string>
+    <string name="turn_failure_endpoint">The custom model endpoint is unreachable. Check that it is running.</string>
+    <string name="turn_failure_streaming">The connection to the model provider dropped mid-reply. Try again.</string>
+    <string name="turn_failure_gateway">Hermes itself failed while running this turn. Try again.</string>
+    <string name="turn_failure_disk">The disk of the Hermes host is full. Free some space, then try again.</string>
+    <string name="turn_failure_provider">The model provider\'s API returned an error. Try again, or pick another model.</string>
+    <string name="turn_failure_context">The chat is too long for this model. Compress it, or pick a model with a larger context.</string>
+    <string name="turn_failure_no_provider">No model provider is set up for this profile. Add one under Providers.</string>
+    <string name="turn_failure_rate_limit">The model provider is limiting requests. Wait a moment, then try again.</string>
+    <string name="turn_failure_rate_limit_until">The model provider is limiting requests. Try again after %1$s.</string>
 </resources>

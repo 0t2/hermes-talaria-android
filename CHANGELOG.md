@@ -10,9 +10,18 @@ Every change a user would notice is listed here, newest first. The format follow
 
 - Add and remove the bots of a group chat from Members in its details, when the server offers it (Hermes 1.0.0). A room keeps two to six bots, and the change shows in the conversation as a line naming who joined and who left.
 - Rename files, folders and links in place with Hermes 1.0.0: instantly, keeping their date and permissions, and also over SSH. Older servers rename files through the phone as before. A taken name is never overwritten.
+- Turn single tools of an MCP server on and off after testing it, with Hermes 1.0.0. Each switch is saved at once; a server whose tools the administrator manages says so.
+- See the config warnings Hermes reports for a bot on its details page, with Hermes 1.0.0: errors first, each with Hermes's hint. Nothing shows when there are none.
+- A failed reply now says in your language what to do about it: check the provider's key, credits, a custom endpoint, the host's disk, compress a long chat, or try again after the time a rate limit lifts.
+
+### Changed
+
+- The chat list refreshes without downloading it again when nothing changed, with Hermes 1.0.0.
 
 ### Fixed
 
+- The Rename, Move and Copy dialogs for files no longer end their title with an ellipsis; the menu items still do.
+- A failed reply no longer shows raw fields such as `failure_reason` and `error_surface`; the server's warning text still shows.
 - Finish an MCP sign-in for a profile other than the one Hermes runs as, and give it up when you close the sheet. With Hermes 1.0.0 the app lost track of such a sign-in.
 - Keep the interface responsive while decoding large chat histories, attached images and other large dashboard responses.
 - Show the full web address before opening a link from a one-to-one reply. Tappable Hermes file paths still open in Talaria, and other link schemes appear as text. Reuse the link guard while replies stream.

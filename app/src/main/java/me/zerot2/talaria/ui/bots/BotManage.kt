@@ -62,7 +62,34 @@ import me.zerot2.talaria.ui.components.SettingsGroup
 import me.zerot2.talaria.ui.components.BotAvatar
 import me.zerot2.talaria.ui.management.ProfileImagePicker
 import me.zerot2.talaria.ui.errorText
+import me.zerot2.talaria.chat.ConfigIssue
+import me.zerot2.talaria.ui.more.severityColor
 import me.zerot2.talaria.ui.theme.Spacing
+
+/**
+ * What Hermes found wrong in the bot's config file when it started, as it reports it (Hermes
+ * 1.0.0). Nothing at all when there is nothing, or when the server does not say.
+ */
+@Composable
+private fun ConfigIssues(issues: List<ConfigIssue>) {
+    if (issues.isEmpty()) return
+    SettingsGroup(stringResource(R.string.bot_config_issues), caption = stringResource(R.string.bot_config_issues_about)) {
+        for (issue in issues) {
+            val color = severityColor(issue.severity)
+            AppListItem(
+                leadingContent = {
+                    Icon(
+                        painterResource(R.drawable.ic_error_outline),
+                        contentDescription = stringResource(if (issue.isError) R.string.bot_config_error else R.string.bot_config_warning),
+                        tint = color,
+                    )
+                },
+                headlineContent = { Text(issue.message, color = if (issue.isError) color else androidx.compose.ui.graphics.Color.Unspecified) },
+                supportingContent = issue.hint.takeIf { it.isNotBlank() }?.let { { Text(it) } },
+            )
+        }
+    }
+}
 
 /**
  * Makes a bot, or manages one: its name, who it is told to be, its model, and the pages about
@@ -79,7 +106,10 @@ fun BotManageScreen(viewModel: BotManageViewModel, onProfilePage: (BotPage) -> U
     var renaming by rememberSaveable { mutableStateOf(false) }
     var editingSoul by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshDefaultModel() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshDefaultModel()
+        viewModel.refreshConfigIssues()
+    }
     Scaffold(topBar = { BackBar(stringResource(if (profile == null) R.string.bot_new else R.string.bot_details), onBack) }) { innerPadding ->
         Column(Modifier.padding(innerPadding).verticalScroll(rememberScrollState())) {
             if (profile == null) {
@@ -87,6 +117,7 @@ fun BotManageScreen(viewModel: BotManageViewModel, onProfilePage: (BotPage) -> U
                 return@Column
             }
             BotProfileHeader(viewModel, profile, onRename = { renaming = true })
+            ConfigIssues(viewModel.configIssues)
             val model = viewModel.defaultModel
             val soul = viewModel.soul
             // The same groups, in the same order, as the Settings tab shows for the profile in use.

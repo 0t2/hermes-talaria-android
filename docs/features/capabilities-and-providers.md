@@ -22,7 +22,8 @@ where it found the source to differ (section 10).
 3. **An MCP server cannot be edited without pulling secrets to the phone.** There is no per-server
    edit route. The only edit is "replace the whole server map" (`PUT /api/mcp/servers`), and the
    only way to read the map first is `GET /api/config`, which is not redacted. Talaria does not
-   edit; it offers enable/disable, test, sign-in, remove, and add.
+   edit; it offers enable/disable, test, sign-in, remove, and add. Hermes 1.0.0 adds one edit that
+   needs no secrets, the tool filter (`PUT /api/mcp/servers/{name}/tools`, see 3.4).
 4. **Plugin switches ignore `profile`.** Enable, disable, install, update and remove always act on
    the profile the dashboard was started with (`hermes_cli/web_routers/dashboard_ui.py:185-198`),
    while the list is per profile. The app shows the switch only for that profile.
@@ -187,11 +188,31 @@ has **Test**, **Sign in** (HTTP servers that use OAuth), **Remove**. **Add** ope
 
 **Test** opens a fresh connection to check the server. Talaria passes `refresh=true` so a connected server's cached tools do not stand in for the probe on Hermes 1.0.0.
 
+**Single tools (Hermes 1.0.0).** After a test has listed the tools, each has a switch: on for the
+tools the agent gets. The test lists every tool the server offers, the filtered ones too (the
+filter applies only when tools are registered for the agent), so the list needs nothing added from
+the stored filter. The state of each switch is read from the server's `tools` in the list, with
+the server's rules: include wins over exclude, entries are exact names or `fnmatch` patterns. A
+change is saved at once and the list is read again. It saves an `exclude` list, which leaves the
+other tools and any tool the server adds later as they are, unless the server already has an
+`include` list, which is then edited instead. The last tool off an include list leaves an empty
+include list, which lets no tool through, as the server reads it. A tool that a pattern in the
+list in force decides has a disabled switch and a line saying the pattern is set in the server's
+config. A plugin's server works the same: Hermes keeps that choice under `plugins.mcp_tools`.
+A refusal with `403` (managed install, administrator-managed key) says the administrator manages
+the server's tools; other refusals use the usual error text.
+
+Whether to offer the switches is asked once per test with `{"include": [""]}`: 1.0.0 turns an
+empty name down with `400` before it looks at the server or the config, so nothing is written;
+0.23.6 answers `405`, which is remembered for the sign-in (`DashboardApi.absentRoutes`), and the
+tools are listed as before, without switches or an error.
+
 | Do | Call | Source |
 |---|---|---|
 | List | `GET /api/mcp/servers` → `{servers: [{name, transport, url, command, args, auth, enabled, tools, source, plugin}]}` (`env` is not decoded) | `mcp.py:94`, `web_server_mcp.py:84` |
 | Test | `POST /api/mcp/servers/{name}/test?refresh=true` → `{ok: true, tools: [{name, description}], prompts?, resources?}` or `{ok: false, error, tools: []}`; `404` | `mcp.py`, `test_mcp_server` |
 | Switch | `PUT /api/mcp/servers/{name}/enabled` `{enabled, profile}` | `mcp.py:371` |
+| Single tools (1.0.0) | `PUT /api/mcp/servers/{name}/tools` `{include \| exclude, profile}` → `{ok, name, tools}`; `400`, `403`, `404`; 0.23.6 `405` | `mcp.py`, `set_mcp_server_tools`; `mcp_config.py`, `save_mcp_server_tools_filter` |
 | Add | `POST /api/mcp/servers` `{name, url \| command, args, env, auth, bearer_token, profile}` → the server row; `400` with the reason, `409` name taken | `mcp.py:110`, `web_server_mcp.py:17` |
 | Remove | `DELETE /api/mcp/servers/{name}` → `{ok}`; `404`, `409` | `mcp.py:183` |
 | Catalog | `GET /api/mcp/catalog` → `{entries: [{name, description, transport, auth_type, required_env: [{name, prompt, required}], command, args, url, needs_install, installed, enabled, ...}], diagnostics}` | `mcp.py:439` |
@@ -276,7 +297,8 @@ Transport: one short-lived `GatewaySocket`, as the Bots screen opens for `profil
 | Write or edit a SKILL.md, lock a skill | no (v1) | Long text; a typo changes what the agent does |
 | MCP: test, sign in, remove (confirm), add by URL, catalog install | yes | Short forms; secrets go one way |
 | MCP: add by command | yes, behind a confirm that shows the full command line; no `env` editor | It makes the host run that command. `env` values are passed into the server entry as typed (`web_server_mcp.py:65`); use the catalog, which sends secrets to `.env` (`mcp.py:505-510`) |
-| MCP: edit a server, pick single tools | no | Needs the unredacted server map (1.3) |
+| MCP: pick single tools | yes, on Hermes 1.0.0, after a test | One switch per tool, undone by the same switch; no secrets involved |
+| MCP: edit a server | no | Needs the unredacted server map (1.3) |
 | Toolset keys, provider choice, terminal backend | no (v1) | Changes where commands run and how tools are paid for |
 | Plugin enable/disable on the dashboard's own profile | yes, with a confirm | Loads code, but code already installed |
 | Plugin install, update, remove | no | Fetches third-party code into the server; has a consent and scan dialogue (`consent_required`, `scan_blocked`, `force`) that needs careful reading |
@@ -634,6 +656,12 @@ container (`LiveCapabilitiesTest`), and a look at every new screen on the emulat
   SOUL.md read and replaced over REST, deleted with `DELETE /api/profiles/{name}`. The profile header shows the editable display name and portrait above the stable profile ID.
   The settings card shows the current default model and the first line of the personality. Each pencil
   opens that field’s editor, and the rows with chevrons open the bot’s other profile pages. Run against the container in `LiveBotAdminTest`.
+- **Config warnings on a bot's page** (`SettingsApi.configIssues`, Hermes 1.0.0): under the
+  profile header, a "Config warnings" group lists what `GET /api/config/issues?profile=` reports
+  for the bot's `config.yaml` (the warnings the gateway prints at start), errors first in the error
+  colour, warnings in the tertiary colour, each with Hermes's hint. Read again whenever the page
+  comes back into view. Nothing shows when the list is empty, on a `503`, on any other failure,
+  or on 0.23.6, whose `404 No such API endpoint` is remembered for the sign-in.
 - **The task editor sends only what changed** (`ops/CronPins.kt`), which is how a stored `deliver`
   the picker does not list survives a save.
 - **A refused request that carried a key or a token** becomes `SecretRefused`, and the screen shows
