@@ -6,6 +6,11 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+### Added
+
+- Add and remove the bots of a group chat from Members in its details, when the server offers it (Hermes 1.0.0). A room keeps two to six bots, and the change shows in the conversation as a line naming who joined and who left.
+- Rename files, folders and links in place with Hermes 1.0.0: instantly, keeping their date and permissions, and also over SSH. Older servers rename files through the phone as before. A taken name is never overwritten.
+
 ### Fixed
 
 - Finish an MCP sign-in for a profile other than the one Hermes runs as, and give it up when you close the sheet. With Hermes 1.0.0 the app lost track of such a sign-in.

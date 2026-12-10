@@ -95,6 +95,7 @@ internal fun GroupScreen(
     var confirmDisband by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var seating by rememberSaveable { mutableStateOf(false) }
     val state = viewModel.room
     val titles = viewModel.bots.mapValues { it.value.title }
 
@@ -144,6 +145,10 @@ internal fun GroupScreen(
             onDisband = { confirmDisband = true },
             onRename = { renaming = true },
             onEdit = { editing = true },
+            onMembers = {
+                viewModel.dismissError()
+                seating = true
+            },
             onDismiss = { details = false },
         )
     }
@@ -168,6 +173,9 @@ internal fun GroupScreen(
     }
     if (editing) {
         ContextDialog(viewModel, state, titles, onDismiss = { editing = false })
+    }
+    if (seating) {
+        MembersDialog(viewModel, state, titles, onDismiss = { seating = false })
     }
     if (confirmDisband) {
         AlertDialog(

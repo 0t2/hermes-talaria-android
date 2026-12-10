@@ -41,6 +41,7 @@ Priority legend: **P0** core, **P1** soon, **P2** later, **skip** not for a phon
 | `groups.discard` | Discard an indeterminate member turn (gateway-owned rooms only) | P2 |
 | `groups.continue` | Give a capped discussion one more budget | P2 |
 | `groups.rename` | Rename a room | P2 |
+| `groups.members.update` | Replace a room's roster: add and remove bots (1.0.0) | P2 |
 | `groups.context` | Set purpose, notes, routing, lead | P2 |
 | `groups.disband` | Permanently end a room | P2 |
 | `groups.attachment.upload` | Stage a file for a later `groups.send` | P2 |
@@ -295,6 +296,24 @@ Shared shapes (`tui_gateway/contracts/groups_bot_relay.py:22-77`):
 - Errors: legacy `4117`, `5117`; authority `4001`.
 - Android priority: P2.
 
+### `groups.members.update`
+
+- Hermes 1.0.0 only (0.23.6 does not list it in `groups.capabilities.methods`). Source (1.0.0): legacy `tui_gateway/methods_groups.py:465`; authority `gateway/session_group_controls.py:170`; store `persistence/sqlite/gateway/hosted_rooms.py:692` (`replace_members`); rules `session_rules/hosted_rooms.py:220` (`check_member_edit`) and `gateway/hosted_room_discussion.py:309` (`validate_roster`).
+- Request: exactly `room_id`, `event_id` (idempotency; the server stores it as `members:<event_id>`), `expected_revision` (the room's `revision` as last read), `members`: the **whole** new roster, 2-6 rows. Seats that stay are sent back as the room holds them (`member_id`, `profile`, `handle`, `display_name?`, `target?`, nothing else); a new seat is shaped as in `groups.create`. A new local profile must be in `seatable_profiles`.
+- Order of checks: the same `event_id` with the same roster and revision returns the room (a different payload under it is a conflict); a `revision` or log position that moved is a conflict; a roster equal to the current one returns the room **with no event**; a room with work in progress is busy; then the edit rules; then `room.members_changed` (actor `system/room-control`, payload `{previous_members, members, expected_revision}`) is appended and `revision` goes up by one.
+- Edit rules: a kept seat must be identical (one stored without a target may only gain its own local target); a bot from another gateway can be neither added nor removed; a former member's handle or identity (checked against the roster and every earlier `previous_members`) cannot go to a different bot, so a bot that comes back reuses its old `member_id` and `handle`; the lead cannot be removed while routing is `lead`.
+- Response: `{room: Room}`.
+- Errors, on the authority path `4001` with `data.reason`, on the legacy path room code `4129` with `data.reason` (other `5127`, worker `4123`). The message is the rule's English sentence; two cases can share a reason:
+  - `room_membership_busy`: work in progress.
+  - `room_membership_conflict`: the room changed since it was read. Re-read `groups.state` and let the user edit again.
+  - `room_membership_peer`: "Adding a Bot from another gateway is only available when creating a room." / "... cannot be removed from this room yet."
+  - `room_membership_identity`: "Existing member identities must be kept unchanged." / "A former member's handle (identity) cannot be reused ..."
+  - `room_membership_lead`: "Change the room's lead before removing it."
+  - `authority_conflict`: another gateway manages the room.
+  - `invalid_params` with `field: "members"` and a `detail` naming the seat (count, duplicates, reserved handle, unknown field, "A new Bot must be eligible on this gateway.", or a bot that cannot be seated).
+  - `runtime_coordination_required`: no worker.
+- Android priority: P2 — Members in a room's details (`GroupConnection.updateMembers`).
+
 ### `groups.context`
 
 - Source: legacy `methods_groups.py:633` → `gateway/hosted_room_context.py:66`; authority `session_group_controls.py:260`; contract `groups_bot_relay.py:323-338`.
@@ -398,6 +417,7 @@ Legacy (`tui_gateway/methods_groups.py`, `_room_method` `:202`): a room-store er
 | 4126 / 5123 | `groups.attachment.download` |
 | 4127 / 5125 | `groups.discard` on a backend that does not own the room |
 | 4128 / 5126 | `groups.continue` |
+| 4129 / 5127 | `groups.members.update` (1.0.0) |
 | 5124 | Owning gateway not ready / did not answer (forwarding). Retry later. |
 | 4000 | Forwarding: profile unavailable |
 | 5110 | `groups.list` |
@@ -503,5 +523,5 @@ Not exercised: `groups.retry`, `groups.discard`, `groups.continue`, `groups.rena
 4. `driver_status.counts`: keys `running`, `settled`, `failed`, `cancelled` seen (section 12); others such as `queued`/`deferred` are not confirmed. The approval pending action was seen in full (section 12).
 5. Payload shapes of `room.routed`, `room.assignment`, `turn.deferred`, `turn.reassigned`, `member.unavailable`, `room.created` and the other system kinds. `turn.failed`, `turn.cancelled`, `room.activity`, `room.stop_requested` and `room.disbanded` were seen (section 12).
 6. Whether a gateway-hosted (session authority) socket receives `groups.changed`. The legacy socket on the dev container does (section 12).
-7. The `RoomTombstone`, `RoomAttachment.state` value set and `Room.revision` semantics beyond their declared types.
+7. The `RoomTombstone` and `RoomAttachment.state` value set beyond their declared types. `Room.revision` counts roster edits and is what `groups.members.update` checks (read from 1.0.0's store, not seen on a server).
 8. Exact text of HostedRoomError `reason` values on legacy room codes (4110-4128) other than those Desktop matches; the reason strings live in `persistence/gateway/hosted_rooms.py`, not read in full.

@@ -1,6 +1,7 @@
 package me.zerot2.talaria.groups
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -97,6 +98,55 @@ fun seatProblem(bot: Bot, others: Collection<Bot>): SeatProblem? = when {
     else -> null
 }
 
+/**
+ * Why [bot] cannot join a room next to the members who stay ([kept]) and the other bots picked
+ * to join ([picked]), or null when it can. The server tells handles, profiles and member ids
+ * apart without regard to capitals.
+ */
+fun joinProblem(bot: Bot, kept: Collection<Member>, picked: Collection<Bot>): SeatProblem? =
+    seatProblem(bot, picked) ?: SeatProblem.SameName.takeIf {
+        kept.any { member -> member.profile != bot.profile && listOf(member.profile, member.handle, member.id).any { it.equals(bot.profile, ignoreCase = true) } }
+    }
+
+/**
+ * A seat for one of this Hermes's own bots, the way Hermes Desktop writes it: the profile is
+ * also the member id and the handle.
+ *
+ * @param former the seat the bot had before it left this room, when that is known: it comes back
+ * under the same id and handle, which the server insists on
+ */
+fun newSeat(bot: Bot, former: Member? = null): JsonObject = buildJsonObject {
+    put("member_id", former?.id ?: bot.profile)
+    put("profile", bot.profile)
+    put("handle", former?.handle?.ifBlank { null } ?: bot.profile)
+    if (bot.title.isNotBlank() && bot.title != bot.profile) put("display_name", bot.title)
+    putJsonObject("target") {
+        put("kind", "local")
+        put("profile", bot.profile)
+    }
+}
+
+/** A seat that stays: exactly what the server holds for it, which is the only way the server lets it stay. */
+fun keptSeat(member: Member): JsonObject = buildJsonObject {
+    put("member_id", member.id)
+    put("profile", member.profile)
+    put("handle", member.handle)
+    if (member.displayName.isNotBlank()) put("display_name", member.displayName)
+    member.target?.let { put("target", it) }
+}
+
+/**
+ * The seats of this Hermes's bots that left the room, by profile, as far as [events] reach back.
+ * A bot that joins again must have its old seat's id and handle.
+ */
+fun formerSeats(events: List<RoomEvent>): Map<String, Member> =
+    events.asSequence()
+        .filter { it.kind == "room.members_changed" }
+        .flatMap { it.payload.list("previous_members") + it.payload.list("members") }
+        .mapNotNull(::parseMember)
+        .filter { !it.peer && it.profile.isNotBlank() }
+        .associateBy { it.profile }
+
 /** Creates rooms. Each call uses a connection of its own. */
 class GroupRooms(private val session: Session, private val http: OkHttpClient) {
     /**
@@ -116,20 +166,7 @@ class GroupRooms(private val session: Session, private val http: OkHttpClient) {
                     put("room_id", roomId)
                     put("name", name.trim().take(MAX_NAME))
                     putJsonArray("members") {
-                        for (bot in members) {
-                            add(
-                                buildJsonObject {
-                                    put("member_id", bot.profile)
-                                    put("profile", bot.profile)
-                                    put("handle", bot.profile)
-                                    if (bot.title != bot.profile) put("display_name", bot.title)
-                                    putJsonObject("target") {
-                                        put("kind", "local")
-                                        put("profile", bot.profile)
-                                    }
-                                },
-                            )
-                        }
+                        for (bot in members) add(newSeat(bot))
                     }
                 },
             )

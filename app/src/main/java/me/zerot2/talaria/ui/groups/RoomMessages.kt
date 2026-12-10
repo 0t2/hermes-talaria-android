@@ -446,7 +446,12 @@ private fun Notice(notice: RoomNotice, onContinue: (() -> Unit)? = null) {
         RoomNotice.Kind.Continued -> stringResource(R.string.group_notice_continued)
         RoomNotice.Kind.StopRequested -> stringResource(R.string.group_stop_requested)
         RoomNotice.Kind.Renamed -> stringResource(R.string.group_notice_renamed)
-        RoomNotice.Kind.MembersChanged -> stringResource(R.string.group_notice_members)
+        RoomNotice.Kind.MembersChanged -> when {
+            notice.who.isNotBlank() && notice.left.isNotBlank() -> stringResource(R.string.group_notice_joined_left, notice.who, notice.left)
+            notice.who.isNotBlank() -> stringResource(R.string.group_notice_joined, notice.who)
+            notice.left.isNotBlank() -> stringResource(R.string.group_notice_left, notice.left)
+            else -> stringResource(R.string.group_notice_members)
+        }
         RoomNotice.Kind.AuthorityLost -> stringResource(R.string.group_notice_authority)
         RoomNotice.Kind.Announcement -> notice.detail
     }

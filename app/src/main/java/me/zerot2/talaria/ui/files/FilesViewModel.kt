@@ -19,6 +19,7 @@ import me.zerot2.talaria.net.TransferSizeExceeded
 import me.zerot2.talaria.ops.FilesApi
 import me.zerot2.talaria.ops.HostEntry
 import me.zerot2.talaria.ops.MAX_UPLOAD_BYTES
+import me.zerot2.talaria.ops.RenameOutcome
 import me.zerot2.talaria.ops.asksFirst
 import me.zerot2.talaria.ops.canGoUp
 import me.zerot2.talaria.ops.childPath
@@ -53,6 +54,9 @@ class FileNameTaken(val name: String) : Exception()
 /** Larger than the server takes. */
 class UploadTooLarge(val name: String) : Exception()
 
+/** The server cannot rename this, and carrying it through the phone is not possible either. */
+class RenameUnsupported : Exception()
+
 /** What the browser is asking the user. */
 sealed interface FilePrompt {
     /** Delete this file, or this folder if it is empty? */
@@ -86,11 +90,63 @@ data class Transfer(val name: String, val sent: Long, val total: Long, val left:
 class FilesViewModel(private val api: FilesApi, private val start: String? = null, scratch: File? = null) : ViewModel() {
     private val mover = scratch?.let { FileMover(api, it) }
 
+    /**
+     * Whether the server renames in place for this profile: true when it said so, false when it
+     * said not or turned out to have no such route, null while that is not known. Asked only
+     * where renaming is offered at all.
+     */
+    private var inPlace by mutableStateOf<Boolean?>(null)
+    private var renameCheck: Job? = null
+
+    /**
+     * The server renames here itself (Hermes 1.0.0 and later, for a profile working on its own
+     * host or over SSH): in place, keeping date and permissions, and for folders and links too.
+     */
+    val renamesInPlace: Boolean get() = mover != null && inPlace == true
+
     /** Whether a file can be renamed, moved and copied here: through the phone, on a host that lets files be managed. */
     val canCarry: Boolean get() = mover != null && manageable
 
     /** A row that can be carried: a file itself, not a folder, and not a link to something elsewhere. */
     fun canCarry(row: FileRow): Boolean = canCarry && row.hasHostEntry && !row.isDirectory && row.linkTo == null && (row.size ?: 0) <= MAX_UPLOAD_BYTES
+
+    /** A row that can be renamed: by the server in place, or else by carrying the file through the phone. */
+    fun canRename(row: FileRow): Boolean = renamesInPlace || canCarry(row)
+
+    /**
+     * Gives [row] the name [name] in the folder it is in. The server's own rename is used where
+     * it may have one; where it has none, or cannot rename for this profile, a file is carried
+     * through the phone as before. Never over a name that is taken.
+     */
+    fun rename(row: FileRow, name: String) {
+        if (!canRename(row) || sending?.isActive == true) return
+        val wanted = name.trim()
+        work {
+            if (!isValidFileName(wanted)) throw BadFileName()
+            if (wanted == row.name) return@work
+            if (rows.any { it.name == wanted && it.path != row.path }) throw FileNameTaken(wanted)
+            renameCheck?.join()
+            // Tried while the server has not said it cannot: an older one answers that it has no such route, once per dashboard.
+            val outcome = if (inPlace != false) {
+                try {
+                    api.rename(row.path, wanted)
+                } catch (e: HermesException.Server) {
+                    throw if (e.status == 409 && e.detail == NAME_TAKEN) FileNameTaken(wanted) else e
+                }
+            } else {
+                RenameOutcome.Unsupported
+            }
+            when (outcome) {
+                is RenameOutcome.Renamed -> inPlace = true
+                RenameOutcome.NoRoute, RenameOutcome.Unsupported -> {
+                    if (outcome == RenameOutcome.NoRoute) inPlace = false
+                    // Only a file of the host's own disk can be carried; anything else stays as it is.
+                    if (!canCarry(row)) throw RenameUnsupported()
+                    carryNow(row, childPath(parentOf(row.path) ?: path, wanted), keepOriginal = false)
+                }
+            }
+        }
+    }
 
     /**
      * Renames, moves or copies [row] through the phone: see [FileMover].
@@ -100,22 +156,39 @@ class FilesViewModel(private val api: FilesApi, private val start: String? = nul
      * @param keepOriginal true for a copy
      */
     fun carry(row: FileRow, folder: String, name: String, keepOriginal: Boolean) {
-        val carrier = mover ?: return
-        if (!canCarry(row) || sending?.isActive == true) return
+        if (mover == null || !canCarry(row) || sending?.isActive == true) return
+        work {
+            if (!isValidFileName(name.trim())) throw BadFileName()
+            val target = childPath(folder.trim().trimEnd('/').ifEmpty { "/" }, name.trim())
+            if (target == row.path) return@work
+            carryNow(row, target, keepOriginal)
+        }
+    }
+
+    private suspend fun carryNow(row: FileRow, target: String, keepOriginal: Boolean) {
+        val carrier = mover ?: throw RenameUnsupported()
+        transfer = Transfer(row.name, 0, row.size ?: 0, 0)
+        try {
+            carrier.carry(row.path, target, keepOriginal) { done, total -> transfer = Transfer(row.name, done, total, 0) }
+        } catch (e: HermesException.Server) {
+            // Something is there already: said as for a new file.
+            throw if (e.status == 409) FileNameTaken(target.substringAfterLast('/')) else e
+        }
+    }
+
+    /** Renames, moves or copies one entry, then lists the folder again whether it worked or not. */
+    private fun work(action: suspend () -> Unit) {
         actionError = null
         sending = viewModelScope.launch {
             try {
-                if (!isValidFileName(name.trim())) throw BadFileName()
-                val target = childPath(folder.trim().trimEnd('/').ifEmpty { "/" }, name.trim())
-                if (target == row.path) return@launch
-                transfer = Transfer(row.name, 0, row.size ?: 0, 0)
-                carrier.carry(row.path, target, keepOriginal) { done, total -> transfer = Transfer(row.name, done, total, 0) }
-            } catch (e: HermesException.Server) {
-                // Something is there already: said as for a new file.
-                actionError = if (e.status == 409) FileNameTaken(name.trim()) else e
+                action()
             } catch (e: HermesException) {
                 actionError = e
             } catch (e: BadFileName) {
+                actionError = e
+            } catch (e: FileNameTaken) {
+                actionError = e
+            } catch (e: RenameUnsupported) {
                 actionError = e
             } catch (e: TooLargeToCarry) {
                 actionError = e
@@ -188,6 +261,20 @@ class FilesViewModel(private val api: FilesApi, private val start: String? = nul
                 if (manageable) lockedRoot = api.details().lockedRoot
             } catch (_: HermesException) {
                 // The browser still browses.
+            }
+            // Beside the listing, which need not wait for it; a rename asked meanwhile does.
+            if (mover != null && renameCheck == null) {
+                renameCheck = viewModelScope.launch {
+                    inPlace = if (api.renameRouteMissing) {
+                        false
+                    } else {
+                        try {
+                            api.renameAnnounced()
+                        } catch (_: HermesException) {
+                            null
+                        }
+                    }
+                }
             }
             val initial = start ?: try {
                 api.defaultFolder()
@@ -452,5 +539,10 @@ class FilesViewModel(private val api: FilesApi, private val start: String? = nul
             error = e
         }
         loaded = true
+    }
+
+    private companion object {
+        /** What the rename route says, for this host and for an SSH machine alike, when the new name is taken. */
+        const val NAME_TAKEN = "Path already exists"
     }
 }

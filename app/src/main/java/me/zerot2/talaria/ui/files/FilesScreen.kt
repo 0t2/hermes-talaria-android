@@ -3,6 +3,8 @@ package me.zerot2.talaria.ui.files
 import me.zerot2.talaria.ui.components.launchSafely
 import me.zerot2.talaria.ui.theme.Spacing
 import me.zerot2.talaria.ui.theme.AppStyle
+import me.zerot2.talaria.ops.CopyNotVerified
+import me.zerot2.talaria.ops.TooLargeToCarry
 import me.zerot2.talaria.ops.copyName
 import android.content.ContentResolver
 import android.net.Uri
@@ -203,7 +205,8 @@ fun FilesScreen(viewModel: FilesViewModel, onGit: (String) -> Unit, onBack: () -
                         is BadFileName -> stringResource(R.string.files_bad_name)
                         is FileNameTaken -> stringResource(R.string.files_name_taken, error.name)
                         is UploadTooLarge -> stringResource(R.string.files_too_large, error.name)
-                        is HermesException -> errorText(error)
+                        is RenameUnsupported -> stringResource(R.string.files_rename_unsupported)
+                        is HermesException, is TooLargeToCarry, is CopyNotVerified -> errorText(error)
                         else -> stringResource(R.string.files_action_failed)
                     },
                 )
@@ -247,8 +250,11 @@ private fun FileLine(row: FileRow, viewModel: FilesViewModel) {
         Box(Modifier.align(Alignment.TopEnd)) {
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.files_copy_path)) }, onClick = { menu = false; clipboard.setText(AnnotatedString(row.path)) })
+                if (viewModel.canRename(row)) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.files_rename)) }, onClick = { menu = false; carrying = Carry.Rename })
+                }
                 if (viewModel.canCarry(row)) {
-                    for ((label, kind) in listOf(R.string.files_rename to Carry.Rename, R.string.files_move to Carry.Move, R.string.files_copy to Carry.Copy)) {
+                    for ((label, kind) in listOf(R.string.files_move to Carry.Move, R.string.files_copy to Carry.Copy)) {
                         DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { menu = false; carrying = kind })
                     }
                 }
@@ -324,12 +330,12 @@ private fun uploadSource(resolver: ContentResolver, address: Uri): UploadSource?
     null
 }
 
-/** What is being done to a file through the phone. */
+/** What is being done to a file or folder. */
 private enum class Carry { Rename, Move, Copy }
 
 /**
- * Asks where a file goes. Hermes has no rename, move or copy of its own, and the dialog says
- * what doing it through the phone costs.
+ * Asks where a file goes. A rename is the server's own where it has one; otherwise, as a move
+ * and a copy always are, it is done through the phone, and the dialog says what that costs.
  */
 @Composable
 private fun CarryDialog(kind: Carry, row: FileRow, viewModel: FilesViewModel, onDismiss: () -> Unit) {
@@ -346,13 +352,18 @@ private fun CarryDialog(kind: Carry, row: FileRow, viewModel: FilesViewModel, on
                 } else {
                     OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.files_name)) }, singleLine = true)
                 }
-                Text(stringResource(R.string.files_carry_about), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val about = when {
+                    !viewModel.renamesInPlace -> R.string.files_carry_about
+                    kind == Carry.Rename -> R.string.files_rename_in_place
+                    else -> R.string.files_carry_about_copy_move
+                }
+                Text(stringResource(about), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    viewModel.carry(row, if (kind == Carry.Move) folder else here, name, keepOriginal = kind == Carry.Copy)
+                    if (kind == Carry.Rename) viewModel.rename(row, name) else viewModel.carry(row, if (kind == Carry.Move) folder else here, name, keepOriginal = kind == Carry.Copy)
                     onDismiss()
                 },
                 enabled = if (kind == Carry.Move) folder.isNotBlank() && folder.trim().trimEnd('/') != here.trimEnd('/') else name.isNotBlank() && name.trim() != row.name,

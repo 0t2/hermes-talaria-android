@@ -1404,4 +1404,22 @@
         <item quantity="many">%1$d di notifiche</item>
         <item quantity="other">%1$d notifiche</item>
     </plurals>
+    <string name="group_members">Membri</string>
+    <string name="group_members_add">Aggiungi bot</string>
+    <string name="group_member_peer_stays">\@%1$s, su un’altra istanza di Hermes. Non può essere rimosso da qui.</string>
+    <string name="group_member_lead_stays">Risponde per primo. Per rimuoverlo, scegli qualcun altro in «Scopo e scelta di chi risponde».</string>
+    <string name="group_notice_joined">%1$s si è unito</string>
+    <string name="group_notice_left">%1$s è uscito</string>
+    <string name="group_notice_joined_left">%1$s si è unito e %2$s è uscito</string>
+    <string name="group_error_members_busy">Completa il lavoro in corso nella chat di gruppo prima di modificare i membri.</string>
+    <string name="group_error_members_changed">La chat di gruppo è cambiata durante la modifica ed è stata ricaricata. Controlla i membri e riprova.</string>
+    <string name="group_error_members_lead">Questo membro risponde per primo nella chat di gruppo. Scegli qualcun altro in «Scopo e scelta di chi risponde» prima di rimuoverlo.</string>
+    <string name="group_error_members_peer_remove">Un bot di un’altra istanza di Hermes non può essere rimosso da questa chat di gruppo.</string>
+    <string name="group_error_members_peer_add">Un bot di un’altra istanza di Hermes può unirsi solo quando la chat di gruppo viene creata.</string>
+    <string name="group_error_members_former">Un ex membro di questa chat di gruppo usava quel nome, quindi un altro bot non può prenderlo.</string>
+    <string name="group_error_members_kept">I membri che restano non possono essere modificati. Riapri Membri e riprova.</string>
+    <string name="group_error_members_invalid">Hermes non può aggiungere uno di questi bot.</string>
+    <string name="files_rename_in_place">Hermes lo rinomina sul posto. Data e permessi restano invariati.</string>
+    <string name="files_carry_about_copy_move">Hermes non può spostare o copiare direttamente un file. Talaria lo scarica sul telefono e lo invia alla nuova destinazione. Data e permessi originali non vengono mantenuti.</string>
+    <string name="files_rename_unsupported">Hermes non può rinominare questo elemento qui.</string>
 </resources>

@@ -224,6 +224,7 @@ Other bundled providers: `nous` (Nous Portal OAuth), `self_hosted` (OIDC), `sess
   - `profiles` string[], `parked_profiles` string[], `isolated_profile`, `gateway_mode` string, `multiplex_standalone_reason` (null for unverified callers)
   - Loopback mode only: `hermes_home`, `config_path`, `env_path`, `gateway_pid`, `gateway_health_url`, `gateways`
   - Verified caller on a gated dashboard of a Hermes Cloud agent: `webapp_state`, optional `webapp_url`
+  - Verified caller, Hermes 1.0.0 (`status.py:717`): `fs_rename` boolean, whether `POST /api/fs/rename` works for the profile asked about (`true` for a local backend, the result of a check on the SSH machine for `ssh`, `false` otherwise), and `fs_rename_pending: true` while that check has not finished. Missing on 0.23.6.
 - Android priority: P0 — discovers `auth_flows` and `auth_providers` before sign-in; later a cheap liveness and version probe.
 
 ### GET /api/auth/providers

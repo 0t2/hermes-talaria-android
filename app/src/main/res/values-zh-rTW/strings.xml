@@ -1390,4 +1390,22 @@
     <plurals name="notify_summary">
         <item quantity="other">%1$d 則通知</item>
     </plurals>
+    <string name="group_members">成員</string>
+    <string name="group_members_add">加入 bot</string>
+    <string name="group_member_peer_stays">\@%1$s，在另一個 Hermes 上，無法在這裡移除。</string>
+    <string name="group_member_lead_stays">負責先回答。要移除它，請先在「目的與誰來回答」選擇其他成員。</string>
+    <string name="group_notice_joined">%1$s 加入了</string>
+    <string name="group_notice_left">%1$s 離開了</string>
+    <string name="group_notice_joined_left">%1$s 加入了，%2$s 離開了</string>
+    <string name="group_error_members_busy">請先完成群組聊天中正在進行的工作，再編輯成員。</string>
+    <string name="group_error_members_changed">編輯期間群組聊天有變動，已重新讀取。請確認成員後再試一次。</string>
+    <string name="group_error_members_lead">這個成員在這個群組聊天負責先回答。移除前請先在「目的與誰來回答」選擇其他成員。</string>
+    <string name="group_error_members_peer_remove">無法從這個群組聊天移除來自另一個 Hermes 的 bot。</string>
+    <string name="group_error_members_peer_add">來自另一個 Hermes 的 bot 只能在建立群組聊天時加入。</string>
+    <string name="group_error_members_former">這個群組聊天以前的成員用過這個名稱，其他 bot 不能使用。</string>
+    <string name="group_error_members_kept">留下的成員不能更改。請重新開啟「成員」後再試一次。</string>
+    <string name="group_error_members_invalid">Hermes 無法讓其中一個 bot 加入。</string>
+    <string name="files_rename_in_place">Hermes 會直接在原處重新命名，日期與權限都會保留。</string>
+    <string name="files_carry_about_copy_move">Hermes 本身無法移動或複製檔案。Talaria 會先把檔案抓到這支手機，再傳到新的位置。檔案的日期與權限不會保留。</string>
+    <string name="files_rename_unsupported">Hermes 無法在這裡重新命名。</string>
 </resources>

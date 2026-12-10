@@ -1398,4 +1398,22 @@
         <item quantity="many">%1$d de notificações</item>
         <item quantity="other">%1$d notificações</item>
     </plurals>
+    <string name="group_members">Membros</string>
+    <string name="group_members_add">Adicionar bots</string>
+    <string name="group_member_peer_stays">\@%1$s, em outro Hermes. Não pode ser removido aqui.</string>
+    <string name="group_member_lead_stays">Responde primeiro. Para removê-lo, escolha outro em “Finalidade e quem responde”.</string>
+    <string name="group_notice_joined">%1$s entrou</string>
+    <string name="group_notice_left">%1$s saiu</string>
+    <string name="group_notice_joined_left">%1$s entrou e %2$s saiu</string>
+    <string name="group_error_members_busy">Conclua o trabalho em andamento no chat em grupo antes de editar os membros.</string>
+    <string name="group_error_members_changed">O chat em grupo mudou enquanto você editava e foi recarregado. Confira os membros e tente novamente.</string>
+    <string name="group_error_members_lead">Esse membro responde primeiro neste chat em grupo. Escolha outro em “Finalidade e quem responde” antes de removê-lo.</string>
+    <string name="group_error_members_peer_remove">Um bot de outro Hermes não pode ser removido deste chat em grupo.</string>
+    <string name="group_error_members_peer_add">Um bot de outro Hermes só pode entrar quando o chat em grupo é criado.</string>
+    <string name="group_error_members_former">Um membro anterior deste chat em grupo usava esse nome, então outro bot não pode usá-lo.</string>
+    <string name="group_error_members_kept">Os membros que ficam não podem ser alterados. Abra Membros de novo e tente novamente.</string>
+    <string name="group_error_members_invalid">O Hermes não consegue incluir um destes bots.</string>
+    <string name="files_rename_in_place">O Hermes renomeia no próprio lugar. A data e as permissões são preservadas.</string>
+    <string name="files_carry_about_copy_move">O Hermes não consegue mover ou copiar um arquivo por conta própria. O Talaria baixa o arquivo neste celular e o envia ao novo destino. A data e as permissões não são preservadas.</string>
+    <string name="files_rename_unsupported">O Hermes não consegue renomear isto aqui.</string>
 </resources>

@@ -1373,4 +1373,22 @@
     <plurals name="notify_summary">
         <item quantity="other">%1$d 条通知</item>
     </plurals>
+    <string name="group_members">成员</string>
+    <string name="group_members_add">添加机器人</string>
+    <string name="group_member_peer_stays">\@%1$s，位于另一台 Hermes 主机上，无法在这里移除。</string>
+    <string name="group_member_lead_stays">负责先回答。要移除它，请先在“目的与谁来回答”中选择其他成员。</string>
+    <string name="group_notice_joined">%1$s 加入了</string>
+    <string name="group_notice_left">%1$s 离开了</string>
+    <string name="group_notice_joined_left">%1$s 加入了，%2$s 离开了</string>
+    <string name="group_error_members_busy">请先完成群聊中正在进行的工作，再编辑成员。</string>
+    <string name="group_error_members_changed">编辑期间群聊已有变动，已重新读取。请检查成员后再试一次。</string>
+    <string name="group_error_members_lead">这个成员在本群聊中负责先回答。移除前请先在“目的与谁来回答”中选择其他成员。</string>
+    <string name="group_error_members_peer_remove">无法从这个群聊中移除来自另一台 Hermes 的机器人。</string>
+    <string name="group_error_members_peer_add">来自另一台 Hermes 的机器人只能在创建群聊时加入。</string>
+    <string name="group_error_members_former">这个群聊以前的成员用过这个名称，其他机器人不能使用。</string>
+    <string name="group_error_members_kept">留下的成员不能更改。请重新打开“成员”后再试一次。</string>
+    <string name="group_error_members_invalid">Hermes 无法让其中一个机器人加入。</string>
+    <string name="files_rename_in_place">Hermes 会直接在原处重新命名，日期与权限都会保留。</string>
+    <string name="files_carry_about_copy_move">Hermes 本身无法移动或复制文件。Talaria 会先把文件抓到这部手机，再传到新的位置。文件的日期与权限不会保留。</string>
+    <string name="files_rename_unsupported">Hermes 无法在这里重新命名。</string>
 </resources>

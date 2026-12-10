@@ -1397,4 +1397,22 @@
         <item quantity="one">%1$d notification</item>
         <item quantity="other">%1$d notifications</item>
     </plurals>
+    <string name="group_members">Members</string>
+    <string name="group_members_add">Add bots</string>
+    <string name="group_member_peer_stays">\@%1$s, on another Hermes. It cannot be removed here.</string>
+    <string name="group_member_lead_stays">Answers first. To remove it, choose someone else under “Purpose and who answers”.</string>
+    <string name="group_notice_joined">%1$s joined</string>
+    <string name="group_notice_left">%1$s left</string>
+    <string name="group_notice_joined_left">%1$s joined and %2$s left</string>
+    <string name="group_error_members_busy">Finish the current group chat work before editing members.</string>
+    <string name="group_error_members_changed">This group chat changed while you were editing. It has been read again: check the members and try again.</string>
+    <string name="group_error_members_lead">That member answers first in this group chat. Choose someone else under “Purpose and who answers” before removing it.</string>
+    <string name="group_error_members_peer_remove">A bot from another Hermes cannot be removed from this group chat.</string>
+    <string name="group_error_members_peer_add">A bot from another Hermes can only join when a group chat is created.</string>
+    <string name="group_error_members_former">A bot that was in this group chat before used that name, so a different bot cannot take it.</string>
+    <string name="group_error_members_kept">Members who stay cannot be changed. Open Members again and try again.</string>
+    <string name="group_error_members_invalid">Hermes cannot seat one of these bots.</string>
+    <string name="files_rename_in_place">Hermes renames it where it is. Its date and permissions stay.</string>
+    <string name="files_carry_about_copy_move">Hermes cannot move or copy a file itself. Talaria fetches the file to this phone and sends it to the new place. Its date and permissions are not kept.</string>
+    <string name="files_rename_unsupported">Hermes cannot rename this here.</string>
 </resources>

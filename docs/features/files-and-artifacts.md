@@ -12,10 +12,11 @@ Nothing here was run against a server. What that leaves open is in the UNVERIFIE
 
 ## 1. Findings in short
 
-1. **Stock can create, save, upload, make folders, delete and download. It cannot rename, move or
-   copy.** No route does any of the three (`files.py` has no such handler; the only `rename` in
-   `hermes_cli/web_routers/` is for profiles and sessions). The app can imitate them for single
-   files by download, upload and delete. That is slow, not atomic, and loses the file's mode and date.
+1. **Stock can create, save, upload, make folders, delete and download. It cannot move or copy,
+   and only Hermes 1.0.0 can rename.** 0.23.6 has no route for any of the three. 1.0.0 adds
+   `POST /api/fs/rename` (a new name in the same folder, in place, never over a taken name; see
+   03). The app imitates the rest for single files by download, upload and delete. That is slow,
+   not atomic, and loses the file's mode and date.
 2. **Stock cannot search** file names or file contents, cannot list recent files, and cannot find a
    file from its bare name.
 3. **Stock has no artifacts index.** No route lists what a profile's chats produced. Stock is enough for a smaller thing: the artifacts of **one chat**, worked out on the
@@ -48,7 +49,8 @@ with its folders mounted from the host). `ssh` is a profile with `terminal.backe
 | Delete | `DELETE /api/files` | yes | no | JSON body. Follows links |
 | Download | `GET, HEAD /api/fs/download` | yes | yes | No cap. `Range` on local only |
 | Play audio, video | `GET, HEAD /api/files/stream` | yes | yes | `Range` on both |
-| Rename, move, copy | none | no | no | See section 6.4 |
+| Rename in place | `POST /api/fs/rename` | 1.0.0 | 1.0.0 | Announced as `fs_rename`. Not `docker`. See 6.4 |
+| Move, copy | none | no | no | See section 6.4 |
 | Search names, contents | none | no | no | Plugin only |
 
 Not served by a stock dashboard at all (`404`): `POST /api/chat/file-upload` and
@@ -160,7 +162,7 @@ names another folder; on a locked one the boundary check above catches it.
 |---|---|
 | Search file names and contents | No. Only a filter over the folder on screen |
 | Recent files | No |
-| Rename and move, with replace | No route. Imitation for files (6.4) |
+| Rename and move, with replace | No. Rename without replace on 1.0.0; move only by imitation (6.4) |
 | Copy, paste into another folder | No route. Imitation for files (6.4) |
 | Save refused when the file changed (`expected_mtime`) | No. The app re-reads before saving |
 | Find a file from a bare name in a reply | No. Relative paths resolve against the chat's folder only (7) |
@@ -294,9 +296,25 @@ known, a filter field over the current folder, and a row for the parent path.
     Without one the app says to mount one. Over SSH and other remote backends the file is refused
     as too large, as before. Shares from other apps are not covered.
 
-### 6.4 Rename, move, copy: imitation only
+### 6.4 Rename, move, copy
 
-No stock route. For a **single file up to 100 MiB** on a local profile the app can do:
+**Rename on Hermes 1.0.0.** `POST /api/fs/rename?profile=` renames in place: instantly, keeping date
+and mode, a folder or a link as well as a file, and never over a taken name (`409`). It acts on the
+machine `/api/fs/list?profile=` lists, so it is safe on an SSH profile too, where the imitation
+below would touch the dashboard host instead. The app reads `fs_rename` from
+`GET /api/status?profile=` when the browser opens:
+
+- `true`: Rename is offered for every entry, files, folders and links, local or SSH.
+- `false` or missing: Rename is offered only where the imitation works (a file on a local profile).
+- A rename tried where the server has no route (0.23.6 answers `405`, or a `404` that is not the
+  route's own) falls back to the imitation, and the app remembers for that dashboard until the
+  next sign-in not to ask again. A `501` with `rename_backend_unsupported` or
+  `atomic_rename_unsupported` falls back for that rename; a folder or link that cannot be carried
+  stays as it is and the app says the server cannot rename it.
+- An SSH profile never falls back to the imitation.
+
+**Imitation.** No stock route moves or copies, and 0.23.6 has none that renames. For a **single
+file up to 100 MiB** on a local profile the app can do:
 
 - Copy: `GET /api/fs/download` to the phone's cache, then `upload-stream` to the new path with
   `overwrite=false`.
@@ -593,6 +611,10 @@ How it differs from the plan above:
   move the original deleted once the copy has the same size. Not for folders, links or files over
   100 MiB. The dialog says what it costs. Copy and rename were tried on the emulator against the
   container.
+- Later still: with Hermes 1.0.0 a rename is the server's own (`POST /api/fs/rename`, 6.4), for
+  folders and links too and on SSH profiles, chosen from `fs_rename` in `/api/status`; the dialog
+  then says the rename is in place and only move and copy go through the phone. Unit-tested against
+  a stand-in; not yet tried on a server.
 - Not built: search; an all-chats list.
 - Not tried: a profile with the `ssh` backend (the rule is unit-tested against a stand-in); files of
   tens of megabytes; cancelling an upload half way; a metered connection on a device.

@@ -1368,4 +1368,22 @@
     <plurals name="notify_summary">
         <item quantity="other">알림 %1$d개</item>
     </plurals>
+    <string name="group_members">멤버</string>
+    <string name="group_members_add">봇 추가</string>
+    <string name="group_member_peer_stays">\@%1$s, 다른 Hermes에 있음. 여기서 내보낼 수 없습니다.</string>
+    <string name="group_member_lead_stays">가장 먼저 응답합니다. 내보내려면 ‘목적 및 응답자’에서 다른 멤버를 선택하세요.</string>
+    <string name="group_notice_joined">%1$s 님이 참여했습니다</string>
+    <string name="group_notice_left">%1$s 님이 나갔습니다</string>
+    <string name="group_notice_joined_left">%1$s 님이 참여하고 %2$s 님이 나갔습니다</string>
+    <string name="group_error_members_busy">멤버를 편집하기 전에 그룹 채팅에서 진행 중인 작업을 마치세요.</string>
+    <string name="group_error_members_changed">편집하는 동안 그룹 채팅이 변경되어 다시 불러왔습니다. 멤버를 확인한 후 다시 시도하세요.</string>
+    <string name="group_error_members_lead">이 멤버는 이 그룹 채팅에서 가장 먼저 응답합니다. 내보내기 전에 ‘목적 및 응답자’에서 다른 멤버를 선택하세요.</string>
+    <string name="group_error_members_peer_remove">다른 Hermes의 봇은 이 그룹 채팅에서 내보낼 수 없습니다.</string>
+    <string name="group_error_members_peer_add">다른 Hermes의 봇은 그룹 채팅을 만들 때만 참여할 수 있습니다.</string>
+    <string name="group_error_members_former">이 그룹 채팅의 이전 멤버가 쓰던 이름이라 다른 봇이 사용할 수 없습니다.</string>
+    <string name="group_error_members_kept">남는 멤버는 변경할 수 없습니다. ‘멤버’를 다시 열고 다시 시도하세요.</string>
+    <string name="group_error_members_invalid">Hermes가 이 봇 중 하나를 참여시킬 수 없습니다.</string>
+    <string name="files_rename_in_place">Hermes가 그 자리에서 이름을 변경합니다. 날짜와 권한은 유지됩니다.</string>
+    <string name="files_carry_about_copy_move">Hermes는 파일의 이동 또는 복사를 직접 수행할 수 없습니다. Talaria가 파일을 이 휴대전화로 가져온 후 새 위치로 보냅니다. 파일 날짜와 권한은 유지되지 않습니다.</string>
+    <string name="files_rename_unsupported">여기서는 Hermes가 이름을 변경할 수 없습니다.</string>
 </resources>
