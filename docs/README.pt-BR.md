@@ -177,7 +177,7 @@ O Talaria faz o que se propôs a fazer, por isso está em modo de manutenção: 
 
 ## Agradecimentos
 
-O Talaria se inspira no [hermes-conduit](https://github.com/kaishi00/hermes-conduit), o cliente para iOS de kaishi00, e foi escrito do zero sobre a API nativa do Hermes. Seu nome vem das sandálias aladas de Hermes. O [Hermes Agent](https://github.com/NousResearch/hermes-agent) é da Nous Research.
+O Talaria se inspira no [hermes-conduit](https://github.com/kaishi00/hermes-conduit), o cliente para iOS de kaishi00. É um projeto independente, escrito do zero sobre a API nativa do Hermes: não compartilha código com o hermes-conduit nem é compatível com o plugin do Conduit ou com o protocolo dele. Seu nome vem das sandálias aladas de Hermes. O [Hermes Agent](https://github.com/NousResearch/hermes-agent) é da Nous Research.
 
 ## Licença
 
