@@ -186,11 +186,18 @@ Talaria supports Hermes 0.23.6 and 1.0.0. The server announces which chat protoc
   security scan of it, and install only what the scan allows outright; uninstall.
 - **Providers** (Account → Providers), for one profile: which providers work now and their quota when the
   server reports one; an API key per provider (add, replace, remove); device-code sign-in for supported
-  providers; and custom OpenAI-compatible endpoints. Configure the Nous model provider on the Hermes
+  providers; and custom OpenAI-compatible endpoints, each of which can be made the profile's default
+  model from its details. Configure the Nous model provider on the Hermes
   host. A stored key is never shown, in whole or in part, and the key form
   cannot be captured. The model sheet offers "Add a key" when a model is refused for want of one.
 - **Helper models** (Account): the side models for titles, compaction, pictures and more, each automatic
   or pinned. **About this profile**: its SOUL.md, memory backend and model, read-only.
+- **Host status** (Settings → Hermes host): the Hermes version, the gateway and its messaging platforms,
+  disk and memory, read again every 10 seconds while shown. **Restart gateway** asks first, then follows
+  the restart until a new gateway runs, even after the screen is left. Replies the gateway is writing
+  are cut off, messaging platforms included; chats and bots that lost the gateway reconnect at once.
+- **Usage statistics** (Settings → Agent), for one profile: tokens in and out, chats, requests and cost
+  over 7, 30 or 90 days, a bar per day and a row per model.
 - **Scheduled tasks** can pin a model and a thinking level, and say where the result is delivered.
 - **Bots can be made and managed** (Bots → "New bot", or long press a bot → Manage): its name, its
   SOUL.md, its default model, and the same pages about its profile (capabilities, providers, helper

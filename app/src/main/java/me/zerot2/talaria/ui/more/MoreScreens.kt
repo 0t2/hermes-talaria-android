@@ -25,6 +25,8 @@ internal enum class MoreFeature(@StringRes val title: Int, @StringRes val summar
     Files(R.string.files_title, R.string.files_about, R.drawable.ic_folder_outline),
     Management(R.string.native_admin, R.string.native_admin_about, R.drawable.ic_server_outline),
     Capabilities(R.string.caps_title, R.string.caps_about, R.drawable.ic_tool),
+    HostStatus(R.string.host_status_title, R.string.host_status_about, R.drawable.ic_pulse),
+    Usage(R.string.host_usage_title, R.string.host_usage_about, R.drawable.ic_chart_bar),
 }
 
 /** The row that opens [feature]. The scheduled tasks' row says how many of their reports wait unread. */

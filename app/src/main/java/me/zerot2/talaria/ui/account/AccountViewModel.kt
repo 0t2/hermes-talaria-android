@@ -94,6 +94,9 @@ class AccountViewModel(
         }
     }
 
+    /** Reads the default model again, for when it may have been changed on another screen (a custom endpoint made the default). */
+    fun reloadModels() = loadProfiles()
+
     /** Reads the profiles again, for when one may have been added or removed on another screen. */
     fun reloadProfileList() {
         viewModelScope.launch {

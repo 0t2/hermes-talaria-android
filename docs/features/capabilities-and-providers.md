@@ -372,8 +372,13 @@ Form: name, base URL, key (optional), default model.
 3. `POST /api/providers/custom-endpoints` `{id: "", name, base_url, model, api_key, discover_models: true, make_default: false}`
    → `{ok, id, endpoints, current}` (`config_env.py:860`). The key goes to `.env`.
 4. `DELETE /api/providers/custom-endpoints/{id}` (`config_env.py:948`), with a confirm.
-   `POST .../{id}/activate` (`config_env.py:894`) makes it the profile's default; the model sheet
-   already does the same through `POST /api/model/set`.
+5. `POST .../{id}/activate?profile=` (`config_env.py:894`) makes it the profile's default: the same
+   in Hermes 0.23.6 and 1.0.0, it rewrites the profile's `model` setting (provider, model, base URL,
+   key) and answers `{ok, provider, model}`; `404` for an unknown endpoint, `400` for one without a
+   base URL or model. Tapping an endpoint under Providers opens its details with **Use as default
+   model** (not offered for the endpoint in use, marked by the list's `is_current`, or one without a
+   model). No confirmation, as on the web client: it is undone by choosing another model. The
+   Models page reads the profile's model again when it comes back into view.
 
 `ok: false` with `reachable: true` is a warning (bad key, no models): allow saving anyway.
 
@@ -406,6 +411,7 @@ bot's profile, not to the profile in use.
 | Add or replace a key for this profile; remove (confirm) | yes | One field, one profile |
 | Account sign-in, disconnect (confirm) | yes | The server holds the tokens |
 | Custom endpoint add, remove (confirm) | yes | Checked by the server before saving |
+| Custom endpoint as the default model | yes | One profile setting, undone by picking another model |
 | Key for all profiles; pool rows add or delete | no (v1) | No atomic call; index-based deletes across profiles (4.2) |
 | Local models (`/api/local-models/*`) | no | Downloads and runs models on the host |
 

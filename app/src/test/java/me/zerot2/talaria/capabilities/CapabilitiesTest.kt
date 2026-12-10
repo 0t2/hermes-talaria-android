@@ -29,6 +29,7 @@ import me.zerot2.talaria.ops.deliverRows
 import me.zerot2.talaria.ops.pinUpdates
 import me.zerot2.talaria.ops.pinsOf
 import me.zerot2.talaria.ops.toggleDeliver
+import me.zerot2.talaria.providers.CustomEndpoint
 import me.zerot2.talaria.providers.EnvVar
 import me.zerot2.talaria.providers.ProvidersApi
 import me.zerot2.talaria.providers.keyProviders
@@ -251,6 +252,28 @@ class CapabilitiesTest {
         assertEquals(listOf("OPENROUTER_API_KEY", "GLM_API_KEY"), keys.map { it.variable })
         assertEquals(listOf(true, false), keys.map { it.isSet })
         assertEquals("OpenRouter", keys[0].label)
+    }
+
+    @Test
+    fun aCustomEndpointIsMadeTheDefaultModelOfTheProfileTheScreenIsFor() {
+        // The same route and answer in Hermes 0.23.6 and 1.0.0: the profile's model setting changes.
+        on("/api/providers/custom-endpoints/local-box/activate") { json(200, """{"ok":true,"provider":"local-box","model":"qwen3"}""") }
+        on("/api/providers/custom-endpoints/gone/activate") { json(404, """{"detail":"custom endpoint not found"}""") }
+        val endpoint = CustomEndpoint("local-box", "Local box", "http://localhost:8080/v1", "qwen3")
+        val model = ProvidersViewModel(providers, settings)
+        model.activateEndpoint(endpoint)
+        waitUntil("the endpoint is the default") { model.activated != null }
+        assertEquals(endpoint, model.activated)
+        val call = calls.single { it.path.endsWith("/activate") }
+        assertEquals("POST", call.method)
+        assertEquals("work", call.profile)
+        model.dismissActivated()
+        assertNull(model.activated)
+
+        model.activateEndpoint(endpoint.copy(id = "gone"))
+        waitUntil("the refusal is shown") { model.actionError != null }
+        assertEquals(404, (model.actionError as HermesException.Server).status)
+        assertNull(model.activated)
     }
 
     @Test

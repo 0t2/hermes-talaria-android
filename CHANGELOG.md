@@ -13,6 +13,9 @@ Every change a user would notice is listed here, newest first. The format follow
 - Turn single tools of an MCP server on and off after testing it, with Hermes 1.0.0. Each switch is saved at once; a server whose tools the administrator manages says so.
 - See the config warnings Hermes reports for a bot on its details page, with Hermes 1.0.0: errors first, each with Hermes's hint. Nothing shows when there are none.
 - A failed reply now says in your language what to do about it: check the provider's key, credits, a custom endpoint, the host's disk, compress a long chat, or try again after the time a rate limit lifts.
+- Host status in Settings shows the Hermes version, the gateway and its messaging platforms, disk and memory, and refreshes every 10 seconds while open. Restart the gateway from there after a confirmation; the screen follows the restart until a new gateway runs, even after you leave it. Replies the gateway is writing are cut off, including on messaging platforms; chats and bots that lost the gateway reconnect at once when it is back.
+- Usage statistics in Settings shows the profile's tokens, chats, requests and cost over 7, 30 or 90 days, by day and by model.
+- Make a custom endpoint the profile's default model: tap it under Providers, then Use as default model.
 
 ### Changed
 
