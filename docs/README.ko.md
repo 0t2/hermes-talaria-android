@@ -173,7 +173,7 @@ cd hermes-talaria-android
 
 ## 현재 상태
 
-Talaria는 처음 목표한 일을 해냈기 때문에 유지보수 모드에 들어갔습니다. 버그 수정과 Hermes 변경 사항 반영이 우선이며, 새 기능이 추가될 가능성은 낮습니다. 버그 제보는 [Issues](https://github.com/0t2/hermes-talaria-android/issues)에서 언제든 환영합니다. 원하는 기능이 있다면 포크하는 것이 가장 빠르며, [포크 UI 가이드](fork-ui.md)에서 어디서부터 시작하면 되는지 안내합니다.
+Talaria는 개인 프로젝트입니다. 버그 수정과 Hermes 변경 사항 반영이 우선입니다. Hermes 1.0에서 새로 생긴 것을 포함해, 새 기능은 제가 직접 쓰면서 필요해지는 순서대로 추가하므로 정해진 일정은 없습니다. 버그 제보는 [Issues](https://github.com/0t2/hermes-talaria-android/issues)에서 언제든 환영합니다. 원하는 기능이 있다면 포크하는 것이 가장 빠르며, [포크 UI 가이드](fork-ui.md)에서 어디서부터 시작하면 되는지 안내합니다.
 
 ## 감사의 말
 

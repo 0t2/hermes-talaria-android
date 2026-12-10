@@ -173,7 +173,7 @@ Für ein signiertes Release tragen Sie `storeFile`, `storePassword`, `keyAlias` 
 
 ## Status
 
-Talaria kann, was es können sollte, und befindet sich daher im Wartungsmodus: Fehlerbehebungen und Änderungen in Hermes haben Vorrang, neue Funktionen sind unwahrscheinlich. Fehlerberichte sind in den [Issues](https://github.com/0t2/hermes-talaria-android/issues) willkommen. Für eine neue Funktion ist ein Fork der schnellste Weg; der [Leitfaden zur Fork-Oberfläche](fork-ui.md) zeigt, wo Sie anfangen.
+Talaria ist ein persönliches Projekt. Fehlerbehebungen und Änderungen in Hermes haben Vorrang. Neue Funktionen, auch die mit Hermes 1.0 hinzugekommenen, kommen dann dazu, wenn ich sie selbst im Alltag brauche; einen Zeitplan gibt es nicht. Fehlerberichte sind in den [Issues](https://github.com/0t2/hermes-talaria-android/issues) willkommen. Für eine neue Funktion ist ein Fork der schnellste Weg; der [Leitfaden zur Fork-Oberfläche](fork-ui.md) zeigt, wo Sie anfangen.
 
 ## Danksagung
 
