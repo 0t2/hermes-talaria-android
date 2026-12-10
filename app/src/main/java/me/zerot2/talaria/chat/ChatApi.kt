@@ -60,7 +60,9 @@ class ChatApi(private val api: DashboardApi, private val profile: () -> String? 
      * @throws ChatStoreUnavailable
      */
     suspend fun sessions(offset: Int, archived: Boolean = false, selected: String? = profile(), source: String? = null, sources: String? = null, excludeSources: String = HIDDEN_SOURCES): SessionPage {
-        val reply = api.get(
+        // Refreshed on every reconnect and check: Hermes 1.0.0 tags the page, and answers an
+        // unchanged one with a bare 304, so the page read last time is used again.
+        val page = api.getRevalidating(
             "/api/sessions",
             "limit" to SESSION_PAGE_SIZE.toString(),
             "offset" to offset.toString(),
@@ -71,9 +73,10 @@ class ChatApi(private val api: DashboardApi, private val profile: () -> String? 
             "source" to source,
             "sources" to sources,
             "profile" to selected,
-        )
-        if (reply.status != 200) throw reply.failure()
-        val page = reply.decode<SessionPage>() ?: throw HermesException.NotHermes()
+        ) { reply ->
+            if (reply.status != 200) throw reply.failure()
+            reply.decode<SessionPage>() ?: throw HermesException.NotHermes()
+        }
         if (page.sessions.isEmpty() && page.storage.isNotEmpty()) throw ChatStoreUnavailable()
         return page
     }

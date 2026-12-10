@@ -137,6 +137,7 @@ Priorities: P0 = needed for first version, P1 = soon, P2 = later, skip = not for
 | GET | `/api/config/schema` | P2 |
 | GET | `/api/config/raw` | P2 |
 | PUT | `/api/config/raw` | P2 |
+| GET | `/api/config/issues` (1.0.0) | P2 |
 | GET | `/api/env` | P2 |
 | PUT | `/api/env` | P2 |
 | DELETE | `/api/env` | P2 |
@@ -190,6 +191,7 @@ Priorities: P0 = needed for first version, P1 = soon, P2 = later, skip = not for
 | PUT | `/api/mcp/servers` | P2 |
 | DELETE | `/api/mcp/servers/{name}` | P2 |
 | PUT | `/api/mcp/servers/{name}/enabled` | P2 |
+| PUT | `/api/mcp/servers/{name}/tools` (1.0.0) | P2 |
 | POST | `/api/mcp/servers/{name}/auth` | P2 |
 | GET | `/api/mcp/oauth/flows/{flow_id}` | P2 |
 | DELETE | `/api/mcp/oauth/flows/{flow_id}` | P2 |
@@ -846,6 +848,14 @@ Source files: `hermes_cli/web_routers/config_env.py`, `hermes_cli/web_routers/an
 - Notes: **deep merge** over the file, not a replacement: a partial object such as `{"config": {"agent": {"reasoning_effort": "high"}}}` is valid, and a key can never be deleted through this route. Sending `model` as a string that differs from the stored one re-detects the provider; prefer `POST /api/model/set`. A change of `approvals.mode` on the dashboard's own profile is pushed to live chats as a `session.info` event.
 - Android priority: P2 — editing configuration (needed earlier only if the default reasoning effort is to be changed without an open chat).
 
+### GET /api/config/issues
+- Source (1.0.0): `hermes_cli/web_routers/config_env.py` (`get_config_issues`); checks `hermes_cli/config.py` (`validate_config_structure`), shape `hermes_cli/config_issues.py` (`ConfigIssue`)
+- Auth: dashboard
+- Request: query `profile` optional.
+- Response: `200 {"issues": [{"severity": "error" | "warning", "message": string, "hint": string}]}`: the `config.yaml` warnings the gateway and CLI print at start (a custom provider without its URL, a bad timezone, ...), for clients that never see stderr. Empty list when nothing is wrong. `503` with the backend's message when the config backend is unavailable.
+- Hermes 0.23.6 has no such route: it answers `404 {"detail": "No such API endpoint: /api/config/issues"}`.
+- Talaria shows the list on a bot's details page (Bots → a bot), errors first, and nothing when the list is empty, the route is absent (remembered for the sign-in) or the answer is `503`.
+
 ### GET /api/config/defaults
 - Source: `hermes_cli/web_routers/config_env.py:96` (`get_defaults`)
 - Auth: none (public)
@@ -1121,7 +1131,7 @@ A hub skill is identified by an `identifier` string. `HubSkill` (`_skill_meta_to
 
 Source file: `hermes_cli/web_routers/mcp.py`; helpers `hermes_cli/web_server_mcp.py`. Request models: `hermes_cli/web_models.py:367-391`. Changes take effect on the next session or gateway start.
 
-`McpServer` (`_mcp_server_summary`, `web_server_mcp.py:84`): `name`: string, `transport`: `"http"` | `"stdio"` | `"unknown"`, `url`: string | null, `command`: string | null, `args`: string[], `env`: object (values redacted), `auth`: `"oauth"` | `"header"` | string | null, `enabled`: bool, `tools`: string[] | null (enabled tool names; null = all), `source`: `"config"` | `"plugin"`, `plugin`: string | null. Servers provided by a plugin are read-only (`409` on every write).
+`McpServer` (`_mcp_server_summary`, `web_server_mcp.py:84`): `name`: string, `transport`: `"http"` | `"stdio"` | `"unknown"`, `url`: string | null, `command`: string | null, `args`: string[], `env`: object (values redacted), `auth`: `"oauth"` | `"header"` | string | null, `enabled`: bool, `tools`: object | null (the server's `tools` config: an `include` or `exclude` list of tool names, each an exact name or an `fnmatch` pattern with `*`, `?` or `[`, plus optional capability switches `prompts` and `resources`; null = no filter), `source`: `"config"` | `"plugin"`, `plugin`: string | null. On 0.23.6, servers provided by a plugin are read-only (`409` on every write). On 1.0.0 a plugin's server shows the user's own filter, stored under `plugins.mcp_tools.<name>`, in place of the plugin's (`apply_portable_server_overrides`, `hermes_cli/mcp_config.py`).
 
 ### GET /api/mcp/servers
 - Source: `hermes_cli/web_routers/mcp.py:94` (`list_mcp_servers`)
@@ -1136,6 +1146,7 @@ Source file: `hermes_cli/web_routers/mcp.py`; helpers `hermes_cli/web_server_mcp
 - Request: path `name`, optional query `profile`, optional query `refresh` (boolean, default false on 1.0.0), no required body.
 - Response: `200` with `{"ok": true, "tools": [{"name": string, "description": string, "schema_chars"?: int}], "prompts"?: int, "resources"?: int}` or `{"ok": false, "error": string, "tools": []}`. A missing server returns `404 "Server '<name>' not found"`.
 - Hermes 1.0.0 can return cached tools for a connected server when `refresh` is false and can omit the prompt and resource counts. Talaria sends `refresh=true` to probe the connection and allows 120 s. Live QA confirmed that Hermes 0.23.6 accepts the extra query parameter and probes as usual.
+- The list holds **every** tool the server offers, including the ones its filter keeps from the agent: both the live list (`get_live_mcp_server_tools`) and a cold probe (`_probe_single_server`) read the connection's full `tools/list`; the include/exclude filter applies only when tools are registered for the agent (`_make_tool_filter`, `tools/mcp/handlers.py`, 1.0.0).
 
 ### POST /api/mcp/servers
 - Source: `hermes_cli/web_routers/mcp.py:110` (`add_mcp_server`); body `MCPServerCreate` (`web_models.py:367`); validation `web_server_mcp.py:17`
@@ -1169,6 +1180,15 @@ Source file: `hermes_cli/web_routers/mcp.py`; helpers `hermes_cli/web_server_mcp
 - Auth: dashboard
 - Request: path `name`; query `profile` optional; body `{"enabled": bool, "profile"?: string}`.
 - Response: `200 {"ok": true, "name": string, "enabled": bool}`. `404`, `409` plugin-provided, `400 "Malformed server config"`.
+- Android priority: P2.
+
+### PUT /api/mcp/servers/{name}/tools
+- Source (1.0.0): `hermes_cli/web_routers/mcp.py` (`set_mcp_server_tools`); body `MCPServerToolsUpdate`; saving `hermes_cli/mcp_config.py` (`save_mcp_server_tools_filter`, `normalize_mcp_tools_filter`)
+- Auth: dashboard
+- Request: path `name`; query `profile` optional; body `{"include"?: string[] | null, "exclude"?: string[] | null, "profile"?: string}`.
+- Response: `200 {"ok": true, "name": string, "tools": {"include": [...]} | {"exclude": [...]} | null}`, the filter as stored. The server normalises first: entries are trimmed and de-duplicated, include wins over exclude, an empty `exclude` (or no list at all) removes the filter, an empty `include` lets no tool through. `400` for a list with an empty or non-string entry (checked before anything is read or written); `404 "Server '<name>' not found"`; `403` in a managed install or when the key is administrator-managed. Config servers are written at `mcp_servers.<name>.tools` (other keys of that object, such as `prompts`, are kept); a plugin's server at `plugins.mcp_tools.<name>`.
+- Hermes 0.23.6 has no such route and answers `405`.
+- Talaria asks once per tested server whether the route is there, with `{"include": [""]}`, which 1.0.0 refuses with `400` before it looks at the server or the config. A `405` (or a 404 that is not the route's own) is remembered for the sign-in and the tools are then listed without switches. Each switch saves at once: an `exclude` list, unless the server already has an `include` list, which is then edited instead. A tool decided by a pattern in the list in force cannot be switched by name.
 - Android priority: P2.
 
 ### POST /api/mcp/servers/{name}/auth

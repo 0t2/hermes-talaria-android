@@ -1386,4 +1386,25 @@
     <string name="files_rename_in_place">Hermes がその場で名前を変更します。日時とアクセス権はそのまま残ります。</string>
     <string name="files_carry_about_copy_move">Hermes 自体にはファイルの移動、コピー機能がありません。Talaria はこの端末にファイルを取得し、新しい場所へ送信します。日時とアクセス権は引き継がれません。</string>
     <string name="files_rename_unsupported">ここでは Hermes が名前を変更できません。</string>
+    <string name="files_rename_title">名前を変更</string>
+    <string name="files_move_title">移動</string>
+    <string name="files_copy_title">コピー</string>
+    <string name="caps_server_tools_about">エージェントに使わせないツールをオフにします。切り替えるたびにすぐ保存されます。</string>
+    <string name="caps_server_tools_pattern">ここで切り替えられないツールは、サーバー設定の名前パターンで決まっています。</string>
+    <string name="caps_server_tools_managed">このサーバーのツールは管理者が管理しているため、ここでは変更できません。</string>
+    <string name="bot_config_issues">設定の警告</string>
+    <string name="bot_config_issues_about">Hermes がこのプロファイルの config.yaml でこれらを見つけました。直すまで、該当する設定は無視されることがあります。</string>
+    <string name="bot_config_error">エラー</string>
+    <string name="bot_config_warning">警告</string>
+    <string name="turn_failure_auth">モデルプロバイダが認証情報を拒否しました。「プロバイダ」でそのプロバイダのキーを確認してください。</string>
+    <string name="turn_failure_billing">モデルプロバイダからクレジットが残っていないと報告されました。アカウントのクレジットや請求を確認してください。</string>
+    <string name="turn_failure_endpoint">カスタムのモデルエンドポイントに接続できません。動作しているか確認してください。</string>
+    <string name="turn_failure_streaming">返信の途中でモデルプロバイダとの接続が切れました。もう一度お試しください。</string>
+    <string name="turn_failure_gateway">このターンの実行中に Hermes 自体でエラーが起きました。もう一度お試しください。</string>
+    <string name="turn_failure_disk">Hermes ホストのディスクがいっぱいです。空き容量を作ってから、もう一度お試しください。</string>
+    <string name="turn_failure_provider">モデルプロバイダの API がエラーを返しました。もう一度試すか、別のモデルを選んでください。</string>
+    <string name="turn_failure_context">このモデルにはチャットが長すぎます。圧縮するか、コンテキストの大きいモデルを選んでください。</string>
+    <string name="turn_failure_no_provider">このプロファイルにはモデルプロバイダが設定されていません。「プロバイダ」で追加してください。</string>
+    <string name="turn_failure_rate_limit">モデルプロバイダがリクエストを制限しています。少し待ってから、もう一度お試しください。</string>
+    <string name="turn_failure_rate_limit_until">モデルプロバイダがリクエストを制限しています。%1$s 以降にもう一度お試しください。</string>
 </resources>

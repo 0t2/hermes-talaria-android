@@ -39,6 +39,15 @@ class DashboardApi(private val http: OkHttpClient, private val session: Session)
      */
     val absentRoutes: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /**
+     * The last answer to each request made with [getRevalidating], by route and whole query, with
+     * the `ETag` it came with. Held in memory only, for this sign-in: a new sign-in makes a new
+     * [DashboardApi], and the end of this one empties it.
+     */
+    private val validated = ConcurrentHashMap<String, Validated>()
+
+    private class Validated(val tag: String, val value: Any)
+
     /** For the few routes that answer only when a long job has finished. */
     private val patientHttp by lazy { http.newBuilder().readTimeout(15, TimeUnit.MINUTES).build() }
 
@@ -63,6 +72,37 @@ class DashboardApi(private val http: OkHttpClient, private val session: Session)
      * @throws HermesException
      */
     suspend fun get(route: String, vararg query: Pair<String, String?>): Reply = send("GET", route, query, body = null)
+
+    /**
+     * [get] for a route that tags its answers with an `ETag` and answers `304 Not Modified`, with
+     * no body, when asked with the tag of what it would send. The last answer [read] made of each
+     * request (route and every query value together) is kept with its tag; asking again sends the
+     * tag, and a 304 hands back what [read] made last time without reading anything. An answer
+     * without a tag (a Hermes older than the tags) is read each time, as by [get].
+     *
+     * The app's HTTP client has no cache on purpose; this is the one place answers are reused.
+     *
+     * @param read makes the value of any answer but a 304; it may throw for a status it does not take
+     * @throws HermesException
+     */
+    internal suspend fun <T : Any> getRevalidating(route: String, vararg query: Pair<String, String?>, read: suspend (Reply) -> T): T {
+        val key = route + "?" + query.filter { it.second != null }.joinToString("&") { "${it.first}=${it.second}" }
+        val kept = validated[key]
+        val reply = try {
+            send("GET", route, query, body = null, headers = kept?.let { listOf("If-None-Match" to it.tag) }.orEmpty())
+        } catch (e: HermesException.SessionExpired) {
+            validated.clear()
+            throw e
+        }
+        if (reply.status == 304 && kept != null) {
+            @Suppress("UNCHECKED_CAST")
+            return kept.value as T
+        }
+        val value = read(reply)
+        val tag = reply.headers["ETag"]?.takeIf { it.isNotBlank() }
+        if (reply.status == 200 && tag != null) validated[key] = Validated(tag, value) else validated.remove(key)
+        return value
+    }
 
     /** [get] with a smaller body budget for callers that can fall back when the JSON is too large. */
     internal suspend fun getBounded(route: String, maxBodyBytes: Long, vararg query: Pair<String, String?>): Reply =
@@ -259,6 +299,7 @@ class DashboardApi(private val http: OkHttpClient, private val session: Session)
         maxBodyBytes: Long = 4L * 1024 * 1024,
         patient: Boolean = false,
         environmentOwner: SessionState.SignedIn? = null,
+        headers: List<Pair<String, String>> = emptyList(),
     ): Reply =
         session.authorized { server, token ->
             if (environmentOwner != null &&
@@ -268,6 +309,7 @@ class DashboardApi(private val http: OkHttpClient, private val session: Session)
             val request = Request.Builder()
                 .url(url.build())
                 .header("Authorization", "Bearer $token")
+                .apply { for ((name, value) in headers) header(name, value) }
                 .method(method, body?.toString()?.toRequestBody(JSON))
                 .apply { if (environmentOwner != null) cacheControl(PRIVATE_REQUEST) }
                 .build()
@@ -294,6 +336,18 @@ class DashboardApi(private val http: OkHttpClient, private val session: Session)
 /** [value] percent-encoded for use as one path segment of a route, so an id can never add segments or a query. */
 fun pathSegment(value: String): String =
     HttpUrl.Builder().scheme("http").host("localhost").addPathSegment(value).build().encodedPathSegments.last()
+
+/**
+ * An answer that says the route is not there at all, rather than the route's own refusal: the
+ * server is a Hermes older than the route. Hermes answers an unknown `/api/...` path with 404
+ * `No such API endpoint`; a method its web pages do not take, on a path only they match, with 405;
+ * without those pages, or from a proxy, 404 `Not Found` or a 404 with no JSON. A route's own 404s
+ * name what is missing (`Path not found`, `Server 'x' not found`).
+ */
+fun Reply.isAbsentRoute(): Boolean {
+    val detail = detail()
+    return status == 405 || (status == 404 && (detail == null || detail == "Not Found" || detail.startsWith("No such API endpoint")))
+}
 
 /** The error for a reply the caller did not expect. */
 fun Reply.failure(): HermesException {

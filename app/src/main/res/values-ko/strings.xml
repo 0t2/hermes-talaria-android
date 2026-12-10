@@ -1386,4 +1386,25 @@
     <string name="files_rename_in_place">Hermes가 그 자리에서 이름을 변경합니다. 날짜와 권한은 유지됩니다.</string>
     <string name="files_carry_about_copy_move">Hermes는 파일의 이동 또는 복사를 직접 수행할 수 없습니다. Talaria가 파일을 이 휴대전화로 가져온 후 새 위치로 보냅니다. 파일 날짜와 권한은 유지되지 않습니다.</string>
     <string name="files_rename_unsupported">여기서는 Hermes가 이름을 변경할 수 없습니다.</string>
+    <string name="files_rename_title">이름 변경</string>
+    <string name="files_move_title">이동</string>
+    <string name="files_copy_title">복사</string>
+    <string name="caps_server_tools_about">에이전트가 쓰지 않을 도구를 끄세요. 바꿀 때마다 바로 저장됩니다.</string>
+    <string name="caps_server_tools_pattern">여기서 켜고 끌 수 없는 도구는 서버 설정의 이름 패턴으로 정해집니다.</string>
+    <string name="caps_server_tools_managed">이 서버의 도구는 관리자가 관리하므로 여기서 바꿀 수 없습니다.</string>
+    <string name="bot_config_issues">설정 경고</string>
+    <string name="bot_config_issues_about">Hermes가 이 프로필의 config.yaml에서 이 문제를 찾았습니다. 고치기 전까지 해당 설정은 무시될 수 있습니다.</string>
+    <string name="bot_config_error">오류</string>
+    <string name="bot_config_warning">경고</string>
+    <string name="turn_failure_auth">모델 제공업체가 자격 증명을 거부했습니다. 제공업체에서 해당 제공업체의 키를 확인하세요.</string>
+    <string name="turn_failure_billing">모델 제공업체가 남은 크레딧이 없다고 알려 왔습니다. 계정의 크레딧이나 결제를 확인하세요.</string>
+    <string name="turn_failure_endpoint">사용자 지정 모델 엔드포인트에 연결할 수 없습니다. 실행 중인지 확인하세요.</string>
+    <string name="turn_failure_streaming">답장 도중 모델 제공업체와의 연결이 끊겼습니다. 다시 시도하세요.</string>
+    <string name="turn_failure_gateway">이번 차례를 실행하는 중 Hermes 자체에 오류가 났습니다. 다시 시도하세요.</string>
+    <string name="turn_failure_disk">Hermes 호스트의 디스크가 가득 찼습니다. 공간을 확보한 뒤 다시 시도하세요.</string>
+    <string name="turn_failure_provider">모델 제공업체의 API가 오류를 반환했습니다. 다시 시도하거나 다른 모델을 고르세요.</string>
+    <string name="turn_failure_context">이 모델에는 채팅이 너무 깁니다. 압축하거나 컨텍스트가 더 큰 모델을 고르세요.</string>
+    <string name="turn_failure_no_provider">이 프로필에는 모델 제공업체가 설정되어 있지 않습니다. 제공업체에서 추가하세요.</string>
+    <string name="turn_failure_rate_limit">모델 제공업체가 요청을 제한하고 있습니다. 잠시 후 다시 시도하세요.</string>
+    <string name="turn_failure_rate_limit_until">모델 제공업체가 요청을 제한하고 있습니다. %1$s 이후에 다시 시도하세요.</string>
 </resources>

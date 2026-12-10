@@ -9,6 +9,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -47,6 +48,48 @@ class ChatApiTest {
             ),
             url.queryParameterNames.associateWith { url.queryParameter(it) },
         )
+    }
+
+    @Test
+    fun anUnchangedChatListIsAnsweredWithA304AndThePageReadBeforeIsUsed() = runBlocking {
+        val tag = "\"abc123\""
+        var body = """{"sessions":[{"id":"a","source":"tui","title":"First","started_at":1.0}],"total":1,"storage":{}}"""
+        dashboard.routes["/api/sessions"] = { asked ->
+            if (asked.headers["If-None-Match"] == tag) {
+                mockwebserver3.MockResponse.Builder().code(304).addHeader("ETag", tag).build()
+            } else {
+                mockwebserver3.MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").addHeader("ETag", tag).body(body).build()
+            }
+        }
+        val first = chats.sessions(offset = 0)
+        val second = chats.sessions(offset = 0)
+
+        assertSame("a 304 hands back the page decoded before", first, second)
+        assertEquals(listOf(null, tag), dashboard.seen.map { it.headers["If-None-Match"] })
+
+        // Another query is another page, with no tag of its own yet.
+        chats.sessions(offset = 100)
+        assertNull(dashboard.seen.last().headers["If-None-Match"])
+
+        // A changed list comes with a new tag, and replaces the page kept.
+        body = """{"sessions":[{"id":"b","source":"tui","title":"Second","started_at":2.0}],"total":1,"storage":{}}"""
+        dashboard.routes["/api/sessions"] = { asked ->
+            assertEquals(tag, asked.headers["If-None-Match"])
+            mockwebserver3.MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").addHeader("ETag", "\"def456\"").body(body).build()
+        }
+        assertEquals("b", chats.sessions(offset = 0).sessions.single().id)
+    }
+
+    @Test
+    fun aChatListWithoutATagIsReadEachTimeAndSendsNoValidator() = runBlocking {
+        // Hermes 0.23.6 tags nothing.
+        dashboard.api["/api/sessions"] = { FakeDashboard.json(200, """{"sessions":[{"id":"a","source":"tui","started_at":1.0}],"total":1}""") }
+        val first = chats.sessions(offset = 0)
+        val second = chats.sessions(offset = 0)
+
+        assertEquals(first.sessions, second.sessions)
+        assertTrue(first !== second)
+        assertTrue(dashboard.seen.all { it.headers["If-None-Match"] == null })
     }
 
     @Test fun latestListPreviewReadsOnlyAScopedTailAndSkipsToolOutput() = runBlocking {

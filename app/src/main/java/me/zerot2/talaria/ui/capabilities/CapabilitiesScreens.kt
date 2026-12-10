@@ -74,6 +74,32 @@ import me.zerot2.talaria.ui.components.BackBar
 import me.zerot2.talaria.ui.components.LoadingList
 import me.zerot2.talaria.ui.transcript.MessageMarkdown
 
+/**
+ * A switch for each tool a test listed: on for the tools the agent gets. Each change is saved at
+ * once as the server's tool filter. A tool that a name pattern in the filter decides cannot be
+ * switched alone, and says so.
+ */
+@Composable
+private fun McpToolSwitches(viewModel: CapabilitiesViewModel, server: McpServer, tools: List<me.zerot2.talaria.capabilities.McpTool>) {
+    val filter = server.toolFilter ?: me.zerot2.talaria.capabilities.McpToolFilter()
+    Text(stringResource(R.string.caps_server_tools_about), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column {
+        for (tool in tools.distinctBy { it.name }) {
+            val switchable = filter.switchable(tool.name)
+            SwitchRow(
+                title = tool.name,
+                about = tool.description.orEmpty(),
+                checked = filter.allows(tool.name),
+                onSwitch = if (switchable && !viewModel.toolSaving) { on -> viewModel.setTool(server, tool.name, on) } else null,
+            )
+        }
+    }
+    if (tools.any { !filter.switchable(it.name) }) {
+        Text(stringResource(R.string.caps_server_tools_pattern), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    viewModel.toolError?.let { Text(errorText(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+}
+
 /** A row with a name, a line about it, and a switch. A tap on the row is [onClick]; the switch is its own. */
 @Composable
 private fun SwitchRow(title: String, about: String, checked: Boolean, onSwitch: ((Boolean) -> Unit)?, onClick: (() -> Unit)? = null, overline: String? = null) {
@@ -283,7 +309,11 @@ fun CapabilitiesScreen(viewModel: CapabilitiesViewModel, onHub: () -> Unit, onBa
                         }
                         result.ok -> {
                             Text(pluralStringResource(R.plurals.caps_server_works, result.tools.size, result.tools.size), color = MaterialTheme.colorScheme.primary)
-                            for (tool in result.tools) Text("• " + tool.name, style = MaterialTheme.typography.bodySmall)
+                            if (viewModel.toolSwitches == row.name) {
+                                McpToolSwitches(viewModel, row, result.tools)
+                            } else {
+                                for (tool in result.tools) Text("• " + tool.name, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                         else -> Text(stringResource(R.string.caps_server_failed, result.error.orEmpty()), color = MaterialTheme.colorScheme.error)
                     }

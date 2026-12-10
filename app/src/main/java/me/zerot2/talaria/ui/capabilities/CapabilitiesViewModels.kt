@@ -22,6 +22,8 @@ import me.zerot2.talaria.capabilities.McpCatalogEntry
 import me.zerot2.talaria.capabilities.McpFlow
 import me.zerot2.talaria.capabilities.McpServer
 import me.zerot2.talaria.capabilities.McpTest
+import me.zerot2.talaria.capabilities.McpToolFilter
+import me.zerot2.talaria.capabilities.McpToolsManaged
 import me.zerot2.talaria.capabilities.Plugin
 import me.zerot2.talaria.capabilities.SecretRefused
 import me.zerot2.talaria.capabilities.Skill
@@ -100,6 +102,18 @@ class CapabilitiesViewModel(
 
     /** The server being tried, and what the try showed once it is over. */
     var test by mutableStateOf<Pair<String, McpTest?>?>(null)
+        private set
+
+    /** The tried server whose tools can be switched one by one: a Hermes that can save a server's tool filter (1.0.0). */
+    var toolSwitches by mutableStateOf<String?>(null)
+        private set
+
+    /** A tool's switch is being saved. */
+    var toolSaving by mutableStateOf(false)
+        private set
+
+    /** Saving a tool's switch failed; shown under the tools. */
+    var toolError by mutableStateOf<Throwable?>(null)
         private set
     var catalog by mutableStateOf<List<McpCatalogEntry>?>(null)
         private set
@@ -223,21 +237,56 @@ class CapabilitiesViewModel(
         reading = null
     }
 
-    /** Connects to the server for real, which is the only way to see whether it works. */
+    /**
+     * Connects to the server for real, which is the only way to see whether it works. The list
+     * it shows has every tool the server offers, the ones its filter keeps from the agent too.
+     */
     fun test(server: McpServer) {
         test = server.name to null
+        toolError = null
         viewModelScope.launch {
             val result = try {
                 api.testMcpServer(server.name)
             } catch (e: HermesException) {
                 McpTest(ok = false, error = e.message)
             }
-            if (test?.first == server.name) test = server.name to result
+            // Switches only where the server can save them; an older Hermes shows the list alone.
+            val switches = result.ok && result.tools.isNotEmpty() && try {
+                api.mcpToolsOffered(server.name)
+            } catch (_: HermesException) {
+                false
+            }
+            if (test?.first == server.name) {
+                toolSwitches = server.name.takeIf { switches }
+                test = server.name to result
+            }
         }
     }
 
     fun closeTest() {
         test = null
+        toolSwitches = null
+        toolError = null
+    }
+
+    /** Lets the agent use [tool] of [server], or not, and reads the servers again to show what was saved. */
+    fun setTool(server: McpServer, tool: String, on: Boolean) {
+        if (toolSaving || toolSwitches != server.name) return
+        val current = servers.firstOrNull { it.name == server.name }?.toolFilter ?: McpToolFilter()
+        toolSaving = true
+        toolError = null
+        viewModelScope.launch {
+            try {
+                api.setMcpTools(server.name, current.with(tool, on))
+                servers = api.mcpServers()
+            } catch (e: HermesException) {
+                toolError = e
+            } catch (e: McpToolsManaged) {
+                toolError = e
+            } finally {
+                toolSaving = false
+            }
+        }
     }
 
     /** Adds a server by address, or one the host starts with a command. A token is sent once and not kept here. */

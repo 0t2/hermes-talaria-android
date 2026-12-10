@@ -184,6 +184,8 @@ data class NoticeItem(
     val details: EventDetails? = null,
     /** When it was stored, in Unix seconds; 0 when not known. Kept for a scheduled report, which reads as a message. */
     val time: Double = 0.0,
+    /** For a failed turn (`turn_failure`): why, as the server classified it, to say what to do in the app's words. */
+    val failure: TurnFailure? = null,
 ) : TranscriptItem
 
 private val NOTICE_KINDS = setOf(

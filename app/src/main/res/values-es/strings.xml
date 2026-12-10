@@ -1416,4 +1416,25 @@
     <string name="files_rename_in_place">Hermes le cambia el nombre en su sitio. Se conservan la fecha y los permisos.</string>
     <string name="files_carry_about_copy_move">Hermes no puede mover ni copiar archivos por sí mismo. Talaria descarga el archivo al teléfono y lo envía al nuevo destino. No se conservan la fecha ni los permisos.</string>
     <string name="files_rename_unsupported">Hermes no puede cambiar el nombre de esto aquí.</string>
+    <string name="files_rename_title">Cambiar nombre</string>
+    <string name="files_move_title">Mover</string>
+    <string name="files_copy_title">Copiar</string>
+    <string name="caps_server_tools_about">Desactiva las herramientas que el agente no debe usar. Cada cambio se guarda al instante.</string>
+    <string name="caps_server_tools_pattern">Un patrón de nombres en los ajustes del servidor decide las herramientas que no se pueden cambiar aquí.</string>
+    <string name="caps_server_tools_managed">El administrador gestiona las herramientas de este servidor, así que no se pueden cambiar aquí.</string>
+    <string name="bot_config_issues">Avisos de configuración</string>
+    <string name="bot_config_issues_about">Hermes encontró esto en el config.yaml del perfil. Hasta que se corrija, puede ignorar los ajustes afectados.</string>
+    <string name="bot_config_error">Error</string>
+    <string name="bot_config_warning">Aviso</string>
+    <string name="turn_failure_auth">El proveedor del modelo rechazó las credenciales. Revisa la clave del proveedor en Proveedores.</string>
+    <string name="turn_failure_billing">El proveedor del modelo indica que no queda crédito. Revisa el crédito o la facturación de la cuenta.</string>
+    <string name="turn_failure_endpoint">No se puede contactar con el endpoint de modelo personalizado. Comprueba que esté en marcha.</string>
+    <string name="turn_failure_streaming">La conexión con el proveedor del modelo se cortó a mitad de la respuesta. Inténtalo de nuevo.</string>
+    <string name="turn_failure_gateway">El propio Hermes falló al ejecutar este turno. Inténtalo de nuevo.</string>
+    <string name="turn_failure_disk">El disco del host de Hermes está lleno. Libera espacio y vuelve a intentarlo.</string>
+    <string name="turn_failure_provider">La API del proveedor del modelo devolvió un error. Inténtalo de nuevo o elige otro modelo.</string>
+    <string name="turn_failure_context">El chat es demasiado largo para este modelo. Comprímelo o elige un modelo con más contexto.</string>
+    <string name="turn_failure_no_provider">Este perfil no tiene ningún proveedor de modelos configurado. Añade uno en Proveedores.</string>
+    <string name="turn_failure_rate_limit">El proveedor del modelo está limitando las solicitudes. Espera un momento y vuelve a intentarlo.</string>
+    <string name="turn_failure_rate_limit_until">El proveedor del modelo está limitando las solicitudes. Vuelve a intentarlo después de %1$s.</string>
 </resources>

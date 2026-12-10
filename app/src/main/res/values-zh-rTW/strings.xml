@@ -1408,4 +1408,25 @@
     <string name="files_rename_in_place">Hermes 會直接在原處重新命名，日期與權限都會保留。</string>
     <string name="files_carry_about_copy_move">Hermes 本身無法移動或複製檔案。Talaria 會先把檔案抓到這支手機，再傳到新的位置。檔案的日期與權限不會保留。</string>
     <string name="files_rename_unsupported">Hermes 無法在這裡重新命名。</string>
+    <string name="files_rename_title">重新命名</string>
+    <string name="files_move_title">移動</string>
+    <string name="files_copy_title">複製</string>
+    <string name="caps_server_tools_about">關掉不想讓 agent 使用的工具。每次切換都會立即儲存。</string>
+    <string name="caps_server_tools_pattern">無法在這裡切換的工具，是由伺服器設定中的名稱樣式決定的。</string>
+    <string name="caps_server_tools_managed">這台伺服器的工具由管理員管理，無法在這裡變更。</string>
+    <string name="bot_config_issues">設定警告</string>
+    <string name="bot_config_issues_about">Hermes 在這個設定檔的 config.yaml 中發現這些問題。修正之前，相關的設定可能會被忽略。</string>
+    <string name="bot_config_error">錯誤</string>
+    <string name="bot_config_warning">警告</string>
+    <string name="turn_failure_auth">模型供應商拒絕了憑證。請到「模型供應商」檢查該供應商的金鑰。</string>
+    <string name="turn_failure_billing">模型供應商回報額度已用完。請檢查帳號的額度或帳單。</string>
+    <string name="turn_failure_endpoint">連不上自訂的模型端點。請確認它正在執行。</string>
+    <string name="turn_failure_streaming">與模型供應商的連線在回覆途中中斷了。請再試一次。</string>
+    <string name="turn_failure_gateway">Hermes 本身在執行這一輪時出錯了。請再試一次。</string>
+    <string name="turn_failure_disk">Hermes 主機的磁碟已滿。請騰出空間後再試一次。</string>
+    <string name="turn_failure_provider">模型供應商的 API 回傳了錯誤。請再試一次，或改選其他模型。</string>
+    <string name="turn_failure_context">這段對話對這個模型來說太長了。請壓縮對話，或改選上下文更大的模型。</string>
+    <string name="turn_failure_no_provider">這個設定檔還沒有設定模型供應商。請到「模型供應商」新增。</string>
+    <string name="turn_failure_rate_limit">模型供應商正在限制請求。請稍候再試。</string>
+    <string name="turn_failure_rate_limit_until">模型供應商正在限制請求。請在 %1$s 之後再試。</string>
 </resources>
