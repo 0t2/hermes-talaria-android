@@ -1,8 +1,11 @@
 package me.zerot2.talaria.groups
 
 import kotlinx.serialization.json.JsonObject
+import me.zerot2.talaria.R
+import me.zerot2.talaria.bots.Bot
 import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.net.HermesJson
+import me.zerot2.talaria.ui.membersRefusal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -58,7 +61,13 @@ class GroupsTest {
                         {"kind":"retry","member_id":"alice,zed","task_id":"prepare:r1"}]}}""",
             ),
         )!!
-        assertEquals(Room("r1", "Trip", listOf(Member("alice", "alice", "alice", "Alice"), Member("p1", "zed", "zed", peer = true)), 3, 12, 100.0, 200.0, null), read.room)
+        val members = listOf(
+            Member("alice", "alice", "alice", "Alice", target = json("""{"kind":"local","profile":"alice"}""")),
+            Member("p1", "zed", "zed", peer = true, target = json("""{"kind":"peer","peer_id":"x"}""")),
+        )
+        assertEquals(Room("r1", "Trip", members, 3, 12, 100.0, 200.0, null), read.room)
+        assertEquals("a room read without a revision is at its first", 0L, read.room.revision)
+        assertEquals(7L, parseRoom(json("""{"room_id":"r1","name":"Trip","revision":7}"""))!!.revision)
         assertNull("a live room has no such field at all", read.room.disbandedAt)
         assertEquals(RoomContext("Plan it", "", "lead", "alice"), read.context)
         val driver = read.driver!!
@@ -208,5 +217,84 @@ class GroupsTest {
         assertEquals("continued already", listOf(""), limits(stopped + logRow(5, "room.continued", gateway, "{}")))
         assertEquals("a member answering does not close it", listOf("d1"), limits(stopped + logRow(5, "message.member", member, """{"text":"late","thread_id":"T","member_id":"alice"}""")))
         assertEquals("a new message from the user starts another discussion", listOf(""), limits(stopped + logRow(5, "message.user", user, """{"text":"new topic","thread_id":"U"}""")))
+    }
+
+    @Test
+    fun aChangeOfMembersSaysWhoJoinedAndWhoLeftAndWhoLeftIsStillNamed() {
+        val room = Room("r1", "Trip", listOf(Member("alice", "alice", "alice"), Member("carol", "carol", "carol")))
+        val system = """{"kind":"system","id":"room-control"}"""
+        val events = listOf(
+            logRow(1, "message.member", """{"kind":"member","id":"bob"}""", """{"text":"I was here","thread_id":"T","member_id":"bob"}"""),
+            logRow(2, "room.members_changed", system, """{"previous_members":[
+                {"member_id":"alice","profile":"alice","handle":"alice","target":{"kind":"local","profile":"alice"}},
+                {"member_id":"bob","profile":"bob","handle":"bob","display_name":"Bobby","target":{"kind":"local","profile":"bob"}}],
+              "members":[
+                {"member_id":"alice","profile":"alice","handle":"alice","target":{"kind":"local","profile":"alice"}},
+                {"member_id":"carol","profile":"carol","handle":"carol","target":{"kind":"local","profile":"carol"}}],
+              "expected_revision":4}"""),
+            logRow(3, "room.members_changed", system, """{"previous_members":[{"member_id":"alice","profile":"alice","handle":"alice"}],"members":[]}"""),
+            logRow(4, "room.members_changed", system, "{}"),
+            logRow(5, "room.something_new", system, """{"members":"not a list"}"""),
+        )
+        val items = buildRoomItems(room, events, botTitles = mapOf("carol" to "Carol"))
+        assertEquals(listOf("e1", "e2", "e3", "e4"), items.map { it.key })
+        assertEquals("a member who left is named as the room named it", "Bobby", (items[0] as RoomMessage).author)
+        assertEquals("bob", (items[0] as RoomMessage).profile)
+        assertEquals(RoomNotice("e2", RoomNotice.Kind.MembersChanged, "Carol", "", "", left = "Bobby"), items[1])
+        assertEquals(RoomNotice("e3", RoomNotice.Kind.MembersChanged, "", "", "", left = "alice"), items[2])
+        assertEquals("without the rosters it is still a line, never raw JSON", RoomNotice("e4", RoomNotice.Kind.MembersChanged, "", "", ""), items[3])
+    }
+
+    @Test
+    fun aRosterEditKeepsSeatsAsTheServerHoldsThemAndSeatsNewBotsAsDesktopDoes() {
+        val peerTarget = json("""{"kind":"peer","peer_id":"p","installation_id":"i","profile":"zed","capability_digest":"${"a".repeat(64)}"}""")
+        assertEquals(
+            json("""{"member_id":"far","profile":"zed","handle":"zed","display_name":"Zed","target":$peerTarget}"""),
+            keptSeat(Member("far", "zed", "zed", "Zed", peer = true, target = peerTarget)),
+        )
+        assertEquals("a seat stored without a target is sent back without one", json("""{"member_id":"a","profile":"a","handle":"A"}"""), keptSeat(Member("a", "a", "A")))
+        assertEquals(
+            json("""{"member_id":"carol","profile":"carol","handle":"carol","display_name":"Carol","target":{"kind":"local","profile":"carol"}}"""),
+            newSeat(Bot("carol", "Carol")),
+        )
+        assertEquals(json("""{"member_id":"dan","profile":"dan","handle":"dan","target":{"kind":"local","profile":"dan"}}"""), newSeat(Bot("dan", "dan")))
+
+        // A bot that comes back gets its old seat's id and handle, which the server insists on.
+        val left = parseEvent(json("""{"seq":9,"event_id":"m","kind":"room.members_changed","actor":{"kind":"system","id":"room-control"},
+            "payload":{"previous_members":[{"member_id":"dana-1","profile":"dana","handle":"Dana","target":{"kind":"local","profile":"dana"}},
+                                           {"member_id":"far","profile":"zed","handle":"zed","target":$peerTarget}],"members":[]}}"""))!!
+        val former = formerSeats(listOf(left))
+        assertEquals(setOf("dana"), former.keys)
+        assertEquals(
+            json("""{"member_id":"dana-1","profile":"dana","handle":"Dana","display_name":"Dana Bot","target":{"kind":"local","profile":"dana"}}"""),
+            newSeat(Bot("dana", "Dana Bot"), former["dana"]),
+        )
+
+        // Names the room cannot tell apart are not offered.
+        val kept = listOf(Member("Alice", "Alice", "Alice"))
+        assertEquals(SeatProblem.SameName, joinProblem(Bot("alice", "alice"), kept, emptyList()))
+        assertEquals(SeatProblem.ReservedName, joinProblem(Bot("everyone", "Everyone"), kept, emptyList()))
+        assertNull(joinProblem(Bot("bob", "Bob"), kept, listOf(Bot("carol", "Carol"))))
+    }
+
+    @Test
+    fun aRefusedRosterEditIsSaidInWords() {
+        fun words(reason: String, message: String, field: String = ""): Int? {
+            val about = if (field.isEmpty()) "" else ""","field":"$field","detail":"member 2 profile 'x': not seatable""""
+            return membersRefusal(refusal(4001, message, """{"reason":"$reason"$about}"""))
+        }
+        // On the server the message is the rule's own sentence; the reason is the same for cases that differ.
+        assertEquals(R.string.group_error_members_busy, words("room_membership_busy", "Finish the current Group Chat work before editing members."))
+        assertEquals(R.string.group_error_members_changed, words("room_membership_conflict", "This Group Chat changed. Reopen Manage members and try again."))
+        assertEquals(R.string.group_error_members_lead, words("room_membership_lead", "Change the room's lead before removing it."))
+        assertEquals(R.string.group_error_members_peer_remove, words("room_membership_peer", "A Bot from another gateway cannot be removed from this room yet."))
+        assertEquals(R.string.group_error_members_peer_add, words("room_membership_peer", "Adding a Bot from another gateway is only available when creating a room."))
+        assertEquals(R.string.group_error_members_former, words("room_membership_identity", "A former member's handle cannot be reused for a different Bot."))
+        assertEquals(R.string.group_error_members_former, words("room_membership_identity", "A former member's identity cannot be reused for a different Bot."))
+        assertEquals(R.string.group_error_members_kept, words("room_membership_identity", "Existing member identities must be kept unchanged."))
+        assertEquals(R.string.group_error_members_invalid, words("invalid_params", "invalid_params", field = "members"))
+        assertEquals("member 2 profile 'x': not seatable", refusal(4001, "invalid_params", """{"reason":"invalid_params","field":"members","detail":"member 2 profile 'x': not seatable"}""").detail)
+        assertNull("other refusals keep their own sentences", words("invalid_params", "invalid_params"))
+        assertNull(words("authority_conflict", "This Group Chat is managed by another gateway."))
     }
 }

@@ -2,6 +2,7 @@ package me.zerot2.talaria.ui
 
 import me.zerot2.talaria.ops.CopyNotVerified
 import me.zerot2.talaria.ops.TooLargeToCarry
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import me.zerot2.talaria.R
@@ -80,6 +81,11 @@ fun errorText(error: Throwable): String = when (error) {
 @Composable
 private fun groupRefusalText(refusal: GroupRefusal): String = when {
     refusal.unknownMethod -> stringResource(R.string.group_error_too_old)
+    membersRefusal(refusal) != null -> {
+        val words = stringResource(membersRefusal(refusal)!!)
+        // A bot the server will not seat is named in its own words.
+        if (refusal.reason == "invalid_params") listOf(words, refusal.detail).filter { it.isNotBlank() }.joinToString(" ") else words
+    }
     refusal.reason == "invalid_params" -> listOf(stringResource(R.string.group_error_invalid), refusal.detail).filter { it.isNotBlank() }.joinToString(" ")
     refusal.gone && refusal.reason == "room_history_expired" -> stringResource(R.string.group_error_expired)
     refusal.gone -> stringResource(R.string.group_error_gone)
@@ -98,4 +104,20 @@ private fun groupRefusalText(refusal: GroupRefusal): String = when {
     refusal.code == 5124 -> stringResource(R.string.group_error_no_answer)
     refusal.reason.isNotEmpty() -> stringResource(R.string.group_error_other, refusal.reason)
     else -> stringResource(R.string.error_gateway, refusal.text.ifEmpty { refusal.code.toString() })
+}
+
+/**
+ * The sentence for a refused change of a room's members (`groups.members.update`, and the bots
+ * of `groups.create`), or null when [refusal] is about something else. Where two cases share a
+ * reason, the server's own words tell them apart.
+ */
+@StringRes
+internal fun membersRefusal(refusal: GroupRefusal): Int? = when (refusal.reason) {
+    "room_membership_busy" -> R.string.group_error_members_busy
+    "room_membership_conflict" -> R.string.group_error_members_changed
+    "room_membership_lead" -> R.string.group_error_members_lead
+    "room_membership_peer" -> if ("removed" in refusal.text) R.string.group_error_members_peer_remove else R.string.group_error_members_peer_add
+    "room_membership_identity" -> if ("former member" in refusal.text) R.string.group_error_members_former else R.string.group_error_members_kept
+    "invalid_params" -> R.string.group_error_members_invalid.takeIf { refusal.field == "members" }
+    else -> null
 }

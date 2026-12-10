@@ -1386,4 +1386,22 @@
         <item quantity="one">%1$d Benachrichtigung</item>
         <item quantity="other">%1$d Benachrichtigungen</item>
     </plurals>
+    <string name="group_members">Mitglieder</string>
+    <string name="group_members_add">Bots hinzufügen</string>
+    <string name="group_member_peer_stays">\@%1$s, auf einem anderen Hermes. Kann hier nicht entfernt werden.</string>
+    <string name="group_member_lead_stays">Antwortet zuerst. Wählen Sie unter „Zweck und Antwortende“ jemand anderen, um ihn zu entfernen.</string>
+    <string name="group_notice_joined">%1$s ist beigetreten</string>
+    <string name="group_notice_left">%1$s hat den Chat verlassen</string>
+    <string name="group_notice_joined_left">%1$s ist beigetreten, %2$s hat den Chat verlassen</string>
+    <string name="group_error_members_busy">Schließen Sie die laufende Arbeit im Gruppenchat ab, bevor Sie Mitglieder bearbeiten.</string>
+    <string name="group_error_members_changed">Der Gruppenchat wurde während der Bearbeitung geändert und neu geladen. Prüfen Sie die Mitglieder und versuchen Sie es erneut.</string>
+    <string name="group_error_members_lead">Dieses Mitglied antwortet in diesem Gruppenchat zuerst. Wählen Sie unter „Zweck und Antwortende“ jemand anderen, bevor Sie es entfernen.</string>
+    <string name="group_error_members_peer_remove">Ein Bot von einem anderen Hermes kann nicht aus diesem Gruppenchat entfernt werden.</string>
+    <string name="group_error_members_peer_add">Ein Bot von einem anderen Hermes kann nur beim Erstellen eines Gruppenchats hinzugefügt werden.</string>
+    <string name="group_error_members_former">Ein früheres Mitglied dieses Gruppenchats hatte diesen Namen, daher kann ihn kein anderer Bot übernehmen.</string>
+    <string name="group_error_members_kept">Verbleibende Mitglieder können nicht geändert werden. Öffnen Sie „Mitglieder“ erneut und versuchen Sie es noch einmal.</string>
+    <string name="group_error_members_invalid">Hermes kann einen dieser Bots nicht aufnehmen.</string>
+    <string name="files_rename_in_place">Hermes benennt den Eintrag direkt um. Datum und Berechtigungen bleiben erhalten.</string>
+    <string name="files_carry_about_copy_move">Hermes kann Dateien nicht selbst verschieben oder kopieren. Talaria lädt die Datei auf dieses Smartphone und von dort zum Ziel. Datum und Berechtigungen werden nicht übernommen.</string>
+    <string name="files_rename_unsupported">Hermes kann dies hier nicht umbenennen.</string>
 </resources>

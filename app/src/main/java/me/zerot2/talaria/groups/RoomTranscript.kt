@@ -44,6 +44,8 @@ data class RoomNotice(
      * rounds, or empty once it was continued or another has started.
      */
     val discussion: String = "",
+    /** For [Kind.MembersChanged]: who left, as names, while [who] says who joined. */
+    val left: String = "",
 ) : RoomItem {
     enum class Kind {
         Created, Disbanded, TurnFailed, TurnStopped, TurnWaiting, MemberUnavailable, LimitReached,
@@ -70,7 +72,13 @@ private fun String.oneLine(max: Int): String = replace(Regex("\\s+"), " ").trim(
  * @param botTitles the names of this Hermes's bots by profile
  */
 fun buildRoomItems(room: Room?, events: List<RoomEvent>, botTitles: Map<String, String> = emptyMap()): List<RoomItem> {
-    val members = room?.members.orEmpty().associateBy { it.id }
+    // Members who left are still named as they were: their seats are kept in the events that changed the roster.
+    val seats = events.asSequence()
+        .filter { it.kind == "room.members_changed" }
+        .flatMap { it.payload.list("previous_members") + it.payload.list("members") }
+        .mapNotNull(::parseMember)
+        .associateBy { it.id }
+    val members = seats + room?.members.orEmpty().associateBy { it.id }
     fun name(memberId: String, fallback: String = ""): String =
         (members[memberId]?.let { memberName(it, botTitles) } ?: fallback.ifBlank { memberId }).oneLine(MAX_NAME)
 
@@ -161,7 +169,14 @@ fun buildRoomItems(room: Room?, events: List<RoomEvent>, botTitles: Map<String, 
             "room.stop_requested" -> notice(RoomNotice.Kind.StopRequested)
             "room.created" -> notice(RoomNotice.Kind.Created)
             "room.renamed" -> notice(RoomNotice.Kind.Renamed)
-            "room.members_changed" -> notice(RoomNotice.Kind.MembersChanged)
+            "room.members_changed" -> {
+                val before = payload.list("previous_members").mapNotNull(::parseMember)
+                val after = payload.list("members").mapNotNull(::parseMember)
+                val joined = after.filter { seat -> before.none { it.id == seat.id } }
+                val left = before.filter { seat -> after.none { it.id == seat.id } }
+                fun names(seats: List<Member>) = seats.joinToString(", ") { memberName(it, botTitles).oneLine(MAX_NAME) }
+                items += RoomNotice(key, RoomNotice.Kind.MembersChanged, who = names(joined), reason = "", detail = "", left = names(left))
+            }
             "room.disbanded" -> notice(RoomNotice.Kind.Disbanded)
             "authority.lost" -> notice(RoomNotice.Kind.AuthorityLost)
             // turn.started, turn.settled, turn.reassigned, room.assignment, room.context_set,

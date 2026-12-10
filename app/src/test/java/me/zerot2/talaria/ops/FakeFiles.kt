@@ -29,7 +29,20 @@ class FakeFiles(dashboard: FakeDashboard, private val root: String = "/data") {
     /** Range headers of the downloads asked for. */
     val ranges = CopyOnWriteArrayList<String?>()
 
+    /** The server has its own rename, as Hermes 1.0.0 does; without it a POST there is answered as by 0.23.6, with 405. */
+    var renameRoute = false
+
+    /** What `/api/status` says of renaming in place (`fs_rename`); null leaves it out, as Hermes 0.23.6 does. */
+    var announcesRename: Boolean? = null
+
+    /** The code of a 501 the rename route answers with, as for a profile that works in a container. */
+    var renameRefusal: String? = null
+
     init {
+        dashboard.routes["/api/status"] = {
+            json(200, """{"version":"1.0.0"${announcesRename?.let { ""","fs_rename":$it""" }.orEmpty()}}""")
+        }
+        dashboard.routes["/api/fs/rename"] = { asked -> rename(asked) }
         dashboard.routes["/api/fs/default-cwd"] = { json(200, """{"cwd":"$root","branch":""}""") }
         dashboard.routes["/api/tools/terminal/backends"] = { json(200, """{"active":"$backend","backends":[]}""") }
         dashboard.routes["/api/fs/list"] = { asked ->
@@ -135,6 +148,39 @@ class FakeFiles(dashboard: FakeDashboard, private val root: String = "/data") {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /** Renames in place the way `hermes_cli/web_fs_rename.py` does: never over a name that is taken; a link itself, not its target. */
+    private fun rename(asked: FakeDashboard.Asked): MockResponse {
+        if (!renameRoute || asked.method != "POST") {
+            log += "${asked.method} rename (no route)"
+            return json(405, """{"detail":"Method Not Allowed"}""")
+        }
+        val body = Json.decodeFromString<JsonObject>(asked.body.utf8())
+        val path = (body["path"] as JsonPrimitive).content
+        val name = (body["name"] as JsonPrimitive).content.trim()
+        log += "POST rename $path -> $name profile=${asked.url.queryParameter("profile")}"
+        renameRefusal?.let { return json(501, """{"code":"$it","detail":"Filesystem rename is not supported"}""") }
+        if (name.isEmpty() || name == "." || name == ".." || '/' in name) return json(400, """{"detail":"Invalid name"}""")
+        val target = path.substringBeforeLast('/') + "/" + name
+        fun exists(p: String) = p in files || p in folders || p in links
+        return when {
+            !exists(path) -> json(404, """{"detail":"Path not found"}""")
+            target == path -> json(200, """{"ok":true,"path":"$path"}""")
+            exists(target) -> json(409, """{"detail":"Path already exists"}""")
+            else -> {
+                links.remove(path)?.let { links[target] = it }
+                files.remove(path)?.let { files[target] = it }
+                if (path in folders) {
+                    for (folder in folders.filter { it == path || it.startsWith("$path/") }) {
+                        folders.remove(folder)
+                        folders += target + folder.removePrefix(path)
+                    }
+                    for (file in files.keys.filter { it.startsWith("$path/") }) files[target + file.removePrefix(path)] = files.remove(file)!!
+                }
+                json(200, """{"ok":true,"path":"$target"}""")
             }
         }
     }

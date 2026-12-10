@@ -52,6 +52,8 @@ data class Member(
     val displayName: String = "",
     /** The member runs on another Hermes. */
     val peer: Boolean = false,
+    /** Where the member runs, exactly as the server gave it; sent back unchanged when the roster is edited. */
+    val target: JsonObject? = null,
 )
 
 @Serializable
@@ -66,6 +68,18 @@ data class Room(
     val updatedAt: Double = 0.0,
     /** Null for a live room. */
     val disbandedAt: Double? = null,
+    /** Counts the changes to the room's record, such as its members; an edit names the one it was based on. */
+    val revision: Long = 0,
+)
+
+/** One seat of a roster as the server writes it, in a room or in a `room.members_changed` event. Null without an id. */
+fun parseMember(member: JsonObject): Member? = Member(
+    id = member.text("member_id").ifEmpty { return null },
+    profile = member.text("profile"),
+    handle = member.text("handle"),
+    displayName = member.text("display_name"),
+    peer = member.child("target")?.text("kind") == "peer",
+    target = member.child("target"),
 )
 
 fun parseRoom(row: JsonObject): Room? {
@@ -73,21 +87,14 @@ fun parseRoom(row: JsonObject): Room? {
     return Room(
         id = id,
         name = row.text("name"),
-        members = row.list("members").mapNotNull { member ->
-            Member(
-                id = member.text("member_id").ifEmpty { return@mapNotNull null },
-                profile = member.text("profile"),
-                handle = member.text("handle"),
-                displayName = member.text("display_name"),
-                peer = member.child("target")?.text("kind") == "peer",
-            )
-        },
+        members = row.list("members").mapNotNull(::parseMember),
         epoch = row.whole("authority_epoch") ?: 0,
         latestSeq = row.whole("latest_seq") ?: 0,
         createdAt = row.number("created_at") ?: 0.0,
         updatedAt = row.number("updated_at") ?: 0.0,
         // Absent on a live room, not null.
         disbandedAt = row.number("disbanded_at"),
+        revision = row.whole("revision") ?: 0,
     )
 }
 
@@ -254,10 +261,12 @@ class GroupRefusal(
      * sent did not go through; its absence proves nothing.
      */
     val admittedNothing: Boolean,
-    /** More about [reason], when the server says: which field, and why. */
+    /** More about [reason], when the server says: why. */
     val detail: String,
     val code: Int,
     cause: RpcException,
+    /** The part of the request [reason] is about, such as `members`, when the server says. */
+    val field: String = "",
 ) : Exception(cause.message, cause) {
     /** The server has no such call: it is too old for group chats, or for this control. */
     val unknownMethod: Boolean get() = code == -32601
@@ -288,6 +297,7 @@ fun RpcException.asRefusal(): GroupRefusal {
         detail = fields.text("detail"),
         code = code,
         cause = this,
+        field = fields.text("field"),
     )
 }
 

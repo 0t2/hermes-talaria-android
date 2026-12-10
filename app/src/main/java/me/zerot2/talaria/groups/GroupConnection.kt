@@ -15,12 +15,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.Session
+import me.zerot2.talaria.bots.Bot
 import me.zerot2.talaria.cache.DiskCache
 import me.zerot2.talaria.gateway.GatewaySocket
 import me.zerot2.talaria.gateway.Inbound
@@ -69,6 +71,13 @@ data class GroupState(
     val disbanded: Boolean get() = room?.disbandedAt != null
 
     fun can(method: String): Boolean = capabilities?.methods?.contains(method) == true
+
+    /**
+     * Members may be added and removed now. The server edits a roster only with its worker
+     * running, so a server that lists the call but has no worker is not offered it either.
+     */
+    val canEditMembers: Boolean
+        get() = link == GroupLink.Ready && capabilities?.driver == true && can("groups.members.update") && room != null && !disbanded
 
     /** A message may be sent now. */
     val canSend: Boolean
@@ -120,6 +129,9 @@ class GroupConnection(
     private var events: List<RoomEvent> = emptyList()
     private var firstSeq = 0L
     private var cancelId: String? = null
+
+    /** The last roster edit asked for, and its id: the same edit asked again reuses the id, so the server applies it once. */
+    private var membersEdit: Pair<String, String>? = null
     private var busyUntil = 0L
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
@@ -611,6 +623,38 @@ class GroupConnection(
             },
         )
         result.child("room")?.let(::parseRoom)?.let { renamed -> update { it.copy(room = renamed.copy(latestSeq = maxOf(renamed.latestSeq, it.room?.latestSeq ?: 0))) } }
+    }
+
+    /**
+     * Sets who sits in the room: the members in [keep] stay exactly as they are and the bots in
+     * [add] join; any other member leaves. The room, its log and its threads stay. The server
+     * takes it only while nothing is going on in the room, and only as an edit of the room as
+     * last read: when the room changed meanwhile it refuses, and the read this starts shows the
+     * room as it is now.
+     *
+     * @param keep members of the room as last read
+     * @param add bots of this Hermes that may be seated, from [GroupCapabilities.seatable]
+     * @throws GroupRefusal
+     * @throws HermesException
+     */
+    suspend fun updateMembers(keep: List<Member>, add: List<Bot>) = control { socket ->
+        val room = _state.value.room ?: return@control
+        val former = formerSeats(events)
+        val roster = JsonArray(keep.map(::keptSeat) + add.map { newSeat(it, former[it.profile]) })
+        // A repeat of the same edit must reuse its id, or the server could not tell it from a new one.
+        val asked = "${room.revision}\n$roster"
+        val eventId = membersEdit?.takeIf { it.first == asked }?.second ?: UUID.randomUUID().toString()
+        membersEdit = asked to eventId
+        val result = socket.call(
+            "groups.members.update",
+            buildJsonObject {
+                put("room_id", roomId)
+                put("event_id", eventId)
+                put("expected_revision", room.revision)
+                put("members", roster)
+            },
+        )
+        result.child("room")?.let(::parseRoom)?.let { edited -> update { it.copy(room = edited.copy(latestSeq = maxOf(edited.latestSeq, it.room?.latestSeq ?: 0))) } }
     }
 
     /**

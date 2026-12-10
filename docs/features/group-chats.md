@@ -133,6 +133,14 @@ A bottom sheet, like `ModelSheet`.
 - Members: disc, name, `@handle`, current status. A member whose `target.kind` is `peer` says "on another
   Hermes".
 - Purpose, notes, routing and lead from `context`, read only. "Up to N rounds per message" from `max_rounds`.
+- **Members**, when `groups.members.update` is in `methods` and the driver runs (Hermes 1.0.0). A dialog lists
+  the members with a check box each and the seatable bots that are not in the room; Save sends the whole
+  roster with the room's `revision` (06 §4). It keeps two to six. A member from another Hermes cannot be
+  removed, and neither can the lead while routing is `lead`; both say why. A bot whose name the room cannot
+  tell apart from a member's, or that reads as everyone, is not offered. A bot that comes back gets its old
+  id and handle, as the server requires. Saving again after a failure reuses the edit's `event_id`; a new
+  edit gets a new one. When the room changed meanwhile, the dialog says so and shows the members as read
+  again.
 - **Disband**, when `groups.disband` is in `methods`. It asks first: the room ends for every client and
   cannot be undone. The dialog stays open with the reason when the gateway refuses. Only a tombstone with this
   `room_id` and a numeric `disbanded_at` counts as done (06 §4).
@@ -440,7 +448,8 @@ only messages and a few notices become rows; everything else feeds the pills or 
 | `room.continued` | notice "The discussion was continued" |
 | `room.stop_requested` | notice "Stop requested" |
 | `room.created` | notice "Group chat created", first row |
-| `room.renamed`, `room.members_changed` | notice without details; the title comes from `groups.state` |
+| `room.renamed` | notice without details; the title comes from `groups.state` |
+| `room.members_changed` | notice "Carol joined and Bob left", from `previous_members` and `members` by member id. A member who left keeps the name the room gave it, also on its earlier messages. Without the rosters: "The members changed". |
 | `room.disbanded` | notice "This group chat was disbanded" |
 | `authority.lost` | notice "This Hermes no longer runs this group chat" |
 | `turn.started`, `turn.settled`, `turn.reassigned`, `room.assignment`, `room.context_set`, `authority.claimed` | no row |
@@ -498,6 +507,12 @@ Used for refusals of any group call. English shown here; every string also goes 
 | `session_busy` | "That bot is busy. Try again in a moment." | Discard, later |
 | `room_history_expired` | "This group chat was disbanded and its history is no longer kept." | |
 | `authority_conflict` | "Another Hermes runs this group chat now." | |
+| `room_membership_busy` | "Finish the current group chat work before editing members." | Members |
+| `room_membership_conflict` | "This group chat changed while you were editing. It has been read again: check the members and try again." | Members; the room is read again |
+| `room_membership_lead` | "That member answers first in this group chat. Choose someone else under “Purpose and who answers” before removing it." | Members |
+| `room_membership_peer` | Adding: "A bot from another Hermes can only join when a group chat is created." Removing: "A bot from another Hermes cannot be removed from this group chat." | Members; told apart by the message |
+| `room_membership_identity` | A former member's handle or identity: "A bot that was in this group chat before used that name, so a different bot cannot take it." Otherwise: "Members who stay cannot be changed. Open Members again and try again." | Members; told apart by the message |
+| `invalid_params` with `field: members` | "Hermes cannot seat one of these bots." plus `data.detail` | Members, and Create |
 | `storage_unavailable` (code 5001) | "Hermes could not read its storage just now." | Retried at the poll rate. |
 | `unknown_method` (code -32601) | "This Hermes is too old for that." | For `groups.capabilities` itself: the section is hidden. |
 | none, code 5124 | "The Hermes gateway did not answer. Trying again." | On Send it may carry `admitted: false`. |
@@ -619,6 +634,14 @@ JSON string, written into the error frame. Without it no group refusal can be sc
   the card silently.
 - A `discard` row, a `retry` row and a `prepare:` row each give a blocked card.
 
+- Members: the whole roster goes with `expected_revision` and only the four keys; a kept seat is sent back
+  exactly, target included; a new seat has the `groups.create` shape; a retry of the same edit reuses the
+  `event_id`, a new edit gets a new one; no entry without `groups.members.update` or without the driver.
+
+`groups/GroupsTest.kt` also covers `room.members_changed` rows (who joined, who left, a former member's name,
+an event without rosters), `revision` and `target` parsing, a returning bot's old seat, and the refusal
+reasons of Members mapped to their sentences.
+
 `groups/SendJournalTest.kt`: write, read back from a new instance, replace, delete, an unreadable file.
 
 `bots/BotsTest.kt` and `ui/ViewModelTest.kt`: rooms follow the roster on one socket; a failing group call
@@ -650,6 +673,10 @@ asserts the tombstone.
 9. A connection on a random room id ends as `Gone`.
 10. Disband: the still-running connection sees `disbanded_at`. A Send now comes back with `admitted: false`
     and the words are handed back.
+
+`aRoomIsRenamedDirectedAndSentFiles` also edits the members where `groups.members.update` is offered: an
+unchanged roster leaves `revision` alone, and when a third bot is seatable it joins and leaves again, each
+shown as a `room.members_changed` notice.
 
 It prints, without asserting, whether `groups.changed` arrived and how long each read took. About eight
 model turns; it depends on the model doing what it is asked, like `LiveChatTest`.

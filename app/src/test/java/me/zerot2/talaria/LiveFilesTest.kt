@@ -15,6 +15,7 @@ import me.zerot2.talaria.net.ServerAddress
 import me.zerot2.talaria.net.newHttpClient
 import me.zerot2.talaria.ops.FileCache
 import me.zerot2.talaria.ops.FilesApi
+import me.zerot2.talaria.ops.RenameOutcome
 import me.zerot2.talaria.ops.isLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,6 +99,28 @@ class LiveFilesTest {
             assertEquals(bytes.size.toLong(), details.size)
             assertFalse(isLink(details, "$folder/inner"))
             println("Listed: ${details.name} size=${details.size} mtime=${details.mtime} type=${details.mime}")
+
+            // The server's own rename. Hermes 1.0.0 announces it and renames in place, a folder
+            // too, never over a name that is taken; 0.23.6 has no such route and changes nothing.
+            val announced = files.renameAnnounced()
+            val outcome = files.rename("$folder/inner", "renamed")
+            println("Rename in place announced: $announced; renaming a folder: $outcome")
+            when (outcome) {
+                is RenameOutcome.Renamed -> {
+                    assertEquals("a server with the route announces it", true, announced)
+                    assertEquals("$folder/renamed", outcome.path)
+                    assertEquals("what is in it came along", bytes.size.toLong(), files.details("$folder/renamed").entries.single().size)
+                    assertEquals("409 Path already exists", refusal { files.rename("$folder/renamed", "notes.md") })
+                    assertEquals(RenameOutcome.Renamed("$folder/inner"), files.rename("$folder/renamed", "inner"))
+                }
+                RenameOutcome.NoRoute -> {
+                    assertEquals("a server without the route does not announce it", null, announced)
+                    assertTrue(files.renameRouteMissing)
+                    assertEquals("asked once per dashboard", RenameOutcome.NoRoute, files.rename("$folder/inner", "renamed"))
+                }
+                RenameOutcome.Unsupported -> assertEquals("a server that cannot rename here says so beforehand", false, announced)
+            }
+            assertEquals(listOf("inner", "notes.md"), files.list(folder).entries.map { it.name }.sorted())
 
             // What the server refuses, in its own words.
             assertEquals("a folder is not fetched", 400, try { files.info(folder); 200 } catch (e: HermesException.Server) { e.status })

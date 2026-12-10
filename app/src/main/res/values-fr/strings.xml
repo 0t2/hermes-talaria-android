@@ -1398,4 +1398,22 @@
         <item quantity="many">%1$d de notifications</item>
         <item quantity="other">%1$d notifications</item>
     </plurals>
+    <string name="group_members">Membres</string>
+    <string name="group_members_add">Ajouter des bots</string>
+    <string name="group_member_peer_stays">\@%1$s, sur une autre instance de Hermes. Impossible de le retirer ici.</string>
+    <string name="group_member_lead_stays">Répond en premier. Pour le retirer, choisissez quelqu’un d’autre dans « Objectif et participants qui répondent ».</string>
+    <string name="group_notice_joined">%1$s a rejoint la discussion</string>
+    <string name="group_notice_left">%1$s a quitté la discussion</string>
+    <string name="group_notice_joined_left">%1$s a rejoint la discussion et %2$s l’a quittée</string>
+    <string name="group_error_members_busy">Terminez le travail en cours dans la discussion de groupe avant de modifier les membres.</string>
+    <string name="group_error_members_changed">La discussion de groupe a changé pendant la modification et a été rechargée. Vérifiez les membres et réessayez.</string>
+    <string name="group_error_members_lead">Ce membre répond en premier dans cette discussion de groupe. Choisissez quelqu’un d’autre dans « Objectif et participants qui répondent » avant de le retirer.</string>
+    <string name="group_error_members_peer_remove">Un bot d’une autre instance de Hermes ne peut pas être retiré de cette discussion de groupe.</string>
+    <string name="group_error_members_peer_add">Un bot d’une autre instance de Hermes ne peut rejoindre une discussion de groupe qu’à sa création.</string>
+    <string name="group_error_members_former">Un ancien membre de cette discussion de groupe portait ce nom : un autre bot ne peut pas le reprendre.</string>
+    <string name="group_error_members_kept">Les membres qui restent ne peuvent pas être modifiés. Rouvrez Membres et réessayez.</string>
+    <string name="group_error_members_invalid">Hermes ne peut pas ajouter l’un de ces bots.</string>
+    <string name="files_rename_in_place">Hermes le renomme sur place. La date et les autorisations sont conservées.</string>
+    <string name="files_carry_about_copy_move">Hermes ne peut pas déplacer ou copier directement un fichier. Talaria le télécharge sur ce téléphone, puis l’envoie à destination. La date et les autorisations ne sont pas conservées.</string>
+    <string name="files_rename_unsupported">Hermes ne peut pas renommer cet élément ici.</string>
 </resources>

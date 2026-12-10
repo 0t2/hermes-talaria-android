@@ -18,6 +18,7 @@ import me.zerot2.talaria.ui.files.BadFileName
 import me.zerot2.talaria.ui.files.FileNameTaken
 import me.zerot2.talaria.ui.files.FilePrompt
 import me.zerot2.talaria.ui.files.FilesViewModel
+import me.zerot2.talaria.ui.files.RenameUnsupported
 import me.zerot2.talaria.ui.files.UploadSource
 import me.zerot2.talaria.ui.files.UploadTooLarge
 import org.junit.After
@@ -543,5 +544,146 @@ class FilesTest {
         assertFalse(model.canCarry(FileRow("big.bin", "/data/big.bin", isDirectory = false, size = MAX_UPLOAD_BYTES + 1)))
         // Without a place on the phone to hold the file, the three are not offered at all.
         assertFalse(browser().canCarry(model.rows.single { it.name == "a.txt" }))
+    }
+
+    // ---- the server's own rename (Hermes 1.0.0)
+
+    /** A rename asked before the announcement is read waits for it. */
+    private fun renamer(): FilesViewModel = carrier()
+
+    @Test
+    fun whereTheServerRenamesItselfFoldersAndLinksAreRenamedInPlaceAndNothingTravels() {
+        disk.renameRoute = true
+        disk.announcesRename = true
+        disk.files["/data/a.txt"] = "mine".toByteArray()
+        disk.folders += "/data/sub"
+        disk.files["/data/sub/inside.txt"] = "in".toByteArray()
+        disk.links["/data/link.txt"] = "/elsewhere/real.txt"
+        val model = carrier()
+        waitUntil("the server said it renames in place") { model.renamesInPlace }
+        val byName = model.rows.associateBy { it.name }
+        assertTrue(model.canRename(byName.getValue("sub")))
+        assertTrue(model.canRename(byName.getValue("link.txt")))
+        assertFalse("a folder is still not moved or copied through the phone", model.canCarry(byName.getValue("sub")))
+
+        onMain { model.rename(byName.getValue("sub"), "  notes ") }
+        waitUntil("the folder has its new name") { model.rows.any { it.name == "notes" } && model.rows.none { it.name == "sub" } }
+        assertEquals("in", String(disk.files.getValue("/data/notes/inside.txt")))
+        onMain { model.rename(byName.getValue("link.txt"), "shortcut.txt") }
+        waitUntil("the link has its new name") { model.rows.any { it.name == "shortcut.txt" } }
+        assertEquals("the link itself is renamed, not what it leads to", "/elsewhere/real.txt", disk.links["/data/shortcut.txt"])
+        onMain { model.rename(byName.getValue("a.txt"), "b.txt") }
+        waitUntil("the file has its new name") { model.rows.any { it.name == "b.txt" } }
+        assertEquals("mine", String(disk.files.getValue("/data/b.txt")))
+        assertTrue("nothing went through the phone", disk.log.none { it.startsWith("POST upload") || it.startsWith("DELETE") || it.startsWith("GET download") })
+
+        // A name taken since the folder was listed is refused by the server and said as taken; nothing is replaced.
+        disk.files["/data/late.txt"] = "theirs".toByteArray()
+        onMain { model.rename(model.rows.single { it.name == "b.txt" }, "late.txt") }
+        waitUntil("the refusal is shown") { model.actionError != null }
+        assertTrue(model.actionError is FileNameTaken)
+        assertEquals("theirs", String(disk.files.getValue("/data/late.txt")))
+        assertEquals("mine", String(disk.files.getValue("/data/b.txt")))
+        // One already in the list is refused before anything is asked.
+        val asked = disk.log.count { it.startsWith("POST rename") }
+        onMain { model.dismissError(); model.rename(model.rows.single { it.name == "b.txt" }, "notes") }
+        waitUntil("the app said so itself") { model.actionError is FileNameTaken }
+        assertEquals(asked, disk.log.count { it.startsWith("POST rename") })
+    }
+
+    @Test
+    fun withoutTheRouteAFileIsCarriedAsBeforeAndTheServerIsNotAskedAgain() {
+        disk.files["/data/a.txt"] = "one".toByteArray()
+        disk.folders += "/data/sub"
+        val model = renamer()
+        assertFalse(model.renamesInPlace)
+        assertTrue(model.canRename(model.rows.single { it.name == "a.txt" }))
+        assertFalse("without the route a folder cannot be renamed", model.canRename(model.rows.single { it.name == "sub" }))
+
+        onMain { model.rename(model.rows.single { it.name == "a.txt" }, "b.txt") }
+        waitUntil("the file was carried to its new name") { model.rows.any { it.name == "b.txt" } && model.transfer == null }
+        assertEquals("one", String(disk.files.getValue("/data/b.txt")))
+        assertFalse("/data/a.txt" in disk.files)
+        assertEquals(listOf("POST rename (no route)"), disk.log.filter { it.contains("rename") })
+        assertTrue(disk.log.any { it.startsWith("POST upload-stream /data/b.txt") })
+
+        // Known now for this dashboard: not asked again, here or on another screen.
+        onMain { model.rename(model.rows.single { it.name == "b.txt" }, "c.txt") }
+        waitUntil("carried again") { model.rows.any { it.name == "c.txt" } && model.transfer == null }
+        val other = renamer()
+        assertFalse(other.renamesInPlace)
+        onMain { other.rename(other.rows.single { it.name == "c.txt" }, "d.txt") }
+        waitUntil("carried on the other screen") { "/data/d.txt" in disk.files && other.transfer == null }
+        assertEquals(1, disk.log.count { it.contains("rename") })
+        assertTrue(api.renameRouteMissing)
+    }
+
+    @Test
+    fun aServerThatCannotRenameForThisProfileFallsBackOrSaysSo() {
+        disk.files["/data/a.txt"] = "one".toByteArray()
+        disk.folders += "/data/sub"
+        // The route is there, but not for a profile that works in a container: the file is carried.
+        disk.renameRoute = true
+        disk.renameRefusal = "rename_backend_unsupported"
+        val model = renamer()
+        onMain { model.rename(model.rows.single { it.name == "a.txt" }, "b.txt") }
+        waitUntil("carried after the 501") { "/data/b.txt" in disk.files && model.transfer == null }
+        assertFalse("/data/a.txt" in disk.files)
+        assertFalse("a 501 is about this profile, not a missing route", api.renameRouteMissing)
+
+        // Where the server says beforehand that it cannot, it is not asked at all.
+        disk.announcesRename = false
+        disk.log.clear()
+        val told = renamer()
+        assertFalse(told.renamesInPlace)
+        onMain { told.rename(told.rows.single { it.name == "b.txt" }, "c.txt") }
+        waitUntil("carried") { "/data/c.txt" in disk.files && told.transfer == null }
+        assertTrue(disk.log.none { it.contains("rename") })
+
+        // A folder that the server turns out unable to rename stays as it is, and the user is told.
+        disk.announcesRename = true
+        disk.renameRefusal = "atomic_rename_unsupported"
+        val atomic = carrier()
+        waitUntil("announced") { atomic.renamesInPlace }
+        onMain { atomic.rename(atomic.rows.single { it.name == "sub" }, "other") }
+        waitUntil("the refusal is shown") { atomic.actionError != null }
+        assertTrue(atomic.actionError is RenameUnsupported)
+        assertTrue("/data/sub" in disk.folders)
+    }
+
+    @Test
+    fun aProfileThatWorksOverSshIsRenamedOnlyByTheServerOnTheMachineItLists() {
+        disk.backend = "ssh"
+        disk.files["/data/a.txt"] = "remote".toByteArray()
+        disk.folders += "/data/sub"
+        // Without the server's word, nothing can be renamed: carrying would touch the dashboard's own disk.
+        val unknown = renamer()
+        assertFalse(unknown.manageable)
+        assertFalse(unknown.canRename(unknown.rows.single { it.name == "a.txt" }))
+
+        disk.renameRoute = true
+        disk.announcesRename = true
+        val model = carrier()
+        waitUntil("announced") { model.renamesInPlace }
+        assertFalse(model.canCarry(model.rows.single { it.name == "a.txt" }))
+        assertTrue(model.canRename(model.rows.single { it.name == "sub" }))
+        onMain { model.rename(model.rows.single { it.name == "a.txt" }, "b.txt") }
+        waitUntil("renamed on that machine") { model.rows.any { it.name == "b.txt" } }
+        assertEquals("remote", String(disk.files.getValue("/data/b.txt")))
+        assertTrue(disk.log.none { it.startsWith("POST upload") || it.startsWith("DELETE") || it.startsWith("GET details") })
+    }
+
+    @Test
+    fun theRouteIsToldApartFromItsOwnRefusals() = runBlocking {
+        disk.files["/data/a.txt"] = "x".toByteArray()
+        disk.renameRoute = true
+        assertEquals("its own 404 is about the path, not the route", 404, status { api.rename("/data/missing.txt", "b.txt") })
+        assertEquals(400, status { api.rename("/data/a.txt", "x/y") })
+        assertFalse(api.renameRouteMissing)
+        assertEquals(RenameOutcome.Renamed("/data/b.txt"), api.rename("/data/a.txt", "b.txt"))
+        // A Hermes that has no such page at all, or a proxy, answers 404 Not Found.
+        fixture.dashboard.routes["/api/fs/rename"] = { FakeDashboard.json(404, """{"detail":"Not Found"}""") }
+        assertEquals(RenameOutcome.NoRoute, api.rename("/data/b.txt", "c.txt"))
+        assertTrue(api.renameRouteMissing)
     }
 }

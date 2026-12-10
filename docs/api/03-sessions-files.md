@@ -77,6 +77,7 @@ Common query parameter: `profile` (string, optional). Omitted, empty or `current
 | GET | `/api/fs/list` | P2 |
 | GET | `/api/fs/read-text` | P2 |
 | GET | `/api/fs/default-cwd` | P2 |
+| POST | `/api/fs/rename` (1.0.0) | P2 |
 | GET | `/api/chat/workspaces` | P2 |
 | GET | `/api/media` | P2 |
 | GET | `/api/media/proxy` | P2 |
@@ -614,6 +615,19 @@ larger files travel as multipart uploads and are attached through
 - Request: query `profile`; JSON `{"path": string, "content": string, "session_id"?: string}`. Parent folder must exist; 8 MiB cap.
 - Response: `{"ok": true, "path": string, "byteSize": int}`; `403` sensitive or write-denied path; `400` directory/parent missing; `413`.
 - Android priority: skip — in-app file editing is out of v1.
+
+### POST /api/fs/rename
+- Hermes 1.0.0 only. Source (1.0.0): `hermes_cli/web_routers/files.py:1359` (`fs_rename`), local work in `hermes_cli/web_fs_rename.py:270` (`rename_local`), SSH work through the SSH workspace backend's `rename`.
+- Auth: dashboard session
+- Request: query `profile`; JSON `{"path": string, "name": string}`. `path` is absolute; `name` is a new name in the same folder, not a path.
+- Machine: the same one `/api/fs/list?profile=` lists (both pick `_fs_backend(profile)`): the dashboard host for a local backend, the SSH machine for `ssh`. Other backends answer `501`.
+- Response `200`: `{"ok": true, "path": string}`, the new path. The same spelling returns the old path unchanged; a change of case alone is allowed on a case-insensitive disk. Renames the entry itself: a folder with what is in it, a link and not its target. Date and mode are kept.
+  - Never overwrites: `409 "Path already exists"` when the name is taken, checked first and enforced by an atomic no-replace rename (`renameat2(RENAME_NOREPLACE)` on Linux, `renamex_np(RENAME_EXCL)` on macOS), on the SSH machine too.
+  - `400 "Invalid name"` (empty, `.`, `..`, or containing `/` or `\`); `400` for a relative path, `..`, a parent folder that is a link, or a protected root (home, Hermes home, profile home, locked root); `403` outside the locked root or a sensitive file; `404 "Parent directory not found"` / `"Path not found"`; `409` for a live database in use, and for `EXDEV` or `EBUSY` with the system's words.
+  - `501 {"code": "atomic_rename_unsupported"}` when the disk has no atomic no-replace rename; `501 {"code": "rename_backend_unsupported"}` for a backend that is neither local nor `ssh` (`docker`, `modal`, ...). An SSH machine that cannot do it answers `501` with a `detail` and possibly no `code`.
+- Announced: `GET /api/status?profile=` has `fs_rename` (and `fs_rename_pending` while the SSH check runs) for a signed-in caller; see `01-auth-connection.md`.
+- 0.23.6 has no such route. Measured: `POST` answers `405 {"detail": "Method Not Allowed"}` (the page catch-all takes only `GET`), `GET` answers `404 "No such API endpoint: /api/fs/rename"`. A client tells it from the route's own `404`s by the `detail`.
+- Android priority: P2 — rename in the file browser (`ops/FilesApi.kt` `rename`).
 
 ### GET /api/media
 - Source: `hermes_cli/web_routers/files.py:558` (`get_media`)

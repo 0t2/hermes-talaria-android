@@ -191,6 +191,30 @@ class LiveGroupsTest {
             assertEquals("Talaria renamed", room.await("the new name is read") { it.room?.name == "Talaria renamed" }.room!!.name)
             assertEquals("Talaria renamed", onSocket { readRooms(it) }.first { it.id == roomId }.name)
 
+            // Members are edited as a whole roster where the server offers it (Hermes 1.0.0).
+            if ("groups.members.update" in capabilities.methods) {
+                state = room.await("the members can be edited") { it.canEditMembers }
+                val before = state.room!!
+                room.updateMembers(before.members, emptyList())
+                assertEquals("an unchanged roster changes nothing", before.revision, room.state.value.room!!.revision)
+                val third = capabilities.seatable.firstOrNull { it !in setOf("alice", "bob") }
+                if (third != null) {
+                    room.updateMembers(before.members, listOf(Bot(third, third)))
+                    state = room.await("$third has joined") { s -> s.room?.members?.size == 3 && s.events.any { it.kind == "room.members_changed" } }
+                    assertEquals(before.revision + 1, state.room!!.revision)
+                    room.updateMembers(state.room!!.members.filter { it.profile != third }, emptyList())
+                    state = room.await("$third has left") { s -> s.room?.members?.size == 2 && s.events.count { it.kind == "room.members_changed" } == 2 }
+                    val changes = buildRoomItems(state.room, state.events).filterIsInstance<RoomNotice>().filter { it.kind == RoomNotice.Kind.MembersChanged }
+                    println("Member changes: ${changes.map { "joined=${it.who} left=${it.left}" }}")
+                    assertEquals(listOf(third, ""), changes.map { it.who })
+                    assertEquals(listOf("", third), changes.map { it.left })
+                } else {
+                    println("Only alice and bob are seatable: no member was added")
+                }
+            } else {
+                assertFalse(room.state.value.canEditMembers)
+            }
+
             // The lead chooses which members answer a message that names nobody.
             room.setContext("Testing Talaria", "Keep every reply to one short line.", "lead", "alice")
             state = room.await("the context is read back") { it.context?.routing == "lead" }

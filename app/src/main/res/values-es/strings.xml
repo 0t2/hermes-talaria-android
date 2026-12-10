@@ -1398,4 +1398,22 @@
         <item quantity="many">%1$d de notificaciones</item>
         <item quantity="other">%1$d notificaciones</item>
     </plurals>
+    <string name="group_members">Miembros</string>
+    <string name="group_members_add">Añadir bots</string>
+    <string name="group_member_peer_stays">\@%1$s, en otro Hermes. No se puede quitar desde aquí.</string>
+    <string name="group_member_lead_stays">Responde primero. Para quitarlo, elige a otro en «Finalidad y quién responde».</string>
+    <string name="group_notice_joined">%1$s se unió</string>
+    <string name="group_notice_left">%1$s salió</string>
+    <string name="group_notice_joined_left">%1$s se unió y %2$s salió</string>
+    <string name="group_error_members_busy">Termina el trabajo en curso del chat grupal antes de editar los miembros.</string>
+    <string name="group_error_members_changed">El chat grupal cambió mientras lo editabas y se volvió a cargar. Revisa los miembros e inténtalo de nuevo.</string>
+    <string name="group_error_members_lead">Ese miembro responde primero en este chat grupal. Elige a otro en «Finalidad y quién responde» antes de quitarlo.</string>
+    <string name="group_error_members_peer_remove">No se puede quitar de este chat grupal un bot de otro Hermes.</string>
+    <string name="group_error_members_peer_add">Un bot de otro Hermes solo puede unirse al crear el chat grupal.</string>
+    <string name="group_error_members_former">Un miembro anterior de este chat grupal usaba ese nombre, así que otro bot no puede tomarlo.</string>
+    <string name="group_error_members_kept">Los miembros que se quedan no se pueden cambiar. Vuelve a abrir Miembros e inténtalo de nuevo.</string>
+    <string name="group_error_members_invalid">Hermes no puede incluir uno de estos bots.</string>
+    <string name="files_rename_in_place">Hermes le cambia el nombre en su sitio. Se conservan la fecha y los permisos.</string>
+    <string name="files_carry_about_copy_move">Hermes no puede mover ni copiar archivos por sí mismo. Talaria descarga el archivo al teléfono y lo envía al nuevo destino. No se conservan la fecha ni los permisos.</string>
+    <string name="files_rename_unsupported">Hermes no puede cambiar el nombre de esto aquí.</string>
 </resources>

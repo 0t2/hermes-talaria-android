@@ -1368,4 +1368,22 @@
     <plurals name="notify_summary">
         <item quantity="other">%1$d 件の通知</item>
     </plurals>
+    <string name="group_members">メンバー</string>
+    <string name="group_members_add">ボットを追加</string>
+    <string name="group_member_peer_stays">\@%1$s（別の Hermes）。ここでは外せません。</string>
+    <string name="group_member_lead_stays">最初に回答します。外すには「目的と回答者」で別のメンバーを選んでください。</string>
+    <string name="group_notice_joined">%1$s が参加しました</string>
+    <string name="group_notice_left">%1$s が退出しました</string>
+    <string name="group_notice_joined_left">%1$s が参加し、%2$s が退出しました</string>
+    <string name="group_error_members_busy">メンバーを編集する前に、グループチャットで進行中の作業を終えてください。</string>
+    <string name="group_error_members_changed">編集中にグループチャットが変更されたため、読み込み直しました。メンバーを確認して、もう一度お試しください。</string>
+    <string name="group_error_members_lead">このメンバーはこのグループチャットで最初に回答します。外す前に「目的と回答者」で別のメンバーを選んでください。</string>
+    <string name="group_error_members_peer_remove">別の Hermes のボットはこのグループチャットから外せません。</string>
+    <string name="group_error_members_peer_add">別の Hermes のボットは、グループチャットの作成時にしか参加できません。</string>
+    <string name="group_error_members_former">このグループチャットの以前のメンバーがその名前を使っていたため、別のボットには使えません。</string>
+    <string name="group_error_members_kept">残るメンバーは変更できません。「メンバー」を開き直して、もう一度お試しください。</string>
+    <string name="group_error_members_invalid">Hermes はこれらのボットの一つを参加させられません。</string>
+    <string name="files_rename_in_place">Hermes がその場で名前を変更します。日時とアクセス権はそのまま残ります。</string>
+    <string name="files_carry_about_copy_move">Hermes 自体にはファイルの移動、コピー機能がありません。Talaria はこの端末にファイルを取得し、新しい場所へ送信します。日時とアクセス権は引き継がれません。</string>
+    <string name="files_rename_unsupported">ここでは Hermes が名前を変更できません。</string>
 </resources>

@@ -6,6 +6,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -58,6 +59,18 @@ class HostListing(
 
 /** What the server says of a file before sending it. */
 class RemoteInfo(val size: Long?, val type: String, val validator: String?)
+
+/** What the server's own rename made of a request. */
+sealed interface RenameOutcome {
+    /** Renamed where it was; [path] is its path now. */
+    data class Renamed(val path: String) : RenameOutcome
+
+    /** This Hermes has no such route: it is older than the route. Remembered for the dashboard. */
+    data object NoRoute : RenameOutcome
+
+    /** The route is there but cannot rename for this profile or on this disk. Nothing was changed. */
+    data object Unsupported : RenameOutcome
+}
 
 /**
  * Files on the Hermes host. Two families of routes do the work, and they do not cover the same
@@ -118,6 +131,63 @@ class FilesApi(private val api: DashboardApi, private val profile: () -> String?
         }
         val saved = api.post("/api/fs/write-text", body, "profile" to profile()).ok().decode<JsonObject>()
         return (saved?.get("byteSize") as? JsonPrimitive)?.longOrNull ?: throw HermesException.NotHermes()
+    }
+
+    /**
+     * Whether the profile's files can be renamed in place, as the server announces it in
+     * `/api/status` (`fs_rename`, Hermes 1.0.0 and later): true for a profile that works on this
+     * host or over SSH where that machine can do it, false for one that works elsewhere. Null when
+     * the server does not say: an older Hermes, or one still finding out about its SSH machine.
+     *
+     * @throws HermesException
+     */
+    suspend fun renameAnnounced(): Boolean? {
+        val reply = api.get("/api/status", "profile" to profile())
+        if (reply.status != 200) return null
+        return (reply.decode<JsonObject>()?.get("fs_rename") as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+    }
+
+    /** This dashboard already answered that it has no rename route. */
+    val renameRouteMissing: Boolean get() = RENAME in api.absentRoutes
+
+    /**
+     * Renames a file, a folder or a link in place with the server's own route: on the machine
+     * the listing shows, so for a profile that works over SSH on that machine. A link itself is
+     * renamed, not what it leads to. Date, owner and permissions stay, and nothing travels.
+     * Nothing is ever replaced: a name that is taken is refused.
+     *
+     * @param path the absolute path, as the listing gives it
+     * @param name the new name alone, without a folder
+     * @return [RenameOutcome.NoRoute] or [RenameOutcome.Unsupported] when the server cannot do it, so another way may be tried
+     * @throws HermesException `Server(409)` with `Path already exists` when the name is taken; `Server(400)`, `Server(403)`, `Server(404)` or another `Server(409)` with the server's reason
+     */
+    suspend fun rename(path: String, name: String): RenameOutcome {
+        if (renameRouteMissing) return RenameOutcome.NoRoute
+        val body = buildJsonObject {
+            put("path", path)
+            put("name", name)
+        }
+        val reply = api.post(RENAME, body, "profile" to profile())
+        return when {
+            reply.status == 200 -> RenameOutcome.Renamed(reply.string("path")?.takeIf { it.isNotBlank() } ?: childPath(parentOf(path) ?: "/", name))
+            reply.isAbsentRoute() -> {
+                api.absentRoutes += RENAME
+                RenameOutcome.NoRoute
+            }
+            reply.status == 501 && reply.string("code") in RENAME_UNSUPPORTED -> RenameOutcome.Unsupported
+            else -> throw reply.failure()
+        }
+    }
+
+    /**
+     * An answer that says the route is not there, rather than the route's own refusal. A Hermes
+     * without it answers a POST with 405, because only its web pages match the path, and only for
+     * GET; without those pages, or from a proxy, 404 `Not Found`. The route's own 404s name what
+     * is missing (`Path not found`, `Parent directory not found`).
+     */
+    private fun Reply.isAbsentRoute(): Boolean {
+        val detail = detail()
+        return status == 405 || (status == 404 && (detail == null || detail == "Not Found" || detail.startsWith("No such API endpoint")))
     }
 
     /** Makes an empty file. @throws HermesException `Server(409)` when the name is taken */
@@ -228,6 +298,11 @@ class FilesApi(private val api: DashboardApi, private val profile: () -> String?
     private fun Reply.ok(): Reply = if (status == 200) this else throw failure()
 
     companion object {
+        private const val RENAME = "/api/fs/rename"
+
+        /** The codes of a 501 from the rename route: not for this profile's machine, or not on this disk. */
+        private val RENAME_UNSUPPORTED = setOf("rename_backend_unsupported", "atomic_rename_unsupported")
+
         /** The file types `/api/files/stream` serves. */
         val VIDEO = setOf("avi", "mkv", "mov", "mp4", "webm")
         val STREAMED = VIDEO + setOf("flac", "m4a", "mp3", "ogg", "opus", "wav")

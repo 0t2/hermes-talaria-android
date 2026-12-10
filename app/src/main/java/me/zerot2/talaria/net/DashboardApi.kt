@@ -4,6 +4,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.Session
@@ -31,6 +32,13 @@ internal class TransferSizeExceeded : IOException("File exceeds transfer limit")
  * so each gets the session's token renewal for free.
  */
 class DashboardApi(private val http: OkHttpClient, private val session: Session) {
+    /**
+     * Routes this dashboard answered as not being there at all: a Hermes older than the route.
+     * Kept for as long as this sign-in, so that a feature that falls back does not ask again
+     * each time; a new sign-in starts empty, and with it a Hermes that was updated meanwhile.
+     */
+    val absentRoutes: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** For the few routes that answer only when a long job has finished. */
     private val patientHttp by lazy { http.newBuilder().readTimeout(15, TimeUnit.MINUTES).build() }
 

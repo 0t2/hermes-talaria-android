@@ -21,7 +21,9 @@ import me.zerot2.talaria.cache.DiskCache
 import me.zerot2.talaria.groups.GroupConnection
 import me.zerot2.talaria.groups.GroupLink
 import me.zerot2.talaria.groups.GroupRefusal
+import me.zerot2.talaria.groups.GroupRooms
 import me.zerot2.talaria.groups.GroupState
+import me.zerot2.talaria.groups.Member
 import me.zerot2.talaria.notify.RoomSeenStore
 import me.zerot2.talaria.groups.MAX_ROOM_FILES
 import me.zerot2.talaria.groups.MAX_ROOM_FILES_BYTES
@@ -221,6 +223,24 @@ class GroupViewModel(
     fun saveContext(purpose: String, notes: String, routing: String?, lead: String?, onDone: () -> Unit) = act {
         connection.setContext(purpose, notes, routing, lead)
         onDone()
+    }
+
+    /**
+     * The bots of this Hermes that may join this room: those the server says it may seat, less
+     * the ones already in it. One the roster does not know goes by its profile's name.
+     */
+    fun joinable(state: GroupState = room): List<Bot> {
+        val seated = state.room?.members.orEmpty().map { it.profile }.toSet()
+        return state.capabilities?.seatable.orEmpty().filter { it !in seated }.map { bots[it] ?: Bot(it, it) }
+    }
+
+    /** Keeps the members in [keep], adds the bots in [add], and lets the others go. [onDone] runs when the server has done it. */
+    fun saveMembers(keep: List<Member>, add: List<Bot>, onDone: () -> Unit) {
+        if ((keep.size + add.size) !in GroupRooms.MIN_MEMBERS..GroupRooms.MAX_MEMBERS || !room.canEditMembers) return
+        act {
+            connection.updateMembers(keep, add)
+            onDone()
+        }
     }
 
     fun retrySend() = act { connection.retrySend() }

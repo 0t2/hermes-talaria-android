@@ -5,13 +5,16 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItemDefaults
@@ -38,8 +41,11 @@ import androidx.compose.ui.unit.dp
 import me.zerot2.talaria.R
 import me.zerot2.talaria.bots.Bot
 import me.zerot2.talaria.groups.GroupLink
+import me.zerot2.talaria.groups.GroupRooms
 import me.zerot2.talaria.groups.GroupState
 import me.zerot2.talaria.groups.Member
+import me.zerot2.talaria.groups.SeatProblem
+import me.zerot2.talaria.groups.joinProblem
 import me.zerot2.talaria.groups.memberName
 import me.zerot2.talaria.ui.chats.relativeTime
 import me.zerot2.talaria.ui.components.AppListItem
@@ -101,6 +107,94 @@ internal fun ContextDialog(viewModel: GroupViewModel, state: GroupState, titles:
     )
 }
 
+/**
+ * Who sits in the room: the members to keep, and this Hermes's bots to add, two to six in all.
+ * A member from another Hermes, and the one who answers first, cannot be taken out here: the
+ * server refuses both.
+ */
+@Composable
+internal fun MembersDialog(viewModel: GroupViewModel, state: GroupState, titles: Map<String, String>, onDismiss: () -> Unit) {
+    val room = state.room ?: return
+    // Begun again from the room as it is whenever its record changes, as after an edit refused because it had.
+    var kept by remember(room.revision, room.members) { mutableStateOf(room.members.map { it.id }.toSet()) }
+    var picked by remember(room.revision, room.members) { mutableStateOf(emptyList<Bot>()) }
+    val keep = room.members.filter { it.id in kept }
+    val joinable = viewModel.joinable(state)
+    val lead = state.context?.takeIf { it.routing == "lead" }?.leadMemberId
+    val total = keep.size + picked.size
+    val changed = keep.size != room.members.size || picked.isNotEmpty()
+    val allowed = picked.none { joinProblem(it, keep, picked - it) != null }
+    AlertDialog(
+        onDismissRequest = { if (!viewModel.busy) onDismiss() },
+        title = { Text(stringResource(R.string.group_members)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    stringResource(R.string.group_pick_hint, GroupRooms.MIN_MEMBERS.toString(), GroupRooms.MAX_MEMBERS.toString()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                for (member in room.members) {
+                    val name = memberName(member, titles)
+                    val stays = when {
+                        member.peer -> stringResource(R.string.group_member_peer_stays, member.handle)
+                        member.id == lead -> stringResource(R.string.group_member_lead_stays)
+                        else -> null
+                    }
+                    val checked = member.id in kept
+                    SeatLine(
+                        checked = checked,
+                        enabled = stays == null && !viewModel.busy,
+                        avatar = { BotAvatar(member.profile.ifBlank { name }, viewModel.bots[member.profile]?.color.orEmpty(), name, 32.dp) },
+                        name = name,
+                        about = stays ?: "@${member.handle}",
+                        onToggle = { kept = if (checked) kept - member.id else kept + member.id },
+                    )
+                }
+                if (joinable.isNotEmpty()) {
+                    Text(stringResource(R.string.group_members_add), Modifier.padding(top = Spacing.medium), style = MaterialTheme.typography.labelLarge)
+                }
+                for (bot in joinable) {
+                    val checked = bot in picked
+                    val problem = joinProblem(bot, keep, picked - bot)
+                    SeatLine(
+                        checked = checked,
+                        enabled = !viewModel.busy && (checked || (problem == null && total < GroupRooms.MAX_MEMBERS)),
+                        avatar = { BotAvatar(bot.profile, bot.color, bot.title, 32.dp) },
+                        name = bot.title,
+                        about = when (problem) {
+                            SeatProblem.ReservedName -> stringResource(R.string.group_seat_reserved)
+                            SeatProblem.SameName -> stringResource(R.string.group_seat_same_name)
+                            null -> "@${bot.profile}"
+                        },
+                        onToggle = { picked = if (checked) picked - bot else picked + bot },
+                    )
+                }
+                viewModel.actionError?.let { Text(errorText(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !viewModel.busy && changed && allowed && total in GroupRooms.MIN_MEMBERS..GroupRooms.MAX_MEMBERS,
+                onClick = { viewModel.saveMembers(keep, picked, onDismiss) },
+            ) { Text(stringResource(R.string.action_save)) }
+        },
+        dismissButton = { TextButton(enabled = !viewModel.busy, onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+@Composable
+private fun SeatLine(checked: Boolean, enabled: Boolean, avatar: @Composable () -> Unit, name: String, about: String, onToggle: () -> Unit) {
+    AppListItem(
+        modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() }),
+        leadingContent = avatar,
+        headlineContent = { Text(name) },
+        supportingContent = { Text(about, maxLines = 2) },
+        trailingContent = { Checkbox(checked = checked, onCheckedChange = null, enabled = enabled) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DetailsSheet(
@@ -110,6 +204,7 @@ internal fun DetailsSheet(
     onDisband: () -> Unit,
     onRename: () -> Unit,
     onEdit: () -> Unit,
+    onMembers: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val room = state.room ?: return
@@ -155,9 +250,10 @@ internal fun DetailsSheet(
                 routing?.let { Fact(stringResource(R.string.group_routing), it) }
             }
             state.driver?.maxRounds?.takeIf { it > 0 }?.let { Fact(stringResource(R.string.group_rounds), pluralStringResource(R.plurals.group_rounds_value, it, it)) }
-            Row(Modifier.padding(horizontal = Spacing.medium), horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
+            FlowRow(Modifier.padding(horizontal = Spacing.medium), horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
                 if (live && state.can("groups.rename")) TextButton(onClick = onRename) { Text(stringResource(R.string.group_rename)) }
                 if (live && state.can("groups.context")) TextButton(onClick = onEdit) { Text(stringResource(R.string.group_edit_context)) }
+                if (state.canEditMembers) TextButton(onClick = onMembers) { Text(stringResource(R.string.group_members)) }
             }
             if (state.can("groups.disband") && !state.disbanded && state.link == GroupLink.Ready) {
                 OutlinedButton(onClick = onDisband, modifier = Modifier.padding(horizontal = Spacing.large, vertical = Spacing.medium)) {

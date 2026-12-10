@@ -435,4 +435,82 @@ class GroupConnectionTest {
         assertEquals(setOf("attachment_id", "kind", "name", "size", "mime"), payload.list("attachments").first().keys)
         assertEquals("""{"room_id":"r1","event_id":"user:x","attachment_id":"${gateway.calls("groups.attachment.download").single().text("attachment_id")}"}""", gateway.calls("groups.attachment.download").single().toString())
     }
+
+    @Test
+    fun membersAreEditedAsAWholeRosterOfTheRoomAsLastReadAndOnlyWhereTheServerOffersIt() {
+        val peer = """{"kind":"peer","peer_id":"p","installation_id":"i","profile":"zed","capability_digest":"${"a".repeat(64)}"}"""
+        var revision = 3
+        var roster = """[{"member_id":"alice","profile":"alice","handle":"alice","target":{"kind":"local","profile":"alice"}},
+            {"member_id":"bob","profile":"bob","handle":"bob","display_name":"Bobby","target":{"kind":"local","profile":"bob"}},
+            {"member_id":"far","profile":"zed","handle":"zed","target":$peer}]"""
+        var methods = """"groups.state","groups.log","groups.members.update""""
+        var driverUp = true
+        var refuse: FakeRpcError? = null
+        gateway.handler.let { base ->
+            gateway.handler = { method, params ->
+                when (method) {
+                    "groups.capabilities" -> """{"driver":$driverUp,"methods":[$methods],"seatable_profiles":["alice","bob","carol"]}"""
+                    "groups.state" -> """{"room":{"room_id":"r1","name":"Trip","authority_epoch":1,"revision":$revision,"latest_seq":${log.size},"members":$roster}}"""
+                    "groups.members.update" -> {
+                        refuse?.let { throw it }
+                        roster = params["members"].toString()
+                        revision++
+                        """{"room":{"room_id":"r1","name":"Trip","authority_epoch":1,"revision":$revision,"members":$roster}}"""
+                    }
+                    else -> base(method, params)
+                }
+            }
+        }
+        val room = connection()
+        connected(room) {
+            var state = room.await("ready") { it.link == GroupLink.Ready && it.room?.revision == 3L }
+            assertTrue(state.canEditMembers)
+            val (alice, _, far) = state.room!!.members
+            assertTrue(far.peer)
+
+            // Bob leaves and Carol joins: the whole roster goes, the seats that stay exactly as they were.
+            refuse = FakeRpcError(4001, "Finish the current Group Chat work before editing members.", """{"reason":"room_membership_busy"}""")
+            try {
+                room.updateMembers(listOf(alice, far), listOf(me.zerot2.talaria.bots.Bot("carol", "Carol")))
+                fail("a busy room took the edit")
+            } catch (e: GroupRefusal) {
+                assertEquals("room_membership_busy", e.reason)
+            }
+            refuse = null
+            room.updateMembers(listOf(alice, far), listOf(me.zerot2.talaria.bots.Bot("carol", "Carol")))
+            state = room.state.value
+            assertEquals(listOf("alice", "far", "carol"), state.room!!.members.map { it.id })
+            assertEquals(4L, state.room!!.revision)
+
+            // The next edit names the new revision, and is a new edit with an id of its own.
+            room.updateMembers(state.room!!.members.take(2), emptyList())
+        }
+        val calls = gateway.calls("groups.members.update")
+        assertEquals(3, calls.size)
+        val first = calls[0]
+        assertEquals(setOf("room_id", "event_id", "expected_revision", "members"), first.keys)
+        assertEquals("r1", first.text("room_id"))
+        assertEquals(3L, first.whole("expected_revision"))
+        assertEquals(
+            listOf(
+                """{"member_id":"alice","profile":"alice","handle":"alice","target":{"kind":"local","profile":"alice"}}""",
+                """{"member_id":"far","profile":"zed","handle":"zed","target":$peer}""",
+                """{"member_id":"carol","profile":"carol","handle":"carol","display_name":"Carol","target":{"kind":"local","profile":"carol"}}""",
+            ),
+            first.list("members").map { it.toString() },
+        )
+        assertTrue(first.text("event_id").length >= 32)
+        assertEquals("the same edit asked again is the same edit", first.text("event_id"), calls[1].text("event_id"))
+        assertEquals(4L, calls[2].whole("expected_revision"))
+        assertTrue("another edit is another event", calls[2].text("event_id") != first.text("event_id"))
+
+        // Hermes 0.23.6 does not list the call, and without the worker the server cannot do it: no entry.
+        methods = """"groups.state","groups.log""""
+        val old = connection()
+        connected(old) { assertFalse(old.await("ready") { it.link == GroupLink.Ready }.canEditMembers) }
+        methods = """"groups.state","groups.log","groups.members.update""""
+        driverUp = false
+        val stopped = connection()
+        connected(stopped) { assertFalse(stopped.await("ready") { it.link == GroupLink.Ready }.canEditMembers) }
+    }
 }
