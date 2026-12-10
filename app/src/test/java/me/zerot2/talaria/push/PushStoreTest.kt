@@ -34,6 +34,19 @@ class PushStoreTest {
     }
 
     @Test
+    fun recentPairingIsReusedOnlyForTheSameEndpointAndCurrentProfiles() {
+        val now = 200_000_000L
+        val setup = PushSetup(pairings = mapOf("default" to PushPairing("install", "preview", "https://relay.test", "mark")),
+            checkedAtMillis = now - 60_000)
+        assertTrue(setup.pairingsAreCurrent("mark", now, setOf("default")))
+        assertFalse(setup.pairingsAreCurrent("new-mark", now, setOf("default")))
+        assertFalse(setup.pairingsAreCurrent("mark", now, setOf("default", "alice")))
+        assertFalse(setup.pairingsAreCurrent("mark", now + 86_400_000L))
+        assertFalse(setup.copy(checkedAtMillis = 0).pairingsAreCurrent("mark", now))
+        assertFalse(setup.copy(problem = PushProblem.PairingFailed).pairingsAreCurrent("mark", now))
+    }
+
+    @Test
     fun whatIsWrittenIsReadBackAndNothingKeptIsEmpty() {
         val store = PushStore(file, sealer)
         assertEquals(PushFile(), store.read())

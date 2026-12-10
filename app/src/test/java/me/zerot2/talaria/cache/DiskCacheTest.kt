@@ -36,8 +36,9 @@ class DiskCacheTest {
     fun chatRowsSurviveTheRoundTrip() = runBlocking {
         val cache = DiskCache(directory)
         val chats = listOf(SessionRow("a", "telegram", null, "hi", null, 1.5, 3, unread = true, pinned = false))
-        cache.write("me", "chats", ListSerializer(SessionRow.serializer()), chats)
-        assertEquals(chats, cache.read("me", "chats", ListSerializer(SessionRow.serializer())))
+        assertTrue(me.zerot2.talaria.integration.RecentChats.writeIfChanged(cache, "me", chats))
+        assertEquals(false, me.zerot2.talaria.integration.RecentChats.writeIfChanged(cache, "me", chats))
+        assertEquals(chats, me.zerot2.talaria.integration.RecentChats.read(cache, "me"))
 
         val rows = HermesJson.decodeFromString(
             ListSerializer(MessageRow.serializer()),

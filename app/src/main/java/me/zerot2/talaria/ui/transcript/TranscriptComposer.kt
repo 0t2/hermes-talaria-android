@@ -144,7 +144,7 @@ internal fun QueueNotice(text: String, action: String, enabled: Boolean, onClick
 
 /** Says why sending is not possible right now. Nothing while connected. */
 @Composable
-internal fun LinkNotice(link: Link) {
+internal fun LinkNotice(link: Link, onRetry: (() -> Unit)? = null) {
     val (text, isError) = when (link) {
         Link.Ready -> return
         Link.Connecting -> stringResource(R.string.link_connecting) to false
@@ -154,6 +154,10 @@ internal fun LinkNotice(link: Link) {
             } else {
                 stringResource(R.string.link_retrying, errorText(link.error)) to true
             }
+    }
+    if (link is Link.Offline && !link.final && onRetry != null) {
+        TextButton(onClick = onRetry) { Text(text) }
+        return
     }
     Text(
         text = text,

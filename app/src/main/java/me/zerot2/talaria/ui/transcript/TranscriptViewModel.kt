@@ -364,7 +364,7 @@ class TranscriptViewModel(
     private val connection =
         ChatConnection(
             session, socketHttp, sessionId,
-            initialCwd = initialCwd, reload = ::reloadNewest, profile = { watchProfile.ifEmpty { null } }, reacted = ::reactedElsewhere,
+            initialCwd = initialCwd, reload = ::reloadForConnection, profile = { watchProfile.ifEmpty { null } }, reacted = ::reactedElsewhere,
             storeChanged = ::onStoreChanged,
             newestRow = { rows.keys.maxOrNull() ?: 0 },
             // A send the server never answered is settled by whether the transcript, read again, has it.
@@ -533,6 +533,7 @@ class TranscriptViewModel(
         viewModelScope.launch {
             connection.state.collect { update ->
                 val replyEnded = live.running && !update.live.running && update.link == Link.Ready
+                if (replyEnded && state.link == Link.Ready) storeChangePending = true
                 val usageChanged = live.usage != update.live.usage
                 live = update.live
                 if (usageChanged) updateUsage(live.usage)
@@ -559,10 +560,8 @@ class TranscriptViewModel(
                     },
                 )
                 settleReplyPins()
-                if (replyEnded) {
-                    rememberNewest()
-                    markSeen()
-                }
+                if (replyEnded) markSeen()
+                readPendingStoreChange()
                 // A reply arrives in far more pieces than the eye can follow, and each one lays the
                 // conversation out again. While one is being written, the pieces that come within
                 // this pause are taken together with the next: the flow keeps only the latest.
@@ -606,6 +605,8 @@ class TranscriptViewModel(
 
     /** The chat's stored id once it has one: what a notification about it must name. */
     val storedId: String? get() = connection.storedId ?: sessionId
+
+    internal fun retryNow() = connection.retryNow()
 
     /** The screen is visible ([visible]) or not: the live connection is kept only while it is. */
     fun setActive(visible: Boolean) {
@@ -663,24 +664,38 @@ class TranscriptViewModel(
     }
 
     /** Reads the next older page: the newest one on first call. Also the retry after a failure. */
-    fun loadOlder() {
-        val id = sessionId ?: return
+    fun loadOlder() = loadOlder(whileWanted = null)
+
+    private fun loadOlder(whileWanted: (() -> Boolean)?) {
+        if (sessionId == null) return
         if (loading?.isActive == true || !hasOlder) return
         state = state.copy(loadingOlder = state.loaded, error = null)
         loading = viewModelScope.launch {
-            state = try {
-                // The rows held are always the newest ones, so their count is where older ones start.
-                val page = api.messages(id, offset = rows.size)
-                if (page.sessionId.isNotEmpty()) sessionId = page.sessionId
-                // Pages can overlap when messages arrive between reads; the row id settles it.
-                page.messages.forEach { rows[it.id] = it }
-                hasOlder = page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE
-                rebuild()
-                firstRead.complete(Unit)
-                state.copy(items = merged(), loaded = true)
+            val initialPage = rows.isEmpty()
+            var pages = 0
+            var error: HermesException? = null
+            try {
+                do {
+                    val id = sessionId ?: break
+                    // The rows held are always the newest ones, so their count is where older ones start.
+                    val previous = rows.size
+                    val page = api.messages(id, offset = previous)
+                    if (page.sessionId.isNotEmpty()) sessionId = page.sessionId
+                    // Pages can overlap when messages arrive between reads; the row id settles it.
+                    page.messages.forEach { rows[it.id] = it }
+                    hasOlder = page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE
+                    pages++
+                    if (rows.size <= previous) break
+                } while (hasOlder && pages < MAX_WHOLE_PAGES && whileWanted?.invoke() == true)
             } catch (e: HermesException) {
-                state.copy(error = e)
-            }.copy(loadingOlder = false)
+                error = e
+            }
+            if (pages > 0) {
+                rebuild(rememberPage = initialPage)
+                firstRead.complete(Unit)
+                state = state.copy(items = merged(), loaded = true)
+            }
+            state = state.copy(error = error, loadingOlder = false)
             connectWhenLoaded()
         }
     }
@@ -1566,15 +1581,12 @@ class TranscriptViewModel(
      * chat's beginning was not reached. What is read is shown like any older page.
      */
     private suspend fun readWhole(wanted: () -> Boolean = { true }): Boolean {
-        var pages = 0
-        while (hasOlder && sessionId != null) {
-            if (!wanted() || pages++ >= MAX_WHOLE_PAGES) return false
-            val previous = rows.size
-            loadOlder()
-            loading?.join()
-            if (state.error != null || hasOlder && rows.size <= previous) return false
-        }
-        return true
+        loading?.join()
+        if (!hasOlder || sessionId == null) return true
+        if (!wanted()) return false
+        loadOlder(whileWanted = wanted)
+        loading?.join()
+        return !hasOlder && state.error == null
     }
 
     /** Opens find in chat, and starts reading the rest of the chat so that all of it is looked through. */
@@ -1840,14 +1852,36 @@ class TranscriptViewModel(
     /** Coalesces the gateway's global change notices, then reads this chat's stored rows. */
     private fun onStoreChanged() {
         storeChangePending = true
-        if (storeChangeRead?.isActive == true) return
+        readPendingStoreChange()
+    }
+
+    private fun canReadStoreChange(): Boolean {
+        val update = connection.state.value
+        return active && update.link == Link.Ready && !update.live.running
+    }
+
+    private fun readPendingStoreChange() {
+        if (!storeChangePending || storeChangeRead?.isActive == true || !canReadStoreChange()) return
         storeChangeRead = viewModelScope.launch {
             while (active && storeChangePending) {
-                delay(350)
+                // Allow the store watcher to report the final write even when completion came first.
+                delay(750)
+                // The notice has no session or author. Read after this reply so other clients'
+                // writes are still taken in, including ones that arrive while this chat is busy.
+                if (!storeChangePending || !canReadStoreChange()) break
+                val id = connection.storedId ?: break
                 storeChangePending = false
-                connection.storedId?.let { reloadNewest(it) }
+                if (!reloadNewest(id) && !canReadStoreChange() && active) storeChangePending = true
             }
         }
+    }
+
+    private suspend fun reloadForConnection(id: String): Boolean {
+        if (!storeChangePending || connection.state.value.link == Link.Ready) return reloadNewest(id)
+        // The attach already reads the newest page. A notice that arrives during the read
+        // still counts, and a failed read leaves the held notice for the next ready state.
+        storeChangePending = false
+        return reloadNewest(id).also { if (!it && active) storeChangePending = true }
     }
 
     /**
@@ -1880,34 +1914,17 @@ class TranscriptViewModel(
             false
         }
 
-    private suspend fun rebuild() = rebuilding.withLock {
+    private suspend fun rebuild(rememberPage: Boolean = true) = rebuilding.withLock {
         val snapshot = rows.values.toList()
         stored = withContext(Dispatchers.Default) { buildTranscript(snapshot) }
         // Remember the newest page for the next time the chat is opened.
-        remember(snapshot.sortedBy { it.id }.takeLast(ChatApi.MESSAGE_PAGE_SIZE))
+        if (rememberPage && cache != null) remember(snapshot.sortedBy { it.id }.takeLast(ChatApi.MESSAGE_PAGE_SIZE))
     }
 
     /** Files [newest], the chat's last page, under every id the chat may be opened with. */
     private suspend fun remember(newest: List<MessageRow>) {
         for (id in setOfNotNull(initialId, connection.storedId)) {
             cache?.write(scope, "chat:$id", ListSerializer(MessageRow.serializer()), newest)
-        }
-    }
-
-    /**
-     * A reply just ended: reads the chat's last page for the cache alone, so that the chat as it
-     * is now, and a chat that was only just created, can be opened without a connection. What is
-     * on screen is left as it is.
-     */
-    private fun rememberNewest() {
-        val id = connection.storedId ?: return
-        if (cache == null) return
-        viewModelScope.launch {
-            try {
-                remember(api.messages(id, offset = 0).messages)
-            } catch (_: HermesException) {
-                // The cache stays as it was.
-            }
         }
     }
 

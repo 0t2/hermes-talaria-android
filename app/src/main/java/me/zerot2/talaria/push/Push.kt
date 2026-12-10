@@ -49,15 +49,26 @@ import org.unifiedpush.android.connector.data.PushMessage
  *
  * @param inForeground whether an activity of the app is on screen
  */
-class Push(
-    context: Context,
+class Push internal constructor(
+    appContext: () -> Context,
     private val dashboards: Dashboards,
     private val store: PushStore,
     private val scope: CoroutineScope,
     private val inForeground: () -> Boolean,
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val io: CoroutineDispatcher,
+    private val distributorClient: PushDistributor,
 ) {
-    private val app = context.applicationContext
+    constructor(
+        context: Context,
+        dashboards: Dashboards,
+        store: PushStore,
+        scope: CoroutineScope,
+        inForeground: () -> Boolean,
+        io: CoroutineDispatcher = Dispatchers.IO,
+    ) : this({ context.applicationContext }, dashboards, store, scope, inForeground, io,
+        UnifiedPushDistributor(context.applicationContext))
+
+    private val app by lazy(appContext)
 
     /** How [on]'s Hermes is asked to send here; the only line that names the way. */
     private fun pairer(on: Dashboard): PushPairer = NotifyPairer(PushApi(on.dashboard), NotifyApi(on.dashboard))
@@ -93,11 +104,7 @@ class Push(
         next
     }
 
-    /**
-     * Reads what was kept and registers again wherever it is on, as the distributor expects of
-     * an app at each start: it answers with the endpoint as it is now, and a profile made since
-     * is paired on the way. Call once.
-     */
+    /** Restores registrations and asks the distributor for each enabled dashboard's current endpoint. */
     fun start() = scope.launch {
         // Unreadable just now is shown as nothing kept; [change] reads again before it changes anything.
         file.value = withContext(io) { store.read() } ?: PushFile()
@@ -105,11 +112,18 @@ class Push(
         for ((id, setup) in kept().dashboards) if (setup.enabled) register(id)
     }
 
+    private fun PushSetup.destination(): PushDestination? {
+        val endpoint = endpoint ?: return null
+        val p256dh = p256dh ?: return null
+        val auth = auth ?: return null
+        return if (device.isEmpty()) null else PushDestination(device, endpoint, p256dh, auth)
+    }
+
     /** The distributor apps installed, by package name. */
-    fun distributors(): List<String> = UnifiedPush.getDistributors(app)
+    fun distributors(): List<String> = distributorClient.installed()
 
     /** The distributor in use, if it is still installed. */
-    fun distributor(): String? = UnifiedPush.getSavedDistributor(app)?.takeIf { it in distributors() }
+    fun distributor(): String? = distributorClient.saved()?.takeIf { it in distributors() }
 
     /**
      * What [on]'s Hermes has for real-time notifications.
@@ -126,12 +140,18 @@ class Push(
      * @param distributor the package name of an installed distributor app; the same one serves every dashboard
      */
     suspend fun turnOn(id: String, distributor: String) {
-        val other = UnifiedPush.getSavedDistributor(app).let { it != null && it != distributor }
-        change(id) { (it ?: PushSetup()).let { known -> known.copy(enabled = true, device = known.device.ifEmpty { newDevice() }, problem = null, elsewhere = emptySet()) } }
+        val other = distributorClient.saved().let { it != null && it != distributor }
+        change(id) { (it ?: PushSetup()).let { known ->
+            known.copy(enabled = true, device = known.device.ifEmpty { newDevice() }, problem = null, elsewhere = emptySet(), checkedAtMillis = 0)
+        } }
         // Every registration is with the one distributor: with another one, all of them are made anew.
-        if (other) UnifiedPush.removeDistributor(app)
-        UnifiedPush.saveDistributor(app, distributor)
-        for ((known, setup) in kept().dashboards) if (setup.enabled && (other || known == id)) register(known)
+        if (other) distributorClient.remove()
+        distributorClient.save(distributor)
+        for ((known, setup) in kept().dashboards) {
+            if (!setup.enabled || !other && known != id) continue
+            if (other) change(known) { it?.copy(endpoint = null, p256dh = null, auth = null, checkedAtMillis = 0) }
+            register(known)
+        }
     }
 
     private suspend fun register(id: String) {
@@ -142,7 +162,7 @@ class Push(
         // Turned on by a version of the app that did not name itself to Hermes.
         change(id) { it?.takeIf { known -> known.device.isEmpty() }?.copy(device = newDevice()) ?: it }
         // The answer comes to [PushEvents]: an endpoint, or why there is none.
-        UnifiedPush.register(app, id)
+        distributorClient.register(id)
     }
 
     /**
@@ -154,7 +174,7 @@ class Push(
         val setup = kept().dashboards[id]
         val on = dashboards.byId(id)
         if (setup != null && on != null) withTimeoutOrNull(UNPAIR_MILLIS) { unpair(on, setup) }
-        if (setup?.enabled == true) UnifiedPush.unregister(app, id)
+        if (setup?.enabled == true) distributorClient.unregister(id)
         // The phone keeps its name on this Hermes for the next time.
         change(id) { it?.let { PushSetup(device = it.device) } }
     }
@@ -189,14 +209,13 @@ class Push(
      * @param verify also ask Hermes whether each profile still sends here. One that sends
      * somewhere else by now is left to it, and shown as such ([PushSetup.elsewhere]).
      */
-    suspend fun sync(id: String, verify: Boolean = false): Unit = gates.getOrPut(id) { Mutex() }.withLock {
+    suspend fun sync(id: String, verify: Boolean = false, profiles: Set<String>? = null): Unit = gates.getOrPut(id) { Mutex() }.withLock {
         val setup = kept().dashboards[id]?.takeIf { it.enabled } ?: return
-        val endpoint = setup.endpoint ?: return
+        val destination = setup.destination() ?: return
         val on = dashboards.byId(id)?.takeIf { it.session.state.value is SessionState.SignedIn } ?: return
-        if (setup.p256dh == null || setup.auth == null || setup.device.isEmpty()) return
         val api = pairer(on)
-        val destination = PushDestination(setup.device, endpoint, setup.p256dh, setup.auth)
         val mark = api.mark(destination)
+        if (!verify && setup.pairingsAreCurrent(mark, System.currentTimeMillis(), profiles)) return
         working(id) {
             val host = try {
                 api.host()
@@ -238,8 +257,9 @@ class Push(
             if (problem == null && !host.listening) problem = PushProblem.RelayDown
             change(id) { now ->
                 // Turned off, or given another endpoint, while Hermes was asked: that turn's own sync has the last word.
-                if (now?.enabled != true || now.endpoint != endpoint || now.device != setup.device) now
-                else now.copy(pairings = pairings, elsewhere = elsewhere, problem = problem)
+                if (now?.enabled != true || now.device != setup.device || now.endpoint != setup.endpoint ||
+                    now.p256dh != setup.p256dh || now.auth != setup.auth) now
+                else now.copy(pairings = pairings, elsewhere = elsewhere, problem = problem, checkedAtMillis = System.currentTimeMillis())
             }
         }
     }
@@ -258,14 +278,16 @@ class Push(
         val setup = change(instance) { known ->
             if (known?.enabled != true) return@change known
             val keyless = p256dh == null || auth == null
+            val same = known.endpoint == url && known.p256dh == p256dh && known.auth == auth
             known.copy(endpoint = url, p256dh = p256dh, auth = auth,
+                checkedAtMillis = if (same) known.checkedAtMillis else 0,
                 problem = if (keyless) PushProblem.NoKeys else known.problem.takeIf { it !in REGISTRATION_PROBLEMS })
         }
         if (setup?.enabled != true) {
             // Nobody knows whether it is on: the file that says so cannot be read. The registration stays.
             if (store.unread) return@launch
             // Turned off, or its dashboard removed, while the distributor was answering.
-            UnifiedPush.unregister(app, instance)
+            distributorClient.unregister(instance)
             return@launch
         }
         sync(instance)
@@ -346,6 +368,24 @@ class Push(
         const val TWICE_MILLIS = 60_000L
         val REGISTRATION_PROBLEMS = setOf(PushProblem.NoDistributor, PushProblem.RegistrationFailed, PushProblem.DistributorNeedsUser, PushProblem.NoKeys)
     }
+}
+
+internal interface PushDistributor {
+    fun installed(): List<String>
+    fun saved(): String?
+    fun save(packageName: String)
+    fun remove()
+    fun register(instance: String)
+    fun unregister(instance: String)
+}
+
+private class UnifiedPushDistributor(private val app: Context) : PushDistributor {
+    override fun installed() = UnifiedPush.getDistributors(app)
+    override fun saved() = UnifiedPush.getSavedDistributor(app)
+    override fun save(packageName: String) { UnifiedPush.saveDistributor(app, packageName) }
+    override fun remove() { UnifiedPush.removeDistributor(app) }
+    override fun register(instance: String) { UnifiedPush.register(app, instance) }
+    override fun unregister(instance: String) { UnifiedPush.unregister(app, instance) }
 }
 
 /** What the file turned out to hold, read after the start could not, under what was set since. */

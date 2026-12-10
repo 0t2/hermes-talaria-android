@@ -36,6 +36,7 @@ import me.zerot2.talaria.integration.ChatShortcuts
 import me.zerot2.talaria.integration.Inbox
 import me.zerot2.talaria.integration.RecentChats
 import me.zerot2.talaria.integration.widget.ChatsWidget
+import me.zerot2.talaria.net.networkAvailable
 import me.zerot2.talaria.net.newHttpClient
 import me.zerot2.talaria.notify.ActivityCheckJob
 import me.zerot2.talaria.notify.ReportAlarms
@@ -101,7 +102,7 @@ class TalariaApplication : Application(), Configuration.Provider {
                         ChatShortcuts.clear(this@TalariaApplication)
                     }
                     // The widget names chats too, and says "Open Talaria" when nobody is signed in.
-                    ChatsWidget.refresh(this@TalariaApplication)
+                    ChatsWidget.followAccount(this@TalariaApplication, shown?.session?.dataScope?.takeIf { state is SessionState.SignedIn })
                 }
         }
         ActivityCheckJob.schedule(this, container.preferences.backgroundChecks)
@@ -513,7 +514,11 @@ class AppContainer(context: Context) {
         baseHttp = http,
         // In the cache folder: the system may empty it, and nothing in it is needed to work. The journal of
         // messages to group chats is not: losing one of those is how a message would get posted twice.
-        make = { record, store -> Dashboard(record, store, http, File(cacheRoot, record.id), File(journalRoot, record.id), File(sharedRoot, record.id)) },
+        make = { record, store ->
+            Dashboard(record, store, http, File(cacheRoot, record.id), File(journalRoot, record.id), File(sharedRoot, record.id)).also {
+                connectivity?.let { manager -> it.session.networkAvailable = manager.networkAvailable() }
+            }
+        },
         onGone = { id ->
             ReplyWatchService.forget(context, id)
             ReportAlarms.forget(context, id)

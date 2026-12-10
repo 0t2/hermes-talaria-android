@@ -50,6 +50,8 @@ class Session(
     internal var gatewayNotices = GatewayNotices()
         private set
 
+    internal var networkAvailable: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
+
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
     val state: StateFlow<SessionState> = _state.asStateFlow()
 

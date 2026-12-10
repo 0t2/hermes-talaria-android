@@ -66,9 +66,18 @@ data class PushSetup(
     val pairings: Map<String, PushPairing> = emptyMap(),
     val elsewhere: Set<String> = emptySet(),
     val problem: PushProblem? = null,
+    val checkedAtMillis: Long = 0,
 ) {
     // The endpoint is where anyone could send this phone a message: not for a log.
     override fun toString(): String = "PushSetup(enabled=$enabled, registered=${endpoint != null}, paired=${pairings.keys}, problem=$problem)"
+}
+
+/** A recent successful check covers the same registration and every profile now known. */
+internal fun PushSetup.pairingsAreCurrent(mark: String, now: Long, profiles: Set<String>? = null): Boolean {
+    if (problem != null || checkedAtMillis <= 0 || now - checkedAtMillis !in 0 until 86_400_000L) return false
+    val covered = pairings.keys + elsewhere
+    return covered.isNotEmpty() && (profiles == null || profiles == covered) &&
+        pairings.values.all { it.registration == mark }
 }
 
 /** The file the app keeps: [PushSetup] by dashboard id. */

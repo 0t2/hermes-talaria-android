@@ -46,37 +46,46 @@ internal suspend fun activeChats(
 ): List<ActiveChatSession> {
     val socket = session.withTicket { server, ticket -> GatewaySocket.open(http, server, ticket) }
     try {
-        val payload = socket.call("session.active_list", buildJsonObject { profile?.let { put("profile", it) } })
-        val entries = activeChatJson.decodeFromString<ActiveChatSessions>(payload.toString()).sessions
-            .map { it.copy(profileScoped = socket.hello.sessionAuthority && it.runtimeId == it.sessionKey) }
-        val waiting = chats.mapNotNull(entries::entryFor)
-            .filter { it.status == "waiting" && it.runtimeId.isNotEmpty() }.distinct()
-        if (waiting.isEmpty()) return entries
-        val start = approvalStart.mod(waiting.size)
-        val limit = Semaphore(3)
-        val confirmed = coroutineScope {
-            (waiting.drop(start) + waiting.take(start)).take(APPROVAL_CHECK_BATCH).map { entry ->
-                async {
-                    limit.withPermit {
-                        val approval = try {
-                            socket.call("approval.pending", buildJsonObject {
-                                put("session_id", entry.runtimeId)
-                                if (socket.hello.sessionAuthority) profile?.let { put("profile", it) }
-                            }, timeoutMillis = 1_800)["approvals"] as? JsonArray
-                        } catch (_: RpcException) {
-                            null
-                        } catch (_: HermesException) {
-                            null
-                        }
-                        entry.takeIf { approval.orEmpty().any { it is JsonObject && !it.string("request_id").isNullOrBlank() } }
-                    }
-                }
-            }.awaitAll().filterNotNull().toSet()
-        }
-        return entries.map { if (it in confirmed) it.copy(requiresApproval = true) else it }
+        return activeChats(socket, profile, chats, approvalStart)
     } finally {
         socket.close()
     }
+}
+
+internal suspend fun activeChats(
+    socket: GatewaySocket,
+    profile: String?,
+    chats: List<SessionRow>,
+    approvalStart: Int = 0,
+): List<ActiveChatSession> {
+    val payload = socket.call("session.active_list", buildJsonObject { profile?.let { put("profile", it) } })
+    val entries = activeChatJson.decodeFromString<ActiveChatSessions>(payload.toString()).sessions
+        .map { it.copy(profileScoped = socket.hello.sessionAuthority && it.runtimeId == it.sessionKey) }
+    val waiting = chats.mapNotNull(entries::entryFor)
+        .filter { it.status == "waiting" && it.runtimeId.isNotEmpty() }.distinct()
+    if (waiting.isEmpty()) return entries
+    val start = approvalStart.mod(waiting.size)
+    val limit = Semaphore(3)
+    val confirmed = coroutineScope {
+        (waiting.drop(start) + waiting.take(start)).take(APPROVAL_CHECK_BATCH).map { entry ->
+            async {
+                limit.withPermit {
+                    val approval = try {
+                        socket.call("approval.pending", buildJsonObject {
+                            put("session_id", entry.runtimeId)
+                            if (socket.hello.sessionAuthority) profile?.let { put("profile", it) }
+                        }, timeoutMillis = 1_800)["approvals"] as? JsonArray
+                    } catch (_: RpcException) {
+                        null
+                    } catch (_: HermesException) {
+                        null
+                    }
+                    entry.takeIf { approval.orEmpty().any { it is JsonObject && !it.string("request_id").isNullOrBlank() } }
+                }
+            }
+        }.awaitAll().filterNotNull().toSet()
+    }
+    return entries.map { if (it in confirmed) it.copy(requiresApproval = true) else it }
 }
 
 internal const val APPROVAL_CHECK_BATCH = 12

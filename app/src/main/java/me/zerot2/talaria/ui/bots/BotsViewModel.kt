@@ -52,6 +52,7 @@ import me.zerot2.talaria.groups.RoomPreview
 import me.zerot2.talaria.groups.readRoomPreview
 import me.zerot2.talaria.groups.GroupRefusal
 import me.zerot2.talaria.groups.disbandRoom
+import me.zerot2.talaria.net.ReconnectWake
 import okhttp3.OkHttpClient
 
 data class BotsState(
@@ -284,8 +285,14 @@ class BotsViewModel(
     }
 
     private suspend fun follow() {
+        val retry = ReconnectWake()
+        retry.observe(session.networkAvailable) { follow(retry) }
+    }
+
+    private suspend fun follow(retry: ReconnectWake) {
         var attempt = 0
         while (true) {
+            retry.attempting()
             var socket: GatewaySocket? = null
             val failure: Exception = try {
                 socket = session.withTicket { server, ticket -> GatewaySocket.open(http, server, ticket) }
@@ -318,7 +325,7 @@ class BotsViewModel(
             // What may be done with group chats is only known while connected.
             state = state.copy(error = failure, loaded = true, groups = state.groups.copy(capabilities = null))
             if (failure is HermesException.SessionExpired) return
-            delay(retryDelaysMillis[minOf(attempt, retryDelaysMillis.lastIndex)])
+            retry.waitMillis(retryDelaysMillis[minOf(attempt, retryDelaysMillis.lastIndex)])
             attempt++
         }
     }
@@ -327,10 +334,13 @@ class BotsViewModel(
         val bots = parseRoster(socket.call("profiles.list"))
         // A bot seen for the first time starts as read: only what it says from now on is new.
         val seen = state.seen + bots.mapNotNull { bot -> bot.chat?.lastActive?.takeIf { bot.profile !in state.seen }?.let { bot.profile to it } }
-        state = state.copy(bots = bots.filterNot { it.hidden }, rosterProfiles = bots.mapTo(mutableSetOf()) { it.profile },
+        val shown = bots.filterNot { it.hidden }
+        val rosterChanged = shown != state.bots
+        val seenChanged = seen != state.seen
+        state = state.copy(bots = shown, rosterProfiles = bots.mapTo(mutableSetOf()) { it.profile },
             loaded = true, error = null, seen = seen)
-        cache?.write(scope, CACHE_KEY, ListSerializer(Bot.serializer()), state.bots)
-        cache?.write(scope, SEEN_KEY, MapSerializer(String.serializer(), Double.serializer()), seen)
+        if (rosterChanged) cache?.write(scope, CACHE_KEY, ListSerializer(Bot.serializer()), shown)
+        if (seenChanged) cache?.write(scope, SEEN_KEY, MapSerializer(String.serializer(), Double.serializer()), seen)
         readActivity(socket)
         if (includeRooms) readGroups(socket)
         val decode = decodeAvatar ?: return
@@ -383,8 +393,9 @@ class BotsViewModel(
         try {
             val capabilities = parseCapabilities(socket.call("groups.capabilities"))
             val rooms = readRooms(socket)
+            val changed = rooms != state.groups.rooms
             state = state.copy(groups = GroupsSection(supported = true, capabilities = capabilities, rooms = rooms))
-            cache?.write(accountScope, ROOMS_KEY, ListSerializer(Room.serializer()), rooms)
+            if (changed) cache?.write(accountScope, ROOMS_KEY, ListSerializer(Room.serializer()), rooms)
             readRoomPreviews(socket, rooms)
         } catch (e: RpcException) {
             val refusal = e.asRefusal()

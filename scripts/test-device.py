@@ -377,6 +377,9 @@ class DeviceTests(unittest.TestCase):
                 output, _ = sent.communicate(timeout=150)
             self.assertEqual(0, sent.returncode, "The second client could not submit the prompt")
             self.assertEqual("submitted", output.strip())
+        self.assertEqual(1, sum(n.get("text") == marker for n in tree()))
+        click("action_back")
+        node("QA cross-client " + chat[-8:], timeout=35)
 
     def test_reply_link_and_large_pdf_require_confirmation(self):
         chat = self.cross_client("create", "viewer")

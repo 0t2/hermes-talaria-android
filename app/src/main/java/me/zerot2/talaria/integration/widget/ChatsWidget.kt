@@ -19,6 +19,7 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import java.time.ZoneId
+import java.security.MessageDigest
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -99,6 +100,17 @@ class ChatsWidget : GlanceAppWidget() {
                 } catch (_: IllegalArgumentException) {
                 }
             }
+        }
+
+        /** A background start can restore the same sign-in without redrawing the widget. */
+        fun followAccount(context: Context, scope: String?) {
+            val stored = context.getSharedPreferences("widget", Context.MODE_PRIVATE)
+            val account = scope?.let {
+                MessageDigest.getInstance("SHA-256").digest(it.encodeToByteArray()).joinToString("") { byte -> "%02x".format(byte) }
+            }.orEmpty()
+            if (stored.getString("account", null) == account) return
+            stored.edit { putString("account", account) }
+            refresh(context)
         }
 
         /** The chat list on the phone changed, or who is signed in did: every widget is drawn again. Costs no network. */

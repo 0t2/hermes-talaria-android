@@ -2,6 +2,8 @@ package me.zerot2.talaria.integration
 
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.edit
+import java.security.MessageDigest
 import androidx.core.content.LocusIdCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -21,8 +23,8 @@ fun shortcutChats(chats: List<SessionRow>): List<SessionRow> = chats.filter { it
  * so they exist only while somebody is signed in, and name whose chats they are.
  */
 object ChatShortcuts {
-    /** What the launcher was last given, so that the same is not given again. */
-    private var lastPublished: List<String>? = null
+    /** Remember successful publications across background process starts. */
+    private fun publication(context: Context) = context.getSharedPreferences("chat-shortcuts", Context.MODE_PRIVATE)
 
     /** Replaces the shortcuts with the first chats of [chats]. */
     fun publish(context: Context, scope: String, chats: List<SessionRow>) {
@@ -31,8 +33,12 @@ object ChatShortcuts {
         if (scope.isEmpty() || container.active?.session?.dataScope != scope) return
         // Asked for at every return to the chat list: the launcher is told only when there is something new to tell.
         val shown = shortcutChats(chats)
-        val now = listOf(scope) + shown.map { it.id + "\n" + it.label() }
-        if (now == lastPublished) return
+        val parts = listOf(scope) + shown.flatMap { listOf(it.id, it.label()) }
+        val signature = MessageDigest.getInstance("SHA-256")
+            .digest(parts.joinToString("") { "${it.length}:$it" }.encodeToByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val published = publication(context)
+        if (signature == published.getString("signature", null)) return
         val shortcuts = shown.mapIndexed { rank, chat ->
             ShortcutInfoCompat.Builder(context, shortcutId(scope, chat.id))
                 .setShortLabel(chat.label().take(25))
@@ -47,9 +53,9 @@ object ChatShortcuts {
                 .build()
         }
         try {
-            lastPublished = null
+            published.edit { remove("signature") }
             retire(context, published(context).filter { it.id.startsWith("chat:") && chatOfShortcut(it.id, scope) == null })
-            if (ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)) lastPublished = now
+            if (ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)) published.edit { putString("signature", signature) }
         } catch (_: IllegalStateException) {
             // The launcher's limit on how often an app may change its shortcuts: the next refresh will do.
         } catch (_: IllegalArgumentException) {
@@ -63,7 +69,7 @@ object ChatShortcuts {
 
     /** Removes every chat's shortcut: nobody is signed in, and titles must not stay behind. */
     fun clear(context: Context) {
-        lastPublished = null
+        publication(context).edit { remove("signature") }
         try {
             retire(context, published(context).filter { it.id.startsWith("chat:") || it.id.startsWith("bot:") })
             ShortcutManagerCompat.removeAllDynamicShortcuts(context)

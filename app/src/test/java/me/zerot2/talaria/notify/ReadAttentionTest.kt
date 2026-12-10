@@ -53,6 +53,7 @@ class ReadAttentionTest {
                 "profiles.list" -> roster
                 "inbox.list" -> if (params.profile() == "alice") inbox() else inbox("r-1")
                 "session.active_list" -> active
+                "approval.pending" -> """{"approvals":[{"request_id":"approve-1"}]}"""
                 else -> "{}"
             }
         }
@@ -77,6 +78,34 @@ class ReadAttentionTest {
         assertEquals(setOf("r-1", "c-1", "a-1"), read.items.map { it.target }.toSet())
         assertEquals(NoteKind.Report, read.items.first().kind)
         assertEquals("alice", read.items.single { it.target == "a-1" }.profile)
+        assertEquals(1, gateway.connections.get())
+        assertEquals(setOf(null, "default", "alice"), gateway.calls("session.active_list").map { it.profile() }.toSet())
+    }
+
+    @Test
+    fun theShelfUsesTheListSocketAndCountsTheSelectedChatsAndInbox() {
+        quietGateway(active = """{"sessions":[{"id":"runtime","session_key":"wait-1","status":"waiting","started_at":10}]}""")
+        server.api["/api/sessions"] = { url ->
+            assertFalse(url.queryParameter("exclude_sources").orEmpty().split(",").contains("gui"))
+            FakeDashboard.json(200, if (url.queryParameter("profile") == "alice") chats()
+                else chats(chat("c-1", "Mine"), chat("wait-1", "Waiting", unread = false)))
+        }
+        val result = runBlocking {
+            val socket = dash.session.withTicket { url, ticket ->
+                me.zerot2.talaria.gateway.GatewaySocket.open(dash.socketHttp, url, ticket)
+            }
+            try {
+                readAttention(dash, changeSocket = socket).also {
+                    socket.call("session.active_list")
+                }
+            } finally {
+                socket.close()
+            }
+        }
+        assertEquals(listOf(NoteKind.Request to "wait-1", NoteKind.Report to "r-1", NoteKind.Reply to "c-1"),
+            result.items.map { it.kind to it.target })
+        assertEquals(listOf("r-1"), result.beyondChatList().map { it.target })
+        assertEquals(1, gateway.connections.get())
     }
 
     @Test

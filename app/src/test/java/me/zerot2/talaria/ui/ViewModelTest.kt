@@ -431,6 +431,61 @@ class ViewModelTest {
     }
 
     @Test
+    fun runningAScheduleInTheBackgroundDoesNotReadTheJobListAgain() {
+        val count = java.util.concurrent.atomic.AtomicInteger()
+        dashboard.api["/api/cron/jobs"] = {
+            count.incrementAndGet()
+            FakeDashboard.json(200, """[{"id":"job","live_execution":{}}]""")
+        }
+        dashboard.api["/api/cron/jobs/job/trigger"] = { FakeDashboard.json(200, "{}") }
+        val schedules = me.zerot2.talaria.ui.more.CronViewModel(me.zerot2.talaria.ops.OpsApi(fixture.api) { null })
+        waitUntil("cron jobs are loaded") { schedules.loaded }
+        onMain { schedules.runNow(schedules.jobs.single()) }
+        waitUntil("the trigger returned while the schedule screen was hidden") { schedules.running.isEmpty() }
+        assertEquals(1, count.get())
+    }
+
+    @Test
+    fun refreshingDuringPaginationReadsBackTheLoadedRange() {
+        val loading = java.util.concurrent.CountDownLatch(1)
+        val unblock = java.util.concurrent.CountDownLatch(1)
+        val offsets = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val before = (1..250).map { "chat-$it" }
+        val latest = listOf("new") + before
+        dashboard.api["/api/sessions"] = { url ->
+            val offset = url.queryParameter("offset")!!.toInt()
+            offsets += offset
+            val all = when {
+                offsets.size == 1 -> before
+                offsets.size == 2 -> {
+                    loading.countDown()
+                    check(unblock.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    before
+                }
+                else -> latest
+            }
+            val rows = sessionRows(all.drop(offset).take(ChatApi.SESSION_PAGE_SIZE))
+            FakeDashboard.json(200, """{"sessions":[$rows],"total":${all.size}}""")
+        }
+        val model = ChatListViewModel(chats)
+        waitUntil("the first page is shown") { model.state.chats.size == 100 }
+        onMain { model.loadMore() }
+        try {
+            assertTrue(loading.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            onMain { model.refresh(byUser = false) }
+        } finally {
+            unblock.countDown()
+        }
+        waitUntil("the new row and second page are shown") {
+            model.state.chats.size == 200 && model.state.chats.first().id == "new"
+        }
+        assertEquals(latest.take(200), model.state.chats.map { it.id })
+        onMain { model.loadMore() }
+        waitUntil("the remaining rows are shown") { model.state.chats.size == 251 }
+        assertEquals(listOf(0, 100, 0, 100, 200), offsets)
+    }
+
+    @Test
     fun aServerWithoutChangeEventsLeavesTheListToPolling() {
         val gateway = FakeGateway().also { dashboard.gateway = it }
         gateway.readyPayload = """{"skin":{},"replay_epoch":"E1"}"""
@@ -700,7 +755,8 @@ class ViewModelTest {
 
     @Test
     fun theBotRosterIsKeptCurrentAndOpensABotsOwnChat() {
-        val cache = DiskCache(java.nio.file.Files.createTempDirectory("talaria-cache").toFile())
+        val folder = java.nio.file.Files.createTempDirectory("talaria-cache").toFile()
+        val cache = DiskCache(folder)
         val gateway = FakeGateway().also { dashboard.gateway = it }
         var roster = """{"profiles":[
             {"name":"alice","display_name":"Alice","has_avatar":true,"canonical_session":{"id":"a1","resolved_id":"a1","preview":"hi","last_active":100,"message_count":2}},
@@ -729,6 +785,15 @@ class ViewModelTest {
         val asset = gateway.calls("profiles.get_asset").single()
         assertEquals("alice", asset["name"]?.toString()?.trim('"'))
         assertEquals("avatar", asset["asset"]?.toString()?.trim('"'))
+
+        val entries = folder.listFiles().orEmpty().toList()
+        assertEquals(2, entries.size)
+        val previousWrite = 1_600_000_000_000L
+        entries.forEach { assertTrue(it.setLastModified(previousWrite)) }
+        val activityReads = gateway.calls("session.active_list").size
+        gateway.event("sessions.changed", "")
+        waitUntil("the unchanged roster was read again") { gateway.calls("session.active_list").size > activityReads }
+        assertTrue("the unchanged roster and seen marks were not written again", entries.all { it.lastModified() == previousWrite })
 
         // The server says chats changed: the roster is read again without being asked.
         roster = """{"profiles":[{"name":"alice","display_name":"Alice"},{"name":"bob"},{"name":"carol"}]}"""
@@ -798,6 +863,36 @@ class ViewModelTest {
         model.loadOlder()
         Thread.sleep(100)
         assertEquals(2, dashboard.seen.size)
+    }
+
+    @Test
+    fun findPublishesTheOlderPagesTogether() {
+        val lastPageRequested = java.util.concurrent.CountDownLatch(1)
+        val remaining = java.util.concurrent.CountDownLatch(1)
+        dashboard.api["/api/sessions/K/messages"] = { url ->
+            val offset = url.queryParameter("offset")!!.toInt()
+            val latest = 241 - offset
+            if (offset == 240) {
+                lastPageRequested.countDown()
+                check(remaining.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            }
+            val messages = (maxOf(1, latest - 119)..latest).joinToString(",") { id ->
+                """{"id":$id,"role":"user","content":"line $id"}"""
+            }
+            FakeDashboard.json(200, """{"session_id":"K","messages":[$messages]}""")
+        }
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        waitUntil("the newest page is shown") { model.state.items.size == 120 }
+        onMain { model.openFind("line 1") }
+        try {
+            assertTrue(lastPageRequested.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(120, model.state.items.size)
+        } finally {
+            remaining.countDown()
+        }
+        waitUntil("every page is searchable") { model.state.find?.reading == false }
+        assertEquals(241, model.state.items.size)
+        assertEquals("m1", model.state.items.first().key)
     }
 
     @Test
@@ -1115,6 +1210,82 @@ class ViewModelTest {
 
     @Test fun aWebMessageAppearsOnTheSessionAuthorityGateway() =
         aMessageFromAnotherClientAppearsWithoutLeavingTheChat(authority = true)
+
+    @Test fun aLiveReplyCoalescesStoreNoticesAndReadsAnotherClientsMessageAtTheEnd() {
+        val incoming = """$replied,{"id":4,"role":"user","content":"Sent from the web"}"""
+        val (reads, gateway) = chatReadAs(replied, incoming)
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        onMain { chat.setActive(true) }
+        try {
+            waitUntil("chat is attached") { chat.state.link == Link.Ready }
+            gateway.event("message.start", "S1")
+            waitUntil("the live turn is running") { chat.state.running }
+            repeat(3) {
+                gateway.event("sessions.changed", "")
+                Thread.sleep(200)
+            }
+            assertEquals(1, reads.get())
+            gateway.event("message.complete", "S1", """{"text":"Done","status":"complete"}""")
+            // The store watcher can publish the final change after the completion frame.
+            Thread.sleep(450)
+            gateway.event("sessions.changed", "")
+            waitUntil("the other client's stored input is shown") { chat.state.items.any { it.key == "m4" } }
+            Thread.sleep(800)
+            assertEquals(2, reads.get())
+            assertEquals(1, chat.state.items.count { it.key == "m4" })
+        } finally {
+            onMain { chat.setActive(false) }
+        }
+    }
+
+    private fun anotherClientsMessageAfterReconnect(failDuringAttach: Boolean) {
+        val incoming = """$replied,{"id":4,"role":"user","content":"Sent from the web"}"""
+        val (reads, gateway) = chatReadAs(replied, incoming)
+        if (failDuringAttach) {
+            val page = dashboard.api.getValue("/api/sessions/K/messages")
+            dashboard.api["/api/sessions/K/messages"] = { url ->
+                if (gateway.connections.get() in 2..3 && reads.get() == gateway.connections.get() - 1) {
+                    reads.incrementAndGet()
+                    FakeDashboard.json(503, """{"detail":"Store temporarily unavailable"}""")
+                } else {
+                    page(url)
+                }
+            }
+            val answer = gateway.handler
+            gateway.handler = { method, params ->
+                // The second socket learns that the reply ended and drops before publishing Ready.
+                if (method == "subagent.list" && gateway.connections.get() == 2) gateway.drop()
+                answer(method, params)
+            }
+        }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        onMain { chat.setActive(true) }
+        try {
+            waitUntil("chat is attached") { chat.state.link == Link.Ready }
+            gateway.event("message.start", "S1")
+            waitUntil("the live turn is running") { chat.state.running }
+            gateway.event("sessions.changed", "")
+            // A following frame makes sure the notice was processed before the socket is lost.
+            gateway.event("message.delta", "S1", """{"text":"Still writing"}""")
+            waitUntil("the frame after the notice arrived") { chat.state.items.any { it is AssistantItem && it.text == "Still writing" } }
+            assertEquals(1, reads.get())
+            gateway.drop()
+            val connections = if (failDuringAttach) 3 else 2
+            waitUntil("the chat resumes already idle") { gateway.connections.get() == connections && chat.state.link == Link.Ready && !chat.state.running }
+            waitUntil("the other client's stored input is shown") { chat.state.items.any { it.key == "m4" } }
+            Thread.sleep(800)
+            assertEquals(if (failDuringAttach) 4 else 2, reads.get())
+            assertEquals("Sent from the web", (chat.state.items.single { it.key == "m4" } as UserItem).text)
+        } finally {
+            onMain { chat.setActive(false) }
+        }
+    }
+
+    @Test fun aHeldStoreNoticeIsCoveredByTheReconnectReadWhenTheReplyIsOver() =
+        anotherClientsMessageAfterReconnect(failDuringAttach = false)
+
+    @Test fun aHeldStoreNoticeIsReadWhenTheChatBecomesReadyAfterTheReplyEndedOffline() =
+        anotherClientsMessageAfterReconnect(failDuringAttach = true)
 
     @Test fun aReplyThatEndedBetweenReadingTheChatAndConnectingIsReadToItsEnd() {
         // Read while the reply was being written; over by the time the chat is attached to.

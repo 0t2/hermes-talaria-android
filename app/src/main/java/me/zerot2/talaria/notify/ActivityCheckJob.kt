@@ -118,7 +118,7 @@ class ActivityCheckJob : JobService() {
             // The tasks are read too: when the next one is due, the app wakes to look for its report.
             ReportAlarms.learn(context, on, reports)
             // With real-time notifications on: a profile made since is paired too.
-            (context.applicationContext as? TalariaApplication)?.container?.push?.sync(on.id)
+            (context.applicationContext as? TalariaApplication)?.container?.push?.sync(on.id, profiles = reports.roster?.mapTo(HashSet()) { it.profile })
             if (reportsOnly) return
             try {
                 checkChats(context, on, shown, reports)
@@ -141,8 +141,8 @@ class ActivityCheckJob : JobService() {
             val api = ChatApi(on.dashboard) { selected }
             val chats = api.sessions(offset = 0).sessions
             // The list was fetched anyway: kept, it is what the widget and the app's first screen show next.
-            RecentChats.write(on.cache, scope, arranged(chats))
-            if (shown) ChatsWidget.refresh(context)
+            val changed = RecentChats.writeIfChanged(on.cache, scope, arranged(chats))
+            if (shown && changed) ChatsWidget.refresh(context)
             // Whether there is an inbox could not be told: the runs wait for the check that can.
             val runs = if (reports.inbox == true) api.taskRuns().filter { it.id !in reports.filed } else emptyList()
             val (news, seen) = unseenActivity(on.seen.read(scope), chats + runs, System.currentTimeMillis() / 1000.0)

@@ -15,7 +15,11 @@ object RecentChats {
 
     suspend fun read(cache: DiskCache, scope: String): List<SessionRow>? = cache.read(scope, KEY, ROWS)
 
-    suspend fun write(cache: DiskCache, scope: String, chats: List<SessionRow>) = cache.write(scope, KEY, ROWS, chats)
+    internal suspend fun writeIfChanged(cache: DiskCache, scope: String, chats: List<SessionRow>): Boolean {
+        if (chats == read(cache, scope)) return false
+        cache.write(scope, KEY, ROWS, chats)
+        return true
+    }
 
     /**
      * The list for whoever is signed in to the dashboard on screen, for use outside the app's own

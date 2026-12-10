@@ -40,6 +40,34 @@ class LiveDashboardTest {
     private val password = System.getenv("HERMES_DASHBOARD_BASIC_AUTH_PASSWORD").orEmpty()
 
     @Test
+    fun theNotificationShelfBorrowsAnOpenGateway() = runBlocking {
+        assumeTrue("TALARIA_LIVE_URL is not set", url.isNotEmpty())
+        val folder = java.nio.file.Files.createTempDirectory("live-attention").toFile()
+        val server = ServerAddress.parse(url)
+        val dash = me.zerot2.talaria.auth.Dashboard(
+            me.zerot2.talaria.auth.Saved(id = "live-attention", address = url), MemoryStore(), newHttpClient(),
+            java.io.File(folder, "cache"), java.io.File(folder, "journal"),
+        )
+        try {
+            dash.session.restore()
+            dash.session.signIn(server, username, password)
+            val socket = dash.session.withTicket { address, ticket ->
+                me.zerot2.talaria.gateway.GatewaySocket.open(dash.socketHttp, address, ticket)
+            }
+            try {
+                val shelf = me.zerot2.talaria.notify.readAttention(dash, changeSocket = socket)
+                assertFalse("the test dashboard's session stores and availability are known", shelf.partial)
+                assertTrue(socket.call("session.active_list").containsKey("sessions"))
+            } finally {
+                socket.close()
+            }
+        } finally {
+            folder.deleteRecursively()
+        }
+        Unit
+    }
+
+    @Test
     fun signInRenewConnectAndSignOut() = runBlocking {
         assumeTrue("TALARIA_LIVE_URL is not set", url.isNotEmpty())
         val server = ServerAddress.parse(url)
