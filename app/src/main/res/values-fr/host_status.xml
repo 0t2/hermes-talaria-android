@@ -1,0 +1,77 @@
+<resources>
+    <string name="host_status_title">État de l’hôte</string>
+    <string name="host_status_about">Version, passerelle, disque et mémoire. Redémarrer la passerelle.</string>
+    <string name="host_status_stale">Impossible de lire l’état pour le moment. Le dernier état lu est affiché.</string>
+    <string name="host_hermes">Hermes</string>
+    <string name="host_version">Version %1$s</string>
+    <string name="host_released">Publiée le %1$s</string>
+    <string name="host_all_working">Tout fonctionne</string>
+    <string name="host_needs_attention">À vérifier : %1$s</string>
+    <string name="host_part_dashboard">Tableau de bord</string>
+    <string name="host_part_storage">Stockage des chats</string>
+    <string name="host_gateway">Passerelle</string>
+    <string name="host_gateway_running">En marche</string>
+    <string name="host_gateway_stopped">Arrêtée</string>
+    <plurals name="host_replies_writing">
+        <item quantity="one">%1$d réponse en cours de rédaction</item>
+        <item quantity="many">%1$d de réponses en cours de rédaction</item>
+        <item quantity="other">%1$d réponses en cours de rédaction</item>
+    </plurals>
+    <plurals name="host_active_chats">
+        <item quantity="one">%1$d chat actif</item>
+        <item quantity="many">%1$d de chats actifs</item>
+        <item quantity="other">%1$d chats actifs</item>
+    </plurals>
+    <string name="host_gateway_exit">Arrêtée pour la raison suivante : %1$s</string>
+    <string name="host_restart">Redémarrer la passerelle</string>
+    <string name="host_restart_title">Redémarrer la passerelle ?</string>
+    <string name="host_restart_body">Les réponses que la passerelle est en train de rédiger sont interrompues, y compris sur les plateformes de messagerie. Les chats qui passent par la passerelle sont déconnectés pendant ce temps et se reconnectent d’eux-mêmes à son retour.</string>
+    <plurals name="host_restart_busy">
+        <item quantity="one">%1$d réponse est en cours de rédaction.</item>
+        <item quantity="many">%1$d de réponses sont en cours de rédaction.</item>
+        <item quantity="other">%1$d réponses sont en cours de rédaction.</item>
+    </plurals>
+    <string name="host_restart_confirm">Redémarrer</string>
+    <string name="host_restart_asking">Demande de redémarrage de la passerelle à Hermes…</string>
+    <string name="host_restart_running">Redémarrage de la passerelle…</string>
+    <string name="host_restart_waiting">En attente du retour de la passerelle…</string>
+    <string name="host_restart_back">La passerelle est de retour. Les chats qui l’avaient perdue se reconnectent maintenant.</string>
+    <string name="host_restart_late">La passerelle n’est pas encore de retour. Cet écran continue de vérifier.</string>
+    <string name="host_restart_failed">Le redémarrage a échoué (code de sortie %1$d).</string>
+    <string name="host_restart_not_started">Le redémarrage n’a pas pu être lancé.</string>
+    <string name="host_platforms">Plateformes de messagerie</string>
+    <string name="host_disk">Disque</string>
+    <string name="host_disk_line">%1$d %% utilisé · %2$s libres</string>
+    <string name="host_memory">Mémoire</string>
+    <string name="host_memory_line">Hermes utilise %1$s · %2$s libres sur l’hôte</string>
+    <string name="host_pressure_elevated">Bientôt insuffisant</string>
+    <string name="host_pressure_critical">Presque épuisé</string>
+    <string name="host_unknown">Inconnu</string>
+
+    <string name="host_usage_title">Statistiques d’utilisation</string>
+    <string name="host_usage_about">Jetons, chats et coût par jour et par modèle</string>
+    <plurals name="host_usage_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="many">%1$d de jours</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <string name="host_usage_cache">Lus depuis le cache</string>
+    <string name="host_usage_chats">Chats</string>
+    <string name="host_usage_cost">Coût</string>
+    <string name="host_usage_cost_estimated">Coût estimé</string>
+    <string name="host_usage_by_day">Jetons par jour</string>
+    <string name="host_usage_by_model">Par modèle</string>
+    <string name="host_usage_model_line">%1$s en entrée · %2$s en sortie</string>
+    <plurals name="host_usage_model_chats">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="many">%1$d de chats</item>
+        <item quantity="other">%1$d chats</item>
+    </plurals>
+    <string name="host_usage_none">Aucun chat de ce profil n’a utilisé de modèle pendant cette période.</string>
+    <string name="host_usage_unnamed">Modèle non enregistré</string>
+    <string name="host_usage_chart">Jetons par jour, du %1$s au %2$s. Maximum en un jour : %3$s.</string>
+
+    <string name="providers_endpoint_use">Utiliser comme modèle par défaut</string>
+    <string name="providers_endpoint_use_help">Les nouveaux chats de ce profil utiliseront alors %1$s sur ce point de terminaison.</string>
+    <string name="providers_endpoint_used">%1$s est désormais le modèle par défaut de ce profil.</string>
+</resources>

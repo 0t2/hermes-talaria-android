@@ -156,6 +156,14 @@ internal data class ProvidersRoute(
 @Serializable
 internal data class HelperModelsRoute(val profile: String?)
 
+/** The host's status and the restart of its gateway, under Settings → Hermes host. About the machine, so for no profile. */
+@Serializable
+internal data object HostStatusRoute
+
+/** How much one profile's chats used, by day and by model. */
+@Serializable
+internal data class UsageRoute(val profile: String?)
+
 @Serializable
 internal data class ProfileInfoRoute(val profile: String?)
 

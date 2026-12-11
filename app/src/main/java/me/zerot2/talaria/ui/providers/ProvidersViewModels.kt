@@ -120,6 +120,20 @@ class ProvidersViewModel(private val api: ProvidersApi, private val settings: Se
 
     fun removeEndpoint(endpoint: CustomEndpoint) = act(::refresh) { api.removeEndpoint(endpoint.id) }
 
+    /** The endpoint just made the profile's default model, to say so; null once that is read. */
+    var activated by mutableStateOf<CustomEndpoint?>(null)
+        private set
+
+    /** Makes [endpoint] the profile's default model, for the chats started from now on. */
+    fun activateEndpoint(endpoint: CustomEndpoint) = act(::refresh) {
+        api.activateEndpoint(endpoint.id)
+        activated = endpoint
+    }
+
+    fun dismissActivated() {
+        activated = null
+    }
+
     private fun check(run: suspend () -> Checked) {
         checking = true
         checked = null

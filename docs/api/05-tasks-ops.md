@@ -798,6 +798,10 @@ Long-running commands are not run inside the request. The route spawns a detache
 - Request: query `profile` (optional). No body. Runs `hermes gateway restart --interrupt` (interrupts live sessions).
 - Response: `200 {"ok": true, "pid": int, "name": "gateway-restart"}`. A restart already in flight, or one started in the last 10 s for the same profile, is reused (same shape). Any spawn failure, including "gateway restart already in progress for another profile", is `500 {"detail": "Failed to restart gateway..."}`.
 - Android priority: P2 — recover a stuck gateway from the phone.
+- Following it (0.23.6 and 1.0.0, read in both images): the end of the `gateway-restart` job does not mean a new gateway runs.
+  - Under s6 (the Docker image) the job only sends SIGTERM and ends at once. The old gateway keeps its PID file, so `/api/status` says `gateway_running: true` (and `gateway_state` `draining`, then `running`) until its teardown ends: up to `cron_drain_timeout`, 30 s, with work in flight.
+  - On a host with no service manager the job itself runs the new gateway (no `--detach`), so `running` stays true for as long as that gateway lives, and later restarts are coalesced onto it.
+  - `memory.boot_id` in `/api/status` tells the lives apart: the lifecycle sentinel's `started_at`, written by each new gateway just after its PID claim, dropped (null) when it exits cleanly. Android reports the gateway back only when it runs with a `boot_id` other than the one before the request (or, with none, after a read found it stopped), and gives up waiting 120 s after the request.
 
 ### POST /api/gateway/start
 - Source: hermes_cli/web_routers/ops.py:310 (`start_gateway`)

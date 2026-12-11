@@ -1,0 +1,72 @@
+<resources>
+    <string name="host_status_title">Hoststatus</string>
+    <string name="host_status_about">Version, Gateway, Speicherplatz und Arbeitsspeicher. Gateway neu starten.</string>
+    <string name="host_status_stale">Der Status konnte gerade nicht gelesen werden. Angezeigt wird der zuletzt gelesene.</string>
+    <string name="host_hermes">Hermes</string>
+    <string name="host_version">Version %1$s</string>
+    <string name="host_released">Veröffentlicht am %1$s</string>
+    <string name="host_all_working">Alles funktioniert</string>
+    <string name="host_needs_attention">Braucht Aufmerksamkeit: %1$s</string>
+    <string name="host_part_dashboard">Dashboard</string>
+    <string name="host_part_storage">Chat-Speicher</string>
+    <string name="host_gateway">Gateway</string>
+    <string name="host_gateway_running">Läuft</string>
+    <string name="host_gateway_stopped">Gestoppt</string>
+    <plurals name="host_replies_writing">
+        <item quantity="one">%1$d Antwort wird geschrieben</item>
+        <item quantity="other">%1$d Antworten werden geschrieben</item>
+    </plurals>
+    <plurals name="host_active_chats">
+        <item quantity="one">%1$d aktiver Chat</item>
+        <item quantity="other">%1$d aktive Chats</item>
+    </plurals>
+    <string name="host_gateway_exit">Gestoppt, weil: %1$s</string>
+    <string name="host_restart">Gateway neu starten</string>
+    <string name="host_restart_title">Gateway neu starten?</string>
+    <string name="host_restart_body">Antworten, die das Gateway gerade schreibt, brechen ab, auch auf Messaging-Plattformen. Chats, die über das Gateway laufen, werden in der Zeit getrennt und verbinden sich von selbst neu, sobald es wieder da ist.</string>
+    <plurals name="host_restart_busy">
+        <item quantity="one">Gerade wird %1$d Antwort geschrieben.</item>
+        <item quantity="other">Gerade werden %1$d Antworten geschrieben.</item>
+    </plurals>
+    <string name="host_restart_confirm">Neu starten</string>
+    <string name="host_restart_asking">Hermes wird gebeten, das Gateway neu zu starten …</string>
+    <string name="host_restart_running">Gateway wird neu gestartet …</string>
+    <string name="host_restart_waiting">Warten, bis das Gateway wieder da ist …</string>
+    <string name="host_restart_back">Das Gateway ist wieder da. Chats, die es verloren hatten, verbinden sich jetzt neu.</string>
+    <string name="host_restart_late">Das Gateway ist noch nicht wieder da. Diese Ansicht prüft weiter.</string>
+    <string name="host_restart_failed">Der Neustart ist fehlgeschlagen (Exit-Code %1$d).</string>
+    <string name="host_restart_not_started">Der Neustart konnte nicht gestartet werden.</string>
+    <string name="host_platforms">Messaging-Plattformen</string>
+    <string name="host_disk">Speicherplatz</string>
+    <string name="host_disk_line">%1$d %% belegt · %2$s frei</string>
+    <string name="host_memory">Arbeitsspeicher</string>
+    <string name="host_memory_line">Hermes nutzt %1$s · %2$s frei auf dem Host</string>
+    <string name="host_pressure_elevated">Wird knapp</string>
+    <string name="host_pressure_critical">Kritisch knapp</string>
+    <string name="host_unknown">Unbekannt</string>
+
+    <string name="host_usage_title">Nutzungsstatistik</string>
+    <string name="host_usage_about">Tokens, Chats und Kosten nach Tag und Modell</string>
+    <plurals name="host_usage_days">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
+    <string name="host_usage_cache">Aus dem Cache gelesen</string>
+    <string name="host_usage_chats">Chats</string>
+    <string name="host_usage_cost">Kosten</string>
+    <string name="host_usage_cost_estimated">Geschätzte Kosten</string>
+    <string name="host_usage_by_day">Tokens pro Tag</string>
+    <string name="host_usage_by_model">Nach Modell</string>
+    <string name="host_usage_model_line">%1$s Eingabe · %2$s Ausgabe</string>
+    <plurals name="host_usage_model_chats">
+        <item quantity="one">%1$d Chat</item>
+        <item quantity="other">%1$d Chats</item>
+    </plurals>
+    <string name="host_usage_none">In diesem Zeitraum hat kein Chat dieses Profils ein Modell genutzt.</string>
+    <string name="host_usage_unnamed">Modell nicht erfasst</string>
+    <string name="host_usage_chart">Tokens pro Tag, %1$s bis %2$s. Höchstwert an einem Tag: %3$s.</string>
+
+    <string name="providers_endpoint_use">Als Standardmodell verwenden</string>
+    <string name="providers_endpoint_use_help">Neue Chats dieses Profils verwenden dann %1$s an diesem Endpunkt.</string>
+    <string name="providers_endpoint_used">%1$s ist jetzt das Standardmodell dieses Profils.</string>
+</resources>

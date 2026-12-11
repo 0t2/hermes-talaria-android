@@ -14,6 +14,8 @@ import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.ServerAddress
 import me.zerot2.talaria.net.newHttpClient
 import me.zerot2.talaria.ops.CronPins
+import me.zerot2.talaria.ops.HostApi
+import me.zerot2.talaria.ops.USAGE_PERIODS
 import me.zerot2.talaria.ops.OpsApi
 import me.zerot2.talaria.ops.pinUpdates
 import me.zerot2.talaria.ops.pinsOf
@@ -22,6 +24,7 @@ import me.zerot2.talaria.providers.keyProviders
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -61,7 +64,22 @@ class LiveCapabilitiesTest {
             assertTrue(keyProviders(env).isNotEmpty())
             assertTrue(providers.accounts().isNotEmpty())
             providers.customEndpoints()
+            // The activation route answers on both versions; an endpoint that does not exist changes nothing.
+            val missing = runCatching { providers.activateEndpoint("talaria-live-test-no-such-endpoint") }.exceptionOrNull()
+            assertTrue(missing.toString(), missing is HermesException.Server && missing.status == 404)
             providers.pool()
+            // ---- the host's status and the work profile's usage, as the screens under Settings read them
+            val host = HostApi(api)
+            val status = host.status()
+            assertTrue(status.version.isNotBlank())
+            println("host: ${status.version}, gateway running=${status.gatewayRunning} state=${status.gatewayState} mode=${status.gatewayMode}, " +
+                "platforms=${status.platforms.map { it.name + "/" + it.state }}, attention=${status.degradedParts}, disk=${status.disk?.usedPercent}%")
+            for (days in USAGE_PERIODS) {
+                val usage = host.usage(days, "work")
+                assertEquals(days, usage.periodDays)
+                println("work over $days days: ${usage.totals.sessions} chats, ${usage.totals.input + usage.totals.output} tokens, ${usage.byModel.size} models")
+            }
+            assertNull(host.actionStatus("no-such-action"))
             assertTrue(settings.auxiliaryModels().tasks.isNotEmpty())
             settings.memoryStatus()
             assertNotNull(settings.soul("work"))
