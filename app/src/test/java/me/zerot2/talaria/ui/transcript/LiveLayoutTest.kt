@@ -90,6 +90,28 @@ class LiveLayoutTest {
         assertEquals(listOf("m2", "m3", "m4", "m5", "live1", "live2"), answered.map { it.key })
     }
 
+    @Test fun aFailureThatStoredNothingNeverTakesALaterTurnsStoredFailure() {
+        // Turn 1 failed before Hermes stored anything ("Context injection refused."), so it has no
+        // receipt; turn 2 failed at the provider, and Hermes stored that failure.
+        val stored = earlier + listOf(user("m4", "@big.txt summarise", 20.0), user("m5", "Try again", 30.0),
+            reply("m6", "Your request was not processed.", 31.0, failed = true))
+        val live = listOf(
+            user("live0", "@big.txt summarise"), reply("live1", "Context injection refused.", failed = true),
+            user("live2", "Try again"), reply("live3", "Rate limited", failed = true),
+        )
+        val shown = layout(stored, live, mapOf(
+            "live0" to StoredTrace(row = 4, after = 3), "live1" to StoredTrace(after = 3),
+            "live2" to StoredTrace(row = 5, after = 4), "live3" to StoredTrace(rows = setOf(5L, 6L)),
+        ))
+        assertEquals(listOf("m2", "m3", "m4", "live1", "m5", "m6"), shown.map { it.key })
+        assertEquals("Rate limited", (shown[5] as AssistantItem).text)
+        // The same when the later turn has no receipt either: it began after turn 1's last row.
+        val bare = layout(stored, live, mapOf("live1" to StoredTrace(after = 3), "live2" to StoredTrace(after = 4),
+            "live3" to StoredTrace(after = 4)))
+        assertEquals("Rate limited", (bare.single { it.key == "m6" } as AssistantItem).text)
+        assertEquals(1, bare.count { it.key == "live1" })
+    }
+
     private fun thinking(key: String, thought: String) = AssistantItem(key, "", thought, false)
 
     @Test fun thinkingBeforeAToolCallStandsForTheStoredReplyThatHoldsTheCall() {
