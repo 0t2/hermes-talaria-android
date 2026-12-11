@@ -157,6 +157,25 @@ class LiveLayoutTest {
         assertEquals(listOf("m5" to "First error", "m7" to "Your request was not processed.", "live3" to "Second error"), failures(shown))
     }
 
+    @Test fun aFailureIsPlacedByTheMessageThatStartedItsTurnNotByASteer() {
+        // The steer never reached the failed turn: Hermes stored it as the next turn's message.
+        val turn = listOf(user("m4", "Hello there", 20.0), reply("m5", "Your request was not processed.", 21.0, failed = true),
+            user("m6", "And the other one", 30.0))
+        val asked = listOf(user("live0", "Hello there"), user("live1", "And the other one", tag = UserTag.Steered),
+            reply("live2", "Rate limited", failed = true))
+        // The steer's turn answered.
+        val answered = layout(earlier + turn + reply("m7", "Done", 31.0), asked + reply("live3", "Done"),
+            mapOf("live0" to StoredTrace(after = 3), "live1" to StoredTrace(after = 3), "live2" to StoredTrace(after = 3), "live3" to StoredTrace(after = 3)))
+        assertEquals(listOf("m2", "m3", "m4", "m5", "m6", "m7"), answered.map { it.key })
+        assertEquals(listOf("m5" to "Rate limited"), failures(answered))
+        // The steer's turn failed too: the first failure keeps to its own turn.
+        val failed = layout(earlier + turn + reply("m7", "Your request was not processed.", 31.0, failed = true),
+            asked + reply("live3", "Provider down", failed = true),
+            mapOf("live0" to StoredTrace(after = 3), "live1" to StoredTrace(after = 3), "live2" to StoredTrace(after = 3), "live3" to StoredTrace(after = 3)))
+        assertEquals("m5" to "Rate limited", failures(failed).first())
+        assertEquals("m7" to "Your request was not processed.", failures(failed)[1])
+    }
+
     @Test fun aStoredFailureTwoTurnsCouldOwnIsLeftToNeither() {
         // Nothing says which turn's messages are stored where (none is stored yet), and either
         // failure could be the stored one: show both rather than move one into the other turn.

@@ -134,7 +134,9 @@ private fun bindFailures(
     val messageRows = stored.filter(::isStoredUserRow).mapNotNull { rowOf(it.key) }.sorted()
     liveItems.forEachIndexed { i, item ->
         if (item.key in slots || !isFailed(item) || traces[item.key]?.rows?.isNotEmpty() == true) return@forEachIndexed
-        val asked = liveItems.subList(0, i).lastOrNull { it is UserItem && isStoredMessage(it) } ?: return@forEachIndexed
+        // A steer never starts the turn it was sent into; one that never reached it is stored as the next turn's message.
+        val asked = liveItems.subList(0, i).lastOrNull { it is UserItem && isStoredMessage(it) && it.tag != UserTag.Steered }
+            ?: return@forEachIndexed
         val from = slots[asked.key]?.let(::rowOf) ?: traces[asked.key]?.row ?: return@forEachIndexed
         val until = messageRows.firstOrNull { it > from }
         val match = stored.firstOrNull {
