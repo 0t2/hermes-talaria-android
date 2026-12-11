@@ -15,7 +15,7 @@ import me.zerot2.talaria.chat.splitAttachments
  * A live item takes the place of the stored item it stands for (see [standingFor]), and keeps the
  * time and reactions only the stored row has. The live items that stand for none keep their order
  * among the others: each goes before the next live item that has a place, or at the end. So a
- * notice, an agent's card or a failed reply stays where it happened.
+ * notice or an agent's card stays where it happened.
  */
 internal fun layOver(stored: List<TranscriptItem>, live: LiveSnapshot): List<TranscriptItem> {
     val liveItems = live.items
@@ -57,14 +57,18 @@ internal fun layOver(stored: List<TranscriptItem>, live: LiveSnapshot): List<Tra
 /**
  * Which stored item each live item stands for, as live key to stored key. In order of evidence:
  * - the same key (a tool call's id, a card's id);
+ * - for thinking with no words, before a tool call: the stored reply that holds that call, as the
+ *   call's stored copy comes right after it;
  * - the row that the turn's receipt named for the message ([StoredTrace.row]);
- * - else a stored message of the same kind that reads the same, among the rows the receipt named
- *   for the turn, or newer than the row the client held when it sent the turn. Taken in order, the
- *   older message the older row: when only one of two is stored yet, it is the one sent first.
+ * - else a stored message of the same kind that reads the same (thinking with no words: thinks
+ *   the same), among the rows the receipt named for the turn, or newer than the row the client
+ *   held when it sent the turn. Taken in order, the older message the older row: when only one
+ *   of two is stored yet, it is the one sent first. A failed reply is stored in Hermes' own words,
+ *   so it stands for a stored failed reply among those rows whatever either says.
  *
  * Each stored item stands for one live item at most, so the same words sent twice show twice
- * until both are stored. Live items that are never stored (notices, agents' cards, failed replies,
- * messages still waiting or dropped) stand for nothing.
+ * until both are stored. Live items that are never stored (notices, agents' cards, messages still
+ * waiting or dropped) stand for nothing.
  */
 internal fun standingFor(stored: List<TranscriptItem>, liveItems: List<TranscriptItem>, traces: Map<String, StoredTrace>): Map<String, String> {
     val storedByKey = stored.associateBy { it.key }
@@ -72,6 +76,13 @@ internal fun standingFor(stored: List<TranscriptItem>, liveItems: List<Transcrip
     val slots = HashMap<String, String>()
     for (item in liveItems) {
         if (item.key in storedByKey && taken.add(item.key)) slots[item.key] = item.key
+    }
+    val storedIndex = stored.withIndex().associate { (i, it) -> it.key to i }
+    liveItems.forEachIndexed { i, item ->
+        if (item.key in slots || !isThinkingOnly(item)) return@forEachIndexed
+        val call = slots[(liveItems.getOrNull(i + 1) as? ToolItem)?.key] ?: return@forEachIndexed
+        val holder = storedIndex[call]?.let { stored.getOrNull(it - 1) } ?: return@forEachIndexed
+        if (isThinkingOnly(holder) && taken.add(holder.key)) slots[item.key] = holder.key
     }
     for (item in liveItems) {
         if (item.key in slots || !isStoredMessage(item)) continue
@@ -81,11 +92,16 @@ internal fun standingFor(stored: List<TranscriptItem>, liveItems: List<Transcrip
         if (sameKind(item, target) && taken.add(key)) slots[item.key] = key
     }
     for (item in liveItems) {
-        if (item.key in slots || !isStoredMessage(item)) continue
+        if (item.key in slots) continue
         val trace = traces[item.key] ?: continue
-        val words = wordsOf(item) ?: continue
-        val match = stored.firstOrNull {
-            it.key !in taken && sameKind(item, it) && isStoredMessage(it) && wordsOf(it) == words && trace.admits(rowOf(it.key))
+        val match = if (isFailed(item)) {
+            stored.firstOrNull { it.key !in taken && isFailed(it) && trace.admits(rowOf(it.key)) }
+        } else {
+            if (!isStoredMessage(item)) continue
+            val words = wordsOf(item) ?: continue
+            stored.firstOrNull {
+                it.key !in taken && sameKind(item, it) && isStoredMessage(it) && wordsOf(it) == words && trace.admits(rowOf(it.key))
+            }
         } ?: continue
         taken += match.key
         slots[item.key] = match.key
@@ -105,13 +121,20 @@ private fun isStoredMessage(item: TranscriptItem): Boolean = when (item) {
     else -> false
 }
 
+private fun isFailed(item: TranscriptItem) = item is AssistantItem && item.failed
+
+/** A reply that is thinking alone: what a model thought before it called a tool. */
+private fun isThinkingOnly(item: TranscriptItem) =
+    item is AssistantItem && !item.failed && item.text.isBlank() && item.media.isEmpty() && item.reasoning.isNotBlank()
+
 private fun sameKind(a: TranscriptItem, b: TranscriptItem) = (a is UserItem && b is UserItem) || (a is AssistantItem && b is AssistantItem)
 
+/** What a message says; for thinking with no words, what it thinks, marked so as never to equal words. */
 private fun wordsOf(item: TranscriptItem): String? = when (item) {
-    is UserItem -> item.text
-    is AssistantItem -> item.text
+    is UserItem -> item.text.trim()
+    is AssistantItem -> item.text.trim().ifEmpty { item.reasoning.trim().takeIf { it.isNotEmpty() }?.let { "\u0000$it" }.orEmpty() }
     else -> null
-}?.trim()?.takeIf { it.isNotEmpty() }
+}?.takeIf { it.isNotEmpty() }
 
 /** The row a stored item was built from: `m<row>`, with a commentary's `c<n>` or a repeat's `@<row>` after it. */
 private fun rowOf(key: String): Long? = STORED_ITEM_KEY.matchEntire(key)?.groupValues?.get(1)?.toLongOrNull()

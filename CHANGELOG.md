@@ -29,6 +29,11 @@ Every change a user would notice is listed here, newest first. The format follow
 ### Fixed
 
 - A message you send no longer shows twice, once with its time and once without, after its reply or until you leave the chat. The same words sent twice still show twice.
+- A failed reply no longer shows twice after the turn ends, once in the app's words and once as the notice Hermes stores for it.
+- A reply that thinks before it uses a tool no longer lists the same thinking twice in its details after the turn ends.
+- A message sent while a lost reply waits to be discarded no longer leaves the chat looking busy: the server runs nothing until you discard it.
+- After you switch the model with Hermes 1.0.0, Usage shows the new model and provider right away, without the old one's rate limits or fallback label.
+- Reset times in Usage read "resets in 30 minutes" instead of "resets In 30 minutes".
 - Right after you send a message on Hermes 1.0.0, the chat stays busy until the reply starts, instead of looking finished for a moment.
 - Archiving a board no longer promises that the Hermes dashboard can bring it back: Hermes keeps the board's files on the host, but neither Hermes nor Talaria has a way to restore it. The dialog names the board and how many tasks go with it, and says workers stop taking them.
 - The Rename, Move and Copy dialogs for files no longer end their title with an ellipsis; the menu items still do.

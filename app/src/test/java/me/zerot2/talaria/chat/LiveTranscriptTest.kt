@@ -715,6 +715,35 @@ class LiveTranscriptTest {
         assertNull(usage.cacheWrite)
     }
 
+    @Test fun aSwitchAnnouncedWithoutASummaryDropsWhatSpokeOfTheOldModel() {
+        event("session.info", """{"model":"gpt-6-luna","provider":"openai-api"}""")
+        event("session.usage", authorityUsage.replace("\"fallback_model\":null", "\"fallback_model\":\"backup-model\"")
+            .replace("\"rate_limit\":null", """"rate_limit":{"tokens_hour":{"limit":100000,"remaining":90000,"reset_seconds":1800,"captured_at":1000}}"""))
+        assertTrue(live.snapshot().usage!!.fallback)
+        // Hermes 1.0.0 answers a model switch with these two frames, and says nothing more until the next reply.
+        event("session.info", """{"source":"tui","model":"glm-5","provider":"zai","lazy":false}""")
+        event("session.usage", """{"prompt_cache_warm_until":0.0}""")
+        val usage = live.snapshot().usage!!
+        assertEquals("glm-5", usage.model)
+        assertEquals("zai", usage.provider)
+        assertFalse(usage.fallback)
+        assertTrue(usage.rateLimits.isEmpty())
+        assertEquals(0.0, usage.cacheWarmUntil!!, 0.0)
+        // A frame that names the model the counters are for changes nothing.
+        event("session.info", """{"model":"glm-5","provider":"zai"}""")
+        assertEquals(usage, live.snapshot().usage)
+    }
+
+    @Test fun aSummaryStillAboutTheOldModelKeepsItsProvider() {
+        // Hermes 0.23.6, a model picked during a reply: the summary speaks of the old agent until the next reply.
+        event("session.info", """{"model":"gpt-6-luna","provider":"openai-api"}""")
+        event("session.usage", authorityUsage)
+        event("session.info", """{"model":"glm-5","provider":"zai","running":true,"usage":{"model":"gpt-6-luna","input":70,"calls":23}}""")
+        val usage = live.snapshot().usage!!
+        assertEquals("gpt-6-luna", usage.model)
+        assertEquals("openai-api", usage.provider)
+    }
+
     @Test fun theNestedSummaryAloneGivesTheCacheRateAndTheModel() {
         // Hermes 0.23.6, a socket that runs no sessions: no cache counts, no provider in the frame.
         event("session.info", """{"model":"glm-5.3-flash","provider":"zai"}""")
@@ -783,6 +812,19 @@ class LiveTranscriptTest {
         }
     }
 
+    @Test fun anAdmissionBehindALostTurnEndsTheTurn() {
+        live.configureServerQueue(true)
+        // The server pauses its queue until the lost turn is discarded, so the message is not claimed.
+        val lostRow = """{"admission_id":"a0","status":"unknown","execution_generation":2,"input_id":"old","text":"Before"}"""
+        for (row in listOf(lostRow, lostRow.replace(""","execution_generation":2""", ""))) {
+            val key = live.addUser("Hi")
+            live.sent(key, after = 3, submission = "sub")
+            val info = """{"running":false,"pending":[$row,{"admission_id":"a1","status":"queued","input_id":"sub","text":"Hi"}],"queue_held":false}"""
+            assertTrue(info, event("session.info", info))
+            assertFalse(info, live.snapshot().running)
+        }
+    }
+
     @Test fun aSubmissionThatFailsAfterItsAdmissionEndsTheTurn() {
         live.configureServerQueue(true)
         val key = live.addUser("Hi")
@@ -841,6 +883,48 @@ class LiveTranscriptTest {
         event("message.complete", """{"text":"ok","status":"complete","persisted_turn":{"row_ids":[6,7],"user_row_id":6}}""")
         assertEquals(StoredTrace(after = 5), live.snapshot().traces[first])
         assertEquals(StoredTrace(after = 5), live.snapshot().traces[second])
+    }
+
+    @Test fun aFailedReplyIsTracedLikeAnyOtherForHermesStoresTheFailure() {
+        val asked = live.addUser("Hello there")
+        live.sent(asked, after = 5)
+        event("message.start")
+        event("message.complete", """{"text":"","status":"error","error":"Rate limited","persisted_turn":{"row_ids":[6,7],
+            "complete":false,"user_row_id":6,"user_row_ids":[6]}}""")
+        val failed = items.filterIsInstance<AssistantItem>().single { it.failed }
+        assertEquals(StoredTrace(rows = setOf(6L, 7L)), live.snapshot().traces[failed.key])
+        // A reply that failed partway, and an error with no receipt.
+        val again = live.addUser("Again")
+        live.sent(again, after = 7)
+        event("message.start")
+        event("message.delta", """{"text":"Look"}""")
+        event("message.complete", """{"text":"","status":"error","error":"Lost","persisted_turn":{"row_ids":[8,9],"user_row_ids":[8]}}""")
+        val partial = items.filterIsInstance<AssistantItem>().last()
+        assertTrue(partial.failed)
+        assertEquals(StoredTrace(rows = setOf(8L, 9L)), live.snapshot().traces[partial.key])
+        val third = live.addUser("Once more")
+        live.sent(third, after = 9)
+        event("error", """{"message":"Provider down"}""")
+        assertEquals(StoredTrace(after = 9), live.snapshot().traces[items.filterIsInstance<AssistantItem>().last().key])
+    }
+
+    @Test fun theTurnsLastThinkingIsNotGivenToTheReplyWhenAStepBeforeShowedIt() {
+        // Hermes' message.complete carries the turn's latest thinking, here that of the step that called the tool.
+        live.addUser("Hello there")
+        event("message.start")
+        event("reasoning.delta", """{"text":"Let me check. "}""")
+        event("tool.start", """{"tool_id":"c1","name":"terminal"}""")
+        event("tool.complete", """{"tool_id":"c1","name":"terminal","result_text":"ok"}""")
+        event("message.delta", """{"text":"Done"}""")
+        event("message.complete", """{"text":"Done","status":"complete","reasoning":"Let me check."}""")
+        val replies = items.filterIsInstance<AssistantItem>()
+        assertEquals(listOf("Let me check. ", ""), replies.map { it.reasoning })
+        // Thinking no step showed is the reply's own.
+        live.addUser("Again")
+        event("message.start")
+        event("message.delta", """{"text":"Fine"}""")
+        event("message.complete", """{"text":"Fine","status":"complete","reasoning":"Short one."}""")
+        assertEquals("Short one.", items.filterIsInstance<AssistantItem>().last().reasoning)
     }
 
     @Test fun messagesDroppedAtAStopAreNeverTakenForStoredOnes() {

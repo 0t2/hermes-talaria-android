@@ -652,7 +652,7 @@ class LiveTranscript {
 
             "error" -> {
                 open = -1
-                items += AssistantItem(nextKey(), payload.string("message").orEmpty(), "", failed = true)
+                items += AssistantItem(nextKey(), payload.string("message").orEmpty(), "", failed = true).also { turnReplies += it.key }
                 failureNotice(payload)
                 turnOpen = true
                 return endTurn()
@@ -680,7 +680,7 @@ class LiveTranscript {
         info.string("reasoning_effort")?.let { reasoningEffort = it }
         // Normal is announced as null, so the key's presence is what counts.
         if ("service_tier" in info) speed = replySpeedWord(info.string("service_tier"))
-        usage = mergeUsageFrame(usage, info)
+        usage = usageAfterInfo(usage, info)
     }
 
     /**
@@ -766,13 +766,18 @@ class LiveTranscript {
             updateOpen { it.copy(text = body, media = media) }
         }
         payload.string("reasoning")?.takeIf { it.isNotBlank() && !alreadyShown }?.let { final ->
-            updateOpen { it.copy(reasoning = final) }
+            // It is the turn's latest thinking (`_last_turn_reasoning`), often that of the step
+            // before a tool call, which is shown there already and stored with that step.
+            val shownBefore = items.withIndex().any { (i, item) ->
+                i != open && item is AssistantItem && item.key in turnReplies && item.reasoning.trim() == final.trim()
+            }
+            if (!shownBefore) updateOpen { it.copy(reasoning = final) }
         }
         // A note from the server about how the turn went, in its own words.
         payload.string("warning")?.takeIf { it.isNotBlank() }?.let { items += NoticeItem(nextKey(), "turn_outcome", it.take(8192)) }
         if (status == "error") {
             if (open < 0) {
-                items += AssistantItem(nextKey(), payload.string("error").orEmpty(), "", failed = true)
+                items += AssistantItem(nextKey(), payload.string("error").orEmpty(), "", failed = true).also { turnReplies += it.key }
             } else {
                 items[open] = assistant(open).copy(failed = true)
             }
@@ -792,24 +797,26 @@ class LiveTranscript {
     /**
      * A gateway that runs the sessions announces a message it admitted with "not running": the
      * message waits to be claimed, and its reply starts with the claim. True for such an
-     * announcement about a message this client sent and is waiting on. A held queue, or one
-     * that no longer lists the message, ends the turn as usual.
+     * announcement about a message this client sent and is waiting on. A held queue, one paused
+     * behind a lost turn, or one that no longer lists the message, ends the turn as usual.
      */
     private fun awaitingClaim(info: JsonObject): Boolean {
-        if (!serverQueue || !turnOpen || replyStarted || queueHeld || admitting.isEmpty()) return false
-        return (info["pending"] as? JsonArray).orEmpty().any { row ->
-            row is JsonObject && row.string("status") in setOf("queued", "started") && row.string("input_id") in admitting
-        }
+        if (!serverQueue || !turnOpen || replyStarted || queueHeld || admitting.isEmpty() || lost.isNotEmpty()) return false
+        val rows = (info["pending"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        // A turn whose outcome the server lost pauses the queue until it is discarded: nothing is claimed.
+        if (rows.any { it.string("status") == "unknown" }) return false
+        return rows.any { row -> row.string("status") in setOf("queued", "started") && row.string("input_id") in admitting }
     }
 
     /**
      * Records where the turn that ends was stored, from its [receipt] (`persisted_turn`) when it
      * has one: the rows it names for the user's messages, in order, and for the final reply. The
-     * turn's other replies are among the rows it names. Without a receipt, its replies are newer
-     * than the row the client held when it sent the turn.
+     * turn's other replies, a failed one too (Hermes stores a failed turn's end in its own words),
+     * are among the rows it names. Without a receipt, its replies are newer than the row the client
+     * held when it sent the turn.
      */
     private fun settleTurn(receipt: JsonObject?) {
-        val replies = items.filterIsInstance<AssistantItem>().filter { !it.failed && it.key in turnReplies }
+        val replies = items.filterIsInstance<AssistantItem>().filter { it.key in turnReplies }
         if (receipt != null) {
             val rows = rowIds(receipt["row_ids"]).toSet()
             val users = rowIds(receipt["user_row_ids"]).ifEmpty { rowIds(receipt["user_row_id"]) }

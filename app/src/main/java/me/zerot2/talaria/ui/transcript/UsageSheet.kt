@@ -1,7 +1,9 @@
 package me.zerot2.talaria.ui.transcript
 
 import me.zerot2.talaria.ui.theme.Spacing
-import android.text.format.DateUtils
+import android.icu.text.DisplayContext
+import android.icu.text.RelativeDateTimeFormatter
+import android.icu.util.ULocale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.widthIn
@@ -216,9 +218,34 @@ private fun UsageFacts(usage: UsageSnapshot) {
     }
 }
 
-/** "in 3 hours", in the reader's language. */
-private fun relative(at: Long, now: Long): String =
-    DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString()
+/**
+ * "in 3 hours", in the reader's language, written to stand in the middle of a sentence. (The
+ * platform's relative times are capitalized to begin one: "resets In 3 hours".)
+ */
+internal fun relative(at: Long, now: Long, locale: Locale = Locale.getDefault()): String {
+    val (amount, unit) = resetSpan(at - now)
+    val formatter = RelativeDateTimeFormatter.getInstance(ULocale.forLocale(locale), null,
+        RelativeDateTimeFormatter.Style.LONG, DisplayContext.CAPITALIZATION_FOR_MIDDLE_OF_SENTENCE)
+    val relativeUnit = when (unit) {
+        SpanUnit.Minutes -> RelativeDateTimeFormatter.RelativeUnit.MINUTES
+        SpanUnit.Hours -> RelativeDateTimeFormatter.RelativeUnit.HOURS
+        SpanUnit.Days -> RelativeDateTimeFormatter.RelativeUnit.DAYS
+    }
+    return formatter.format(amount.toDouble(), RelativeDateTimeFormatter.Direction.NEXT, relativeUnit)
+}
+
+internal enum class SpanUnit { Minutes, Hours, Days }
+
+private const val MINUTE = 60_000L
+private const val HOUR = 60 * MINUTE
+private const val DAY = 24 * HOUR
+
+/** A time ahead in whole minutes under an hour, whole hours under a day, else whole days; never less than a minute. */
+internal fun resetSpan(millis: Long): Pair<Long, SpanUnit> = when {
+    millis < HOUR -> (millis / MINUTE).coerceAtLeast(1) to SpanUnit.Minutes
+    millis < DAY -> millis / HOUR to SpanUnit.Hours
+    else -> millis / DAY to SpanUnit.Days
+}
 
 @Composable
 private fun CacheStatus(deadlineSeconds: Double) {

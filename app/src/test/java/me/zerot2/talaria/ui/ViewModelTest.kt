@@ -1563,6 +1563,53 @@ class ViewModelTest {
         }
     }
 
+    @Test fun aReasoningTurnWithAToolCallShowsItsThinkingOnce() {
+        val thoughtTurn = helloTurn.replace(""""content":"Looking.","timestamp":21""", """"content":"","reasoning":"Let me check.","timestamp":21""")
+        val (reads, gateway) = chatReadAs(replied, thoughtTurn)
+        val chat = chatOf(gateway, authority = false)
+        onMain { chat.setActive(true) }
+        try {
+            waitUntil("chat is attached") { chat.state.link == Link.Ready }
+            // Hermes ends the turn with its latest thinking, the tool step's, in message.complete.
+            sendAndReply(chat, gateway, "Hello there", "Done", ""","reasoning":"Let me check."""" + helloReceipt) {
+                gateway.event("message.start", "S1", """{"turn_id":"T"}""")
+                gateway.event("reasoning.delta", "S1", """{"text":"Let me check."}""")
+                gateway.event("tool.start", "S1", """{"tool_id":"c1","name":"terminal","context":"sleep 1"}""")
+                gateway.event("tool.complete", "S1", """{"tool_id":"c1","name":"terminal","result_text":"ok"}""")
+            }
+            waitUntil("the stored turn is read") { reads.get() == 2 && chat.state.items.any { it.key == "m7" } }
+            assertEquals(listOf("m2", "m3", "m4", "m5", "tc1", "m7"), chat.state.items.map { it.key })
+            assertEquals(1, chat.state.items.count { it is AssistantItem && it.reasoning.isNotEmpty() })
+        } finally {
+            onMain { chat.setActive(false) }
+        }
+    }
+
+    @Test fun aFailedReplyShowsOnceAfterTheTurnIsRead() {
+        val failedTurn = """$replied,{"id":4,"role":"user","content":"Hello there","timestamp":20},
+            {"id":5,"role":"assistant","content":"Your request was not processed.","display_kind":"failed_turn","timestamp":21}"""
+        val (reads, gateway) = chatReadAs(replied, failedTurn)
+        val chat = chatOf(gateway, authority = false)
+        onMain { chat.setActive(true) }
+        try {
+            waitUntil("chat is attached") { chat.state.link == Link.Ready }
+            onMain {
+                chat.draft = "Hello there"
+                chat.send()
+            }
+            waitUntil("the message is sent") { gateway.calls("prompt.submit").size == 1 }
+            gateway.event("message.start", "S1", """{"turn_id":"T"}""")
+            gateway.event("message.complete", "S1", """{"text":"","status":"error","error":"Rate limited",
+                "persisted_turn":{"row_ids":[4,5],"complete":false,"user_row_id":4,"user_row_ids":[4]}}""")
+            waitUntil("the stored turn is read") { reads.get() == 2 && chat.state.items.any { it.key == "m5" } }
+            assertEquals(listOf("m2", "m3", "m4", "m5"), chat.state.items.filter { it !is me.zerot2.talaria.chat.NoticeItem }.map { it.key })
+            assertEquals(1, chat.state.items.count { it is AssistantItem && it.failed })
+            assertEquals(1, chat.shown("Hello there"))
+        } finally {
+            onMain { chat.setActive(false) }
+        }
+    }
+
     @Test fun aChatThatEndsWithAFinishedReplyIsReadOnceWhenOpened() {
         val (read, gateway) = chatReadAs(replied)
         val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")

@@ -54,10 +54,11 @@ class LiveLayoutTest {
 
     @Test fun whatIsNeverStoredStaysWhereItHappened() {
         val stored = earlier + listOf(user("m4", "first", 20.0), reply("m5", "one", 21.0), user("m6", "second", 30.0), reply("m7", "two", 31.0))
+        // The failed reply here is one Hermes did not store (it stores none for a context overflow), so nothing traces it.
         val live = listOf(
             user("live0", "first"), reply("live1", "one", storedRow = 5),
             NoticeItem("live2", "interrupted", ""), AgentItem("asa-0", "Find A", "running"),
-            reply("live3", "Provider error", failed = true), NoticeItem("live4", "turn_failure", ""),
+            reply("live3", "Context too long", failed = true), NoticeItem("live4", "turn_failure", ""),
             user("live5", "later", tag = UserTag.Dropped),
             user("live6", "second"), reply("live7", "two", storedRow = 7),
             NoticeItem("live8", "turn_outcome", "Check"),
@@ -67,6 +68,55 @@ class LiveLayoutTest {
             "live6" to StoredTrace(row = 6), "live7" to StoredTrace(row = 7, rows = setOf(6L, 7L)),
         ))
         assertEquals(listOf("m2", "m3", "m4", "m5", "live2", "asa-0", "live3", "live4", "live5", "m6", "m7", "live8"), shown.map { it.key })
+    }
+
+    @Test fun aFailedReplyStandsForTheFailedEndHermesStoredInItsOwnWords() {
+        val notice = reply("m5", "Your request was not processed.", 21.0, failed = true)
+        val stored = earlier + listOf(user("m4", "Hello there", 20.0), notice)
+        val live = listOf(user("live0", "Hello there"), reply("live1", "Rate limited", failed = true), NoticeItem("live2", "turn_failure", ""))
+        // By the receipt's rows (Hermes sends one with status=error too) or, without one, by being newer than the turn's start.
+        for (trace in listOf(StoredTrace(rows = setOf(4L, 5L)), StoredTrace(after = 3))) {
+            val shown = layout(stored, live, mapOf("live0" to StoredTrace(row = 4), "live1" to trace))
+            assertEquals(trace.toString(), listOf("m2", "m3", "m4", "m5", "live2"), shown.map { it.key })
+            assertEquals(1, shown.count { it is AssistantItem && it.failed })
+        }
+        // A failure stored before this turn is another one.
+        val older = listOf(user("m2", "Original", 10.0), reply("m3", "Your request was not processed.", 11.0, failed = true))
+        val shown = layout(older + user("m4", "Hello there", 20.0), live, mapOf("live0" to StoredTrace(row = 4), "live1" to StoredTrace(after = 3)))
+        assertEquals(listOf("m2", "m3", "m4", "live1", "live2"), shown.map { it.key })
+        // A failed reply never stands for one that did not fail, nor the other way round.
+        val answered = layout(earlier + listOf(user("m4", "Hello there", 20.0), reply("m5", "Rate limited", 21.0)), live,
+            mapOf("live0" to StoredTrace(row = 4), "live1" to StoredTrace(rows = setOf(4L, 5L))))
+        assertEquals(listOf("m2", "m3", "m4", "m5", "live1", "live2"), answered.map { it.key })
+    }
+
+    private fun thinking(key: String, thought: String) = AssistantItem(key, "", thought, false)
+
+    @Test fun thinkingBeforeAToolCallStandsForTheStoredReplyThatHoldsTheCall() {
+        val stored = earlier + listOf(user("m4", "Hello there", 20.0), thinking("m5", "Let me check."), tool("tc1"), tool("tc2"), reply("m8", "Done", 22.0))
+        val traces = mapOf("live0" to StoredTrace(row = 4), "live2" to StoredTrace(row = 8, rows = setOf(4L, 5L, 6L, 7L, 8L)))
+        // The thinking as streamed need not read as the stored one does: the call it led to says which it is.
+        val live = listOf(user("live0", "Hello there"), thinking("live1", "Let me check"), tool("tc1", null), tool("tc2", null),
+            reply("live2", "Done", storedRow = 8))
+        val shown = layout(stored, live, traces)
+        assertEquals(listOf("m2", "m3", "m4", "m5", "tc1", "tc2", "m8"), shown.map { it.key })
+        assertEquals(1, shown.count { it is AssistantItem && it.reasoning.isNotEmpty() })
+        // Thinking whose call is not stored, or not right after a stored reply, stands for nothing by the call.
+        val apart = layout(earlier + listOf(user("m4", "Hello there", 20.0), thinking("m5", "Earlier"), tool("tc0"), tool("tc1")), live, emptyMap())
+        assertEquals(listOf("m2", "m3", "m4", "m5", "tc0", "live0", "live1", "tc1", "tc2", "live2"), apart.map { it.key })
+    }
+
+    @Test fun thinkingWithNoCallAfterItStandsForTheSameThinkingAmongTheTurnsRows() {
+        val stored = earlier + listOf(user("m4", "Hello there", 20.0), thinking("m5", "Let me check."), reply("m6", "Done", 22.0))
+        val live = listOf(user("live0", "Hello there"), thinking("live1", "Let me check."), NoticeItem("live2", "notice", "Heads up"),
+            reply("live3", "Done", storedRow = 6))
+        val turn = setOf(4L, 5L, 6L)
+        val shown = layout(stored, live, mapOf("live0" to StoredTrace(row = 4), "live1" to StoredTrace(rows = turn), "live3" to StoredTrace(row = 6, rows = turn)))
+        assertEquals(listOf("m2", "m3", "m4", "m5", "live2", "m6"), shown.map { it.key })
+        // Thinking never stands for a reply's words that happen to read the same.
+        val words = layout(earlier + listOf(user("m4", "Hello there", 20.0), reply("m5", "Let me check.", 21.0)), listOf(thinking("live1", "Let me check.")),
+            mapOf("live1" to StoredTrace(rows = turn)))
+        assertEquals(listOf("m2", "m3", "m4", "m5", "live1"), words.map { it.key })
     }
 
     @Test fun theSameWordsSentTwiceShowTwiceUntilBothAreStored() {

@@ -37,6 +37,8 @@ import me.zerot2.talaria.chat.ApprovalRequest
 import me.zerot2.talaria.notify.ChatNotifications
 import me.zerot2.talaria.ui.transcript.SandboxClient
 import me.zerot2.talaria.ui.transcript.WebContent
+import me.zerot2.talaria.ui.transcript.relative
+import java.util.Locale
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,6 +51,20 @@ import javax.crypto.AEADBadTagException
 class AndroidRuntimeTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val theme = PageTheme(false, "#111", "#444", "#35c", "#ccc", "#fff")
+
+    @Test
+    fun aResetTimeReadsInTheMiddleOfASentence() {
+        // The Usage sheet puts it after "resets": the platform's own relative times begin a sentence.
+        val now = 1_800_000_000_000L
+        val half = now + 30 * 60_000L
+        assertEquals("in 30 minutes", relative(half, now, Locale.ENGLISH))
+        assertEquals("in 5 hours", relative(now + 5 * 3_600_000L, now, Locale.ENGLISH))
+        assertEquals("in 30 Minuten", relative(half, now, Locale.GERMAN))
+        assertEquals("dans 30 minutes", relative(half, now, Locale.FRENCH))
+        assertEquals("tra 30 minuti", relative(half, now, Locale.ITALIAN))
+        assertEquals("em 30 minutos", relative(half, now, Locale.forLanguageTag("pt-BR")))
+        assertTrue(relative(half, now, Locale.forLanguageTag("es")).first().isLowerCase())
+    }
 
     @Test
     fun stagedPictureIsVisibleOnlyInItsChat() {

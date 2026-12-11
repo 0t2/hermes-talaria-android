@@ -130,6 +130,23 @@ internal fun mergeUsageFrame(previous: UsageSnapshot?, frame: JsonObject): Usage
     return (reading ?: UsageSnapshot()).copy(cacheWarmUntil = deadline).carrying(previous).withSessionFigures(frame)
 }
 
+/**
+ * [previous] with what a `session.info` frame says. When the frame names another model than the
+ * counters speak of afterwards, the chat moved to it:
+ * - with no summary of its own (Hermes 1.0.0 announces a switch so), the model, its provider, its
+ *   rate limits and a fallback said of the old one no longer apply, and are dropped;
+ * - with a summary still about the old model (Hermes 0.23.6, a switch made during a reply, until
+ *   the next one), the counters are the old model's, and so is the provider shown with them.
+ */
+internal fun usageAfterInfo(previous: UsageSnapshot?, info: JsonObject): UsageSnapshot? {
+    val merged = mergeUsageFrame(previous, info) ?: return null
+    val named = info.string("model")?.takeIf { it.isNotBlank() }
+    if (named == null || merged.model == null || merged.model == named) return merged
+    val summarised = (info["usage"] as? JsonObject)?.string("model")
+    return if (summarised == merged.model) merged.copy(provider = previous?.provider?.takeIf { previous.model == merged.model })
+    else merged.copy(model = null, provider = null, fallback = false, rateLimits = emptyList())
+}
+
 /** Takes the figures [frame] has at its top level. A null rate limit or fallback model there clears it. */
 private fun UsageSnapshot.withSessionFigures(frame: JsonObject): UsageSnapshot = copy(
     cacheRead = frame.count("cache_read_tokens") ?: cacheRead,
