@@ -410,6 +410,7 @@ class ChatConnection(
             val prompt = (listOf(text) + references).filter { it.isNotEmpty() }.joinToString("\n")
             val submission = resend?.takeIf { it.first == prompt }?.second ?: UUID.randomUUID().toString()
             val after = newestRow()
+            live.sent(bubble, after, submission.takeIf { socket.hello.sessionAuthority })
             val onSent: () -> Unit = { left = true }
             val media = JsonArray(staged.zip(images).map { (path, image) ->
                 buildJsonObject {

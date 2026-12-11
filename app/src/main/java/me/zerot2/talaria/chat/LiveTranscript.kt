@@ -107,7 +107,20 @@ data class LiveSnapshot(
     val queueHeld: Boolean = false,
     /** Replies the server lost to a restart. Until each is discarded, nothing queued behind it runs. */
     val lost: List<LostTurn> = emptyList(),
+    /** What is known of where the messages seen live are stored, by item key. */
+    val traces: Map<String, StoredTrace> = emptyMap(),
 )
+
+/**
+ * Where the stored copy of a message seen live is, as far as the server has said, so that the
+ * message shows once when the stored transcript is read again.
+ *
+ * @property row the row the turn's receipt (`message.complete.persisted_turn`) named for this message
+ * @property rows the rows the receipt named for the message's turn: the stored copy is one of them
+ * @property after with no receipt, the newest row the client held when the message's turn was sent:
+ *   the stored copy is newer
+ */
+data class StoredTrace(val row: Long? = null, val rows: Set<Long> = emptySet(), val after: Long? = null)
 
 /** A turn the server can no longer say the outcome of: its process ended while it ran. */
 data class LostTurn(val admissionId: String, val generation: Long)
@@ -175,6 +188,17 @@ class LiveTranscript {
     /** Messages waiting for the running reply to end. They stay last on screen, after whatever the reply still adds. */
     private val queued = ArrayList<UserItem>()
 
+    private val traces = HashMap<String, StoredTrace>()
+
+    /** The user's messages of the open turn, in order: the one that opened it, then corrections. */
+    private val turnUsers = ArrayList<String>()
+
+    /** The newest stored row the client held when it sent the open turn; null for a turn it did not send. */
+    private var turnAfter: Long? = null
+
+    /** Submission ids of messages this client sent that a gateway running the sessions has yet to start. */
+    private val admitting = HashSet<String>()
+
     /** The server keeps the queue itself (a gateway that runs the sessions), and says what is in it. */
     var serverQueue = false
         private set
@@ -194,7 +218,7 @@ class LiveTranscript {
 
     fun snapshot() = LiveSnapshot(
         items + queued, running, status, pending.toList(), title, model, provider, reasoningEffort, coversOpenTurn,
-        usage, todos, compressing, openPrompt, preview, speed, queueHeld, lost,
+        usage?.withModel(model, provider), todos, compressing, openPrompt, preview, speed, queueHeld, lost, traces.toMap(),
     )
 
     /**
@@ -256,9 +280,15 @@ class LiveTranscript {
             turnReplies.clear()
             items.clear()
             queued.clear()
+            traces.clear()
             coversOpenTurn = false
             openPrompt = null
         }
+        if (clearItems || !running) {
+            turnUsers.clear()
+            turnAfter = null
+        }
+        admitting.clear()
         pending.clear()
         pending += requests
         this.running = running
@@ -281,6 +311,8 @@ class LiveTranscript {
         if (items.removeAll { it.key in keys }) open = -1
         turnReplies.removeAll(keys)
         queued.removeAll { it.key in keys }
+        traces.keys.removeAll(keys)
+        turnUsers.removeAll(keys)
     }
 
     /**
@@ -315,9 +347,31 @@ class LiveTranscript {
         }
         open = -1
         items += item
+        joinTurn(listOf(key))
         running = true
         turnOpen = true
         return key
+    }
+
+    /**
+     * The message [key] left: [after] is the newest stored row the client held then. [submission]
+     * is the id it was sent with to a gateway that runs the sessions, or null.
+     */
+    fun sent(key: String, after: Long, submission: String? = null) {
+        if (items.none { it.key == key } && queued.none { it.key == key }) return
+        traces[key] = StoredTrace(after = after)
+        if (turnUsers.firstOrNull() == key) turnAfter = after
+        if (submission != null && serverQueue && !replyStarted && key in turnUsers) admitting += submission
+    }
+
+    /** These messages, in order, are part of the turn that is open, or open one when none is. */
+    private fun joinTurn(keys: List<String>) {
+        if (keys.isEmpty()) return
+        if (!running) {
+            turnUsers.clear()
+            turnAfter = traces[keys.first()]?.after
+        }
+        turnUsers += keys
     }
 
     /** The server said how it took the message with this [key]; show it that way. */
@@ -328,6 +382,7 @@ class LiveTranscript {
             // Not held after all: it is part of the conversation now, at its end.
             open = -1
             items += queued.removeAt(waiting).copy(tag = tag)
+            joinTurn(listOf(key))
             running = true
             turnOpen = true
             return
@@ -338,6 +393,7 @@ class LiveTranscript {
             items.removeAt(index)
             open = -1
             queued += item.copy(tag = tag)
+            turnUsers.remove(key)
         } else {
             items[index] = item.copy(tag = tag)
         }
@@ -353,6 +409,8 @@ class LiveTranscript {
         if (queued.isEmpty()) return
         open = -1
         queued.forEach { items += it.copy(tag = tag) }
+        // What was dropped was never sent on, so nothing stored stands for it.
+        if (tag == UserTag.Dropped) traces.keys.removeAll(queued.map { it.key }.toSet()) else joinTurn(queued.map { it.key })
         queued.clear()
     }
 
@@ -362,6 +420,7 @@ class LiveTranscript {
         if (!turnWasRunning) {
             running = false
             turnOpen = false
+            admitting.clear()
         }
     }
 
@@ -408,6 +467,7 @@ class LiveTranscript {
                 // A reply that starts when none was under way is the answer to what was waiting.
                 if (!replyStarted) releaseQueued(UserTag.None)
                 replyStarted = true
+                admitting.clear()
                 running = true
                 turnOpen = true
             }
@@ -550,6 +610,10 @@ class LiveTranscript {
                 if (nowRunning) {
                     running = true
                     turnOpen = true
+                } else if (awaitingClaim(payload)) {
+                    // The server took the message just sent and will start it: only not yet. Anything
+                    // that says "not running" from here on is about that reply, not the one before.
+                    closingInfoDue = false
                 } else if (closingInfoDue) {
                     closingInfoDue = false
                 } else {
@@ -557,13 +621,7 @@ class LiveTranscript {
                 }
             }
 
-            "session.usage" -> {
-                val prior = usage
-                val facts = payload.detailFields("cache_read_tokens", "cache_write_tokens", "avg_latency_s",
-                    "last_turn_tokens", "rate_limit", "context_source", "active_subagents", "model", "provider", "fallback_model")
-                val value = mergeUsageFrame(prior, normalizeUsageEvent(payload, prior)) ?: if (facts.isEmpty()) null else UsageSnapshot()
-                usage = value?.copy(details = prior?.details.orEmpty() + facts)
-            }
+            "session.usage" -> usage = mergeUsageFrame(usage, normalizeUsageEvent(payload, usage))
 
             // The agent says what it is busy with: also the only sign of a compression.
             "status.update" -> {
@@ -728,7 +786,48 @@ class LiveTranscript {
         }
         if (status == null || status == "complete") markStoredReplies(payload, alreadyShown)
         turnOpen = true
-        return endTurn().also { closingInfoDue = true }
+        return endTurn(payload["persisted_turn"] as? JsonObject).also { closingInfoDue = true }
+    }
+
+    /**
+     * A gateway that runs the sessions announces a message it admitted with "not running": the
+     * message waits to be claimed, and its reply starts with the claim. True for such an
+     * announcement about a message this client sent and is waiting on. A held queue, or one
+     * that no longer lists the message, ends the turn as usual.
+     */
+    private fun awaitingClaim(info: JsonObject): Boolean {
+        if (!serverQueue || !turnOpen || replyStarted || queueHeld || admitting.isEmpty()) return false
+        return (info["pending"] as? JsonArray).orEmpty().any { row ->
+            row is JsonObject && row.string("status") in setOf("queued", "started") && row.string("input_id") in admitting
+        }
+    }
+
+    /**
+     * Records where the turn that ends was stored, from its [receipt] (`persisted_turn`) when it
+     * has one: the rows it names for the user's messages, in order, and for the final reply. The
+     * turn's other replies are among the rows it names. Without a receipt, its replies are newer
+     * than the row the client held when it sent the turn.
+     */
+    private fun settleTurn(receipt: JsonObject?) {
+        val replies = items.filterIsInstance<AssistantItem>().filter { !it.failed && it.key in turnReplies }
+        if (receipt != null) {
+            val rows = rowIds(receipt["row_ids"]).toSet()
+            val users = rowIds(receipt["user_row_ids"]).ifEmpty { rowIds(receipt["user_row_id"]) }
+            val bubbles = turnUsers.filter { key -> items.any { it.key == key && it is UserItem } }
+            // Only a list that names every message can be paired with them in order.
+            if (users.isNotEmpty() && users.size == bubbles.size) {
+                bubbles.forEachIndexed { i, key -> traces[key] = (traces[key] ?: StoredTrace()).copy(row = users[i]) }
+            }
+            for (reply in replies) traces[reply.key] = StoredTrace(row = reply.storedRow, rows = rows)
+        } else {
+            turnAfter?.let { after -> for (reply in replies) traces[reply.key] = StoredTrace(after = after) }
+        }
+    }
+
+    private fun rowIds(element: JsonElement?): List<Long> = when (element) {
+        is JsonArray -> element.mapNotNull { (it as? JsonPrimitive)?.longOrNull?.takeIf { id -> id > 0 } }
+        is JsonPrimitive -> listOfNotNull(element.longOrNull?.takeIf { it > 0 })
+        else -> emptyList()
     }
 
     /** What to do about a failed turn, from how Hermes classified it; nothing when it did not, or the app has no words for it. */
@@ -762,7 +861,11 @@ class LiveTranscript {
         }
     }
 
-    private fun endTurn(): Boolean {
+    private fun endTurn(receipt: JsonObject? = null): Boolean {
+        settleTurn(receipt)
+        turnUsers.clear()
+        turnAfter = null
+        admitting.clear()
         turnReplies.clear()
         running = false
         replyStarted = false

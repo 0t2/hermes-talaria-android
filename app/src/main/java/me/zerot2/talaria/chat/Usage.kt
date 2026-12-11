@@ -35,7 +35,23 @@ data class UsageSnapshot(
     val averageTps: Double? = null,
     /** Epoch seconds reported by Hermes. Zero means the prompt cache is cold. */
     val cacheWarmUntil: Double? = null,
-    val details: Map<String, String> = emptyMap(),
+    /** Share of the prompt tokens read from the provider's cache, 0 to 100. */
+    val cacheHitPercent: Int? = null,
+    /** Prompt tokens read from the cache; [input] leaves them out. Only a gateway that runs the sessions counts them. */
+    val cacheRead: Long? = null,
+    /** Prompt tokens written to the cache; [input] leaves them out too. */
+    val cacheWrite: Long? = null,
+    /** Average time a request to the model took, over the last few, in seconds. */
+    val averageLatencySeconds: Double? = null,
+    /** The model the counters are for, and its provider's id, when the server says. */
+    val model: String? = null,
+    val provider: String? = null,
+    /** The model is a fallback the agent switched to because the configured one failed. */
+    val fallback: Boolean = false,
+    /** The provider's rate limits, as its last reply told them: only the ones it reported. */
+    val rateLimits: List<RateLimit> = emptyList(),
+    /** How much of a plan's allowance for the current window is used, on a window plan. */
+    val plan: PlanAllowance? = null,
 ) {
     val context: ContextUsage?
         get() {
@@ -44,6 +60,17 @@ data class UsageSnapshot(
             return ContextUsage(used, max, contextPercent ?: 0, contextEstimated)
         }
 }
+
+/** One of a provider's rate limits. [resetsAtMillis] is in Unix milliseconds, by the server's clock. */
+data class RateLimit(val window: RateWindow, val limit: Long, val remaining: Long, val resetsAtMillis: Long?)
+
+enum class RateWindow(val key: String) {
+    RequestsPerMinute("requests_min"), RequestsPerHour("requests_hour"),
+    TokensPerMinute("tokens_min"), TokensPerHour("tokens_hour"),
+}
+
+/** [usedPercent] runs from 0 to 100; [resetsAtMillis] is in Unix milliseconds, or null when not said. */
+data class PlanAllowance(val usedPercent: Double, val resetsAtMillis: Long?)
 
 private fun JsonObject.count(key: String): Long? = (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
 
@@ -68,6 +95,15 @@ internal fun normalizeUsageEvent(frame: JsonObject, previous: UsageSnapshot?): J
             "context_used" to previous.contextUsed, "context_max" to previous.contextMax)
         for ((key, value) in prior) if (value != null) counters.putIfAbsent(key, JsonPrimitive(value))
         previous.averageTps?.let { counters.putIfAbsent("avg_tps", JsonPrimitive(it)) }
+        previous.averageLatencySeconds?.let { counters.putIfAbsent("avg_latency_s", JsonPrimitive(it)) }
+        previous.cacheHitPercent?.let { counters.putIfAbsent("cache_hit_pct", JsonPrimitive(it)) }
+        previous.model?.let { counters.putIfAbsent("model", JsonPrimitive(it)) }
+        previous.plan?.let { plan ->
+            counters.putIfAbsent("plan_gauge", JsonObject(listOfNotNull("used_bp" to JsonPrimitive((plan.usedPercent * 100).toLong()),
+                plan.resetsAtMillis?.let { "resets_at_ms" to JsonPrimitive(it) }).toMap()))
+        }
+        // A compaction no reply ran reports the size it estimated for the chat.
+        frame.string("context_source")?.let { counters["context_estimated"] = JsonPrimitive(it != "provider_usage") }
         counters.putIfAbsent("context_estimated", JsonPrimitive(previous.contextEstimated))
         previous.cacheWarmUntil?.takeIf { "api_calls" !in frame }?.let { counters["cache_warm_until"] = JsonPrimitive(it) }
     }
@@ -75,15 +111,83 @@ internal fun normalizeUsageEvent(frame: JsonObject, previous: UsageSnapshot?): J
     return JsonObject(frame + ("usage" to JsonObject(counters)))
 }
 
+/**
+ * Figures only a gateway that runs the sessions sends, at the top level of its `session.usage`
+ * frames. Its `message.complete` and `session.info` carry the nested summary alone. (Its
+ * `provider` is read too, but `session.info` also names one, so that key alone says nothing of usage.)
+ */
+private val SESSION_FIGURES = setOf("cache_read_tokens", "cache_write_tokens", "fallback_model", "rate_limit")
+
 internal fun mergeUsageFrame(previous: UsageSnapshot?, frame: JsonObject): UsageSnapshot? {
     val counters = frame["usage"] as? JsonObject
     val frameDeadline = frame.deadline("prompt_cache_warm_until")
-    if (counters == null && frameDeadline == null) return previous
+    val figures = SESSION_FIGURES.any { it in frame }
+    if (counters == null && frameDeadline == null && !figures) return previous
     val reading = counters?.takeIf { it.keys.any { key -> key != "cache_warm_until" } }?.let(::parseUsage) ?: previous
     val deadline = frameDeadline ?: counters?.deadline("cache_warm_until")
         ?: previous?.cacheWarmUntil?.takeUnless { counters?.containsKey("calls") == true }
-    if (reading == null && deadline == null) return null
-    return (reading ?: UsageSnapshot()).copy(cacheWarmUntil = deadline)
+    if (reading == null && deadline == null && !figures) return null
+    return (reading ?: UsageSnapshot()).copy(cacheWarmUntil = deadline).carrying(previous).withSessionFigures(frame)
+}
+
+/** Takes the figures [frame] has at its top level. A null rate limit or fallback model there clears it. */
+private fun UsageSnapshot.withSessionFigures(frame: JsonObject): UsageSnapshot = copy(
+    cacheRead = frame.count("cache_read_tokens") ?: cacheRead,
+    cacheWrite = frame.count("cache_write_tokens") ?: cacheWrite,
+    averageLatencySeconds = averageLatencySeconds ?: frame.seconds("avg_latency_s"),
+    model = model ?: frame.string("model")?.takeIf { it.isNotBlank() },
+    provider = frame.string("provider")?.takeIf { it.isNotBlank() } ?: provider,
+    fallback = if ("fallback_model" in frame) !frame.string("fallback_model").isNullOrBlank() else fallback,
+    rateLimits = if ("rate_limit" in frame) parseRateLimits(frame["rate_limit"]) else rateLimits,
+    plan = plan ?: (frame["plan_gauge"] as? JsonObject)?.let(::parsePlan),
+)
+
+/**
+ * Fills in what this reading lacks from [previous]: the figures that come only now and then, as
+ * long as they still speak of the same counters. When the counters started again (the server
+ * rebuilt the chat's agent) or the model changed, those figures are dropped instead.
+ */
+internal fun UsageSnapshot.carrying(previous: UsageSnapshot?): UsageSnapshot {
+    if (previous == null) return this
+    val sameCounters = calls >= previous.calls
+    val sameModel = model == null || previous.model == null || model == previous.model
+    return copy(
+        cacheRead = cacheRead ?: previous.cacheRead.takeIf { sameCounters },
+        cacheWrite = cacheWrite ?: previous.cacheWrite.takeIf { sameCounters },
+        model = model ?: previous.model,
+        provider = provider ?: previous.provider.takeIf { sameModel },
+        fallback = fallback || (previous.fallback && sameModel),
+        rateLimits = rateLimits.ifEmpty { if (sameModel) previous.rateLimits else emptyList() },
+    )
+}
+
+/** Fills in the model and provider from the chat's settings, where the usage frames did not say. */
+internal fun UsageSnapshot.withModel(chatModel: String, chatProvider: String): UsageSnapshot {
+    val shown = model ?: chatModel.ifBlank { null } ?: return this
+    val sameModel = chatModel.isBlank() || chatModel == shown
+    return copy(model = shown, provider = provider ?: chatProvider.ifBlank { null }?.takeIf { sameModel })
+}
+
+private fun JsonObject.seconds(key: String): Double? =
+    (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull?.takeIf { it.isFinite() && it > 0 }
+
+/** `rate_limit`: four windows of `{limit, remaining, reset_seconds, captured_at}`. A window with no limit was not reported. */
+internal fun parseRateLimits(element: kotlinx.serialization.json.JsonElement?): List<RateLimit> {
+    val state = element as? JsonObject ?: return emptyList()
+    return RateWindow.entries.mapNotNull { window ->
+        val bucket = state[window.key] as? JsonObject ?: return@mapNotNull null
+        val limit = bucket.count("limit")?.takeIf { it > 0 } ?: return@mapNotNull null
+        val captured = bucket.seconds("captured_at") ?: state.seconds("captured_at")
+        val reset = bucket.seconds("reset_seconds")
+        RateLimit(window, limit, (bucket.count("remaining") ?: 0).coerceIn(0, limit),
+            if (captured != null && reset != null) ((captured + reset) * 1000).toLong() else null)
+    }
+}
+
+/** `plan_gauge`: `{used_bp, resets_at_ms}`, the used share in hundredths of a percent. */
+private fun parsePlan(gauge: JsonObject): PlanAllowance? {
+    val used = gauge.count("used_bp") ?: return null
+    return PlanAllowance((used / 100.0).coerceIn(0.0, 100.0), gauge.count("resets_at_ms")?.takeIf { it > 0 })
 }
 
 fun parseUsage(usage: JsonObject): UsageSnapshot {
@@ -103,6 +207,13 @@ fun parseUsage(usage: JsonObject): UsageSnapshot {
         contextEstimated = (usage["context_estimated"] as? JsonPrimitive)?.booleanOrNull == true,
         averageTps = (usage["avg_tps"] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it > 0 },
         cacheWarmUntil = usage.deadline("cache_warm_until"),
+        cacheHitPercent = usage.count("cache_hit_pct")?.toInt()?.coerceIn(0, 100),
+        // Declared by the summary's contract, though no server sets them yet.
+        cacheRead = usage.count("cache_read"),
+        cacheWrite = usage.count("cache_write"),
+        averageLatencySeconds = usage.seconds("avg_latency_s"),
+        model = usage.string("model")?.takeIf { it.isNotBlank() },
+        plan = (usage["plan_gauge"] as? JsonObject)?.let(::parsePlan),
     )
 }
 

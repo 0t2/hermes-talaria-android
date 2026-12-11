@@ -1300,6 +1300,158 @@ class ViewModelTest {
         }
     }
 
+    private val helloTurn = """$replied,{"id":4,"role":"user","content":"Hello there","timestamp":20},
+        {"id":5,"role":"assistant","content":"Looking.","timestamp":21,
+         "tool_calls":[{"id":"c1","function":{"name":"terminal","arguments":"{\"command\":\"sleep 1\"}"}}]},
+        {"id":6,"role":"tool","tool_call_id":"c1","content":"ok"},
+        {"id":7,"role":"assistant","content":"Done","timestamp":22}"""
+    private val helloReceipt = ""","persisted_turn":{"row_ids":[4,5,6,7],"complete":true,"user_row_id":4,
+        "user_row_ids":[4],"final_assistant_row_id":7}"""
+
+    private fun chatOf(gateway: FakeGateway, authority: Boolean): TranscriptViewModel {
+        if (authority) gateway.readyPayload = """{"session_authority":true,"change_events":true,"replay_epoch":"E1"}"""
+        return TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+    }
+
+    private fun TranscriptViewModel.shown(words: String) =
+        state.items.count { (it is UserItem && it.text == words) || (it is AssistantItem && it.text == words) }
+
+    /** Sends [words], then plays a reply to it: [during] happens between its start and its end. */
+    private fun sendAndReply(chat: TranscriptViewModel, gateway: FakeGateway, words: String, reply: String,
+                             receipt: String = "", during: () -> Unit = {}) {
+        val sent = gateway.calls("prompt.submit").size
+        onMain {
+            chat.draft = words
+            chat.send()
+        }
+        waitUntil("the message is sent") { gateway.calls("prompt.submit").size == sent + 1 }
+        during()
+        gateway.event("message.delta", "S1", """{"text":"$reply"}""")
+        gateway.event("message.complete", "S1", """{"text":"$reply","status":"complete"$receipt}""")
+        waitUntil("the reply ended") { !chat.state.running && chat.state.items.any { it is AssistantItem && it.text == reply } }
+    }
+
+    private fun playHello(gateway: FakeGateway, also: () -> Unit = {}) {
+        gateway.event("message.start", "S1", """{"turn_id":"T"}""")
+        gateway.event("message.delta", "S1", """{"text":"Looking.","turn_id":"T","segment":0,"offset":0}""")
+        gateway.event("tool.start", "S1", """{"tool_id":"c1","name":"terminal","context":"sleep 1"}""")
+        gateway.event("tool.complete", "S1", """{"tool_id":"c1","name":"terminal","result_text":"ok"}""")
+        also()
+        gateway.event("message.delta", "S1", """{"text":"Do","turn_id":"T","segment":1,"offset":0}""")
+    }
+
+    private fun aSentMessageShowsOnceAfterTheReplyIsRead(authority: Boolean, receipt: Boolean) {
+        val (reads, gateway) = chatReadAs(replied, helloTurn)
+        val chat = chatOf(gateway, authority)
+        onMain { chat.setActive(true) }
+        try {
+            waitUntil("chat is attached") { chat.state.link == Link.Ready }
+            sendAndReply(chat, gateway, "Hello there", "Done", if (receipt) helloReceipt else "") { playHello(gateway) }
+            waitUntil("the stored turn is read") { reads.get() == 2 && chat.state.items.any { it.key == "m7" } }
+            assertEquals(listOf("m2", "m3", "m4", "m5", "tc1", "m7"), chat.state.items.map { it.key })
+            assertEquals(listOf(1, 1, 1), listOf("Hello there", "Looking.", "Done").map { chat.shown(it) })
+            assertEquals("the stored time is shown", 20.0, (chat.state.items[2] as UserItem).time, 0.0)
+        } finally {
+            onMain { chat.setActive(false) }
+        }
+    }
+
+    @Test fun aSentMessageShowsOnceAfterTheReplyIsReadOnTheLegacyDashboard() =
+        aSentMessageShowsOnceAfterTheReplyIsRead(authority = false, receipt = true)
+
+    @Test fun aSentMessageShowsOnceAfterTheReplyIsReadOnTheSessionAuthorityGateway() =
+        aSentMessageShowsOnceAfterTheReplyIsRead(authority = true, receipt = true)
+
+    @Test fun aSentMessageWithoutAReceiptShowsOnceAfterTheReplyIsRead() =
+        aSentMessageShowsOnceAfterTheReplyIsRead(authority = false, receipt = false)
+
+    @Test fun aSentMessageShowsOnceWhenAnIdleStoreNoticeReadsItsTurn() {
+        // The read at the reply's end comes before the turn is written; a later notice reads it.
+        val (reads, gateway) = chatReadAs(replied, replied, helloTurn)
+        val chat = chatOf(gateway, authority = false)
+        onMain { chat.setActive(true) }
+        try {
+            waitUntil("chat is attached") { chat.state.link == Link.Ready }
+            sendAndReply(chat, gateway, "Hello there", "Done", helloReceipt) { playHello(gateway) }
+            waitUntil("the reply's end was read") { reads.get() == 2 }
+            Thread.sleep(200)
+            assertEquals(listOf(1, 1, 1), listOf("Hello there", "Looking.", "Done").map { chat.shown(it) })
+            gateway.event("sessions.changed", "")
+            waitUntil("the stored turn is read") { reads.get() == 3 && chat.state.items.any { it.key == "m7" } }
+            assertEquals(listOf("m2", "m3", "m4", "m5", "tc1", "m7"), chat.state.items.map { it.key })
+        } finally {
+            onMain { chat.setActive(false) }
+        }
+    }
+
+    @Test fun aNoticeAndAnAgentsCardStayWhereTheyHappenedWhenTheTurnIsRead() {
+        val (reads, gateway) = chatReadAs(replied, helloTurn)
+        val chat = chatOf(gateway, authority = false)
+        onMain { chat.setActive(true) }
+        try {
+            waitUntil("chat is attached") { chat.state.link == Link.Ready }
+            sendAndReply(chat, gateway, "Hello there", "Done", helloReceipt) {
+                playHello(gateway) {
+                    gateway.event("notice", "S1", """{"message":"Heads up"}""")
+                    gateway.event("subagent.start", "S1", """{"subagent_id":"sa-0","goal":"Find A"}""")
+                }
+            }
+            waitUntil("the stored turn is read") { reads.get() == 2 && chat.state.items.any { it.key == "m7" } }
+            val keys = chat.state.items.map { it.key }
+            assertEquals(listOf("m2", "m3", "m4", "m5", "tc1"), keys.take(5))
+            assertTrue(keys.toString(), chat.state.items[5] is me.zerot2.talaria.chat.NoticeItem)
+            assertEquals(listOf("asa-0", "m7"), keys.drop(6))
+        } finally {
+            onMain { chat.setActive(false) }
+        }
+    }
+
+    @Test fun theSameWordsSentTwiceStayTwo() {
+        val first = """$replied,{"id":4,"role":"user","content":"ok","timestamp":20},{"id":5,"role":"assistant","content":"Fine","timestamp":21}"""
+        val both = """$first,{"id":6,"role":"user","content":"ok","timestamp":30},{"id":7,"role":"assistant","content":"Fine","timestamp":31}"""
+        val (reads, gateway) = chatReadAs(replied, first, first, both)
+        val chat = chatOf(gateway, authority = false)
+        onMain { chat.setActive(true) }
+        try {
+            waitUntil("chat is attached") { chat.state.link == Link.Ready }
+            sendAndReply(chat, gateway, "ok", "Fine", ""","persisted_turn":{"row_ids":[4,5],"user_row_ids":[4],"final_assistant_row_id":5}""")
+            waitUntil("the first turn is read") { reads.get() == 2 && chat.state.items.any { it.key == "m5" } }
+            // The second has no receipt, and is not stored when the chat is read after it.
+            sendAndReply(chat, gateway, "ok", "Fine")
+            waitUntil("the second reply's end was read") { reads.get() == 3 }
+            Thread.sleep(200)
+            assertEquals(listOf(2, 2), listOf("ok", "Fine").map { chat.shown(it) })
+            gateway.event("sessions.changed", "")
+            waitUntil("both turns are read") { reads.get() == 4 && chat.state.items.any { it.key == "m7" } }
+            assertEquals(listOf("m2", "m3", "m4", "m5", "m6", "m7"), chat.state.items.map { it.key })
+        } finally {
+            onMain { chat.setActive(false) }
+        }
+    }
+
+    @Test fun theAdmissionOfASentMessageDoesNotEndItsTurnOnTheSessionAuthorityGateway() {
+        val (reads, gateway) = chatReadAs(replied, helloTurn)
+        val chat = chatOf(gateway, authority = true)
+        onMain { chat.setActive(true) }
+        try {
+            waitUntil("chat is attached") { chat.state.link == Link.Ready }
+            sendAndReply(chat, gateway, "Hello there", "Done", helloReceipt) {
+                val submission = gateway.calls("prompt.submit").single().string("submission_id")
+                gateway.event("session.info", "S1", """{"running":false,"queue_held":false,
+                    "pending":[{"admission_id":"a1","status":"queued","input_id":"$submission","text":"Hello there"}]}""")
+                // A claim that takes its time: long enough for a read at a reply's end.
+                Thread.sleep(1500)
+                assertTrue("still running while the message waits to be claimed", chat.state.running)
+                assertEquals("nothing read before the reply started", 1, reads.get())
+                playHello(gateway)
+            }
+            waitUntil("the stored turn is read") { reads.get() == 2 && chat.state.items.any { it.key == "m7" } }
+            assertEquals(listOf(1, 1, 1), listOf("Hello there", "Looking.", "Done").map { chat.shown(it) })
+        } finally {
+            onMain { chat.setActive(false) }
+        }
+    }
+
     @Test fun aChatThatEndsWithAFinishedReplyIsReadOnceWhenOpened() {
         val (read, gateway) = chatReadAs(replied)
         val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")

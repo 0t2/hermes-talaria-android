@@ -17,9 +17,12 @@ Every change a user would notice is listed here, newest first. The format follow
 ### Changed
 
 - The chat list refreshes without downloading it again when nothing changed, with Hermes 1.0.0.
+- The Usage sheet lays every figure out the same way, label on the left and value on the right, with grouped numbers and seconds marked as such, all in your language. Under Tokens in it shows what was read from and written to the cache and the cache hit rate; it also shows the average time per request, the model with its provider, and the rate limits and plan allowance when Hermes reports them. Server field names such as `cache_read_tokens` no longer appear, and the sheet keeps its shape while a reply runs.
 
 ### Fixed
 
+- A message you send no longer shows twice, once with its time and once without, after its reply or until you leave the chat. The same words sent twice still show twice.
+- Right after you send a message on Hermes 1.0.0, the chat stays busy until the reply starts, instead of looking finished for a moment.
 - The Rename, Move and Copy dialogs for files no longer end their title with an ellipsis; the menu items still do.
 - A failed reply no longer shows raw fields such as `failure_reason` and `error_surface`; the server's warning text still shows.
 - Finish an MCP sign-in for a profile other than the one Hermes runs as, and give it up when you close the sheet. With Hermes 1.0.0 the app lost track of such a sign-in.

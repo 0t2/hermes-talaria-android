@@ -85,7 +85,7 @@ class LiveTranscriptTest {
         event("session.usage", """{"prompt_tokens":7,"output_tokens":3,"total_tokens":10,"cache_read_tokens":4}""")
         val usage = live.snapshot().usage!!
         assertEquals(7L,usage.input)
-        assertEquals("4",usage.details["cache_read_tokens"])
+        assertEquals(4L,usage.cacheRead)
     }
 
     @Test fun pluginCardsHydrateFromDisplayMetadataWithTheSameIdentityAsLiveEvents() {
@@ -636,5 +636,220 @@ class LiveTranscriptTest {
         // The "that was kind" animation of the desktop app names no message: nothing to show.
         assertFalse(event("reaction", """{"kind":"vibe"}"""))
         assertEquals(1, items.size)
+    }
+
+
+    // The frame Hermes 1.0.0's session authority sent after a tool round, as recorded.
+    private val authorityUsage = """{"usage":{"model":"gpt-6-luna","input":66,"output":460,"reasoning":85,"prompt":228573,
+        "completion":460,"total":229033,"calls":22,"context_used":10892,"context_max":1050000,"context_percent":1,
+        "context_source":"provider_usage","context_estimated":false,"compressions":0,"cache_hit_pct":95,"avg_latency_s":1.5,
+        "avg_tps":18.3,"active_subagents":0,"cache_warm_until":1796916773.339},"input_tokens":66,"output_tokens":460,
+        "cache_read_tokens":217618,"cache_write_tokens":10889,"prompt_tokens":228573,"completion_tokens":460,"total_tokens":229033,
+        "reasoning_tokens":85,"api_calls":22,"last_prompt_tokens":10892,"context_tokens":10978,"context_length":1050000,
+        "config_context_length":null,"context_source":"provider_usage","compression_count":0,"avg_latency_s":1.46,
+        "tokens_per_s":18.28,"last_turn_tokens":35,"rate_limit":null,"active_subagents":0,"model":"gpt-6-luna",
+        "provider":"openai-api","fallback_model":null,"prompt_cache_warm_until":1796916773.339}"""
+
+    @Test fun theAuthorityUsageFrameBecomesTypedFiguresThatOutlastTheFramesWithoutThem() {
+        event("session.usage", authorityUsage)
+        val first = live.snapshot().usage!!
+        assertEquals(66L, first.input)
+        assertEquals(217618L, first.cacheRead)
+        assertEquals(10889L, first.cacheWrite)
+        assertEquals(95, first.cacheHitPercent)
+        assertEquals(1.5, first.averageLatencySeconds!!, 0.0)
+        assertEquals("gpt-6-luna", first.model)
+        assertEquals("openai-api", first.provider)
+        assertFalse(first.fallback)
+        assertTrue(first.rateLimits.isEmpty())
+
+        // The turn's end carries the nested summary only: what only the frame above said stays.
+        event("message.complete", """{"text":"ok","status":"complete","usage":{"model":"gpt-6-luna","input":70,"output":480,
+            "calls":23,"cache_hit_pct":96,"avg_latency_s":1.4}}""")
+        event("session.info", """{"running":false,"usage":{"model":"gpt-6-luna","input":70,"output":480,"calls":23,"cache_hit_pct":96}}""")
+        val after = live.snapshot().usage!!
+        assertEquals(70L, after.input)
+        assertEquals(96, after.cacheHitPercent)
+        assertEquals(217618L, after.cacheRead)
+        assertEquals(10889L, after.cacheWrite)
+        assertEquals("openai-api", after.provider)
+
+        // A cold-cache notice changes the cache's state alone.
+        event("session.usage", """{"prompt_cache_warm_until":0.0}""")
+        assertEquals(after.copy(cacheWarmUntil = 0.0), live.snapshot().usage)
+    }
+
+    @Test fun aFallbackModelAndRateLimitsAreSetAndClearedByTheirKeys() {
+        event("session.usage", authorityUsage.replace("\"fallback_model\":null", "\"fallback_model\":\"backup-model\"")
+            .replace("\"rate_limit\":null", """"rate_limit":{"requests_min":{"limit":60,"remaining":59,"reset_seconds":20,"captured_at":1000},
+                "requests_hour":{"limit":0,"remaining":0,"reset_seconds":0,"captured_at":0},
+                "tokens_min":{"limit":0,"remaining":0,"reset_seconds":0,"captured_at":0},
+                "tokens_hour":{"limit":100000,"remaining":90000,"reset_seconds":1800.5,"captured_at":1000},
+                "captured_at":1000,"provider":"openai"}"""))
+        var usage = live.snapshot().usage!!
+        assertTrue(usage.fallback)
+        assertEquals(listOf(RateLimit(RateWindow.RequestsPerMinute, 60, 59, 1_020_000), RateLimit(RateWindow.TokensPerHour, 100_000, 90_000, 2_800_500)),
+            usage.rateLimits)
+        // Absent from the turn's end: kept.
+        event("message.complete", """{"text":"ok","status":"complete","usage":{"model":"gpt-6-luna","input":70,"calls":23}}""")
+        usage = live.snapshot().usage!!
+        assertTrue(usage.fallback)
+        assertEquals(2, usage.rateLimits.size)
+        // Null in the next frame: cleared.
+        event("session.usage", authorityUsage)
+        usage = live.snapshot().usage!!
+        assertFalse(usage.fallback)
+        assertTrue(usage.rateLimits.isEmpty())
+    }
+
+    @Test fun anotherModelOrCountersThatStartAgainDropWhatSpokeOfTheOldOnes() {
+        event("session.info", """{"model":"gpt-6-luna","provider":"openai-api"}""")
+        event("session.usage", authorityUsage)
+        // The chat moved to another model: the provider named for the old one is not carried over.
+        event("session.info", """{"model":"glm-5","provider":"zai","usage":{"model":"glm-5","input":1,"calls":1}}""")
+        val usage = live.snapshot().usage!!
+        assertEquals("glm-5", usage.model)
+        assertEquals("zai", usage.provider)
+        // Its agent was rebuilt, so the cache counters of the old one no longer apply.
+        assertNull(usage.cacheRead)
+        assertNull(usage.cacheWrite)
+    }
+
+    @Test fun theNestedSummaryAloneGivesTheCacheRateAndTheModel() {
+        // Hermes 0.23.6, a socket that runs no sessions: no cache counts, no provider in the frame.
+        event("session.info", """{"model":"glm-5.3-flash","provider":"zai"}""")
+        event("session.usage", """{"usage":{"model":"glm-5.3-flash","input":11916,"output":181,"reasoning":110,"prompt":69900,
+            "completion":181,"total":70081,"calls":6,"context_used":11771,"context_max":1000000,"context_percent":1,
+            "context_source":"provider_usage","context_estimated":false,"compressions":0,"cache_hit_pct":83,"avg_latency_s":1.5,
+            "avg_tps":19.6,"cache_warm_until":1796917328.078,"active_subagents":0}}""")
+        val usage = live.snapshot().usage!!
+        assertEquals(11916L, usage.input)
+        assertEquals(83, usage.cacheHitPercent)
+        assertNull(usage.cacheRead)
+        assertEquals(1.5, usage.averageLatencySeconds!!, 0.0)
+        assertEquals("glm-5.3-flash", usage.model)
+        // From the chat's settings, as the model is the same.
+        assertEquals("zai", usage.provider)
+    }
+
+    @Test fun aCompactionNoticeUpdatesTheContextAndKeepsTheRest() {
+        event("session.usage", authorityUsage)
+        event("session.usage", """{"prompt_cache_warm_until":0.0,"compression_count":1,"last_prompt_tokens":3000,
+            "context_tokens":3000,"context_source":"local_estimate","context_length":1050000}""")
+        val usage = live.snapshot().usage!!
+        assertEquals(3000L, usage.contextUsed)
+        assertTrue(usage.contextEstimated)
+        assertEquals(1L, usage.compressions)
+        assertEquals(0.0, usage.cacheWarmUntil!!, 0.0)
+        assertEquals(217618L, usage.cacheRead)
+        assertEquals(95, usage.cacheHitPercent)
+        assertEquals("openai-api", usage.provider)
+    }
+
+    @Test fun aPlanAllowanceIsReadFromTheSummary() {
+        event("session.usage", """{"usage":{"input":1,"calls":1,"plan_gauge":{"id":"day","label":"Today","used_bp":4250,"resets_at_ms":1800000000000}}}""")
+        assertEquals(PlanAllowance(42.5, 1_800_000_000_000), live.snapshot().usage!!.plan)
+    }
+
+    private fun admitted(input: String, status: String = "queued", held: Boolean = false) =
+        """{"running":false,"pending":[{"admission_id":"a1","status":"$status","input_id":"$input","text":"Hi"}],"queue_held":$held}"""
+
+    @Test fun theAdmissionOfAMessageJustSentDoesNotEndItsTurn() {
+        live.configureServerQueue(true)
+        // The reply before ends, and its closing frame comes as expected.
+        live.addUser("first")
+        event("message.start")
+        assertTrue(event("message.complete", """{"text":"one","status":"complete"}"""))
+        assertFalse(event("session.info", """{"running":false,"pending":[]}"""))
+        // The next message is admitted as queued and claimed a moment later.
+        val key = live.addUser("Hi")
+        live.sent(key, after = 3, submission = "sub-2")
+        assertFalse(event("session.info", admitted("sub-2")))
+        assertTrue(live.snapshot().running)
+        event("message.start")
+        assertTrue(live.snapshot().running)
+        assertTrue(event("message.complete", """{"text":"two","status":"complete"}"""))
+        assertFalse(live.snapshot().running)
+    }
+
+    @Test fun anAdmissionThatIsHeldGoneOrSomebodyElsesEndsTheTurn() {
+        live.configureServerQueue(true)
+        for (info in listOf("""{"running":false,"pending":[]}""", admitted("another"), admitted("sub", status = "terminal"),
+            admitted("sub", held = true))) {
+            val key = live.addUser("Hi")
+            live.sent(key, after = 3, submission = "sub")
+            assertTrue(info, event("session.info", info))
+            assertFalse(info, live.snapshot().running)
+        }
+    }
+
+    @Test fun aSubmissionThatFailsAfterItsAdmissionEndsTheTurn() {
+        live.configureServerQueue(true)
+        val key = live.addUser("Hi")
+        live.sent(key, after = 3, submission = "sub")
+        assertFalse(event("session.info", admitted("sub")))
+        live.sendFailed(key, turnWasRunning = false)
+        assertFalse(live.snapshot().running)
+        assertTrue(items.isEmpty())
+    }
+
+    @Test fun aLegacySocketEndsTheTurnAtAnyNotRunning() {
+        val key = live.addUser("Hi")
+        live.sent(key, after = 3, submission = null)
+        assertTrue(event("session.info", admitted("sub")))
+    }
+
+    @Test fun theReceiptNamesTheRowsOfTheTurnsMessages() {
+        val asked = live.addUser("Hello there")
+        live.sent(asked, after = 5)
+        event("message.start", """{"turn_id":"T"}""")
+        event("message.delta", """{"text":"Looking.","turn_id":"T","segment":0,"offset":0}""")
+        event("tool.start", """{"tool_id":"c1","name":"terminal"}""")
+        event("tool.complete", """{"tool_id":"c1","name":"terminal","result_text":"ok"}""")
+        val steered = live.addUser("And the other one", tag = UserTag.Steered)
+        live.sent(steered, after = 6)
+        event("message.delta", """{"text":"Done","turn_id":"T","segment":1,"offset":0}""")
+        event("message.complete", """{"text":"Done","status":"complete","persisted_turn":{"row_ids":[6,7,8,9,10],
+            "complete":false,"user_row_id":6,"user_row_ids":[6,9],"final_assistant_row_id":10}}""")
+        val traces = live.snapshot().traces
+        val (looking, done) = items.filterIsInstance<AssistantItem>().map { it.key }
+        assertEquals(StoredTrace(row = 6, after = 5), traces[asked])
+        assertEquals(StoredTrace(row = 9, after = 6), traces[steered])
+        assertEquals(StoredTrace(rows = setOf(6L, 7L, 8L, 9L, 10L)), traces[looking])
+        assertEquals(StoredTrace(row = 10, rows = setOf(6L, 7L, 8L, 9L, 10L)), traces[done])
+    }
+
+    @Test fun withoutAReceiptTheRepliesAreNewerThanWhatWasHeldAtSending() {
+        val asked = live.addUser("Hello there")
+        live.sent(asked, after = 5)
+        event("message.start")
+        event("message.delta", """{"text":"Done"}""")
+        event("notice", """{"message":"Heads up"}""")
+        event("message.complete", """{"text":"Done","status":"complete"}""")
+        val traces = live.snapshot().traces
+        assertEquals(StoredTrace(after = 5), traces[asked])
+        assertEquals(StoredTrace(after = 5), traces[items.filterIsInstance<AssistantItem>().single().key])
+        assertEquals(2, traces.size)
+    }
+
+    @Test fun aReceiptThatCannotBePairedInOrderNamesNoMessage() {
+        val first = live.addUser("one")
+        live.sent(first, after = 5)
+        val second = live.addUser("two", tag = UserTag.Steered)
+        live.sent(second, after = 5)
+        event("message.start")
+        event("message.complete", """{"text":"ok","status":"complete","persisted_turn":{"row_ids":[6,7],"user_row_id":6}}""")
+        assertEquals(StoredTrace(after = 5), live.snapshot().traces[first])
+        assertEquals(StoredTrace(after = 5), live.snapshot().traces[second])
+    }
+
+    @Test fun messagesDroppedAtAStopAreNeverTakenForStoredOnes() {
+        live.addUser("work")
+        event("message.start")
+        val waiting = live.addUser("later", tag = UserTag.Queued)
+        live.sent(waiting, after = 5)
+        event("message.complete", """{"text":"","status":"interrupted"}""")
+        assertEquals(UserTag.Dropped, (items.single { it.key == waiting } as UserItem).tag)
+        assertNull(live.snapshot().traces[waiting])
     }
 }
