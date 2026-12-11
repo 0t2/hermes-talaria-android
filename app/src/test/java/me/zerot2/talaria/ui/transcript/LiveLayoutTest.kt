@@ -90,26 +90,60 @@ class LiveLayoutTest {
         assertEquals(listOf("m2", "m3", "m4", "m5", "live1", "live2"), answered.map { it.key })
     }
 
+    private val refused = listOf(user("live0", "@big.txt summarise"), reply("live1", "Context injection refused.", failed = true),
+        user("live2", "Try again"), reply("live3", "Rate limited", failed = true))
+    private val refusedThenStored = earlier + listOf(user("m4", "@big.txt summarise", 20.0), user("m5", "Try again", 30.0),
+        reply("m6", "Your request was not processed.", 31.0, failed = true))
+
+    private fun failures(shown: List<TranscriptItem>) = shown.filter { it is AssistantItem && it.failed }.map { it.key to (it as AssistantItem).text }
+
     @Test fun aFailureThatStoredNothingNeverTakesALaterTurnsStoredFailure() {
-        // Turn 1 failed before Hermes stored anything ("Context injection refused."), so it has no
-        // receipt; turn 2 failed at the provider, and Hermes stored that failure.
-        val stored = earlier + listOf(user("m4", "@big.txt summarise", 20.0), user("m5", "Try again", 30.0),
-            reply("m6", "Your request was not processed.", 31.0, failed = true))
-        val live = listOf(
-            user("live0", "@big.txt summarise"), reply("live1", "Context injection refused.", failed = true),
-            user("live2", "Try again"), reply("live3", "Rate limited", failed = true),
-        )
-        val shown = layout(stored, live, mapOf(
+        // Turn 1 failed before Hermes stored anything ("Context injection refused."); turn 2 failed at
+        // the provider, and Hermes stored that failure. With a receipt for turn 2:
+        val shown = layout(refusedThenStored, refused, mapOf(
             "live0" to StoredTrace(row = 4, after = 3), "live1" to StoredTrace(after = 3),
             "live2" to StoredTrace(row = 5, after = 4), "live3" to StoredTrace(rows = setOf(5L, 6L)),
         ))
         assertEquals(listOf("m2", "m3", "m4", "live1", "m5", "m6"), shown.map { it.key })
-        assertEquals("Rate limited", (shown[5] as AssistantItem).text)
-        // The same when the later turn has no receipt either: it began after turn 1's last row.
-        val bare = layout(stored, live, mapOf("live1" to StoredTrace(after = 3), "live2" to StoredTrace(after = 4),
-            "live3" to StoredTrace(after = 4)))
-        assertEquals("Rate limited", (bare.single { it.key == "m6" } as AssistantItem).text)
-        assertEquals(1, bare.count { it.key == "live1" })
+        assertEquals(listOf("live1" to "Context injection refused.", "m6" to "Rate limited"), failures(shown))
+        // With no receipt at all, also when the second message was sent before the first failure was
+        // read (its newest row is from before turn 1), or a message waits behind the second turn.
+        for (heldAtSecond in listOf(4L, 3L)) {
+            for (live in listOf(refused, refused + user("live4", "Q", tag = UserTag.Queued))) {
+                val bare = layout(refusedThenStored, live, mapOf("live0" to StoredTrace(after = 3), "live1" to StoredTrace(after = 3),
+                    "live2" to StoredTrace(after = heldAtSecond), "live3" to StoredTrace(after = heldAtSecond), "live4" to StoredTrace(after = 4)))
+                assertEquals("$heldAtSecond $live", listOf("live1" to "Context injection refused.", "m6" to "Rate limited"), failures(bare))
+                assertEquals(listOf("m2", "m3", "m4", "live1", "m5", "m6"), bare.map { it.key }.take(6))
+            }
+        }
+    }
+
+    @Test fun aFailureWithAMessageQueuedBehindItStandsForItsOwnRow() {
+        val stored = earlier + listOf(user("m4", "Hello there", 20.0), reply("m5", "Your request was not processed.", 21.0, failed = true))
+        // The queued message was sent before the failure was stored, so the newest row it knew is older.
+        val live = listOf(user("live0", "Hello there"), reply("live1", "Rate limited", failed = true), user("live2", "Q", tag = UserTag.Queued))
+        val shown = layout(stored, live, mapOf("live0" to StoredTrace(after = 3), "live1" to StoredTrace(after = 3), "live2" to StoredTrace(after = 4)))
+        assertEquals(listOf("m2", "m3", "m4", "m5", "live2"), shown.map { it.key })
+        assertEquals(listOf("m5" to "Rate limited"), failures(shown))
+    }
+
+    @Test fun twoStoredFailuresWithoutReceiptsPairInOrderEvenWhenSentQuickly() {
+        val stored = earlier + listOf(user("m4", "a", 20.0), reply("m5", "Your request was not processed.", 21.0, failed = true),
+            user("m6", "b", 30.0), reply("m7", "Your request was not processed.", 31.0, failed = true))
+        val live = listOf(user("live0", "a"), reply("live1", "First error", failed = true), user("live2", "b"), reply("live3", "Second error", failed = true))
+        // The second message left before the first failure was read: both turns began after row 3.
+        val shown = layout(stored, live, live.associate { it.key to StoredTrace(after = 3) })
+        assertEquals(listOf("m2", "m3", "m4", "m5", "m6", "m7"), shown.map { it.key })
+        assertEquals(listOf("m5" to "First error", "m7" to "Second error"), failures(shown))
+    }
+
+    @Test fun aStoredFailureTwoTurnsCouldOwnIsLeftToNeither() {
+        // Nothing says which turn's messages are stored where (none is stored yet), and either
+        // failure could be the stored one: show both rather than move one into the other turn.
+        val stored = earlier + reply("m5", "Your request was not processed.", 21.0, failed = true)
+        val live = listOf(user("live0", "a"), reply("live1", "First error", failed = true), user("live2", "b"), reply("live3", "Second error", failed = true))
+        val shown = layout(stored, live, mapOf("live1" to StoredTrace(after = 3), "live3" to StoredTrace(after = 3)))
+        assertEquals(listOf("m5", "live1", "live3"), failures(shown).map { it.first })
     }
 
     private fun thinking(key: String, thought: String) = AssistantItem(key, "", thought, false)

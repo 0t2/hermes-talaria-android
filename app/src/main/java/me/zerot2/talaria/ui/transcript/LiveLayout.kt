@@ -64,8 +64,8 @@ internal fun layOver(stored: List<TranscriptItem>, live: LiveSnapshot): List<Tra
  *   the same), among the rows the receipt named for the turn, or newer than the row the client
  *   held when it sent the turn. Taken in order, the older message the older row: when only one
  *   of two is stored yet, it is the one sent first. A failed reply is stored in Hermes' own words,
- *   so it stands for a stored failed reply among those rows whatever either says; one known only
- *   by where its turn began, for one older than where the next turn began.
+ *   so it stands for a stored failed reply whatever either says, where it can only be its own
+ *   (see [bindFailures]).
  *
  * Each stored item stands for one live item at most, so the same words sent twice show twice
  * until both are stored. Live items that are never stored (notices, agents' cards, messages still
@@ -92,22 +92,6 @@ internal fun standingFor(stored: List<TranscriptItem>, liveItems: List<Transcrip
         val target = storedByKey[key] ?: continue
         if (sameKind(item, target) && taken.add(key)) slots[item.key] = key
     }
-    // A failed reply's stored copy says nothing it can be told by, so where it is matters alone:
-    // the turns the receipt named first, then a turn known only by where it began, up to where
-    // the next turn began. A turn that failed before storing anything must not take a later one's.
-    for (precise in listOf(true, false)) {
-        liveItems.forEachIndexed { i, item ->
-            if (item.key in slots || !isFailed(item)) return@forEachIndexed
-            val trace = traces[item.key]?.takeIf { it.rows.isNotEmpty() == precise } ?: return@forEachIndexed
-            val before = if (precise) null else nextTurnStart(liveItems, i, traces)
-            val match = stored.firstOrNull {
-                val row = rowOf(it.key)
-                it.key !in taken && isFailed(it) && trace.admits(row) && (before == null || before(row))
-            } ?: return@forEachIndexed
-            taken += match.key
-            slots[item.key] = match.key
-        }
-    }
     for (item in liveItems) {
         if (item.key in slots || !isStoredMessage(item)) continue
         val trace = traces[item.key] ?: continue
@@ -118,22 +102,50 @@ internal fun standingFor(stored: List<TranscriptItem>, liveItems: List<Transcrip
         taken += match.key
         slots[item.key] = match.key
     }
+    bindFailures(stored, liveItems, traces, slots, taken)
     return slots
 }
 
 /**
- * Where the turn after the live item at [index] began, as a test of a row being older: the row
- * stored for the next message sent, or the newest row the client held when it sent it. Null when
- * no later message says.
+ * A failed reply's stored copy is in Hermes' words, so only where it is tells which it is. Those
+ * of a turn whose receipt named its rows go first. One known only by where its turn began admits
+ * failed rows between the stored rows of the user's messages around it, the newest failure taking
+ * the newest row. The client's newest row at sending is no bound from above: a message sent or
+ * queued before the failure was read is older than it. A row another such failure could equally
+ * take is left to neither: a failure shown twice is better than one moved into another turn.
  */
-private fun nextTurnStart(liveItems: List<TranscriptItem>, index: Int, traces: Map<String, StoredTrace>): ((Long?) -> Boolean)? {
-    for (next in liveItems.subList(index + 1, liveItems.size)) {
-        if (next !is UserItem) continue
-        val trace = traces[next.key] ?: continue
-        trace.row?.let { start -> return { row -> row != null && row < start } }
-        trace.after?.let { held -> return { row -> row != null && row <= held } }
+private fun bindFailures(
+    stored: List<TranscriptItem>, liveItems: List<TranscriptItem>, traces: Map<String, StoredTrace>,
+    slots: MutableMap<String, String>, taken: MutableSet<String>,
+) {
+    for (item in liveItems) {
+        val trace = traces[item.key]?.takeIf { it.rows.isNotEmpty() } ?: continue
+        if (item.key in slots || !isFailed(item)) continue
+        val match = stored.firstOrNull { it.key !in taken && isFailed(it) && trace.admits(rowOf(it.key)) } ?: continue
+        taken += match.key
+        slots[item.key] = match.key
     }
-    return null
+    // The stored row of a user's message, where it is known for sure.
+    fun rowOfMessage(item: TranscriptItem): Long? =
+        if (item !is UserItem) null else slots[item.key]?.let(::rowOf) ?: traces[item.key]?.row
+    val windows = liveItems.indices.mapNotNull { i ->
+        val item = liveItems[i]
+        val after = traces[item.key]?.takeIf { it.rows.isEmpty() }?.after ?: return@mapNotNull null
+        if (item.key in slots || !isFailed(item)) return@mapNotNull null
+        val from = liveItems.subList(0, i).asReversed().firstNotNullOfOrNull(::rowOfMessage)
+        val until = liveItems.subList(i + 1, liveItems.size).firstNotNullOfOrNull(::rowOfMessage)
+        item.key to { row: Long -> row > after && (from == null || row > from) && (until == null || row < until) }
+    }
+    for ((key, admits) in windows.asReversed()) {
+        val match = stored.lastOrNull { item ->
+            val row = rowOf(item.key)
+            item.key !in taken && isFailed(item) && row != null && admits(row)
+        } ?: continue
+        val row = rowOf(match.key)!!
+        if (windows.any { (other, also) -> other != key && other !in slots && also(row) }) continue
+        taken += match.key
+        slots[key] = match.key
+    }
 }
 
 private fun StoredTrace.admits(row: Long?): Boolean = when {
