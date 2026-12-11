@@ -972,6 +972,12 @@
     <string name="bots_search_hint">ボットを検索</string>
     <string name="bots_search_empty">一致するボットはありません。</string>
     <string name="bots_pin_failed">ピン留めを変更できませんでした</string>
+    <string name="bots_hide">非表示</string>
+    <string name="bots_unhide">一覧に表示</string>
+    <string name="bots_hide_failed">非表示の設定を変更できませんでした</string>
+    <string name="bots_section_hidden">非表示 · %1$d</string>
+    <string name="bots_hidden_shown">展開</string>
+    <string name="bots_hidden_folded">折りたたみ</string>
     <string name="bot_new_about">ボットは独立した Hermes プロファイルで、専用のチャット、メモリ、パーソナリティを持ちます。作成時はキーを含むデフォルトのプロファイルがコピーされます。</string>
     <string name="bot_id">プロファイル ID</string>
     <string name="bot_id_help">英小文字、数字、ハイフンを使用してください。ホスト上のフォルダ名に使われ、後からここでは変更できません。</string>
@@ -1054,6 +1060,18 @@
     <string name="bot_model_read_failed">現在のモデルを読み込めませんでした</string>
     <string name="bot_soul_read_failed">パーソナリティを読み込めませんでした</string>
     <string name="bot_remove_avatar">画像を削除</string>
+    <string name="bot_description">説明</string>
+    <string name="bot_description_empty">このボットの役割を入力</string>
+    <string name="bot_description_about">チャットがまだないボットでは、ボットタブの名前の下に表示されます。Hermes はボードのタスクをどのボットに任せるかを決めるときにも使います。</string>
+    <string name="bot_color">色</string>
+    <string name="bot_color_auto">自動</string>
+    <string name="bot_color_custom">選択済み</string>
+    <string name="bot_color_about">画像のないボットでは、このアプリと Talaria Web で頭文字の背景に表示されます。Hermes Desktop ではクラシック表示でボットの顔の色になり、新しい表示では独自の 8 色のうち近い色に丸められます。</string>
+    <string name="bot_color_option">色 %1$d</string>
+    <string name="bot_hide_title">ボットタブで非表示</string>
+    <string name="bot_hide_about">一覧の最後の「非表示」に移り、Talaria は新しい返信やレポートを確認しなくなります。ボットは引き続き動作し、グループチャットにも残ります。</string>
+    <string name="bot_details_read_failed">読み込めませんでした。タップして再試行してください。</string>
+    <string name="bot_setting_not_saved">変更を保存できませんでした。同時に別の操作がこのボットを変更し続けていました。もう一度お試しください。</string>
     <string name="combined_chats_title">統合受信箱</string>
     <string name="combined_chats_incomplete">%1$s の一部のチャットを読み込めませんでした。</string>
     <string name="combined_chats_empty">選択したダッシュボードに最近のチャットはありません。</string>
@@ -1188,7 +1206,7 @@
     <string name="board_add_child">サブタスクを追加</string>
     <string name="board_add_parent">先に終わらせるタスクを追加</string>
     <string name="board_archive">ボードをアーカイブ</string>
-    <string name="board_archive_body">ボードとタスクはホストに残り、一覧には表示されなくなります。Hermes ダッシュボードから戻せます。</string>
+    <string name="board_archive_body">ボードとそのすべてのタスクが一覧から消え、ワーカーも取り組まなくなります。Hermes はボードのファイルをホストに残しますが、Talaria にも Hermes にもボードを元に戻す方法はありません。</string>
     <string name="board_archive_task">タスクをアーカイブ</string>
     <string name="board_archive_tasks">アーカイブ</string>
     <string name="board_archive_title">%1$s をアーカイブしますか？</string>
@@ -1301,6 +1319,9 @@
     </plurals>
     <plurals name="board_refused">
         <item quantity="other">%1$d 件のタスクは変更されませんでした</item>
+    </plurals>
+    <plurals name="board_archive_body_tasks">
+        <item quantity="other">ボードとその %1$d 件のタスクが一覧から消え、ワーカーも取り組まなくなります。Hermes はボードのファイルをホストに残しますが、Talaria にも Hermes にもボードを元に戻す方法はありません。</item>
     </plurals>
     <plurals name="board_warnings">
         <item quantity="other">%1$d 件の問題</item>

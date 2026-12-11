@@ -61,7 +61,8 @@ internal fun BotAvatar(
     if (image != null) {
         Image(image, contentDescription = null, modifier = frame, contentScale = ContentScale.Crop)
     } else if (LocalAppearance.current == AppAppearance.Classic) {
-        if (seed.isBlank() || seed == "default") {
+        // Hermes itself wears the brand mark until the user gives it a colour of its own.
+        if ((seed.isBlank() || seed == "default") && chosenColor(color) == null) {
             BrandMark(size, frame)
         } else {
             val colors = MaterialTheme.colorScheme
@@ -84,11 +85,25 @@ internal fun BotAvatar(
     }
 }
 
-private val HEX_COLOR = Regex("""#([0-9a-fA-F]{6})""")
+private val HEX_COLOR = Regex("""#([0-9a-fA-F]{3,8})""")
+
+/**
+ * The colour a client wrote to the bot's `ui_meta`, when it is one Talaria web also reads: `#rgb`,
+ * `#rgba`, `#rrggbb` or `#rrggbbaa`. Drawn opaque. Null for anything else, such as Desktop's `hsl(...)`.
+ */
+internal fun chosenColor(color: String): Color? {
+    val digits = HEX_COLOR.matchEntire(color.trim())?.groupValues?.get(1) ?: return null
+    val rgb = when (digits.length) {
+        3, 4 -> digits.take(3).map { "$it$it" }.joinToString("")
+        6, 8 -> digits.take(6)
+        else -> return null
+    }
+    return Color(0xFF000000 or rgb.toLong(16))
+}
 
 /** Use the dashboard's chosen color or derive a stable one from the profile name. */
 internal fun botColor(seed: String, color: String): Color {
-    HEX_COLOR.matchEntire(color.trim())?.let { return Color(0xFF000000 or it.groupValues[1].toLong(16)) }
+    chosenColor(color)?.let { return it }
     val hue = ((seed.hashCode() % 360) + 360) % 360
     return Color.hsl(hue.toFloat(), saturation = 0.45f, lightness = 0.42f)
 }

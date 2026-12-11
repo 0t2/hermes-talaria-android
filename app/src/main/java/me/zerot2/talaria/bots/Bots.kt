@@ -78,7 +78,10 @@ fun parseRoster(result: JsonObject): List<Bot> {
         Bot(
             profile = name,
             title = meta.text("title").ifBlank { row.text("display_name").ifBlank { name } },
-            description = meta.text("description").ifBlank { row.text("description") },
+            // Only the profile's own description (`PUT /api/profiles/{name}/description`), as Talaria
+            // web and Hermes read it: Hermes routes board tasks by it, and a cleared one stays cleared.
+            // A `description` an older Hermes Desktop kept in ui_meta is not shown.
+            description = row.text("description"),
             model = row.text("model"),
             color = meta.text("color"),
             pinned = meta.flag("pinned"),
@@ -97,12 +100,25 @@ fun parseRoster(result: JsonObject): List<Bot> {
             },
         )
     }
-    return bots.sortedWith(
-        compareByDescending<Bot> { it.pinned }
-            .thenByDescending { it.chat?.takeIf { chat -> chat.messageCount > 0 }?.lastActive ?: 0.0 }
-            .thenBy { it.title.lowercase() },
-    )
+    return bots.sortedWith(ROSTER_ORDER)
 }
+
+/** The roster's order: pinned bots first, then the most recently active, then the rest by name. */
+internal val ROSTER_ORDER: Comparator<Bot> = compareByDescending<Bot> { it.pinned }
+    .thenByDescending { it.chat?.takeIf { chat -> chat.messageCount > 0 }?.lastActive ?: 0.0 }
+    .thenBy { it.title.lowercase() }
+
+/**
+ * The colours a bot can be given, written as they are to `ui_meta["hermes-bots"].color`. They are
+ * Hermes Desktop's twelve swatches (`PROFILE_SWATCHES`: every 30° of hue at 68% saturation and 58%
+ * lightness), written as `#rrggbb` rather than Desktop's `hsl(...)`, because Talaria web and this
+ * app only read hex colours. Desktop's classic look draws a hex colour as it is; its newer default
+ * look rounds any colour to the nearest of its own eight.
+ */
+val BOT_COLORS: List<String> = listOf(
+    "#dd4b4b", "#dd944b", "#dddd4b", "#94dd4b", "#4bdd4b", "#4bdd94",
+    "#4bdddd", "#4b94dd", "#4b4bdd", "#944bdd", "#dd4bdd", "#dd4b94",
+)
 
 /**
  * The server's answers do not say for certain whether the bot has a chat of its own. Nothing was

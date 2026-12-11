@@ -16,13 +16,18 @@ Every change a user would notice is listed here, newest first. The format follow
 - Host status in Settings shows the Hermes version, the gateway and its messaging platforms, disk and memory, and refreshes every 10 seconds while open. Restart the gateway from there after a confirmation; the screen follows the restart until a new gateway runs, even after you leave it. Replies the gateway is writing are cut off, including on messaging platforms; chats and bots that lost the gateway reconnect at once when it is back.
 - Usage statistics in Settings shows the profile's tokens, chats, requests and cost over 7, 30 or 90 days, by day and by model.
 - Make a custom endpoint the profile's default model: tap it under Providers, then Use as default model.
+- Give a bot a colour on its details page, from Hermes Desktop's twelve. It shows behind the bot's initial wherever the app has no picture for it, and on Talaria web; Automatic goes back to the one made from its name, also for a colour Hermes Desktop chose.
+- Hide a bot from the Bots tab, on its details page or with a long press on its row, as Hermes Desktop does; Talaria web leaves hidden bots out too. Hidden bots wait under Hidden at the end of the list, where a long press shows one again. A hidden bot keeps working and stays in its group chats.
+- Edit a bot's description on its details page. It shows under the bot's name in the Bots tab until the bot has a chat, and Hermes uses it to choose which bot takes a board task.
 
 ### Changed
 
 - The chat list refreshes without downloading it again when nothing changed, with Hermes 1.0.0.
+- The Bots tab shows a bot's own profile description, the one every client edits, instead of an older copy Hermes Desktop may have kept with the bot's name.
 
 ### Fixed
 
+- Archiving a board no longer promises that the Hermes dashboard can bring it back: Hermes keeps the board's files on the host, but neither Hermes nor Talaria has a way to restore it. The dialog names the board and how many tasks go with it, and says workers stop taking them.
 - The Rename, Move and Copy dialogs for files no longer end their title with an ellipsis; the menu items still do.
 - A failed reply no longer shows raw fields such as `failure_reason` and `error_surface`; the server's warning text still shows.
 - Finish an MCP sign-in for a profile other than the one Hermes runs as, and give it up when you close the sheet. With Hermes 1.0.0 the app lost track of such a sign-in.

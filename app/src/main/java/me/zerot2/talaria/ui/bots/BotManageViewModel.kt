@@ -10,7 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.bots.BotAdmin
-import me.zerot2.talaria.bots.BotNameNotSaved
+import me.zerot2.talaria.bots.BotMetaNotSaved
 import me.zerot2.talaria.chat.ConfigIssue
 import me.zerot2.talaria.chat.SettingsApi
 import me.zerot2.talaria.gateway.RpcException
@@ -30,6 +30,26 @@ class BotManageViewModel(
     var avatar by mutableStateOf<ImageBitmap?>(null)
         private set
     var title by mutableStateOf(title)
+        private set
+
+    /** The colour the bot was given (`#rrggbb` or as another client wrote it); blank for the one made from its name. */
+    var color by mutableStateOf("")
+        private set
+
+    /** The bot is hidden from the Bots tab. */
+    var hidden by mutableStateOf(false)
+        private set
+
+    /** What the bot is for, as the profile keeps it. */
+    var description by mutableStateOf("")
+        private set
+
+    /**
+     * Whether the bot's colour, visibility and description were read: true once read, false when
+     * they could not be, null while reading. They are not offered for change before, so that an
+     * unread description is never saved over the stored one.
+     */
+    var details by mutableStateOf<Boolean?>(null)
         private set
 
     /** The bot's SOUL.md once read; null until then. */
@@ -55,18 +75,12 @@ class BotManageViewModel(
     private var modelRead: Job? = null
     private var issuesRead: Job? = null
     private var nameRead: Job? = null
+    private var renamed = false
 
     init {
         if (profile != null) {
             run { soul = admin.soul(profile) }
-            nameRead = viewModelScope.launch {
-                try {
-                    admin.displayName(profile)?.let { this@BotManageViewModel.title = it }
-                } catch (_: HermesException) {
-                    // Keep the name passed by the chat or roster when offline.
-                } catch (_: RpcException) {
-                }
-            }
+            readDetails()
             viewModelScope.launch {
                 try {
                     avatar = loadAvatar(profile)
@@ -74,6 +88,30 @@ class BotManageViewModel(
                     // Editing the profile remains available when its portrait cannot be loaded.
                 } catch (_: RpcException) {
                 }
+            }
+        }
+    }
+
+    /** Reads the bot's name, colour, visibility and description from the roster, again after a failure. */
+    fun readDetails() {
+        val profile = profile ?: return
+        nameRead?.cancel()
+        details = null
+        nameRead = viewModelScope.launch {
+            details = try {
+                admin.bot(profile)?.let { bot ->
+                    // A name saved here while this was read is newer than what was read.
+                    if (!renamed) title = bot.title
+                    color = bot.color
+                    hidden = bot.hidden
+                    description = bot.description
+                }
+                true
+            } catch (_: HermesException) {
+                // Keep the name passed by the chat or roster when offline.
+                false
+            } catch (_: RpcException) {
+                false
             }
         }
     }
@@ -94,9 +132,32 @@ class BotManageViewModel(
         val id = profile ?: return
         run {
             admin.setTitle(id, name)
-            nameRead?.cancel()
+            renamed = true
             title = name.trim()
         }
+    }
+
+    /** Gives the bot [chosen], one of the palette's colours, or null for the one made from its name. */
+    fun chooseColor(chosen: String?) {
+        val id = profile ?: return
+        run {
+            admin.setColor(id, chosen)
+            color = chosen.orEmpty()
+        }
+    }
+
+    /** Hides the bot from the Bots tab, or shows it there again. */
+    fun hide(hide: Boolean) {
+        val id = profile ?: return
+        run {
+            admin.setHidden(id, hide)
+            hidden = hide
+        }
+    }
+
+    fun saveDescription(text: String) {
+        val id = profile ?: return
+        run { description = admin.setDescription(id, text) }
     }
 
     fun setAvatar(data: String?) {
@@ -244,7 +305,7 @@ class BotManageViewModel(
                 error = e
             } catch (e: RpcException) {
                 error = HermesException.Server(e.code, e.message)
-            } catch (e: BotNameNotSaved) {
+            } catch (e: BotMetaNotSaved) {
                 error = e
             }
             busy = false

@@ -990,6 +990,12 @@
     <string name="bots_search_hint">Search bots</string>
     <string name="bots_search_empty">No bots match.</string>
     <string name="bots_pin_failed">Couldn’t change the pin</string>
+    <string name="bots_hide">Hide</string>
+    <string name="bots_unhide">Show in the list</string>
+    <string name="bots_hide_failed">Couldn’t change whether the bot is hidden</string>
+    <string name="bots_section_hidden">Hidden · %1$d</string>
+    <string name="bots_hidden_shown">Expanded</string>
+    <string name="bots_hidden_folded">Collapsed</string>
     <string name="bot_new_about">A bot is a Hermes profile of its own: its own chats, memory and personality. It starts as a copy of the default profile, keys included.</string>
     <string name="bot_id">Profile id</string>
     <string name="bot_id_help">Lower-case letters, digits, hyphens. It names the folder on the host and cannot be changed here later.</string>
@@ -1075,6 +1081,18 @@
     <string name="bot_model_read_failed">Couldn’t load the current model</string>
     <string name="bot_soul_read_failed">Couldn’t load the personality</string>
     <string name="bot_remove_avatar">Remove picture</string>
+    <string name="bot_description">Description</string>
+    <string name="bot_description_empty">Say what this bot is for</string>
+    <string name="bot_description_about">Shown under the bot’s name in the Bots tab until it has a chat. Hermes also reads it to decide which bot takes a board task.</string>
+    <string name="bot_color">Colour</string>
+    <string name="bot_color_auto">Automatic</string>
+    <string name="bot_color_custom">Chosen</string>
+    <string name="bot_color_about">Shown behind the bot’s initial when it has no picture, in this app and in Talaria web. Hermes Desktop fills the bot’s face with it in its classic look; its newer look rounds it to one of its own eight colours.</string>
+    <string name="bot_color_option">Colour %1$d</string>
+    <string name="bot_hide_title">Hide from the Bots tab</string>
+    <string name="bot_hide_about">It moves to Hidden at the end of the list, and Talaria stops watching it for new replies and reports. It keeps working and stays in its group chats.</string>
+    <string name="bot_details_read_failed">Couldn’t load. Tap to try again.</string>
+    <string name="bot_setting_not_saved">The change could not be saved: something else kept changing this bot at the same time. Try again.</string>
     <string name="combined_chats_title">Combined inbox</string>
     <string name="combined_chats_incomplete">Some chats could not be loaded from %1$s.</string>
     <string name="combined_chats_empty">No recent chats in the selected dashboards.</string>
@@ -1210,7 +1228,7 @@
     <string name="board_add_child">Add subtask</string>
     <string name="board_add_parent">Add a task it waits for</string>
     <string name="board_archive">Archive board</string>
-    <string name="board_archive_body">The board and its tasks are kept on the host, out of the list. You can bring it back from the Hermes dashboard.</string>
+    <string name="board_archive_body">The board and all its tasks leave the list, and workers stop taking them. Hermes keeps the board’s files on the host, but neither Talaria nor Hermes has a way to bring the board back.</string>
     <string name="board_archive_task">Archive task</string>
     <string name="board_archive_tasks">Archive</string>
     <string name="board_archive_title">Archive %1$s?</string>
@@ -1328,6 +1346,10 @@
     <plurals name="board_refused">
         <item quantity="one">%1$d task was not changed</item>
         <item quantity="other">%1$d tasks were not changed</item>
+    </plurals>
+    <plurals name="board_archive_body_tasks">
+        <item quantity="one">The board and its %1$d task leave the list, and workers stop taking it. Hermes keeps the board’s files on the host, but neither Talaria nor Hermes has a way to bring the board back.</item>
+        <item quantity="other">The board and all %1$d of its tasks leave the list, and workers stop taking them. Hermes keeps the board’s files on the host, but neither Talaria nor Hermes has a way to bring the board back.</item>
     </plurals>
     <plurals name="board_warnings">
         <item quantity="one">%1$d problem</item>

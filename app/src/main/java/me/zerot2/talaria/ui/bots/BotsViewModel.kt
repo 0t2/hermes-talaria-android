@@ -22,8 +22,10 @@ import me.zerot2.talaria.bots.Bot
 import me.zerot2.talaria.bots.BotChat
 import me.zerot2.talaria.bots.BotChatUnclear
 import me.zerot2.talaria.bots.BotChats
-import me.zerot2.talaria.bots.BotNameNotSaved
+import me.zerot2.talaria.bots.BotMetaNotSaved
+import me.zerot2.talaria.bots.ROSTER_ORDER
 import me.zerot2.talaria.bots.changeBotMeta
+import me.zerot2.talaria.bots.hiddenChanges
 import me.zerot2.talaria.chat.ActiveChatSessions
 import me.zerot2.talaria.chat.ChatActivity
 import me.zerot2.talaria.chat.VisibleChatPreview
@@ -33,6 +35,7 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -55,9 +58,14 @@ import me.zerot2.talaria.groups.disbandRoom
 import me.zerot2.talaria.net.ReconnectWake
 import okhttp3.OkHttpClient
 
+/** Where the Bots tab keeps its roster in the disk cache, under the dashboard's data scope: every bot, hidden ones too. */
+internal const val BOTS_CACHE_KEY = "bots"
+
 data class BotsState(
-    /** The bots to show, in order. Bots hidden on another client are left out. */
+    /** The bots to show, in order. Bots hidden here or on another client are left out. */
     val bots: List<Bot> = emptyList(),
+    /** The bots hidden from the list, in the same order; the Hidden section at its end shows them. */
+    val hiddenBots: List<Bot> = emptyList(),
     /** False until a roster was read or remembered. */
     val loaded: Boolean = false,
     /** The roster could not be read just now. [bots] still holds the last one. */
@@ -75,6 +83,8 @@ data class BotsState(
     val seen: Map<String, Double> = emptyMap(),
     /** Pinning or unpinning a bot failed. */
     val pinError: Throwable? = null,
+    /** Hiding a bot, or showing it again, failed. */
+    val hideError: Throwable? = null,
     /** The last message of each room, by room id; a room nothing was said in is absent. */
     val roomPreviews: Map<String, RoomPreview> = emptyMap(),
     /** The id of the room being disbanded from this list, or null. */
@@ -123,6 +133,9 @@ class BotsViewModel(
     var state by mutableStateOf(BotsState())
         private set
 
+    /** The roster as the disk cache holds it; the state may already show a move the server has not confirmed. */
+    private var savedRoster: List<Bot>? = null
+
     /** Pictures of the bots that have one, by profile. */
     val avatars = mutableStateMapOf<String, ImageBitmap>()
     private val avatarsAsked = HashSet<String>()
@@ -132,7 +145,12 @@ class BotsViewModel(
         viewModelScope.launch {
             // The roster as it was last time, until the server answers.
             val remembered = cache?.read(scope, CACHE_KEY, ListSerializer(Bot.serializer()))
-            if (remembered != null && !state.loaded) state = state.copy(bots = remembered, loaded = true)
+            if (remembered != null && !state.loaded) {
+                // The whole roster is kept, hidden bots too, so that rooms know their names and colours.
+                val (hidden, shown) = remembered.partition { it.hidden }
+                state = state.copy(bots = shown, hiddenBots = hidden, loaded = true)
+                savedRoster = remembered
+            }
             if (includeRooms) {
                 val rooms = cache?.read(accountScope, ROOMS_KEY, ListSerializer(Room.serializer()))
                 if (rooms != null && state.groups.rooms.isEmpty()) {
@@ -161,24 +179,65 @@ class BotsViewModel(
 
     /** Pins [bot] to the top, or unpins it, for every client: the setting is kept on the server. */
     fun setPinned(bot: Bot, pinned: Boolean) {
-        val before = state.bots
-        state = state.copy(bots = before.map { if (it.profile == bot.profile) it.copy(pinned = pinned) else it }, pinError = null)
+        state = state.withPinned(bot.profile, pinned).copy(pinError = null)
+        changeMeta(bot.profile, mapOf("pinned" to JsonPrimitive(pinned))) { e ->
+            // Only this bot goes back: whatever else changed meanwhile stays.
+            state = state.withPinned(bot.profile, !pinned).copy(pinError = e)
+        }
+    }
+
+    /**
+     * Hides [bot] from the list, or shows it there again, for every client: `hidden` in its
+     * `ui_meta["hermes-bots"]`, as Talaria web and Hermes Desktop read it. The bot moves at once.
+     */
+    fun setHidden(bot: Bot, hidden: Boolean) {
+        state = state.withHidden(bot.profile, hidden).copy(hideError = null)
+        changeMeta(bot.profile, hiddenChanges(hidden)) { e ->
+            state = state.withHidden(bot.profile, !hidden).copy(hideError = e)
+        }
+    }
+
+    /**
+     * Writes [changes] to [profile]'s display settings, then reads the roster again. [undo] runs
+     * only when the write itself failed: once it is saved, a failed read leaves the list as it is.
+     */
+    private fun changeMeta(profile: String, changes: Map<String, JsonElement?>, undo: (Exception) -> Unit) {
         viewModelScope.launch {
-            try {
-                val socket = session.withTicket { server, ticket -> GatewaySocket.open(http, server, ticket) }
-                try {
-                    socket.changeBotMeta(bot.profile, "pinned", JsonPrimitive(pinned))
-                    read(socket)
-                } finally {
-                    socket.close()
-                }
+            val socket = try {
+                session.withTicket { server, ticket -> GatewaySocket.open(http, server, ticket) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (e !is HermesException && e !is RpcException && e !is BotNameNotSaved) throw e
-                state = state.copy(bots = before, pinError = e)
+                if (e !is HermesException && e !is RpcException) throw e
+                undo(e)
+                return@launch
+            }
+            try {
+                try {
+                    socket.changeBotMeta(profile, changes)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (e !is HermesException && e !is RpcException && e !is BotMetaNotSaved) throw e
+                    undo(e)
+                    return@launch
+                }
+                // Saved either way; the next read of the follow loop catches up.
+                try {
+                    read(socket)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (e !is HermesException && e !is RpcException) throw e
+                }
+            } finally {
+                socket.close()
             }
         }
+    }
+
+    fun dismissHideError() {
+        state = state.copy(hideError = null)
     }
 
     /** Ends [room] for everybody, then calls [onDone]; on a failure [BotsState.disbandError] says why. */
@@ -334,20 +393,26 @@ class BotsViewModel(
         val bots = parseRoster(socket.call("profiles.list"))
         // A bot seen for the first time starts as read: only what it says from now on is new.
         val seen = state.seen + bots.mapNotNull { bot -> bot.chat?.lastActive?.takeIf { bot.profile !in state.seen }?.let { bot.profile to it } }
-        val shown = bots.filterNot { it.hidden }
-        val rosterChanged = shown != state.bots
+        val (hidden, shown) = bots.partition { it.hidden }
+        // Against what the cache holds, not the state: a pin or hide may already show there.
+        val rosterChanged = bots != savedRoster
         val seenChanged = seen != state.seen
-        state = state.copy(bots = shown, rosterProfiles = bots.mapTo(mutableSetOf()) { it.profile },
+        state = state.copy(bots = shown, hiddenBots = hidden, rosterProfiles = bots.mapTo(mutableSetOf()) { it.profile },
             loaded = true, error = null, seen = seen)
-        if (rosterChanged) cache?.write(scope, CACHE_KEY, ListSerializer(Bot.serializer()), shown)
+        if (rosterChanged) {
+            savedRoster = bots
+            // Hidden bots too, each with its `hidden`: rooms read their names and colours from here.
+            cache?.write(scope, CACHE_KEY, ListSerializer(Bot.serializer()), bots)
+        }
         if (seenChanged) cache?.write(scope, SEEN_KEY, MapSerializer(String.serializer(), Double.serializer()), seen)
         readActivity(socket)
         if (includeRooms) readGroups(socket)
         val decode = decodeAvatar ?: return
-        val pictured = state.bots.filter { it.hasAvatar }.mapTo(HashSet()) { it.profile }
+        val everyBot = state.bots + state.hiddenBots
+        val pictured = everyBot.filter { it.hasAvatar }.mapTo(HashSet()) { it.profile }
         avatars.keys.retainAll(pictured)
         avatarsAsked.retainAll(pictured)
-        for (bot in state.bots) {
+        for (bot in everyBot) {
             if (!bot.hasAvatar || bot.profile in avatarsAsked) continue
             try {
                 val bytes = socket.readAvatar(bot.profile)
@@ -374,7 +439,8 @@ class BotsViewModel(
             emptyList()
         }
         // A bot's chat that waits may be waiting for the user to approve something: ask about those.
-        val chats = state.bots.mapNotNull { it.chat?.id }.toSet()
+        val everyBot = state.bots + state.hiddenBots
+        val chats = everyBot.mapNotNull { it.chat?.id }.toSet()
         val checked = live.map { entry ->
             if (entry.status != "waiting" || entry.sessionKey !in chats || entry.runtimeId.isEmpty()) return@map entry
             val approvals = try {
@@ -385,7 +451,7 @@ class BotsViewModel(
             entry.copy(requiresApproval = approvals.orEmpty().any { it is JsonObject && !it.string("request_id").isNullOrBlank() })
         }
         val now = System.currentTimeMillis() / 1000.0
-        state = state.copy(activity = state.bots.mapNotNull { bot -> bot.activity(checked, now)?.let { bot.profile to it } }.toMap())
+        state = state.copy(activity = everyBot.mapNotNull { bot -> bot.activity(checked, now)?.let { bot.profile to it } }.toMap())
     }
 
     /** A failure here must not take the roster down with it: it only changes the group chats section. */
@@ -408,7 +474,8 @@ class BotsViewModel(
     /** Reads again only the rooms whose log moved since their preview, the newest first. */
     private suspend fun readRoomPreviews(socket: GatewaySocket, rooms: List<Room>) {
         val known = state.roomPreviews
-        val titles = state.bots.associate { it.profile to it.title }
+        // A hidden bot still speaks in rooms, under its own name.
+        val titles = (state.bots + state.hiddenBots).associate { it.profile to it.title }
         val previews = HashMap<String, RoomPreview>()
         for (room in rooms.take(MAX_ROOM_PREVIEWS)) {
             val kept = known[room.id]?.takeIf { it.seq == room.latestSeq }
@@ -426,11 +493,28 @@ class BotsViewModel(
         }
     }
 
+    /** [profile] pinned or not, wherever it is listed. */
+    private fun BotsState.withPinned(profile: String, pinned: Boolean): BotsState {
+        fun List<Bot>.pin() = map { if (it.profile == profile) it.copy(pinned = pinned) else it }
+        return copy(bots = bots.pin().sortedWith(ROSTER_ORDER), hiddenBots = hiddenBots.pin().sortedWith(ROSTER_ORDER))
+    }
+
+    /** [profile] moved to the list or to the hidden ones, the rest as they are now. */
+    private fun BotsState.withHidden(profile: String, hidden: Boolean): BotsState {
+        val moved = (bots + hiddenBots).firstOrNull { it.profile == profile }?.copy(hidden = hidden) ?: return this
+        val shown = bots.filter { it.profile != profile }
+        val kept = hiddenBots.filter { it.profile != profile }
+        return copy(
+            bots = if (hidden) shown else (shown + moved).sortedWith(ROSTER_ORDER),
+            hiddenBots = if (hidden) (kept + moved).sortedWith(ROSTER_ORDER) else kept,
+        )
+    }
+
     private companion object {
         const val ROOMS_KEY = "groups"
         const val ROOM_PREVIEWS_KEY = "group-previews"
         const val MAX_ROOM_PREVIEWS = 30
-        const val CACHE_KEY = "bots"
+        const val CACHE_KEY = BOTS_CACHE_KEY
         const val SEEN_KEY = "bots-seen"
         val activeJson = Json { ignoreUnknownKeys = true }
         const val SETTLE_MILLIS = 1_000L

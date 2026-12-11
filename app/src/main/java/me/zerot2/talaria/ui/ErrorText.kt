@@ -67,6 +67,9 @@ fun errorText(error: Throwable): String = when (error) {
     is GroupRefusal -> groupRefusalText(error)
     is SendNotRecorded -> stringResource(R.string.group_error_not_recorded)
     is BotChatUnclear -> stringResource(R.string.error_bot_chat_unclear)
+    // The subclass first: a lost name says so.
+    is me.zerot2.talaria.bots.BotNameNotSaved -> stringResource(R.string.bot_name_not_saved)
+    is me.zerot2.talaria.bots.BotMetaNotSaved -> stringResource(R.string.bot_setting_not_saved)
     is me.zerot2.talaria.ui.transcript.QuotedReplyUnavailable -> stringResource(R.string.quote_reply_unavailable)
     is me.zerot2.talaria.ui.transcript.PromptUnavailable -> stringResource(R.string.prompt_timeline_unavailable)
     is me.zerot2.talaria.ui.transcript.PinnedReplyUnavailable -> stringResource(R.string.reply_pins_unavailable)

@@ -48,8 +48,13 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.clip
 import me.zerot2.talaria.R
-import me.zerot2.talaria.bots.BotNameNotSaved
+import me.zerot2.talaria.bots.BOT_COLORS
+import me.zerot2.talaria.bots.isAutomaticColor
 import me.zerot2.talaria.bots.botIdFrom
 import me.zerot2.talaria.bots.isValidBotId
 import me.zerot2.talaria.ui.ModelSheet
@@ -59,7 +64,11 @@ import me.zerot2.talaria.ui.components.ModelRows
 import me.zerot2.talaria.ui.components.SettingsRow
 import me.zerot2.talaria.ui.components.SettingsCard
 import me.zerot2.talaria.ui.components.SettingsGroup
+import me.zerot2.talaria.ui.components.SettingsSwitchRow
 import me.zerot2.talaria.ui.components.BotAvatar
+import me.zerot2.talaria.ui.components.botColor
+import me.zerot2.talaria.ui.components.chosenColor
+import me.zerot2.talaria.ui.theme.AppStyle
 import me.zerot2.talaria.ui.management.ProfileImagePicker
 import me.zerot2.talaria.ui.errorText
 import me.zerot2.talaria.chat.ConfigIssue
@@ -105,6 +114,8 @@ fun BotManageScreen(viewModel: BotManageViewModel, onProfilePage: (BotPage) -> U
     val profile = viewModel.profile
     var renaming by rememberSaveable { mutableStateOf(false) }
     var editingSoul by rememberSaveable { mutableStateOf(false) }
+    var editingDescription by rememberSaveable { mutableStateOf(false) }
+    var pickingColor by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshDefaultModel()
@@ -131,6 +142,37 @@ fun BotManageScreen(viewModel: BotManageViewModel, onProfilePage: (BotPage) -> U
                     summaryMaxLines = 2,
                     enabled = !viewModel.busy,
                     onClick = { viewModel.editSoul { editingSoul = true } },
+                )
+                // The description Talaria web also edits, and the colour and hiding Hermes Desktop offers.
+                // They need the roster read first.
+                val details = viewModel.details
+                val unread = when (details) {
+                    null -> stringResource(R.string.bot_setting_loading)
+                    false -> stringResource(R.string.bot_details_read_failed)
+                    true -> null
+                }
+                val detailsAction: (() -> Unit) -> () -> Unit = { action -> { if (details == false) viewModel.readDetails() else action() } }
+                SettingsRow(
+                    title = stringResource(R.string.bot_description),
+                    summary = unread ?: viewModel.description.ifBlank { stringResource(R.string.bot_description_empty) },
+                    summaryMaxLines = 3,
+                    enabled = !viewModel.busy && details != null,
+                    onClick = detailsAction { editingDescription = true },
+                )
+                SettingsRow(
+                    title = stringResource(R.string.bot_color),
+                    summary = unread ?: stringResource(if (isAutomaticColor(viewModel.color)) R.string.bot_color_auto else R.string.bot_color_custom),
+                    enabled = !viewModel.busy && details != null,
+                    trailing = { ColorDot(botColor(profile, viewModel.color), 24.dp) },
+                    onClick = detailsAction { pickingColor = true },
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.bot_hide_title),
+                    summary = unread ?: stringResource(R.string.bot_hide_about),
+                    checked = viewModel.hidden,
+                    // After a failed read a tap reads again, as on the rows above; never a write of an unread state.
+                    enabled = !viewModel.busy && details != null,
+                    onCheckedChange = { hide -> if (details == false) viewModel.readDetails() else viewModel.hide(hide) },
                 )
                 SettingsRow(stringResource(R.string.about_profile_title), summary = stringResource(R.string.about_profile_row)) { onProfilePage(BotPage.About) }
             }
@@ -211,6 +253,60 @@ fun BotManageScreen(viewModel: BotManageViewModel, onProfilePage: (BotPage) -> U
             dismissButton = { TextButton(onClick = { editingSoul = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
+    if (editingDescription) {
+        var text by rememberSaveable { mutableStateOf(viewModel.description) }
+        AlertDialog(
+            onDismissRequest = { editingDescription = false },
+            title = { Text(stringResource(R.string.bot_description)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+                    Text(stringResource(R.string.bot_description_about), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().heightIn(max = 240.dp), minLines = 2)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        editingDescription = false
+                        viewModel.saveDescription(text)
+                    },
+                    enabled = text.trim() != viewModel.description.trim(),
+                ) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = { TextButton(onClick = { editingDescription = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+    if (pickingColor && profile != null) {
+        AlertDialog(
+            onDismissRequest = { pickingColor = false },
+            title = { Text(stringResource(R.string.bot_color)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+                    Text(stringResource(R.string.bot_color_about), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val current = chosenColor(viewModel.color)
+                    // Any stored colour, one this app cannot draw too, is not Automatic: choosing Automatic clears it (`color: null`).
+                    val automatic = isAutomaticColor(viewModel.color)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                        // The colour made from the bot's name comes first: choosing it takes the chosen one away.
+                        val initial = viewModel.title.ifBlank { profile }.trim().take(1).uppercase()
+                        ColorSwatch(botColor(profile, ""), selected = automatic, label = stringResource(R.string.bot_color_auto), initial = initial) {
+                            pickingColor = false
+                            if (!automatic) viewModel.chooseColor(null)
+                        }
+                        BOT_COLORS.forEachIndexed { index, hex ->
+                            val swatch = chosenColor(hex)!!
+                            ColorSwatch(swatch, selected = !automatic && current == swatch, label = stringResource(R.string.bot_color_option, index + 1)) {
+                                pickingColor = false
+                                if (current != swatch) viewModel.chooseColor(hex)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pickingColor = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
     if (deleting && profile != null) {
         AlertDialog(
             onDismissRequest = { deleting = false },
@@ -246,7 +342,7 @@ fun BotManageScreen(viewModel: BotManageViewModel, onProfilePage: (BotPage) -> U
     viewModel.error?.let { error ->
         AlertDialog(
             onDismissRequest = viewModel::dismissError,
-            text = { Text(if (error is BotNameNotSaved) stringResource(R.string.bot_name_not_saved) else errorText(error)) },
+            text = { Text(errorText(error)) },
             confirmButton = { TextButton(onClick = viewModel::dismissError) { Text(stringResource(R.string.action_ok)) } },
         )
     }
@@ -267,7 +363,7 @@ private fun BotProfileHeader(viewModel: BotManageViewModel, profile: String, onR
                 Modifier.size(80.dp).clickable(enabled = !viewModel.busy, role = Role.Button, onClick = choose)
                     .semantics { contentDescription = changePicture },
             ) {
-                BotAvatar(profile, "", name, 80.dp, image = viewModel.avatar, textStyle = MaterialTheme.typography.headlineMedium)
+                BotAvatar(profile, viewModel.color, name, 80.dp, image = viewModel.avatar, textStyle = MaterialTheme.typography.headlineMedium)
                 Surface(
                     modifier = Modifier.align(Alignment.BottomEnd).size(28.dp),
                     shape = CircleShape,
@@ -301,6 +397,35 @@ private fun BotProfileHeader(viewModel: BotManageViewModel, profile: String, onR
             }
         }
     })
+}
+
+/** A filled circle of a bot's colour. */
+@Composable
+private fun ColorDot(color: androidx.compose.ui.graphics.Color, size: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.size(size).background(color, CircleShape))
+}
+
+/** One colour to choose for a bot: a tap target with a tick on the chosen one, and the bot's [initial] on the automatic one. */
+@Composable
+private fun ColorSwatch(color: androidx.compose.ui.graphics.Color, selected: Boolean, label: String, initial: String? = null, onClick: () -> Unit) {
+    val ink = AppStyle.avatarText(color)
+    Box(
+        Modifier.size(48.dp).clip(CircleShape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(40.dp).background(color, CircleShape)
+                .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                selected -> Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), tint = ink)
+                initial != null -> Text(initial, style = MaterialTheme.typography.labelLarge, color = ink)
+            }
+        }
+    }
 }
 
 @Composable

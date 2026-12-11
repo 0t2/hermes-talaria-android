@@ -366,7 +366,8 @@ Source file: `hermes_cli/web_routers/profiles.py`. Request models: `hermes_cli/w
 - Auth: dashboard
 - Request: path `name`; body `{"description": string}` (default `""`, which clears it).
 - Response: `200 {"ok": true, "description": string, "description_auto": false}`. `500` on write failure.
-- Android priority: P2 — editing.
+- Notes: the body is the same in 0.23.6 and 1.0.0 (`ProfileDescriptionUpdate`, `description: str = ""`); the text is trimmed before it is stored. `profiles.list` reports it as the row's `description`.
+- Android priority: P2 — editing. Used by the management forms and by a bot's details page (`BotAdmin.setDescription`).
 
 ### PUT /api/profiles/{name}/model
 - Source: `hermes_cli/web_routers/profiles.py:978` (`update_profile_model_endpoint`); writer `hermes_cli/profile_provision.py` (`write_profile_model`)

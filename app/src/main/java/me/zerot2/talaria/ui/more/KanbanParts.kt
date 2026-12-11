@@ -72,7 +72,8 @@ internal fun StatusDot(status: String, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun AssigneeAvatar(name: String, size: Dp = 24.dp) {
-    BotAvatar(name, "", name, size)
+    // An assignee is a profile: the bot's chosen colour, as on the Bots tab, where it is known.
+    BotAvatar(name, me.zerot2.talaria.ui.components.LocalChatProfileColors.current[name].orEmpty(), name, size)
 }
 
 /** The colour of a problem's severity. */
