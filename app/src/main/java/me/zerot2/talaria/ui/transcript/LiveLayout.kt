@@ -2,6 +2,7 @@ package me.zerot2.talaria.ui.transcript
 
 import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.LiveSnapshot
+import me.zerot2.talaria.chat.NoticeItem
 import me.zerot2.talaria.chat.StoredTrace
 import me.zerot2.talaria.chat.ToolItem
 import me.zerot2.talaria.chat.TranscriptItem
@@ -107,12 +108,17 @@ internal fun standingFor(stored: List<TranscriptItem>, liveItems: List<Transcrip
 }
 
 /**
- * A failed reply's stored copy is in Hermes' words, so only where it is tells which it is. Those
- * of a turn whose receipt named its rows go first. One known only by where its turn began admits
- * failed rows between the stored rows of the user's messages around it, the newest failure taking
- * the newest row. The client's newest row at sending is no bound from above: a message sent or
- * queued before the failure was read is older than it. A row another such failure could equally
- * take is left to neither: a failure shown twice is better than one moved into another turn.
+ * A failed reply's stored copy is in Hermes' words, so only where it is tells which it is. One of a
+ * turn whose receipt named its rows stands for a stored failed reply among them. Any other stands
+ * for the first stored failed reply after its turn's user message and before the next stored
+ * user message of anyone's: Hermes stores a turn's message, then the row that closes a failed
+ * turn, before the next message. Its turn's message must be placed for sure (by a receipt, or by
+ * its words) for it to stand for anything, so a failure is never moved into another turn; one
+ * whose message is not placed shows twice instead.
+ *
+ * Known gap: a message whose turn failed before anything was stored, sent again in the same words
+ * and failing again without a receipt, takes the second message's stored row by its words, and
+ * its failure then the second failure's row.
  */
 private fun bindFailures(
     stored: List<TranscriptItem>, liveItems: List<TranscriptItem>, traces: Map<String, StoredTrace>,
@@ -125,28 +131,29 @@ private fun bindFailures(
         taken += match.key
         slots[item.key] = match.key
     }
-    // The stored row of a user's message, where it is known for sure.
-    fun rowOfMessage(item: TranscriptItem): Long? =
-        if (item !is UserItem) null else slots[item.key]?.let(::rowOf) ?: traces[item.key]?.row
-    val windows = liveItems.indices.mapNotNull { i ->
-        val item = liveItems[i]
-        val after = traces[item.key]?.takeIf { it.rows.isEmpty() }?.after ?: return@mapNotNull null
-        if (item.key in slots || !isFailed(item)) return@mapNotNull null
-        val from = liveItems.subList(0, i).asReversed().firstNotNullOfOrNull(::rowOfMessage)
-        val until = liveItems.subList(i + 1, liveItems.size).firstNotNullOfOrNull(::rowOfMessage)
-        item.key to { row: Long -> row > after && (from == null || row > from) && (until == null || row < until) }
-    }
-    for ((key, admits) in windows.asReversed()) {
-        val match = stored.lastOrNull { item ->
-            val row = rowOf(item.key)
-            item.key !in taken && isFailed(item) && row != null && admits(row)
-        } ?: continue
-        val row = rowOf(match.key)!!
-        if (windows.any { (other, also) -> other != key && other !in slots && also(row) }) continue
+    val messageRows = stored.filter(::isStoredUserRow).mapNotNull { rowOf(it.key) }.sorted()
+    liveItems.forEachIndexed { i, item ->
+        if (item.key in slots || !isFailed(item) || traces[item.key]?.rows?.isNotEmpty() == true) return@forEachIndexed
+        val asked = liveItems.subList(0, i).lastOrNull { it is UserItem && isStoredMessage(it) } ?: return@forEachIndexed
+        val from = slots[asked.key]?.let(::rowOf) ?: traces[asked.key]?.row ?: return@forEachIndexed
+        val until = messageRows.firstOrNull { it > from }
+        val match = stored.firstOrNull {
+            val row = rowOf(it.key)
+            it.key !in taken && isFailed(it) && row != null && row > from && (until == null || row < until)
+        } ?: return@forEachIndexed
         taken += match.key
-        slots[key] = match.key
+        slots[item.key] = match.key
     }
 }
+
+/** A stored item made from a user's row: a message, or one Hermes shows as a notice (a scheduled report, a server-started turn). */
+private fun isStoredUserRow(item: TranscriptItem) = rowOf(item.key) != null &&
+    (item is UserItem || item is NoticeItem && item.kind in USER_ROW_NOTICES)
+
+private val USER_ROW_NOTICES = setOf(
+    "cron_report", "model_switch", "personality_switch", "auto_continue",
+    "async_delegation_complete", "process_complete", "internal_notification",
+)
 
 private fun StoredTrace.admits(row: Long?): Boolean = when {
     row == null -> false

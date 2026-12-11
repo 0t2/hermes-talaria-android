@@ -137,6 +137,26 @@ class LiveLayoutTest {
         assertEquals(listOf("m5" to "First error", "m7" to "Second error"), failures(shown))
     }
 
+    @Test fun aFailureNeverTakesTheFailureOfATurnSentFromElsewhere() {
+        // The phone's turn failed; the user went on on the web, and that turn failed as well.
+        val stored = earlier + listOf(user("m4", "Hello there", 20.0), reply("m5", "Your request was not processed.", 21.0, failed = true),
+            user("m6", "hi", 30.0), reply("m7", "Your request was not processed.", 31.0, failed = true))
+        val live = listOf(user("live0", "Hello there"), reply("live1", "Rate limited", failed = true))
+        val shown = layout(stored, live, mapOf("live0" to StoredTrace(after = 3), "live1" to StoredTrace(after = 3)))
+        assertEquals(listOf("m2", "m3", "m4", "m5", "m6", "m7"), shown.map { it.key })
+        assertEquals(listOf("m5" to "Rate limited", "m7" to "Your request was not processed."), failures(shown))
+    }
+
+    @Test fun aFailureWhoseMessageIsNotPlacedStandsForNothing() {
+        // A skill command is stored as the prompt it expands to, so its bubble reads otherwise.
+        val stored = earlier + listOf(user("m4", "hello", 20.0), reply("m5", "Your request was not processed.", 21.0, failed = true),
+            user("m6", "Use the skill: summarise the notes", 30.0), reply("m7", "Your request was not processed.", 31.0, failed = true))
+        val live = listOf(user("live0", "hello"), reply("live1", "First error", failed = true),
+            user("live2", "/myskill"), reply("live3", "Second error", failed = true))
+        val shown = layout(stored, live, live.associate { it.key to StoredTrace(after = 3) })
+        assertEquals(listOf("m5" to "First error", "m7" to "Your request was not processed.", "live3" to "Second error"), failures(shown))
+    }
+
     @Test fun aStoredFailureTwoTurnsCouldOwnIsLeftToNeither() {
         // Nothing says which turn's messages are stored where (none is stored yet), and either
         // failure could be the stored one: show both rather than move one into the other turn.
