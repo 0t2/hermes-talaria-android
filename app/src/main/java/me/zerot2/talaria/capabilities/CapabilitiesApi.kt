@@ -156,6 +156,18 @@ class McpFlow(
 @Serializable
 class ActionStatus(val running: Boolean = false, @SerialName("exit_code") val exitCode: Int? = null, val lines: List<String> = emptyList())
 
+/**
+ * Where a job on the host stands, by the name its start answered with, or null when the server
+ * no longer knows the name (it was restarted): finished, outcome unknown. One route serves every
+ * job, so it takes no profile.
+ */
+suspend fun DashboardApi.actionStatus(name: String): ActionStatus? {
+    val reply = get("/api/actions/${pathSegment(name)}/status", "lines" to "40")
+    if (reply.status == 404) return null
+    if (reply.status !in 200..299) throw reply.failure()
+    return reply.decode<ActionStatus>() ?: throw HermesException.NotHermes()
+}
+
 @Serializable
 data class Plugin(
     val name: String,
@@ -454,10 +466,7 @@ class CapabilitiesApi(private val api: DashboardApi, val profile: String?) {
      * Where a job on the host stands, or null when the server no longer knows the name (it was
      * restarted): finished, outcome unknown, and the list has to be read again to learn it.
      */
-    suspend fun actionStatus(name: String): ActionStatus? {
-        val reply = api.get("/api/actions/${pathSegment(name)}/status", "lines" to "40")
-        return if (reply.status == 404) null else reply.read<ActionStatus>()
-    }
+    suspend fun actionStatus(name: String): ActionStatus? = api.actionStatus(name)
 
     // ---- the skills hub
 

@@ -106,6 +106,7 @@ private fun CheckedLine(checked: Checked?, checking: Boolean) {
 fun ProvidersScreen(viewModel: ProvidersViewModel, onBack: () -> Unit) {
     var keyOf by remember { mutableStateOf<KeyProvider?>(null) }
     var endpoint by remember { mutableStateOf(false) }
+    var endpointOf by remember { mutableStateOf<CustomEndpoint?>(null) }
     var removing by remember { mutableStateOf<CustomEndpoint?>(null) }
     var account by remember { mutableStateOf<AccountProvider?>(null) }
     var disconnect by remember { mutableStateOf<Pair<AccountProvider, ProviderDisconnect>?>(null) }
@@ -165,7 +166,7 @@ fun ProvidersScreen(viewModel: ProvidersViewModel, onBack: () -> Unit) {
             item { SectionTitle(stringResource(R.string.providers_endpoints)) }
             items(viewModel.endpoints, key = { "e" + it.id }) { row ->
                 AppListItem(
-                    modifier = Modifier.clickable { removing = row },
+                    modifier = Modifier.clickable { endpointOf = row },
                     headlineContent = { Text(row.name.ifBlank { row.id }) },
                     supportingContent = { Text(listOf(row.baseUrl, row.model).filter { it.isNotBlank() }.joinToString(" · ")) },
                     trailingContent = { if (row.current) Text(stringResource(R.string.dashboards_in_use)) },
@@ -206,6 +207,41 @@ fun ProvidersScreen(viewModel: ProvidersViewModel, onBack: () -> Unit) {
                 ) { Text(stringResource(R.string.dashboards_remove), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { unsharing = null }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+    endpointOf?.let { row ->
+        AlertDialog(
+            onDismissRequest = { endpointOf = null },
+            title = { Text(row.name.ifBlank { row.id }) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+                    SelectionContainer { Text(listOf(row.baseUrl, row.model).filter { it.isNotBlank() }.joinToString(" · ")) }
+                    if (row.current) {
+                        Text(stringResource(R.string.dashboards_in_use), color = MaterialTheme.colorScheme.primary)
+                    } else if (row.model.isNotBlank()) {
+                        Text(stringResource(R.string.providers_endpoint_use_help, row.model), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = {
+                        endpointOf = null
+                        removing = row
+                    }) { Text(stringResource(R.string.dashboards_remove), color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                // The server refuses an endpoint with no model: there is nothing to offer then.
+                if (!row.current && row.model.isNotBlank()) TextButton(onClick = {
+                    endpointOf = null
+                    viewModel.activateEndpoint(row)
+                }) { Text(stringResource(R.string.providers_endpoint_use)) }
+            },
+            dismissButton = { TextButton(onClick = { endpointOf = null }) { Text(stringResource(R.string.action_close)) } },
+        )
+    }
+    viewModel.activated?.let { row ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissActivated,
+            text = { Text(stringResource(R.string.providers_endpoint_used, row.model.ifBlank { row.name.ifBlank { row.id } })) },
+            confirmButton = { TextButton(onClick = viewModel::dismissActivated) { Text(stringResource(R.string.action_ok)) } },
         )
     }
     removing?.let { row ->

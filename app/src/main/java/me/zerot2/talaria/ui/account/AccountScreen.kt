@@ -251,8 +251,10 @@ private fun SettingsContent(
                 SettingsRow(stringResource(R.string.profile_title), icon = R.drawable.ic_person_outline, summary = profile) { onPage(SettingsPage.Profile) }
                 SettingsRow(stringResource(R.string.settings_models), icon = R.drawable.ic_model, summary = models) { onPage(SettingsPage.Models) }
                 FeatureRow(MoreFeature.Capabilities, onFeature)
+                FeatureRow(MoreFeature.Usage, onFeature)
             }
             SettingsGroup(stringResource(R.string.settings_host)) {
+                FeatureRow(MoreFeature.HostStatus, onFeature)
                 FeatureRow(MoreFeature.Management, onFeature)
                 FeatureRow(MoreFeature.Schedules, onFeature)
                 FeatureRow(MoreFeature.Files, onFeature)

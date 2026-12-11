@@ -131,6 +131,11 @@ internal fun SettingsPageScreen(
                             val model = currentProfile(account, viewModel.profiles, viewModel.ownProfile)?.model?.ifEmpty { null }
                                 ?: stringResource(R.string.model_action)
                             val stale = viewModel.staleHelpers
+                            // Providers, opened from here, can make a custom endpoint the default model.
+                            LifecycleResumeEffect(viewModel) {
+                                viewModel.reloadModels()
+                                onPauseOrDispose {}
+                            }
                             ModelRows(
                                 defaultModel = modelLine(model, viewModel.modelSummary) + "\n" + stringResource(R.string.model_default_help),
                                 providers = viewModel.modelSummary?.providers?.takeIf { it.isNotEmpty() }?.joinToString(" · "),

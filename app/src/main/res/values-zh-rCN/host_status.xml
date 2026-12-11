@@ -1,0 +1,67 @@
+<resources>
+    <string name="host_status_title">主机状态</string>
+    <string name="host_status_about">版本、Gateway、磁盘与内存。重启 Gateway。</string>
+    <string name="host_status_stale">暂时无法读取状态，显示的是上一次读取的结果。</string>
+    <string name="host_hermes">Hermes</string>
+    <string name="host_version">版本 %1$s</string>
+    <string name="host_released">发布于 %1$s</string>
+    <string name="host_all_working">一切正常</string>
+    <string name="host_needs_attention">需要留意：%1$s</string>
+    <string name="host_part_dashboard">仪表板</string>
+    <string name="host_part_storage">聊天存储</string>
+    <string name="host_gateway">Gateway</string>
+    <string name="host_gateway_running">运行中</string>
+    <string name="host_gateway_stopped">已停止</string>
+    <plurals name="host_replies_writing">
+        <item quantity="other">%1$d 则回复正在撰写</item>
+    </plurals>
+    <plurals name="host_active_chats">
+        <item quantity="other">%1$d 个活跃聊天</item>
+    </plurals>
+    <string name="host_gateway_exit">停止原因：%1$s</string>
+    <string name="host_restart">重启 Gateway</string>
+    <string name="host_restart_title">要重启 Gateway 吗？</string>
+    <string name="host_restart_body">Gateway 正在撰写的回复会被中断，包括消息平台上的回复。在 Gateway 上运行的聊天在此期间会断开，Gateway 恢复后会自动重新连接。</string>
+    <plurals name="host_restart_busy">
+        <item quantity="other">目前有 %1$d 则回复正在撰写。</item>
+    </plurals>
+    <string name="host_restart_confirm">重启</string>
+    <string name="host_restart_asking">正在请 Hermes 重启 Gateway…</string>
+    <string name="host_restart_running">正在重启 Gateway…</string>
+    <string name="host_restart_waiting">正在等待 Gateway 恢复…</string>
+    <string name="host_restart_back">Gateway 已恢复，断开的聊天现在重新连接。</string>
+    <string name="host_restart_late">Gateway 尚未恢复，此页面会继续检查。</string>
+    <string name="host_restart_failed">重启失败（退出代码 %1$d）。</string>
+    <string name="host_restart_not_started">无法开始重启。</string>
+    <string name="host_platforms">消息平台</string>
+    <string name="host_disk">磁盘</string>
+    <string name="host_disk_line">已用 %1$d%% · 可用 %2$s</string>
+    <string name="host_memory">内存</string>
+    <string name="host_memory_line">Hermes 使用 %1$s · 主机可用 %2$s</string>
+    <string name="host_pressure_elevated">快不够了</string>
+    <string name="host_pressure_critical">严重不足</string>
+    <string name="host_unknown">未知</string>
+
+    <string name="host_usage_title">用量统计</string>
+    <string name="host_usage_about">按日期和模型查看 tokens、聊天与费用</string>
+    <plurals name="host_usage_days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <string name="host_usage_cache">从缓存读取</string>
+    <string name="host_usage_chats">聊天</string>
+    <string name="host_usage_cost">费用</string>
+    <string name="host_usage_cost_estimated">估计费用</string>
+    <string name="host_usage_by_day">每日 tokens</string>
+    <string name="host_usage_by_model">按模型</string>
+    <string name="host_usage_model_line">输入 %1$s · 输出 %2$s</string>
+    <plurals name="host_usage_model_chats">
+        <item quantity="other">%1$d 个聊天</item>
+    </plurals>
+    <string name="host_usage_none">这段期间内，此配置文件没有聊天使用过模型。</string>
+    <string name="host_usage_unnamed">未记录的模型</string>
+    <string name="host_usage_chart">每日 tokens，%1$s 至 %2$s。单日最多：%3$s。</string>
+
+    <string name="providers_endpoint_use">设为默认模型</string>
+    <string name="providers_endpoint_use_help">之后此配置文件的新聊天会使用这个端点的 %1$s。</string>
+    <string name="providers_endpoint_used">%1$s 现在是此配置文件的默认模型。</string>
+</resources>
