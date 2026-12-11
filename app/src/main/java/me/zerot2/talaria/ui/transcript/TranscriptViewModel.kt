@@ -47,6 +47,8 @@ import me.zerot2.talaria.chat.CommandCatalog
 import me.zerot2.talaria.chat.CommandResult
 import me.zerot2.talaria.chat.CompressOutcome
 import me.zerot2.talaria.chat.ContextUsage
+import me.zerot2.talaria.chat.carrying
+import me.zerot2.talaria.chat.withModel
 import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.chat.LiveSnapshot
 import me.zerot2.talaria.chat.MessageRow
@@ -1393,7 +1395,7 @@ class TranscriptViewModel(
                 null
             }
             if (details != null && connection.state.value.live.usage == initialReading) {
-                updateUsage(details.copy(averageTps = details.averageTps ?: state.usage?.averageTps))
+                updateUsage(details.copy(averageTps = details.averageTps ?: state.usage?.averageTps).carrying(state.usage).withModel(live.model, live.provider))
             }
             val stored = try {
                 storedId?.let { api.row(it) }
@@ -1942,37 +1944,6 @@ class TranscriptViewModel(
         }
     }
 
-    /** Stored items, with a live item taking the place of a stored one that has the same key. */
-    private fun laidOver(): List<TranscriptItem> {
-        val liveItems = live.items
-        if (liveItems.isEmpty()) return stored
-        var stored = stored
-        if (live.coversOpenTurn) {
-            // The reply in progress is shown from the live side in full; the part of it the
-            // server has stored so far follows the message it answers. That is usually the last
-            // stored user message, but a steered or waiting message is stored after it.
-            val asked = live.openPrompt?.let { splitAttachments(it).text }
-            val prompt = stored.indexOfLast { it is UserItem && it.text == asked }
-                .takeIf { it >= 0 } ?: stored.indexOfLast { it is UserItem }
-            if (prompt >= 0) stored = stored.subList(0, prompt + 1)
-        }
-        val liveByKey = liveItems.associateBy { it.key }
-        val placed = HashSet<String>()
-        val all = ArrayList<TranscriptItem>(stored.size + liveItems.size)
-        for (item in stored) {
-            val replacement = liveByKey[item.key]
-            if (replacement != null) placed += item.key
-            all += if (item is ToolItem && replacement is ToolItem) replacement.copy(
-                label = replacement.label.ifEmpty { item.label }, summary = replacement.summary.ifEmpty { item.summary },
-                arguments = replacement.arguments.ifEmpty { item.arguments }, result = replacement.result ?: item.result,
-            ) else when {
-                // Only the stored row says when a message was written: the live one that stands in for it keeps that.
-                replacement is AssistantItem && item is AssistantItem && replacement.time == 0.0 -> replacement.copy(time = item.time)
-                replacement is UserItem && item is UserItem && replacement.time == 0.0 -> replacement.copy(time = item.time)
-                else -> replacement ?: item
-            }
-        }
-        liveItems.filterTo(all) { it.key !in placed }
-        return all
-    }
+    /** Stored items, with the live ones laid over them: see [layOver]. */
+    private fun laidOver(): List<TranscriptItem> = layOver(stored, live)
 }

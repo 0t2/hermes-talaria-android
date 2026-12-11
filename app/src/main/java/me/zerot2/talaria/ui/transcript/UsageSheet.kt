@@ -1,7 +1,15 @@
 package me.zerot2.talaria.ui.transcript
 
 import me.zerot2.talaria.ui.theme.Spacing
+import android.icu.text.DisplayContext
+import android.icu.text.RelativeDateTimeFormatter
+import android.icu.util.ULocale
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.style.TextAlign
+import me.zerot2.talaria.chat.RateWindow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -91,16 +99,7 @@ fun UsageSheet(
                 Text(stringResource(R.string.usage_context_unknown), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             TextButton(onClick = onBreakdown, enabled = canReadDetails) { Text(stringResource(R.string.chat_context_details)) }
-            usage?.cacheWarmUntil?.let { CacheStatus(it) }
-            if (usage != null) {
-                Fact(stringResource(R.string.usage_tokens_in), number.format(usage.input))
-                Fact(stringResource(R.string.usage_tokens_out), number.format(usage.output))
-                if (usage.reasoning > 0) Fact(stringResource(R.string.usage_tokens_thinking), number.format(usage.reasoning))
-                Fact(stringResource(R.string.usage_calls), number.format(usage.calls))
-                if (usage.compressions > 0) Fact(stringResource(R.string.usage_compressions), number.format(usage.compressions))
-                EventFieldList(usage.details)
-                usage.averageTps?.let { Fact(stringResource(R.string.usage_speed), stringResource(R.string.usage_speed_value, it.roundToInt().toString())) }
-            }
+            if (usage != null) UsageFacts(usage)
             state.stored?.let { row ->
                 val cost = row.actualCostUsd ?: row.estimatedCostUsd
                 if (cost != null && cost > 0) {
@@ -151,6 +150,103 @@ fun UsageSheet(
     }
 }
 
+/**
+ * The live session's counters, in three groups: tokens (with what the prompt cache did under the
+ * input), speed, and the model with the limits of its provider. Only figures the server reported
+ * are shown; anything else it sends is left out.
+ */
+@Composable
+private fun UsageFacts(usage: UsageSnapshot) {
+    val number = NumberFormat.getIntegerInstance()
+    val percent = NumberFormat.getPercentInstance()
+    // Tokens. Tokens in are the ones not read from the cache, as Hermes counts them; the cache follows under them.
+    Fact(stringResource(R.string.usage_tokens_in), number.format(usage.input))
+    usage.cacheRead?.takeIf { it > 0 }?.let { Fact(stringResource(R.string.usage_cache_read), number.format(it), indent = true) }
+    usage.cacheWrite?.takeIf { it > 0 }?.let { Fact(stringResource(R.string.usage_cache_write), number.format(it), indent = true) }
+    usage.cacheHitPercent?.let { Fact(stringResource(R.string.usage_cache_hit), percent.format(it / 100.0), indent = true) }
+    usage.cacheWarmUntil?.let { CacheStatus(it) }
+    Fact(stringResource(R.string.usage_tokens_out), number.format(usage.output))
+    if (usage.reasoning > 0) Fact(stringResource(R.string.usage_tokens_thinking), number.format(usage.reasoning), indent = true)
+    Fact(stringResource(R.string.usage_calls), number.format(usage.calls))
+    if (usage.compressions > 0) Fact(stringResource(R.string.usage_compressions), number.format(usage.compressions))
+
+    val latency = usage.averageLatencySeconds
+    if (usage.averageTps != null || latency != null) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        usage.averageTps?.let { Fact(stringResource(R.string.usage_speed), stringResource(R.string.usage_speed_value, number.format(it.roundToInt()))) }
+        latency?.let {
+            val seconds = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
+            Fact(stringResource(R.string.usage_latency), stringResource(R.string.usage_seconds_value, seconds.format(it)))
+        }
+    }
+
+    val model = usage.model
+    if (model != null || usage.rateLimits.isNotEmpty() || usage.plan != null) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        model?.let {
+            Fact(
+                label = stringResource(if (usage.fallback) R.string.usage_model_fallback else R.string.usage_model),
+                value = usage.provider?.let { provider -> stringResource(R.string.usage_model_provider, model, provider) } ?: model,
+            )
+        }
+        val now = System.currentTimeMillis()
+        for (limit in usage.rateLimits) {
+            val label = when (limit.window) {
+                RateWindow.RequestsPerMinute -> R.string.usage_rate_requests_minute
+                RateWindow.RequestsPerHour -> R.string.usage_rate_requests_hour
+                RateWindow.TokensPerMinute -> R.string.usage_rate_tokens_minute
+                RateWindow.TokensPerHour -> R.string.usage_rate_tokens_hour
+            }
+            // A minute's window resets too soon to be worth saying when.
+            val hourly = limit.window == RateWindow.RequestsPerHour || limit.window == RateWindow.TokensPerHour
+            val reset = limit.resetsAtMillis?.takeIf { hourly && it > now }
+            Fact(
+                label = stringResource(label),
+                value = if (reset == null) stringResource(R.string.usage_rate_value, number.format(limit.remaining), number.format(limit.limit))
+                else stringResource(R.string.usage_rate_value_reset, number.format(limit.remaining), number.format(limit.limit), relative(reset, now)),
+            )
+        }
+        usage.plan?.let { plan ->
+            val used = percent.format(plan.usedPercent / 100.0)
+            val reset = plan.resetsAtMillis?.takeIf { it > now }
+            Fact(
+                label = stringResource(R.string.usage_plan),
+                value = if (reset == null) stringResource(R.string.usage_plan_value, used)
+                else stringResource(R.string.usage_plan_value_reset, used, relative(reset, now)),
+            )
+        }
+    }
+}
+
+/**
+ * "in 3 hours", in the reader's language, written to stand in the middle of a sentence. (The
+ * platform's relative times are capitalized to begin one: "resets In 3 hours".)
+ */
+internal fun relative(at: Long, now: Long, locale: Locale = Locale.getDefault()): String {
+    val (amount, unit) = resetSpan(at - now)
+    val formatter = RelativeDateTimeFormatter.getInstance(ULocale.forLocale(locale), null,
+        RelativeDateTimeFormatter.Style.LONG, DisplayContext.CAPITALIZATION_FOR_MIDDLE_OF_SENTENCE)
+    val relativeUnit = when (unit) {
+        SpanUnit.Minutes -> RelativeDateTimeFormatter.RelativeUnit.MINUTES
+        SpanUnit.Hours -> RelativeDateTimeFormatter.RelativeUnit.HOURS
+        SpanUnit.Days -> RelativeDateTimeFormatter.RelativeUnit.DAYS
+    }
+    return formatter.format(amount.toDouble(), RelativeDateTimeFormatter.Direction.NEXT, relativeUnit)
+}
+
+internal enum class SpanUnit { Minutes, Hours, Days }
+
+private const val MINUTE = 60_000L
+private const val HOUR = 60 * MINUTE
+private const val DAY = 24 * HOUR
+
+/** A time ahead in whole minutes under an hour, whole hours under a day, else whole days; never less than a minute. */
+internal fun resetSpan(millis: Long): Pair<Long, SpanUnit> = when {
+    millis < HOUR -> (millis / MINUTE).coerceAtLeast(1) to SpanUnit.Minutes
+    millis < DAY -> millis / HOUR to SpanUnit.Hours
+    else -> millis / DAY to SpanUnit.Days
+}
+
 @Composable
 private fun CacheStatus(deadlineSeconds: Double) {
     val expires = (deadlineSeconds * 1000).toLong()
@@ -164,13 +260,33 @@ private fun CacheStatus(deadlineSeconds: Double) {
     }
     val time = android.text.format.DateFormat.getTimeFormat(LocalContext.current)
     Fact(stringResource(R.string.parity_prompt_cache), if (warm) stringResource(R.string.parity_cache_until, time.format(Date(expires)))
-        else stringResource(R.string.parity_cache_cold))
+        else stringResource(R.string.parity_cache_cold), indent = true)
 }
 
+/**
+ * One figure: its label on the left, the value on the right. A long value (a model's name) takes
+ * up to most of the width and wraps there, still aligned right; the label has the rest.
+ *
+ * @param indent a part of the figure above it
+ */
 @Composable
-private fun Fact(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value)
+private fun Fact(label: String, value: String, indent: Boolean = false) {
+    val style = if (indent) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val widest = maxWidth * 0.6f
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Text(
+                text = label,
+                modifier = Modifier.weight(1f).padding(start = if (indent) Spacing.large else 0.dp),
+                style = style,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = value,
+                modifier = Modifier.padding(start = Spacing.large).widthIn(max = widest),
+                style = style,
+                textAlign = TextAlign.End,
+            )
+        }
     }
 }

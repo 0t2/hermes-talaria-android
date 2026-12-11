@@ -24,9 +24,17 @@ Every change a user would notice is listed here, newest first. The format follow
 
 - The chat list refreshes without downloading it again when nothing changed, with Hermes 1.0.0.
 - The Bots tab shows a bot's own profile description, the one every client edits, instead of an older copy Hermes Desktop may have kept with the bot's name.
+- The Usage sheet lays every figure out the same way, label on the left and value on the right, with grouped numbers and seconds marked as such, all in your language. Under Tokens in it shows what was read from and written to the cache and the cache hit rate; it also shows the average time per request, the model with its provider, and the rate limits and plan allowance when Hermes reports them. Server field names such as `cache_read_tokens` no longer appear, and the sheet keeps its shape while a reply runs.
 
 ### Fixed
 
+- A message you send no longer shows twice, once with its time and once without, after its reply or until you leave the chat. The same words sent twice still show twice.
+- A failed reply no longer shows twice after the turn ends, once in the app's words and once as the notice Hermes stores for it.
+- A reply that thinks before it uses a tool no longer lists the same thinking twice in its details after the turn ends.
+- A message sent while a lost reply waits to be discarded no longer leaves the chat looking busy: the server runs nothing until you discard it.
+- After you switch the model with Hermes 1.0.0, Usage shows the new model and provider right away, without the old one's rate limits or fallback label.
+- Reset times in Usage read "resets in 30 minutes" instead of "resets In 30 minutes".
+- Right after you send a message on Hermes 1.0.0, the chat stays busy until the reply starts, instead of looking finished for a moment.
 - Archiving a board no longer promises that the Hermes dashboard can bring it back: Hermes keeps the board's files on the host, but neither Hermes nor Talaria has a way to restore it. The dialog names the board and how many tasks go with it, and says workers stop taking them.
 - The Rename, Move and Copy dialogs for files no longer end their title with an ellipsis; the menu items still do.
 - A failed reply no longer shows raw fields such as `failure_reason` and `error_surface`; the server's warning text still shows.
