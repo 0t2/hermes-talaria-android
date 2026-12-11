@@ -1,0 +1,67 @@
+<resources>
+    <string name="host_status_title">ホストの状態</string>
+    <string name="host_status_about">バージョン、ゲートウェイ、ディスク、メモリ。ゲートウェイの再起動。</string>
+    <string name="host_status_stale">いま状態を読み込めませんでした。最後に読み込んだものを表示しています。</string>
+    <string name="host_hermes">Hermes</string>
+    <string name="host_version">バージョン %1$s</string>
+    <string name="host_released">リリース日 %1$s</string>
+    <string name="host_all_working">すべて正常に動作しています</string>
+    <string name="host_needs_attention">確認が必要: %1$s</string>
+    <string name="host_part_dashboard">ダッシュボード</string>
+    <string name="host_part_storage">チャットの保存先</string>
+    <string name="host_gateway">ゲートウェイ</string>
+    <string name="host_gateway_running">実行中</string>
+    <string name="host_gateway_stopped">停止中</string>
+    <plurals name="host_replies_writing">
+        <item quantity="other">%1$d 件の返信を作成中</item>
+    </plurals>
+    <plurals name="host_active_chats">
+        <item quantity="other">アクティブなチャット %1$d 件</item>
+    </plurals>
+    <string name="host_gateway_exit">停止の理由: %1$s</string>
+    <string name="host_restart">ゲートウェイを再起動</string>
+    <string name="host_restart_title">ゲートウェイを再起動しますか？</string>
+    <string name="host_restart_body">ゲートウェイが作成中の返信は、メッセージングプラットフォーム上のものも含めて途中で止まります。ゲートウェイ上で動くチャットはその間切断され、ゲートウェイが戻ると自動的に再接続します。</string>
+    <plurals name="host_restart_busy">
+        <item quantity="other">いま %1$d 件の返信を作成中です。</item>
+    </plurals>
+    <string name="host_restart_confirm">再起動</string>
+    <string name="host_restart_asking">Hermes にゲートウェイの再起動を依頼しています…</string>
+    <string name="host_restart_running">ゲートウェイを再起動しています…</string>
+    <string name="host_restart_waiting">ゲートウェイが戻るのを待っています…</string>
+    <string name="host_restart_back">ゲートウェイが戻りました。切断されていたチャットは今すぐ再接続します。</string>
+    <string name="host_restart_late">ゲートウェイはまだ戻っていません。この画面で確認を続けます。</string>
+    <string name="host_restart_failed">再起動に失敗しました (終了コード %1$d)。</string>
+    <string name="host_restart_not_started">再起動を開始できませんでした。</string>
+    <string name="host_platforms">メッセージングプラットフォーム</string>
+    <string name="host_disk">ディスク</string>
+    <string name="host_disk_line">%1$d%% 使用 · 空き %2$s</string>
+    <string name="host_memory">メモリ</string>
+    <string name="host_memory_line">Hermes の使用量 %1$s · ホストの空き %2$s</string>
+    <string name="host_pressure_elevated">残りわずか</string>
+    <string name="host_pressure_critical">深刻な不足</string>
+    <string name="host_unknown">不明</string>
+
+    <string name="host_usage_title">使用状況の統計</string>
+    <string name="host_usage_about">日別・モデル別のトークン、チャット、費用</string>
+    <plurals name="host_usage_days">
+        <item quantity="other">%1$d 日間</item>
+    </plurals>
+    <string name="host_usage_cache">キャッシュから読み込み</string>
+    <string name="host_usage_chats">チャット</string>
+    <string name="host_usage_cost">費用</string>
+    <string name="host_usage_cost_estimated">推定費用</string>
+    <string name="host_usage_by_day">日別のトークン</string>
+    <string name="host_usage_by_model">モデル別</string>
+    <string name="host_usage_model_line">入力 %1$s · 出力 %2$s</string>
+    <plurals name="host_usage_model_chats">
+        <item quantity="other">チャット %1$d 件</item>
+    </plurals>
+    <string name="host_usage_none">この期間にモデルを使ったこのプロファイルのチャットはありません。</string>
+    <string name="host_usage_unnamed">モデル不明</string>
+    <string name="host_usage_chart">日別のトークン (%1$s から %2$s)。1 日の最大: %3$s。</string>
+
+    <string name="providers_endpoint_use">デフォルトのモデルにする</string>
+    <string name="providers_endpoint_use_help">このプロファイルの新しいチャットは、このエンドポイントの %1$s を使います。</string>
+    <string name="providers_endpoint_used">%1$s がこのプロファイルのデフォルトのモデルになりました。</string>
+</resources>

@@ -1009,6 +1009,12 @@
     <string name="bots_search_hint">搜尋 bot</string>
     <string name="bots_search_empty">沒有符合的 bot。</string>
     <string name="bots_pin_failed">無法變更釘選</string>
+    <string name="bots_hide">隱藏</string>
+    <string name="bots_unhide">在列表中顯示</string>
+    <string name="bots_hide_failed">無法變更 bot 的隱藏狀態</string>
+    <string name="bots_section_hidden">已隱藏 · %1$d</string>
+    <string name="bots_hidden_shown">已展開</string>
+    <string name="bots_hidden_folded">已收合</string>
     <string name="bot_new_about">bot 是一個獨立的 Hermes 設定檔，有自己的對話、記憶與個性。它一開始是預設設定檔的副本，金鑰也一併複製。</string>
     <string name="bot_id">設定檔代號</string>
     <string name="bot_id_help">小寫英文、數字、連字號。它是主機上資料夾的名稱，之後無法在這裡更改。</string>
@@ -1093,6 +1099,18 @@
     <string name="bot_model_read_failed">無法讀取目前的模型</string>
     <string name="bot_soul_read_failed">無法讀取個性內容</string>
     <string name="bot_remove_avatar">移除圖片</string>
+    <string name="bot_description">說明</string>
+    <string name="bot_description_empty">寫下這個 bot 的用途</string>
+    <string name="bot_description_about">bot 還沒有對話時，會顯示在 Bots 分頁中它的名稱下方。Hermes 也會依此決定由哪個 bot 接手看板任務。</string>
+    <string name="bot_color">顏色</string>
+    <string name="bot_color_auto">自動</string>
+    <string name="bot_color_custom">已選擇</string>
+    <string name="bot_color_about">bot 沒有頭像時，在這個 app 和 Talaria 網頁版中顯示在它的首字背後。Hermes Desktop 的經典外觀用它為 bot 的臉上色；較新的外觀會把它歸到自己 8 種顏色中最接近的一種。</string>
+    <string name="bot_color_option">顏色 %1$d</string>
+    <string name="bot_hide_title">在 Bots 分頁中隱藏</string>
+    <string name="bot_hide_about">它會移到列表最後的「已隱藏」，Talaria 也不再留意它的新回覆和報告。它會繼續運作，也仍留在它的群組聊天中。</string>
+    <string name="bot_details_read_failed">無法讀取。輕觸重試。</string>
+    <string name="bot_setting_not_saved">無法儲存變更：同一時間有其他操作一直在修改這個 bot。請再試一次。</string>
     <string name="combined_chats_title">跨 Dashboard 聊天總覽</string>
     <string name="combined_chats_incomplete">無法從 %1$s 載入部分聊天。</string>
     <string name="combined_chats_empty">所選 Dashboard 沒有近期聊天。</string>
@@ -1227,7 +1245,7 @@
     <string name="board_add_child">加入子任務</string>
     <string name="board_add_parent">加入要先完成的任務</string>
     <string name="board_archive">封存看板</string>
-    <string name="board_archive_body">看板和裡面的任務會保留在主機上，只是不再列出。可以從 Hermes 儀表板復原。</string>
+    <string name="board_archive_body">看板和裡面的所有任務會從列表中移除，工作程序也不再接手這些任務。Hermes 會把看板的檔案留在主機上，但 Talaria 和 Hermes 都無法復原這個看板。</string>
     <string name="board_archive_task">封存任務</string>
     <string name="board_archive_tasks">封存</string>
     <string name="board_archive_title">要封存「%1$s」嗎？</string>
@@ -1340,6 +1358,9 @@
     </plurals>
     <plurals name="board_refused">
         <item quantity="other">有 %1$d 個任務沒有變更</item>
+    </plurals>
+    <plurals name="board_archive_body_tasks">
+        <item quantity="other">看板和裡面的 %1$d 個任務會從列表中移除，工作程序也不再接手這些任務。Hermes 會把看板的檔案留在主機上，但 Talaria 和 Hermes 都無法復原這個看板。</item>
     </plurals>
     <plurals name="board_warnings">
         <item quantity="other">%1$d 個問題</item>

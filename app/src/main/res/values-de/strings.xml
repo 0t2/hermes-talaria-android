@@ -999,6 +999,12 @@
     <string name="bots_search_hint">Bots durchsuchen</string>
     <string name="bots_search_empty">Keine passenden Bots.</string>
     <string name="bots_pin_failed">Anheften konnte nicht geändert werden</string>
+    <string name="bots_hide">Ausblenden</string>
+    <string name="bots_unhide">In der Liste zeigen</string>
+    <string name="bots_hide_failed">Ausblenden konnte nicht geändert werden</string>
+    <string name="bots_section_hidden">Ausgeblendet · %1$d</string>
+    <string name="bots_hidden_shown">Aufgeklappt</string>
+    <string name="bots_hidden_folded">Zugeklappt</string>
     <string name="bot_new_about">Ein Bot ist ein eigenes Hermes-Profil mit eigenen Chats, eigenem Speicher und eigener Persönlichkeit. Er startet als Kopie des Standardprofils einschließlich der Schlüssel.</string>
     <string name="bot_id">Profil-ID</string>
     <string name="bot_id_help">Kleinbuchstaben, Ziffern und Bindestriche. Die ID bestimmt den Ordnernamen auf dem Host und kann hier später nicht geändert werden.</string>
@@ -1082,6 +1088,18 @@
     <string name="bot_model_read_failed">Aktuelles Modell konnte nicht geladen werden</string>
     <string name="bot_soul_read_failed">Persönlichkeit konnte nicht geladen werden</string>
     <string name="bot_remove_avatar">Bild entfernen</string>
+    <string name="bot_description">Beschreibung</string>
+    <string name="bot_description_empty">Sagen, wofür dieser Bot da ist</string>
+    <string name="bot_description_about">Steht im Bots-Tab unter dem Namen des Bots, solange er keinen Chat hat. Hermes entscheidet damit auch, welcher Bot eine Board-Aufgabe übernimmt.</string>
+    <string name="bot_color">Farbe</string>
+    <string name="bot_color_auto">Automatisch</string>
+    <string name="bot_color_custom">Gewählt</string>
+    <string name="bot_color_about">Erscheint hinter dem Anfangsbuchstaben des Bots, wenn er kein Bild hat, in dieser App und in Talaria Web. Hermes Desktop färbt im klassischen Aussehen das Gesicht des Bots damit; das neuere Aussehen rundet sie auf eine seiner eigenen acht Farben.</string>
+    <string name="bot_color_option">Farbe %1$d</string>
+    <string name="bot_hide_title">Im Bots-Tab ausblenden</string>
+    <string name="bot_hide_about">Der Bot rückt unter „Ausgeblendet“ ans Ende der Liste, und Talaria achtet nicht mehr auf seine neuen Antworten und Berichte. Er arbeitet weiter und bleibt in seinen Gruppenchats.</string>
+    <string name="bot_details_read_failed">Konnte nicht geladen werden. Zum erneuten Versuch tippen.</string>
+    <string name="bot_setting_not_saved">Die Änderung konnte nicht gespeichert werden: Etwas anderes hat diesen Bot gleichzeitig ständig geändert. Bitte erneut versuchen.</string>
     <string name="combined_chats_title">Gemeinsamer Posteingang</string>
     <string name="combined_chats_incomplete">Einige Chats von %1$s konnten nicht geladen werden.</string>
     <string name="combined_chats_empty">Keine aktuellen Chats in den ausgewählten Dashboards.</string>
@@ -1216,7 +1234,7 @@
     <string name="board_add_child">Unteraufgabe hinzufügen</string>
     <string name="board_add_parent">Vorausgehende Aufgabe hinzufügen</string>
     <string name="board_archive">Board archivieren</string>
-    <string name="board_archive_body">Das Board und seine Aufgaben bleiben auf dem Host erhalten, erscheinen aber nicht mehr in der Liste. Über das Hermes-Dashboard lässt es sich wiederherstellen.</string>
+    <string name="board_archive_body">Das Board und alle Aufgaben darauf verschwinden aus der Liste, und kein Worker übernimmt sie mehr. Hermes behält die Dateien des Boards auf dem Host, aber weder Talaria noch Hermes kann das Board zurückholen.</string>
     <string name="board_archive_task">Aufgabe archivieren</string>
     <string name="board_archive_tasks">Archivieren</string>
     <string name="board_archive_title">%1$s archivieren?</string>
@@ -1334,6 +1352,10 @@
     <plurals name="board_refused">
         <item quantity="one">%1$d Aufgabe wurde nicht geändert</item>
         <item quantity="other">%1$d Aufgaben wurden nicht geändert</item>
+    </plurals>
+    <plurals name="board_archive_body_tasks">
+        <item quantity="one">Das Board und seine %1$d Aufgabe verschwinden aus der Liste, und kein Worker übernimmt sie mehr. Hermes behält die Dateien des Boards auf dem Host, aber weder Talaria noch Hermes kann das Board zurückholen.</item>
+        <item quantity="other">Das Board und alle %1$d Aufgaben darauf verschwinden aus der Liste, und kein Worker übernimmt sie mehr. Hermes behält die Dateien des Boards auf dem Host, aber weder Talaria noch Hermes kann das Board zurückholen.</item>
     </plurals>
     <plurals name="board_warnings">
         <item quantity="one">%1$d Problem</item>

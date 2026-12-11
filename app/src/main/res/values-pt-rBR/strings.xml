@@ -1009,6 +1009,12 @@
     <string name="bots_search_hint">Pesquisar bots</string>
     <string name="bots_search_empty">Nenhum bot corresponde.</string>
     <string name="bots_pin_failed">Não foi possível alterar a fixação</string>
+    <string name="bots_hide">Ocultar</string>
+    <string name="bots_unhide">Mostrar na lista</string>
+    <string name="bots_hide_failed">Não foi possível alterar se o bot está oculto</string>
+    <string name="bots_section_hidden">Ocultos · %1$d</string>
+    <string name="bots_hidden_shown">Expandido</string>
+    <string name="bots_hidden_folded">Recolhido</string>
     <string name="bot_new_about">Cada bot tem seu próprio perfil do Hermes, com chats, memória e personalidade próprios. Ele começa como uma cópia do perfil padrão, incluindo as chaves.</string>
     <string name="bot_id">ID do perfil</string>
     <string name="bot_id_help">Use letras minúsculas, dígitos e hífens. Esse é o nome da pasta no host e não pode ser alterado aqui depois.</string>
@@ -1093,6 +1099,18 @@
     <string name="bot_model_read_failed">Não foi possível carregar o modelo atual</string>
     <string name="bot_soul_read_failed">Não foi possível carregar a personalidade</string>
     <string name="bot_remove_avatar">Remover imagem</string>
+    <string name="bot_description">Descrição</string>
+    <string name="bot_description_empty">Diga para que serve este bot</string>
+    <string name="bot_description_about">Aparece sob o nome do bot na aba Bots enquanto ele não tiver chat. O Hermes também a usa para decidir qual bot assume uma tarefa do quadro.</string>
+    <string name="bot_color">Cor</string>
+    <string name="bot_color_auto">Automática</string>
+    <string name="bot_color_custom">Escolhida</string>
+    <string name="bot_color_about">Aparece atrás da inicial do bot quando ele não tem imagem, neste app e no Talaria web. O Hermes Desktop usa a cor no rosto do bot no visual clássico; o visual mais novo a arredonda para uma das suas oito cores.</string>
+    <string name="bot_color_option">Cor %1$d</string>
+    <string name="bot_hide_title">Ocultar na aba Bots</string>
+    <string name="bot_hide_about">Ele vai para Ocultos, no fim da lista, e o Talaria deixa de acompanhar suas novas respostas e relatórios. Ele continua funcionando e permanece nos seus chats em grupo.</string>
+    <string name="bot_details_read_failed">Não foi possível carregar. Toque para tentar de novo.</string>
+    <string name="bot_setting_not_saved">Não foi possível salvar a alteração: outra coisa estava alterando este bot ao mesmo tempo. Tente de novo.</string>
     <string name="combined_chats_title">Caixa de entrada combinada</string>
     <string name="combined_chats_incomplete">Não foi possível carregar algumas conversas de %1$s.</string>
     <string name="combined_chats_empty">Não há conversas recentes nos painéis selecionados.</string>
@@ -1227,7 +1245,7 @@
     <string name="board_add_child">Adicionar subtarefa</string>
     <string name="board_add_parent">Adicionar uma tarefa da qual depende</string>
     <string name="board_archive">Arquivar quadro</string>
-    <string name="board_archive_body">O quadro e suas tarefas ficam guardados no host, fora da lista. Você pode recuperá-lo pelo painel do Hermes.</string>
+    <string name="board_archive_body">O quadro e todas as suas tarefas saem da lista, e nenhum executor as assume mais. O Hermes mantém os arquivos do quadro no host, mas nem o Talaria nem o Hermes têm como recuperá-lo.</string>
     <string name="board_archive_task">Arquivar tarefa</string>
     <string name="board_archive_tasks">Arquivar</string>
     <string name="board_archive_title">Arquivar %1$s?</string>
@@ -1345,6 +1363,11 @@
     <plurals name="board_refused">
         <item quantity="one">%1$d tarefa não foi alterada</item>
         <item quantity="other">%1$d tarefas não foram alteradas</item>
+    </plurals>
+    <plurals name="board_archive_body_tasks">
+        <item quantity="one">O quadro e a %1$d tarefa que ele contém saem da lista, e nenhum executor a assume mais. O Hermes mantém os arquivos do quadro no host, mas nem o Talaria nem o Hermes têm como recuperá-lo.</item>
+        <item quantity="other">O quadro e as %1$d tarefas que ele contém saem da lista, e nenhum executor as assume mais. O Hermes mantém os arquivos do quadro no host, mas nem o Talaria nem o Hermes têm como recuperá-lo.</item>
+        <item quantity="many">O quadro e as %1$d tarefas que ele contém saem da lista, e nenhum executor as assume mais. O Hermes mantém os arquivos do quadro no host, mas nem o Talaria nem o Hermes têm como recuperá-lo.</item>
     </plurals>
     <plurals name="board_warnings">
         <item quantity="one">%1$d problema</item>

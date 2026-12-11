@@ -1,0 +1,72 @@
+<resources>
+    <string name="host_status_title">Host status</string>
+    <string name="host_status_about">Version, gateway, disk and memory. Restart the gateway.</string>
+    <string name="host_status_stale">Could not read the status just now. Showing the last one read.</string>
+    <string name="host_hermes">Hermes</string>
+    <string name="host_version">Version %1$s</string>
+    <string name="host_released">Released %1$s</string>
+    <string name="host_all_working">Everything is working</string>
+    <string name="host_needs_attention">Needs attention: %1$s</string>
+    <string name="host_part_dashboard">Dashboard</string>
+    <string name="host_part_storage">Chat storage</string>
+    <string name="host_gateway">Gateway</string>
+    <string name="host_gateway_running">Running</string>
+    <string name="host_gateway_stopped">Stopped</string>
+    <plurals name="host_replies_writing">
+        <item quantity="one">%1$d reply being written</item>
+        <item quantity="other">%1$d replies being written</item>
+    </plurals>
+    <plurals name="host_active_chats">
+        <item quantity="one">%1$d active chat</item>
+        <item quantity="other">%1$d active chats</item>
+    </plurals>
+    <string name="host_gateway_exit">Stopped because: %1$s</string>
+    <string name="host_restart">Restart gateway</string>
+    <string name="host_restart_title">Restart the gateway?</string>
+    <string name="host_restart_body">Replies the gateway is writing are cut off, including those on messaging platforms. Chats that run on the gateway disconnect meanwhile and reconnect by themselves when it is back.</string>
+    <plurals name="host_restart_busy">
+        <item quantity="one">%1$d reply is being written right now.</item>
+        <item quantity="other">%1$d replies are being written right now.</item>
+    </plurals>
+    <string name="host_restart_confirm">Restart</string>
+    <string name="host_restart_asking">Asking Hermes to restart the gateway…</string>
+    <string name="host_restart_running">Restarting the gateway…</string>
+    <string name="host_restart_waiting">Waiting for the gateway to come back…</string>
+    <string name="host_restart_back">The gateway is back. Chats that lost it reconnect now.</string>
+    <string name="host_restart_late">The gateway has not come back yet. This screen keeps checking.</string>
+    <string name="host_restart_failed">The restart failed (exit code %1$d).</string>
+    <string name="host_restart_not_started">The restart could not be started.</string>
+    <string name="host_platforms">Messaging platforms</string>
+    <string name="host_disk">Disk</string>
+    <string name="host_disk_line">%1$d%% used · %2$s free</string>
+    <string name="host_memory">Memory</string>
+    <string name="host_memory_line">Hermes uses %1$s · %2$s free on the host</string>
+    <string name="host_pressure_elevated">Running low</string>
+    <string name="host_pressure_critical">Critically low</string>
+    <string name="host_unknown">Unknown</string>
+
+    <string name="host_usage_title">Usage statistics</string>
+    <string name="host_usage_about">Tokens, chats and cost by day and by model</string>
+    <plurals name="host_usage_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="host_usage_cache">Read from cache</string>
+    <string name="host_usage_chats">Chats</string>
+    <string name="host_usage_cost">Cost</string>
+    <string name="host_usage_cost_estimated">Estimated cost</string>
+    <string name="host_usage_by_day">Tokens by day</string>
+    <string name="host_usage_by_model">By model</string>
+    <string name="host_usage_model_line">%1$s in · %2$s out</string>
+    <plurals name="host_usage_model_chats">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="other">%1$d chats</item>
+    </plurals>
+    <string name="host_usage_none">No chats of this profile used a model in this period.</string>
+    <string name="host_usage_unnamed">Model not recorded</string>
+    <string name="host_usage_chart">Tokens per day, %1$s to %2$s. The most in one day: %3$s.</string>
+
+    <string name="providers_endpoint_use">Use as default model</string>
+    <string name="providers_endpoint_use_help">New chats of this profile then use %1$s at this endpoint.</string>
+    <string name="providers_endpoint_used">%1$s is now this profile\'s default model.</string>
+</resources>

@@ -65,6 +65,13 @@ import me.zerot2.talaria.ui.more.BoardViewModel
 import me.zerot2.talaria.ui.more.CronScreen
 import me.zerot2.talaria.ui.more.CronViewModel
 import me.zerot2.talaria.ui.more.MoreFeature
+import me.zerot2.talaria.ops.HostApi
+import me.zerot2.talaria.ui.HostStatusRoute
+import me.zerot2.talaria.ui.UsageRoute
+import me.zerot2.talaria.ui.host.HostStatusScreen
+import me.zerot2.talaria.ui.host.HostStatusViewModel
+import me.zerot2.talaria.ui.host.UsageScreen
+import me.zerot2.talaria.ui.host.UsageViewModel
 
 internal fun NavGraphBuilder.operationsDestinations(
     navController: NavHostController,
@@ -122,6 +129,24 @@ internal fun NavGraphBuilder.operationsDestinations(
                 },
                 onBack = { navController.popBackStack() },
                 openChat = { id, title, owner -> navController.navigate(TranscriptRoute(id, title, owner ?: name)) },
+            )
+        }
+    }
+    composable<HostStatusRoute> {
+        DashboardContent(container) { dash ->
+            HostStatusScreen(
+                viewModel = viewModel(key = "host:${dash.id}") {
+                    HostStatusViewModel(HostApi(dash.dashboard), onGatewayBack = dash.session::gatewayRestarted, outliving = container.appScope)
+                },
+                onBack = { navController.popBackStack() },
+            )
+        }
+    }
+    composable<UsageRoute> { entry ->
+        ForProfile(container, entry.toRoute<UsageRoute>().profile) { dash, name, _ ->
+            UsageScreen(
+                viewModel = viewModel(key = "usage:${dash.id}:$name") { UsageViewModel(HostApi(dash.dashboard), name) },
+                onBack = { navController.popBackStack() },
             )
         }
     }
@@ -282,6 +307,8 @@ internal fun NavHostController.openFeature(feature: MoreFeature, profileInUse: S
             MoreFeature.Schedules -> CronRoute
             MoreFeature.Files -> FilesRoute()
             MoreFeature.Capabilities -> CapabilitiesRoute(whose)
+            MoreFeature.HostStatus -> HostStatusRoute
+            MoreFeature.Usage -> UsageRoute(whose)
         },
     )
 }

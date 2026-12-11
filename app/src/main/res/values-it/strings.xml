@@ -1013,6 +1013,12 @@
     <string name="bots_search_hint">Cerca bot</string>
     <string name="bots_search_empty">Nessun bot corrisponde.</string>
     <string name="bots_pin_failed">Impossibile modificare il fissaggio</string>
+    <string name="bots_hide">Nascondi</string>
+    <string name="bots_unhide">Mostra nell’elenco</string>
+    <string name="bots_hide_failed">Impossibile cambiare la visibilità del bot</string>
+    <string name="bots_section_hidden">Nascosti · %1$d</string>
+    <string name="bots_hidden_shown">Espanso</string>
+    <string name="bots_hidden_folded">Compresso</string>
     <string name="bot_new_about">Un bot è un profilo Hermes indipendente, con chat, memoria e personalità proprie. Nasce come copia del profilo predefinito, chiavi incluse.</string>
     <string name="bot_id">ID del profilo</string>
     <string name="bot_id_help">Usa lettere minuscole, cifre e trattini. L’ID dà il nome alla cartella sull’host e non potrà essere modificato qui.</string>
@@ -1099,6 +1105,18 @@
     <string name="bot_model_read_failed">Impossibile caricare il modello attuale</string>
     <string name="bot_soul_read_failed">Impossibile caricare la personalità</string>
     <string name="bot_remove_avatar">Rimuovi immagine</string>
+    <string name="bot_description">Descrizione</string>
+    <string name="bot_description_empty">Indica a cosa serve questo bot</string>
+    <string name="bot_description_about">Compare sotto il nome del bot nella scheda Bot finché non ha una chat. Hermes la usa anche per scegliere quale bot prende un’attività della bacheca.</string>
+    <string name="bot_color">Colore</string>
+    <string name="bot_color_auto">Automatico</string>
+    <string name="bot_color_custom">Scelto</string>
+    <string name="bot_color_about">Compare dietro l’iniziale del bot quando non ha un’immagine, in questa app e in Talaria web. Hermes Desktop lo usa per il volto del bot nell’aspetto classico; l’aspetto più recente lo arrotonda a uno dei suoi otto colori.</string>
+    <string name="bot_color_option">Colore %1$d</string>
+    <string name="bot_hide_title">Nascondi nella scheda Bot</string>
+    <string name="bot_hide_about">Passa in Nascosti, in fondo all’elenco, e Talaria smette di controllare le sue nuove risposte e i suoi report. Continua a funzionare e resta nelle sue chat di gruppo.</string>
+    <string name="bot_details_read_failed">Impossibile caricare. Tocca per riprovare.</string>
+    <string name="bot_setting_not_saved">Impossibile salvare la modifica: qualcos’altro stava modificando questo bot nello stesso momento. Riprova.</string>
     <string name="combined_chats_title">Posta in arrivo combinata</string>
     <string name="combined_chats_incomplete">Non è stato possibile caricare alcune chat di %1$s.</string>
     <string name="combined_chats_empty">Nessuna chat recente nei dashboard selezionati.</string>
@@ -1233,7 +1251,7 @@
     <string name="board_add_child">Aggiungi sottoattività</string>
     <string name="board_add_parent">Aggiungi un’attività da cui dipende</string>
     <string name="board_archive">Archivia bacheca</string>
-    <string name="board_archive_body">La bacheca e le sue attività restano sull’host, fuori dall’elenco. Puoi ripristinarla dalla dashboard di Hermes.</string>
+    <string name="board_archive_body">La bacheca e tutte le sue attività escono dall’elenco e nessun esecutore le prende più in carico. Hermes conserva i file della bacheca sull’host, ma né Talaria né Hermes hanno un modo per ripristinarla.</string>
     <string name="board_archive_task">Archivia attività</string>
     <string name="board_archive_tasks">Archivia</string>
     <string name="board_archive_title">Archiviare %1$s?</string>
@@ -1351,6 +1369,11 @@
     <plurals name="board_refused">
         <item quantity="one">%1$d attività non è stata modificata</item>
         <item quantity="other">%1$d attività non sono state modificate</item>
+    </plurals>
+    <plurals name="board_archive_body_tasks">
+        <item quantity="one">La bacheca e la %1$d attività che contiene escono dall’elenco e nessun esecutore la prende più in carico. Hermes conserva i file della bacheca sull’host, ma né Talaria né Hermes hanno un modo per ripristinarla.</item>
+        <item quantity="other">La bacheca e le %1$d attività che contiene escono dall’elenco e nessun esecutore le prende più in carico. Hermes conserva i file della bacheca sull’host, ma né Talaria né Hermes hanno un modo per ripristinarla.</item>
+        <item quantity="many">La bacheca e le %1$d attività che contiene escono dall’elenco e nessun esecutore le prende più in carico. Hermes conserva i file della bacheca sull’host, ma né Talaria né Hermes hanno un modo per ripristinarla.</item>
     </plurals>
     <plurals name="board_warnings">
         <item quantity="one">%1$d problema</item>

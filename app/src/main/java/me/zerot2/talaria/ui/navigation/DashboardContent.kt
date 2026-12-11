@@ -26,6 +26,11 @@ import me.zerot2.talaria.ui.MediaLoader
 import me.zerot2.talaria.ui.components.LocalChatAvatar
 import me.zerot2.talaria.ui.components.LocalChatProfile
 import me.zerot2.talaria.ui.components.LocalChatProfileTitles
+import me.zerot2.talaria.ui.components.LocalChatProfileColors
+import me.zerot2.talaria.bots.Bot
+import me.zerot2.talaria.bots.ProfileLooks
+import me.zerot2.talaria.ui.bots.BOTS_CACHE_KEY
+import kotlinx.serialization.builtins.ListSerializer
 import me.zerot2.talaria.ui.files.FileAccess
 import me.zerot2.talaria.ui.files.LocalFiles
 
@@ -58,7 +63,20 @@ internal fun DashboardContent(
     val scope = dash.session.dataScope(selected)
     val files = remember(dash, scope) { FileAccess(FilesApi(dash.dashboard) { profile }, dash.fileCache, scope) }
     val media = remember(dash, scope) { MediaLoader(MediaApi(dash.dashboard) { profile }) }
-    CompositionLocalProvider(LocalWindowDashboard provides dash, LocalMediaLoader provides media, LocalFiles provides files) { content(dash) }
+    // The bots' colours with no request of their own: as the chat screens last read them, else as
+    // the Bots tab last cached its roster. Chat screens provide a fresh read over this.
+    val account = dash.session.accountScope
+    val colors by key(dash, account) {
+        produceState(initialValue = dash.avatars.cachedLooks(account).colors) {
+            if (value.isNotEmpty() || account.isEmpty()) return@produceState
+            val roster = dash.cache.read(dash.session.dataScope, BOTS_CACHE_KEY, ListSerializer(Bot.serializer()))
+            if (roster != null) value = ProfileLooks.of(roster).colors
+        }
+    }
+    CompositionLocalProvider(
+        LocalWindowDashboard provides dash, LocalMediaLoader provides media, LocalFiles provides files,
+        LocalChatProfileColors provides colors,
+    ) { content(dash) }
 }
 
 /** Resolve the owner once per visible chat screen or workspace, including its list and detail panes. */
@@ -91,23 +109,26 @@ internal fun ChatDashboardContent(
                 }
             }
         }
-        val titles by key(dash, account) {
-            produceState(initialValue = dash.avatars.cachedTitles(account), owner) {
+        val looks by key(dash, account) {
+            produceState(initialValue = dash.avatars.cachedLooks(account), owner) {
                 if (account.isEmpty()) return@produceState
                 owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     try {
-                        value = dash.avatars.refreshTitles(account)
+                        value = dash.avatars.refreshLooks(account)
                     } catch (_: HermesException) {
-                        // Keep the names last read; a portrait falls back to the profile's own name.
+                        // Keep the names and colours last read; a portrait falls back to the profile's own name.
                     } catch (_: RpcException) {
                     }
                 }
             }
         }
+        // Colours read here win; until then, those the outer dashboard content found.
+        val colors = looks.colors.takeIf { looks.titles.isNotEmpty() } ?: LocalChatProfileColors.current
         CompositionLocalProvider(
             LocalChatAvatar provides portrait,
             LocalChatProfile provides resolved,
-            LocalChatProfileTitles provides titles,
+            LocalChatProfileTitles provides looks.titles,
+            LocalChatProfileColors provides colors,
         ) { content(dash) }
     }
 }

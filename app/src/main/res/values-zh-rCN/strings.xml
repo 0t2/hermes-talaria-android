@@ -992,6 +992,12 @@
     <string name="bots_search_hint">搜索 bot</string>
     <string name="bots_search_empty">没有匹配的 bot。</string>
     <string name="bots_pin_failed">无法更改置顶</string>
+    <string name="bots_hide">隐藏</string>
+    <string name="bots_unhide">在列表中显示</string>
+    <string name="bots_hide_failed">无法更改机器人的隐藏状态</string>
+    <string name="bots_section_hidden">已隐藏 · %1$d</string>
+    <string name="bots_hidden_shown">已展开</string>
+    <string name="bots_hidden_folded">已收起</string>
     <string name="bot_new_about">机器人是一个独立的 Hermes 配置文件，有自己的对话、记忆与个性。它一开始是默认配置文件的副本，密钥也一并复制。</string>
     <string name="bot_id">配置文件代号</string>
     <string name="bot_id_help">小写英文、数字、连字符。它是主机上文件夹的名称，之后无法在这里更改。</string>
@@ -1076,6 +1082,18 @@
     <string name="bot_model_read_failed">无法读取目前的模型</string>
     <string name="bot_soul_read_failed">无法读取个性内容</string>
     <string name="bot_remove_avatar">移除图片</string>
+    <string name="bot_description">描述</string>
+    <string name="bot_description_empty">说明这个机器人的用途</string>
+    <string name="bot_description_about">机器人还没有对话时，会显示在机器人标签页中它的名字下方。Hermes 也会据此决定由哪个机器人接手看板任务。</string>
+    <string name="bot_color">颜色</string>
+    <string name="bot_color_auto">自动</string>
+    <string name="bot_color_custom">已选择</string>
+    <string name="bot_color_about">机器人没有头像时，在这个应用和 Talaria 网页版中显示在其首字母背后。Hermes Desktop 的经典外观用它给机器人的脸上色；较新的外观会把它归到自己的 8 种颜色中最接近的一种。</string>
+    <string name="bot_color_option">颜色 %1$d</string>
+    <string name="bot_hide_title">在机器人标签页中隐藏</string>
+    <string name="bot_hide_about">它会移到列表末尾的“已隐藏”中，Talaria 也不再关注它的新回复和报告。它会继续工作，也仍留在它的群聊中。</string>
+    <string name="bot_details_read_failed">无法读取。轻点重试。</string>
+    <string name="bot_setting_not_saved">无法保存更改：同一时间有其他操作一直在修改这个机器人。请重试。</string>
     <string name="combined_chats_title">跨 Dashboard 聊天总览</string>
     <string name="combined_chats_incomplete">无法从 %1$s 加载部分聊天。</string>
     <string name="combined_chats_empty">选中的 Dashboard 没有最近聊天。</string>
@@ -1210,7 +1228,7 @@
     <string name="board_add_child">添加子任务</string>
     <string name="board_add_parent">添加需先完成的任务</string>
     <string name="board_archive">归档看板</string>
-    <string name="board_archive_body">看板及其任务会保留在主机上，只是不再列出。可以在 Hermes 控制台中恢复。</string>
+    <string name="board_archive_body">看板及其所有任务会从列表中移除，工作程序也不再接手这些任务。Hermes 会把看板的文件保留在主机上，但 Talaria 和 Hermes 都无法恢复这个看板。</string>
     <string name="board_archive_task">归档任务</string>
     <string name="board_archive_tasks">归档</string>
     <string name="board_archive_title">要归档“%1$s”吗？</string>
@@ -1323,6 +1341,9 @@
     </plurals>
     <plurals name="board_refused">
         <item quantity="other">有 %1$d 个任务未更改</item>
+    </plurals>
+    <plurals name="board_archive_body_tasks">
+        <item quantity="other">看板及其 %1$d 个任务会从列表中移除，工作程序也不再接手这些任务。Hermes 会把看板的文件保留在主机上，但 Talaria 和 Hermes 都无法恢复这个看板。</item>
     </plurals>
     <plurals name="board_warnings">
         <item quantity="other">%1$d 个问题</item>

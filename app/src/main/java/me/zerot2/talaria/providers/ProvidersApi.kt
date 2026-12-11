@@ -222,6 +222,16 @@ class ProvidersApi(private val api: DashboardApi, val profile: String?) {
         ).secret()
     }
 
+    /**
+     * Makes the endpoint this profile's default model: its provider and model become the
+     * profile's `model` setting, as Hermes's own dashboard does. The same on 0.23.6 and 1.0.0.
+     *
+     * @throws HermesException `Server(404)` for an endpoint that is gone, `Server(400)` for one with no model or address
+     */
+    suspend fun activateEndpoint(id: String) {
+        api.post("/api/providers/custom-endpoints/${pathSegment(id)}/activate", JsonObject(emptyMap()), whose).ok()
+    }
+
     suspend fun removeEndpoint(id: String) {
         api.delete("/api/providers/custom-endpoints/${pathSegment(id)}", whose).ok()
     }

@@ -199,7 +199,12 @@ internal fun BoardScreen(viewModel: BoardViewModel, events: BoardEvents, openTas
         BoardDialog.Archive -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text(stringResource(R.string.board_archive_title, current?.name?.ifBlank { null } ?: viewModel.board)) },
-            text = { Text(stringResource(R.string.board_archive_body)) },
+            // Hermes moves an archived board aside on the host, and no route brings it back: said before, not after.
+            text = {
+                // The board's own columns, which its event stream keeps current; archived tasks left out.
+                val tasks = viewModel.columns.filter { it.name != "archived" }.sumOf { it.tasks.size }
+                Text(if (tasks > 0) pluralStringResource(R.plurals.board_archive_body_tasks, tasks, tasks) else stringResource(R.string.board_archive_body))
+            },
             confirmButton = { TextButton(onClick = {
                 dialog = null
                 viewModel.archiveBoard()

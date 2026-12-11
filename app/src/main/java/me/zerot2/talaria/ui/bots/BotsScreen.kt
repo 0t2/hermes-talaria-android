@@ -46,7 +46,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -118,6 +123,8 @@ fun BotsScreen(
         onManage = onManage,
         onPin = viewModel::setPinned,
         onDismissPinError = viewModel::dismissPinError,
+        onHide = viewModel::setHidden,
+        onDismissHideError = viewModel::dismissHideError,
         onDisband = viewModel::disband,
         onDismissDisbandError = viewModel::dismissDisbandError,
         listState = viewModel.listState,
@@ -143,6 +150,8 @@ private fun BotsContent(
     onManage: (Bot?) -> Unit = {},
     onPin: (Bot, Boolean) -> Unit = { _, _ -> },
     onDismissPinError: () -> Unit = {},
+    onHide: (Bot, Boolean) -> Unit = { _, _ -> },
+    onDismissHideError: () -> Unit = {},
     onDisband: (Room, () -> Unit) -> Unit = { _, _ -> },
     onDismissDisbandError: () -> Unit = {},
     /** Where the list is scrolled to; it outlives the tab. */
@@ -162,6 +171,8 @@ private fun BotsContent(
     BackHandler(enabled = searching) { query = null }
     // The id of the room whose disbanding is being confirmed.
     var disbandRoom by rememberSaveable { mutableStateOf<String?>(null) }
+    // The Hidden section at the end of the list is open. Not kept on the server: closed on each visit, as on Hermes Desktop.
+    var hiddenOpen by rememberSaveable { mutableStateOf(false) }
     // Tapping the Bots tab again goes back to the top, where search is.
     val taps = LocalTabReselect.current?.count ?: 0
     LaunchedEffect(taps) { if (taps > 0) listState.animateScrollToItem(0) }
@@ -192,7 +203,8 @@ private fun BotsContent(
         ) {
             when {
                 !state.loaded -> SkeletonRows(Modifier.fillMaxSize(), leading = 44.dp)
-                state.bots.isEmpty() -> EmptyState(
+                // Every bot hidden still shows the list, so that the Hidden section can bring one back.
+                state.bots.isEmpty() && state.hiddenBots.isEmpty() -> EmptyState(
                     text = state.error?.let { errorText(it) } ?: stringResource(R.string.bots_empty),
                     icon = R.drawable.ic_bot.takeIf { state.error == null },
                 )
@@ -201,6 +213,7 @@ private fun BotsContent(
                 val dividers = appearance.hasRowDividers
                 val now = remember(state.bots) { System.currentTimeMillis() / 1000.0 }
                 val sections = remember(state.bots, query, now) { botSections(state.bots, now, query) }
+                val (hasHidden, hiddenRows) = remember(state.hiddenBots, hiddenOpen, query) { hiddenSection(state.hiddenBots, hiddenOpen, query) }
                 val groups = state.groups
                 val rooms = if (!groups.supported) emptyList() else if (searching) {
                     val wanted = query.orEmpty().trim()
@@ -252,7 +265,7 @@ private fun BotsContent(
                             }
                         }
                         items(rooms, key = { "room:" + it.id }) { room ->
-                            val titles = remember(state.bots) { state.bots.associate { it.profile to it.title } }
+                            val titles = remember(state.bots, state.hiddenBots) { (state.bots + state.hiddenBots).associate { it.profile to it.title } }
                             var menu by remember { mutableStateOf(false) }
                             val canDisband = groups.capabilities?.methods?.contains("groups.disband") == true
                             // The menu opens over the row it belongs to.
@@ -311,7 +324,7 @@ private fun BotsContent(
                             }
                         }
                     }
-                    if (sections.isEmpty() && searching) {
+                    if (sections.isEmpty() && !hasHidden && searching) {
                         item(key = "no-match") {
                             Text(
                                 text = stringResource(R.string.bots_search_empty),
@@ -337,6 +350,29 @@ private fun BotsContent(
                                     unread = bot.unread(state.seen, lastWasMine = latest?.mine == true),
                                     activity = state.activity[bot.profile],
                                     onClick = { onOpen(bot) }, onManage = { onManage(bot) }, onPin = { onPin(bot, !bot.pinned) },
+                                    onHide = { onHide(bot, true) },
+                                    onOpenBeside = onOpenBeside?.let { beside -> { beside(bot) } },
+                                    open = bot.profile in selectedBots,
+                                )
+                                if (dividers) HorizontalDivider(Modifier.padding(start = 76.dp, end = 16.dp), thickness = .5.dp)
+                            }
+                        }
+                    }
+                    // The bots hidden from the list, here or on another client: closed until tapped, open while a search finds some.
+                    if (hasHidden) {
+                        // When every bot is hidden, this is the first heading, and the search button sits on it.
+                        val action = takeSearch()
+                        item(key = "header:hidden") {
+                            HiddenHeader(state.hiddenBots.size, open = hiddenOpen || !query.isNullOrBlank(),
+                                enabled = query.isNullOrBlank(), action = action) { hiddenOpen = !hiddenOpen }
+                        }
+                        items(hiddenRows, key = { "hidden:" + it.profile }) { bot ->
+                            Column(Modifier.animateItem()) {
+                                BotRow(
+                                    bot, avatars[bot.profile], opening = state.opening == bot.profile,
+                                    activity = state.activity[bot.profile],
+                                    onClick = { onOpen(bot) }, onManage = { onManage(bot) }, onPin = { onPin(bot, !bot.pinned) },
+                                    onHide = { onHide(bot, false) },
                                     onOpenBeside = onOpenBeside?.let { beside -> { beside(bot) } },
                                     open = bot.profile in selectedBots,
                                 )
@@ -387,6 +423,42 @@ private fun BotsContent(
             text = { Text(errorText(error)) },
         )
     }
+    state.hideError?.let { error ->
+        AlertDialog(
+            onDismissRequest = onDismissHideError,
+            confirmButton = { TextButton(onClick = onDismissHideError) { Text(stringResource(R.string.action_ok)) } },
+            title = { Text(stringResource(R.string.bots_hide_failed)) },
+            text = { Text(errorText(error)) },
+        )
+    }
+}
+
+/** The heading of the Hidden section: how many bots are hidden, and a tap to show or fold them. */
+@Composable
+private fun HiddenHeader(count: Int, open: Boolean, enabled: Boolean, action: (@Composable () -> Unit)?, onToggle: () -> Unit) {
+    val state = stringResource(if (open) R.string.bots_hidden_shown else R.string.bots_hidden_folded)
+    Row(
+        Modifier.fillMaxWidth().padding(end = if (action != null) Spacing.extraSmall else Spacing.large),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onToggle)
+                .semantics { stateDescription = state }
+                .padding(start = Spacing.large, end = Spacing.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.bots_section_hidden, count),
+                modifier = Modifier.weight(1f).padding(top = Spacing.large, bottom = Spacing.small),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (enabled) Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(20.dp).rotate(if (open) 180f else 0f),
+                tint = MaterialTheme.colorScheme.primary)
+        }
+        action?.invoke()
+    }
 }
 
 private fun BotSection.title(): Int = when (this) {
@@ -430,6 +502,8 @@ private fun BotRow(
     onClick: () -> Unit,
     onManage: () -> Unit = {},
     onPin: () -> Unit = {},
+    /** Hides the bot from the list, or for a hidden bot shows it there again. */
+    onHide: () -> Unit = {},
     /** Opens the bot's chat beside the one open; null where there is no room for a second. */
     onOpenBeside: (() -> Unit)? = null,
     open: Boolean = false,
@@ -452,6 +526,13 @@ private fun BotRow(
             },
         )
         DropdownMenuItem(
+            text = { Text(stringResource(if (bot.hidden) R.string.bots_unhide else R.string.bots_hide)) },
+            onClick = {
+                menu = false
+                onHide()
+            },
+        )
+        DropdownMenuItem(
             text = { Text(stringResource(R.string.bot_manage)) },
             onClick = {
                 menu = false
@@ -470,11 +551,12 @@ private fun BotRow(
     val dot = MaterialTheme.colorScheme.primary
     val ring = MaterialTheme.colorScheme.background
     AppListItem(
-        // A long press offers to pin the bot, manage it, or give it a place on the home screen.
+        // A long press offers to pin or hide the bot, manage it, or give it a place on the home screen.
+        // A hidden bot's row is dimmed, as on Hermes Desktop.
         modifier = Modifier.combinedClickable(
             enabled = !opening, onClick = onClick, onLongClick = { menu = true },
             onLongClickLabel = stringResource(R.string.action_more),
-        ).openRow(open),
+        ).openRow(open).then(if (bot.hidden) Modifier.alpha(.6f) else Modifier),
         colors = openRowColors(open),
         leadingContent = {
             Box {

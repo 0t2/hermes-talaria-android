@@ -1009,6 +1009,12 @@
     <string name="bots_search_hint">Rechercher des bots</string>
     <string name="bots_search_empty">Aucun bot ne correspond.</string>
     <string name="bots_pin_failed">Impossible de modifier l’épinglage</string>
+    <string name="bots_hide">Masquer</string>
+    <string name="bots_unhide">Afficher dans la liste</string>
+    <string name="bots_hide_failed">Impossible de modifier le masquage</string>
+    <string name="bots_section_hidden">Masqués · %1$d</string>
+    <string name="bots_hidden_shown">Développé</string>
+    <string name="bots_hidden_folded">Réduit</string>
     <string name="bot_new_about">Un bot dispose de son propre profil Hermes avec ses discussions, sa mémoire et sa personnalité. Il démarre comme une copie du profil par défaut, clés comprises.</string>
     <string name="bot_id">Identifiant du profil</string>
     <string name="bot_id_help">Lettres minuscules, chiffres et traits d’union. Cet identifiant nomme le dossier sur l’hôte et ne pourra plus être modifié ici.</string>
@@ -1093,6 +1099,18 @@
     <string name="bot_model_read_failed">Impossible de charger le modèle actif</string>
     <string name="bot_soul_read_failed">Impossible de charger la personnalité</string>
     <string name="bot_remove_avatar">Retirer l’image</string>
+    <string name="bot_description">Description</string>
+    <string name="bot_description_empty">Indiquez à quoi sert ce bot</string>
+    <string name="bot_description_about">Affichée sous le nom du bot dans l’onglet Bots tant qu’il n’a pas de discussion. Hermes s’en sert aussi pour choisir quel bot prend une tâche du tableau.</string>
+    <string name="bot_color">Couleur</string>
+    <string name="bot_color_auto">Automatique</string>
+    <string name="bot_color_custom">Choisie</string>
+    <string name="bot_color_about">Affichée derrière l’initiale du bot quand il n’a pas d’image, dans cette app et dans Talaria web. Hermes Desktop en colore le visage du bot dans son apparence classique ; sa nouvelle apparence l’arrondit à l’une de ses huit couleurs.</string>
+    <string name="bot_color_option">Couleur %1$d</string>
+    <string name="bot_hide_title">Masquer dans l’onglet Bots</string>
+    <string name="bot_hide_about">Il passe dans Masqués, en fin de liste, et Talaria ne surveille plus ses nouvelles réponses ni ses rapports. Il continue de fonctionner et reste dans ses discussions de groupe.</string>
+    <string name="bot_details_read_failed">Chargement impossible. Touchez pour réessayer.</string>
+    <string name="bot_setting_not_saved">La modification n’a pas pu être enregistrée : autre chose modifiait ce bot en même temps. Réessayez.</string>
     <string name="combined_chats_title">Boîte de réception combinée</string>
     <string name="combined_chats_incomplete">Certaines conversations de %1$s n’ont pas pu être chargées.</string>
     <string name="combined_chats_empty">Aucune conversation récente dans les tableaux de bord sélectionnés.</string>
@@ -1227,7 +1245,7 @@
     <string name="board_add_child">Ajouter une sous-tâche</string>
     <string name="board_add_parent">Ajouter une tâche préalable</string>
     <string name="board_archive">Archiver le tableau</string>
-    <string name="board_archive_body">Le tableau et ses tâches restent sur l’hôte, hors de la liste. Vous pouvez le restaurer depuis le tableau de bord Hermes.</string>
+    <string name="board_archive_body">Le tableau et toutes ses tâches quittent la liste, et plus aucun exécutant ne les prend en charge. Hermes conserve les fichiers du tableau sur l’hôte, mais ni Talaria ni Hermes ne permettent de le restaurer.</string>
     <string name="board_archive_task">Archiver la tâche</string>
     <string name="board_archive_tasks">Archiver</string>
     <string name="board_archive_title">Archiver %1$s ?</string>
@@ -1345,6 +1363,11 @@
     <plurals name="board_refused">
         <item quantity="one">%1$d tâche n’a pas été modifiée</item>
         <item quantity="other">%1$d tâches n’ont pas été modifiées</item>
+    </plurals>
+    <plurals name="board_archive_body_tasks">
+        <item quantity="one">Le tableau et la %1$d tâche qu’il contient quittent la liste, et plus aucun exécutant ne la prend en charge. Hermes conserve les fichiers du tableau sur l’hôte, mais ni Talaria ni Hermes ne permettent de le restaurer.</item>
+        <item quantity="other">Le tableau et les %1$d tâches qu’il contient quittent la liste, et plus aucun exécutant ne les prend en charge. Hermes conserve les fichiers du tableau sur l’hôte, mais ni Talaria ni Hermes ne permettent de le restaurer.</item>
+        <item quantity="many">Le tableau et les %1$d de tâches qu’il contient quittent la liste, et plus aucun exécutant ne les prend en charge. Hermes conserve les fichiers du tableau sur l’hôte, mais ni Talaria ni Hermes ne permettent de le restaurer.</item>
     </plurals>
     <plurals name="board_warnings">
         <item quantity="one">%1$d problème</item>

@@ -50,7 +50,25 @@ class Session(
     internal var gatewayNotices = GatewayNotices()
         private set
 
-    internal var networkAvailable: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
+    private var network: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
+    private val gatewayBack = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+    )
+
+    /**
+     * When a connection waiting to reconnect should try at once instead of at the end of its
+     * back-off: Android found a network (set by the application), or [gatewayRestarted] said so.
+     */
+    internal var networkAvailable: kotlinx.coroutines.flow.Flow<Unit>
+        get() = kotlinx.coroutines.flow.merge(network, gatewayBack)
+        set(value) {
+            network = value
+        }
+
+    /** The gateway is back after a restart asked for from this app: every waiting connection tries again now. */
+    internal fun gatewayRestarted() {
+        gatewayBack.tryEmit(Unit)
+    }
 
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
     val state: StateFlow<SessionState> = _state.asStateFlow()

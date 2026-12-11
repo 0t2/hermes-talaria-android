@@ -22,7 +22,7 @@ USERNAME = "HERMES_DASHBOARD_BASIC_AUTH_USERNAME"
 PASSWORD = "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"
 MAIN = PACKAGE + "/me.zerot2.talaria.MainActivity"
 TEXT = {s.get("name"): (s.text or "").replace("\\'", "'")
-        for filename in ("strings.xml", "environment_settings.xml")
+        for filename in ("strings.xml", "environment_settings.xml", "host_status.xml")
         for s in ET.parse(ROOT / "app/src/main/res/values" / filename).getroot().findall("string")}
 
 
@@ -245,7 +245,17 @@ class DeviceTests(unittest.TestCase):
         click("bot_personality")
         node(TEXT["about_soul"])
         click("action_cancel")
-        click("model_title_default")
+        # The description, colour and hiding, under the personality.
+        tap(scroll_to(TEXT["bot_description"]))
+        node(TEXT["bot_description_about"])
+        click("action_cancel")
+        tap(scroll_to(TEXT["bot_color"]))
+        node(TEXT["bot_color_about"])
+        node(TEXT["bot_color_auto"])
+        node(TEXT["bot_color_option"].replace("%1$d", "12"))
+        click("action_cancel")
+        scroll_to(TEXT["bot_hide_title"])
+        tap(scroll_to(TEXT["model_title_default"]))
         node("Drag handle")
         node(TEXT["model_favorite"], timeout=35)
         tap(node(TEXT["reasoning_title"] + " · ", text_contains=True))
@@ -253,7 +263,7 @@ class DeviceTests(unittest.TestCase):
         shell("input", "keyevent", "KEYCODE_BACK")
         node(TEXT["model_picker_search"])
         shell("input", "keyevent", "KEYCODE_BACK")
-        click("bot_change_avatar")
+        tap(scroll_to(TEXT["bot_change_avatar"]))
         deadline = time.monotonic() + 18
         while not any(n.get("package", "").endswith(".documentsui") for n in tree()):
             self.assertLess(time.monotonic(), deadline, "the image picker did not open")
@@ -327,7 +337,7 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["chat_new"])
 
     def test_schedules_boards_files_and_capabilities(self):
-        for destination in ["cron_title", "board_title", "files_title", "caps_title"]:
+        for destination in ["cron_title", "board_title", "files_title", "caps_title", "host_status_title", "host_usage_title"]:
             with self.subTest(screen=destination):
                 # The board is a tab of its own; the others are rows of the Settings tab.
                 if destination == "board_title":
@@ -340,6 +350,12 @@ class DeviceTests(unittest.TestCase):
                 node(TEXT["action_back"])
                 if destination == "caps_title":
                     node(TEXT["caps_skills"])
+                elif destination == "host_status_title":
+                    # Read from /api/status: the gateway's card always offers the restart, behind a confirmation.
+                    node(TEXT["host_restart"], 35)
+                elif destination == "host_usage_title":
+                    # The work profile's totals show even for a period without chats.
+                    node(TEXT["usage_tokens_in"], 35)
                 elif destination == "files_title":
                     node(TEXT["files_up"])
                 else:
