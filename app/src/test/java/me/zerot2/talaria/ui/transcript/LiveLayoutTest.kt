@@ -242,6 +242,19 @@ class LiveLayoutTest {
         assertEquals(listOf("m2", "m3", "m4", "live0", "live1"), layout(stored, live, emptyMap()).map { it.key })
     }
 
+    @Test fun replayHidesToolAndReceiptMatchesOnlyUntilTheOpenTurnEnds() {
+        val prompt = user("m4", "Check", 20.0)
+        val history = StoredHistory(earlier + listOf(prompt, tool("tc1"), reply("m6", "Partial", 21.0)))
+        val answer = reply("live1", "Done", storedRow = 6)
+        val replay = LiveSnapshot(items = listOf(tool("tc1", result = null), answer),
+            coversOpenTurn = true, openPrompt = prompt.text)
+        assertEquals(earlier + prompt + replay.items, layOver(history, replay))
+
+        val settled = layOver(history, replay.copy(coversOpenTurn = false))
+        assertEquals(earlier + listOf(prompt, tool("tc1"), answer.copy(key = "m6", time = 21.0)), settled)
+        assertEquals("Partial", (layOver(history, LiveSnapshot()).last() as AssistantItem).text)
+    }
+
     @Test fun aReplyInProgressIsShownFromTheLiveSideAfterTheMessageItAnswers() {
         val stored = earlier + listOf(user("m4", "Hello there", 20.0), reply("m5", "Look", 21.0))
         val shown = layOver(StoredHistory(stored), LiveSnapshot(items = listOf(reply("live0", "Looking.")), coversOpenTurn = true, openPrompt = "Hello there"))

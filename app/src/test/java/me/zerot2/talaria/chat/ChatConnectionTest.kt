@@ -1,12 +1,15 @@
 package me.zerot2.talaria.chat
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -593,6 +596,52 @@ class ChatConnectionTest {
             assertEquals("the server renamed the stored chat", "K2", chat.storedId)
         }
         assertTrue(reloads.isEmpty())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun streamedTextWaitsForOneBatchButInterruptAndDisconnectFlushItImmediately() {
+        gateway.handler = { method, _ -> if (method == "session.resume") resumeIdle else "{}" }
+        val clock = TestCoroutineScheduler()
+        var reacted = false
+        val chat = ChatConnection(fixture.session, newHttpClient(), "K", reload = { true },
+            reacted = { _, _, _ -> reacted = true })
+        val loop = CoroutineScope(StandardTestDispatcher(clock)).launch { chat.run() }
+        // Let the real socket deliver frames without advancing the clock used to publish text.
+        fun drainUntil(what: String, ready: () -> Boolean) = waitUntil(what) {
+            clock.runCurrent()
+            ready()
+        }
+        fun replies() = chat.state.value.live.items.filterIsInstance<AssistantItem>()
+        try {
+            drainUntil("ready") { chat.state.value.link == Link.Ready }
+            gateway.event("message.start", "S1", """{"turn_id":"T"}""")
+            gateway.event("message.delta", "S1", """{"text":"Hel","turn_id":"T","segment":0,"offset":0}""", seq = 1)
+            gateway.event("message.delta", "S1", """{"text":"llo","turn_id":"T","segment":0,"offset":2}""", seq = 2)
+            // A reaction reaches the caller in wire order without publishing the transcript.
+            gateway.event("message.reaction", "S1", """{"row_id":7,"reactions":[]}""")
+            drainUntil("both deltas were read") { reacted }
+            assertTrue(replies().isEmpty())
+            clock.advanceTimeBy(50)
+            val first = replies().single()
+            assertEquals("Hello", first.text)
+
+            gateway.event("message.delta", "S1", """{"text":"!","turn_id":"T","segment":0,"offset":5}""", seq = 3)
+            gateway.event("message.complete", "S1", """{"text":"","status":"interrupted"}""")
+            drainUntil("interrupted") { !chat.state.value.live.running }
+            assertEquals("Hello!", replies().single().text)
+            assertEquals("Hello", first.text)
+
+            gateway.event("message.start", "S1", """{"turn_id":"U"}""")
+            gateway.event("reasoning.delta", "S1", """{"text":"Checking"}""")
+            gateway.event("message.delta", "S1", """{"text":"Next","turn_id":"U","segment":0,"offset":0}""")
+            gateway.drop()
+            drainUntil("offline") { chat.state.value.link is Link.Offline }
+            assertEquals(listOf("Hello!", "Next"), replies().map { it.text })
+            assertEquals("Checking", replies().last().reasoning)
+        } finally {
+            loop.cancel()
+            drainUntil("connection stopped") { loop.isCompleted }
+        }
     }
 
     @Test fun firstMessageUsesTheExplicitWorkspaceOnBothGateways() {

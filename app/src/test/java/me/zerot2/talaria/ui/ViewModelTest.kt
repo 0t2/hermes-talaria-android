@@ -1,5 +1,6 @@
 package me.zerot2.talaria.ui
 
+import androidx.lifecycle.viewModelScope
 import me.zerot2.talaria.chat.UnsentUnconfirmed
 import me.zerot2.talaria.chat.UnsentStore
 import me.zerot2.talaria.chat.UnsentMessage
@@ -15,8 +16,10 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import me.zerot2.talaria.auth.FakeDashboard
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.SignedInFixture
@@ -566,6 +569,26 @@ class ViewModelTest {
     }
 
     @Test
+    fun filesInChatStopsWhenAFullPageRepeatsWithoutNewRows() {
+        val path = "/api/sessions/K/messages"
+        dashboard.api[path] = { FakeDashboard.json(200, """{"session_id":"K","messages":[]}""") }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "A chat")
+        waitUntil("the transcript loaded") { chat.state.loaded }
+        val rows = (1..ChatApi.MESSAGE_PAGE_SIZE).joinToString(",") {
+            """{"id":$it,"role":"assistant","content":"https://example.com/report"}"""
+        }
+        val offsets = java.util.concurrent.CopyOnWriteArrayList<String>()
+        dashboard.api[path] = { url ->
+            offsets += url.queryParameter("offset").orEmpty()
+            FakeDashboard.json(200, """{"messages":[$rows]}""")
+        }
+        onMain { chat.openArtifacts() }
+        waitUntil("the repeated page ended the read") { chat.state.artifacts?.loading == false }
+        assertEquals(listOf("0", ChatApi.MESSAGE_PAGE_SIZE.toString()), offsets)
+        assertEquals(ChatApi.MESSAGE_PAGE_SIZE.toLong(), chat.state.artifacts?.items?.single()?.rowId)
+    }
+
+    @Test
     fun reopeningFilesInChatCancelsTheFirstRead() {
         val path = "/api/sessions/K/messages"
         dashboard.api[path] = { FakeDashboard.json(200, """{"session_id":"K","messages":[]}""") }
@@ -975,7 +998,10 @@ class ViewModelTest {
         // The next time, before any read, the hidden bot waits under Hidden with its name and colour.
         dashboard.gateway = null
         val again = model()
-        waitUntil("the cache is read") { again.state.loaded }
+        // The inactive model loads seen marks after showing the roster. Finish both reads before
+        // tearDown resets Main, or the last read can resume in the next test.
+        runBlocking { withTimeout(5_000) { again.viewModelScope.coroutineContext.job.children.forEach { it.join() } } }
+        assertTrue(again.state.loaded)
         assertEquals(listOf("alice"), again.state.bots.map { it.profile })
         val hidden = again.state.hiddenBots.single()
         assertEquals("Ghost", hidden.title)
