@@ -1,0 +1,22 @@
+[
+  {
+    "type": "session.usage",
+    "payload": { "usage": { "model": "example", "input": 20, "output": 5, "total": 25, "calls": 1, "context_used": 25, "context_max": 200 } },
+    "expected": { "model": "example", "input": 20, "output": 5, "total": 25, "calls": 1, "context_used": 25, "context_max": 200 }
+  },
+  {
+    "type": "message.complete",
+    "payload": { "usage": { "input": 20, "output": 8, "total": 28, "calls": 1, "context_used": 28, "context_max": 200 } },
+    "expected": { "model": "example", "input": 20, "output": 8, "total": 28, "calls": 1, "context_used": 28, "context_max": 200 }
+  },
+  {
+    "type": "session.info",
+    "payload": { "running": false },
+    "expected": { "model": "example", "input": 20, "output": 8, "total": 28, "calls": 1, "context_used": 28, "context_max": 200 }
+  },
+  {
+    "type": "session.usage",
+    "payload": { "usage": { "model": "next", "input": 0, "output": 0, "total": 0, "calls": 0, "context_used": 0, "context_max": 400 } },
+    "expected": { "model": "next", "input": 0, "output": 0, "total": 0, "calls": 0, "context_used": 0, "context_max": 400 }
+  }
+]
