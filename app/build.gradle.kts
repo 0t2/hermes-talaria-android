@@ -55,6 +55,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            enableUnitTestCoverage = providers.gradleProperty("coverage").isPresent
         }
         release {
             isMinifyEnabled = true

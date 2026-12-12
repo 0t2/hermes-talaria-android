@@ -29,7 +29,23 @@ jobs:
         run: >-
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           "platforms;android-37.2" "build-tools;37.0.0"
-      - name: Run JVM unit tests
+      - name: Check translations and the test runner
+        run: |
+          python3 -B scripts/check-strings.py
+          python3 -B -m unittest discover -s scripts -p test_check_strings.py
+          python3 -B -m unittest discover -s scripts -p test_test_env.py
+      - name: Run JVM unit tests with coverage
         run: >-
           ./gradlew --no-daemon --max-workers=1
-          -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest
+          -Pkotlin.compiler.execution.strategy=in-process -Pcoverage :app:createDebugUnitTestCoverageReport
+      - name: Summarize JVM coverage
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          from xml.etree import ElementTree
+          report = ElementTree.parse("app/build/reports/coverage/test/debug/report.xml")
+          for kind in ("LINE", "BRANCH"):
+              counter = report.find(f"./counter[@type='{kind}']")
+              hit = int(counter.attrib["covered"])
+              total = hit + int(counter.attrib["missed"])
+              print(f"- {kind.title()} coverage {hit}/{total} ({hit / total:.2%})")
+          PY
