@@ -1377,10 +1377,13 @@ class TranscriptViewModel(
 
     fun answer(request: SecretRequest, value: String) = act { connection.answer(request, value) }
 
+    /** Reading usage on an empty draft would create a server session just to look at its counters. */
+    internal val canReadUsage get() = state.link == Link.Ready && storedId != null
+
     /** Opens the usage sheet and reads the numbers afresh: the live counters, and the stored record for the cost. */
     fun openUsage() {
         refreshingUsage?.cancel()
-        val connected = state.link == Link.Ready
+        val connected = canReadUsage
         state = state.copy(usageSheet = UsageSheetState(loading = connected))
         if (!connected) return
         refreshingUsage = viewModelScope.launch {

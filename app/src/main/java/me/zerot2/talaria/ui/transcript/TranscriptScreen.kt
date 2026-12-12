@@ -5,6 +5,7 @@ import me.zerot2.talaria.ui.theme.look
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ProvideTextStyle
@@ -105,6 +106,7 @@ import me.zerot2.talaria.chat.ApprovalRequest
 import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.ClarifyRequest
 import me.zerot2.talaria.chat.CommandCatalog
+import me.zerot2.talaria.chat.ContextUsage
 import me.zerot2.talaria.chat.ExportWords
 import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.chat.NoticeItem
@@ -124,7 +126,6 @@ import me.zerot2.talaria.ui.PickedImage
 import me.zerot2.talaria.ui.chatShortcuts
 import me.zerot2.talaria.ui.components.AppBackButton
 import me.zerot2.talaria.ui.components.AppTopBar
-import me.zerot2.talaria.ui.components.CallButton
 import me.zerot2.talaria.ui.components.LocalChatChrome
 import me.zerot2.talaria.ui.components.MenuButton
 import me.zerot2.talaria.ui.components.EmptyState
@@ -569,9 +570,9 @@ internal fun TranscriptScreen(
             state = sheet,
             usage = viewModel.state.usage,
             lastContextUsage = viewModel.state.lastContextUsage,
-            canReadDetails = viewModel.state.link == Link.Ready,
+            canReadDetails = viewModel.canReadUsage,
             onBreakdown = { diagnostics = DiagnosticPage.Context },
-            canCompress = viewModel.state.link == Link.Ready && !viewModel.state.running && viewModel.storedId != null,
+            canCompress = viewModel.canReadUsage && !viewModel.state.running,
             onCompress = viewModel::compress,
             onDismiss = viewModel::closeUsage,
         )
@@ -731,15 +732,7 @@ private fun TranscriptContent(
                         if (chrome?.home == true) chrome.onMenu?.let { MenuButton(it) } else onBack?.let { AppBackButton(it) }
                     },
                     actions = {
-                        chrome?.onCall?.let { CallButton(it) }
-                        // How full the model's context is; the way to the usage sheet. Without a figure to
-                        // show, the way there is in the menu instead, so that the chat's title keeps its room.
-                        val context = state.usage?.context ?: state.lastContextUsage
-                        val percent = context?.let { (if (it.estimated) "~" else "") + "${it.percent}%" }
-                        val canRefreshUsage = threadId != null && state.link == Link.Ready
-                        if (inlineShortcuts && percent != null) {
-                            BarChip(onClick = onUsage, enabled = true) { Text(percent, maxLines = 1) }
-                        }
+                        UsageButton(state.usage?.context ?: state.lastContextUsage, inlineShortcuts, onUsage)
                         // The chat's model, and the way to change it. Needs the live connection.
                         if (inlineShortcuts) BarChip(onClick = onModel, enabled = state.link == Link.Ready) {
                             Text(
@@ -770,10 +763,9 @@ private fun TranscriptContent(
                                     DropdownMenuItem(text = { Text(state.model.ifEmpty { stringResource(R.string.model_action) }) },
                                         enabled = state.link == Link.Ready, onClick = { more = false; onModel() })
                                 }
-                                if ((canRefreshUsage || context != null) && (!inlineShortcuts || percent == null)) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.usage_action)) },
-                                        trailingIcon = percent?.let { value -> { Text(value) } },
-                                        onClick = { more = false; onUsage() })
+                                chrome?.onCall?.let { call ->
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.minimal_call)) },
+                                        onClick = { more = false; call() })
                                 }
                                 if (onProcesses != null) DropdownMenuItem(text = { Text(stringResource(R.string.chat_processes)) },
                                     enabled = state.link == Link.Ready, onClick = { more = false; onProcesses() })
@@ -1079,6 +1071,26 @@ private fun TranscriptPreview() {
             onSendWaiting = {},
             onBack = {},
         )
+    }
+}
+
+/** Every chat has one Usage button, even before the first context reading. */
+@Composable
+internal fun UsageButton(context: ContextUsage?, inline: Boolean, onClick: () -> Unit) {
+    val percent = context?.let { (if (it.estimated) "~" else "") + "${it.percent}%" }
+    val label = stringResource(R.string.usage_action)
+    val icon = painterResource(R.drawable.ic_chart_bar)
+    if (inline && percent != null) {
+        BarChip(onClick = onClick, enabled = true) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                Icon(icon, label, Modifier.size(20.dp))
+                Text(percent, maxLines = 1)
+            }
+        }
+    } else {
+        IconButton(onClick = onClick, modifier = Modifier.semantics { if (percent != null) stateDescription = percent }) {
+            Icon(icon, label)
+        }
     }
 }
 

@@ -566,6 +566,26 @@ class ViewModelTest {
     }
 
     @Test
+    fun openingUsageBeforeTheFirstMessageDoesNotCreateAChat() {
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), null, "")
+        runBlocking(Dispatchers.Main) { chat.setActive(true) }
+        try {
+            waitUntil("the draft is connected") { chat.state.link == Link.Ready }
+            runBlocking(Dispatchers.Main) {
+                chat.openUsage()
+                assertEquals(false, chat.state.usageSheet?.loading)
+                assertEquals(false, chat.canReadUsage)
+                assertNull(chat.storedId)
+            }
+            assertTrue(gateway.calls("session.create").isEmpty())
+            assertTrue(gateway.calls("session.usage").isEmpty())
+        } finally {
+            runBlocking(Dispatchers.Main) { chat.setActive(false) }
+        }
+    }
+
+    @Test
     fun aColdResumeKeepsTheLastContextUntilHermesReportsNewNumbers() {
         val cache = DiskCache(java.nio.file.Files.createTempDirectory("talaria-cache").toFile())
         val gateway = FakeGateway().also { dashboard.gateway = it }

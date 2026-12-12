@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.serialization.json.JsonPrimitive
 import me.zerot2.talaria.chat.AssistantItem
+import me.zerot2.talaria.chat.ContextUsage
 import me.zerot2.talaria.chat.MessageRow
 import me.zerot2.talaria.chat.PromptTimelineEntry
 import me.zerot2.talaria.chat.ModelOptions
@@ -43,6 +44,7 @@ import me.zerot2.talaria.ui.components.LocalOpenBotDetails
 import me.zerot2.talaria.ui.theme.AppAppearance
 import me.zerot2.talaria.ui.theme.TalariaTheme
 import me.zerot2.talaria.ui.transcript.Messages
+import me.zerot2.talaria.ui.transcript.UsageButton
 import me.zerot2.talaria.ui.transcript.PromptTimelineDialog
 import me.zerot2.talaria.ui.transcript.PromptTimelineState
 import me.zerot2.talaria.ui.transcript.QuoteReviewDialog
@@ -90,6 +92,26 @@ class TranscriptDetailsTest {
             } finally {
                 event.recycle()
             }
+        }
+    }
+
+    @Test fun usageOpensBeforeAndAfterHermesReportsContext() {
+        val label = test.targetContext.getString(R.string.usage_action)
+        val reading = mutableStateOf<ContextUsage?>(null)
+        val taps = AtomicInteger()
+        withTranscriptDialog({
+            Box(Modifier.safeDrawingPadding()) {
+                UsageButton(reading.value, inline = true) {
+                    taps.incrementAndGet()
+                    reading.value = ContextUsage(30, 100, 30, true)
+                }
+            }
+        }) {
+            tap(bounds(waitFor { it.contentDescription?.toString() == label }))
+            waitFor { it.text?.toString() == "~30%" }
+            tap(bounds(waitFor { it.contentDescription?.toString() == label }))
+            test.waitForIdleSync()
+            assertEquals(2, taps.get())
         }
     }
 

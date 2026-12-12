@@ -22,7 +22,7 @@ USERNAME = "HERMES_DASHBOARD_BASIC_AUTH_USERNAME"
 PASSWORD = "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"
 MAIN = PACKAGE + "/me.zerot2.talaria.MainActivity"
 TEXT = {s.get("name"): (s.text or "").replace("\\'", "'")
-        for filename in ("strings.xml", "environment_settings.xml", "host_status.xml")
+        for filename in ("strings.xml", "environment_settings.xml", "host_status.xml", "session_diagnostics.xml")
         for s in ET.parse(ROOT / "app/src/main/res/values" / filename).getroot().findall("string")}
 
 
@@ -228,6 +228,10 @@ class DeviceTests(unittest.TestCase):
     def test_title_and_menu_open_bot_details_and_editors(self):
         self.open_fixture()
         node(TEXT["web_diagram"])
+        # The sheet title and its button have the same label. Wait for a control inside the sheet.
+        click("usage_action")
+        node(TEXT["chat_context_details"])
+        shell("input", "keyevent", "KEYCODE_BACK")
         # The chat's menu holds the way to the bot's details once, whatever else it offers.
         click("action_more")
         node(TEXT["bot_details"])
@@ -297,6 +301,9 @@ class DeviceTests(unittest.TestCase):
             deadline = time.monotonic() + 18
             while sum(n.get("content-desc") == TEXT["action_send"] or n.get("text") == TEXT["action_send"] for n in tree()) < 2:
                 self.assertLess(time.monotonic(), deadline, "Two chats side by side")
+            actions = [n.get("content-desc") for n in tree()]
+            self.assertEqual(2, actions.count(TEXT["usage_action"]))
+            self.assertNotIn(TEXT["minimal_call"], actions)
             # Back closes the second chat and leaves the first.
             shell("input", "keyevent", "KEYCODE_BACK")
             node(TEXT["action_send"])
