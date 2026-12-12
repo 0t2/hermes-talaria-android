@@ -1,17 +1,12 @@
 package me.zerot2.talaria.capabilities
 
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import me.zerot2.talaria.TestViewModels
 import me.zerot2.talaria.auth.FakeDashboard
 import me.zerot2.talaria.auth.FakeDashboard.Companion.json
 import me.zerot2.talaria.auth.HermesException
@@ -47,14 +42,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class CapabilitiesTest {
     private val fixture = SignedInFixture()
     private val server = fixture.dashboard
     private val caps = CapabilitiesApi(fixture.api, "work")
     private val providers = ProvidersApi(fixture.api, "work")
     private val settings = SettingsApi(fixture.api) { "work" }
-    private val mainThread = Executors.newSingleThreadExecutor()
+    private val models = TestViewModels()
 
     /** Every request to a route registered with [on], as method, path, query and body. */
     private class Call(val method: String, val path: String, val profile: String?, val body: JsonObject?)
@@ -174,13 +168,15 @@ class CapabilitiesTest {
     }
 
     @Before
-    fun setUp() = Dispatchers.setMain(mainThread.asCoroutineDispatcher())
+    fun setUp() = models.setUp()
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
-        mainThread.shutdownNow()
-        server.close()
+        try {
+            models.tearDown()
+        } finally {
+            server.close()
+        }
     }
 
     @Test
@@ -236,9 +232,9 @@ class CapabilitiesTest {
         assertNull(calls.single().profile)
         assertNull(calls.single().body?.get("profile"))
         // And the screen offers the switch only for the profile the dashboard itself runs as.
-        assertTrue(CapabilitiesViewModel(CapabilitiesApi(fixture.api, "default"), ownProfile = "default").pluginsWritable)
-        assertFalse(CapabilitiesViewModel(caps, ownProfile = "default").pluginsWritable)
-        assertTrue(CapabilitiesViewModel(CapabilitiesApi(fixture.api, null), ownProfile = "custom").pluginsWritable)
+        assertTrue(models.track(CapabilitiesViewModel(CapabilitiesApi(fixture.api, "default"), ownProfile = "default")).pluginsWritable)
+        assertFalse(models.track(CapabilitiesViewModel(caps, ownProfile = "default")).pluginsWritable)
+        assertTrue(models.track(CapabilitiesViewModel(CapabilitiesApi(fixture.api, null), ownProfile = "custom")).pluginsWritable)
     }
 
     @Test
@@ -260,7 +256,7 @@ class CapabilitiesTest {
         on("/api/providers/custom-endpoints/local-box/activate") { json(200, """{"ok":true,"provider":"local-box","model":"qwen3"}""") }
         on("/api/providers/custom-endpoints/gone/activate") { json(404, """{"detail":"custom endpoint not found"}""") }
         val endpoint = CustomEndpoint("local-box", "Local box", "http://localhost:8080/v1", "qwen3")
-        val model = ProvidersViewModel(providers, settings)
+        val model = models.track(ProvidersViewModel(providers, settings))
         model.activateEndpoint(endpoint)
         waitUntil("the endpoint is the default") { model.activated != null }
         assertEquals(endpoint, model.activated)
@@ -286,7 +282,7 @@ class CapabilitiesTest {
         assertFalse("sk-very-secret" in failed.toString() + failed?.message)
         assertTrue(runCatching { providers.checkKey("OPENROUTER_API_KEY", "sk-very-secret") }.exceptionOrNull() is SecretRefused)
         // The screen shows a message of its own.
-        val model = ProvidersViewModel(providers, settings)
+        val model = models.track(ProvidersViewModel(providers, settings))
         model.saveKey("OPENROUTER_API_KEY", "sk-very-secret")
         waitUntil("the refusal is shown") { model.actionError != null }
         val shown = model.actionError as HermesException.Server
@@ -324,7 +320,7 @@ class CapabilitiesTest {
             val confirmed = "confirm_expensive_model" in asked.body.utf8()
             json(200, if (confirmed) """{"ok":true}""" else """{"ok":false,"confirm_required":true,"confirm_message":"This model is expensive."}""")
         }
-        val model = HelperModelsViewModel(settings)
+        val model = models.track(HelperModelsViewModel(settings))
         waitUntil("the slots are read") { model.tasks.size == 2 }
         assertTrue(model.tasks[0].automatic)
         assertFalse(model.tasks[1].automatic)
@@ -360,7 +356,7 @@ class CapabilitiesTest {
                 json(200, """{"ok":true,"name":"git","tools":{"exclude":["write"]}}""")
             }
         }
-        val model = CapabilitiesViewModel(caps, ownProfile = "default")
+        val model = models.track(CapabilitiesViewModel(caps, ownProfile = "default"))
         waitUntil("the lists are read") { model.loaded && model.servers.isNotEmpty() }
         model.test(model.servers.single())
         waitUntil("the test is over") { model.test?.second != null }
@@ -383,7 +379,7 @@ class CapabilitiesTest {
         on("/api/dashboard/plugins/hub") { json(200, """{"plugins":[]}""") }
         on("/api/mcp/servers/git/test") { json(200, """{"ok":true,"tools":[{"name":"read"}]}""") }
         on("/api/mcp/servers/git/tools") { json(405, """{"detail":"Method Not Allowed"}""") }
-        val model = CapabilitiesViewModel(caps, ownProfile = "default")
+        val model = models.track(CapabilitiesViewModel(caps, ownProfile = "default"))
         waitUntil("the lists are read") { model.loaded && model.servers.isNotEmpty() }
         model.test(model.servers.single())
         waitUntil("the test is over") { model.test?.second != null }
@@ -405,7 +401,7 @@ class CapabilitiesTest {
             asked++
             json(200, """{"name":"tools-post-setup","running":${asked < 3},"exit_code":${if (asked < 3) "null" else "0"},"pid":1,"lines":["step $asked"]}""")
         }
-        val model = CapabilitiesViewModel(caps, ownProfile = "default", pollMillis = 5)
+        val model = models.track(CapabilitiesViewModel(caps, ownProfile = "default", pollMillis = 5))
         waitUntil("the lists are read") { model.loaded }
         model.setToolset(model.toolsets.single(), true, "Setting up")
         waitUntil("the job is over") { model.jobs.job?.running == false }
@@ -425,7 +421,7 @@ class CapabilitiesTest {
         on("/api/skills/hub/preview") { json(200, """{"name":"x","identifier":"official/x","skill_md":"# X"}""") }
         on("/api/skills/hub/scan") { json(200, """{"verdict":"safe","policy":"allow","findings":[]}""") }
         on("/api/skills/hub/install") { json(200, """{"ok":true,"pid":7,"name":"skills-install-x-1"}""") }
-        val hub = HubViewModel(caps, pollMillis = 5)
+        val hub = models.track(HubViewModel(caps, pollMillis = 5))
         hub.open(HubSkill(name = "x", identifier = "official/x"))
         waitUntil("the scan is in") { hub.detail?.scan != null }
         hub.install("Installing")
@@ -442,7 +438,7 @@ class CapabilitiesTest {
         on("/api/skills/hub/scan") { json(200, """{"verdict":"caution","summary":"s","policy":"$policy","policy_reason":"community + caution","findings":[{"severity":"high","category":"exec","file":"run.sh","line":3,"description":"curl | sh"}],"severity_counts":{"high":1},"tier1":{}}""") }
         on("/api/skills/hub/install") { json(200, """{"ok":true,"pid":7,"name":"n"}""") }
         on("/api/actions/n/status") { json(200, """{"running":false,"exit_code":0,"lines":[]}""") }
-        val hub = HubViewModel(caps, pollMillis = 5)
+        val hub = models.track(HubViewModel(caps, pollMillis = 5))
         waitUntil("the front is read") { hub.loaded }
         assertEquals(mapOf("official/old" to "old"), hub.installed)
         for (refused in listOf("block", "ask", "")) {
@@ -468,7 +464,7 @@ class CapabilitiesTest {
     fun aSearchOfTheHubWaitsForTheTypingToStopAndSaysWhenSourcesWereSilent() {
         on("/api/skills/hub/sources") { json(200, """{"featured":[],"installed":{}}""") }
         on("/api/skills/hub/search") { asked -> json(200, """{"results":[{"name":"${asked.url.queryParameter("q")}","identifier":"a/b"}],"source_counts":{},"timed_out":["github"],"installed":{}}""") }
-        val hub = HubViewModel(caps, searchDelayMillis = 60)
+        val hub = models.track(HubViewModel(caps, searchDelayMillis = 60))
         for (typed in listOf("g", "gi", "git", "gith")) hub.onQuery(typed)
         waitUntil("the results are in") { hub.results != null && !hub.searching }
         assertEquals(1, calls.count { it.path == "/api/skills/hub/search" })
@@ -489,7 +485,7 @@ class CapabilitiesTest {
         on("/api/mcp/oauth/flows/f1") { asked ->
             if (asked.method == "DELETE") json(200, """{"ok":true}""") else json(200, """{"flow_id":"f1","status":"${if (approve) "approved" else "pending"}","authorization_url":null}""")
         }
-        val model = CapabilitiesViewModel(caps, ownProfile = "default", pollMillis = 5)
+        val model = models.track(CapabilitiesViewModel(caps, ownProfile = "default", pollMillis = 5))
         waitUntil("the lists are read") { model.loaded }
         model.signIn(model.servers.single())
         waitUntil("there is a page to open") { model.signInUrl != null }
@@ -520,7 +516,7 @@ class CapabilitiesTest {
         on("/api/mcp/servers") { json(200, """{"servers":[{"name":"git","transport":"http","auth":"oauth"}]}""") }
         on("/api/dashboard/plugins/hub") { json(200, """{"plugins":[]}""") }
         on("/api/mcp/servers/git/auth") { json(409, """{"detail":"An OAuth flow for 'git' is already in progress"}""") }
-        val model = CapabilitiesViewModel(caps, ownProfile = "default", pollMillis = 5)
+        val model = models.track(CapabilitiesViewModel(caps, ownProfile = "default", pollMillis = 5))
         waitUntil("the lists are read") { model.loaded }
         model.signIn(model.servers.single())
         waitUntil("the refusal is shown") { model.signIn?.status == "error" }
@@ -587,10 +583,10 @@ class CapabilitiesTest {
         on("/api/cron/jobs") { json(200, "[]") }
         on("/api/cron/delivery-targets") { json(200, """{"targets":[{"id":"local","name":"Local","home_target_set":true,"home_env_var":null}]}""") }
         // With no profile chosen the list holds every profile's tasks.
-        val model = CronViewModel(OpsApi(fixture.api) { null }) { profile ->
+        val model = models.track(CronViewModel(OpsApi(fixture.api) { null }) { profile ->
             asked += profile
             me.zerot2.talaria.chat.ModelOptions()
-        }
+        })
         model.openEditor(HermesJson.decodeFromString<CronJob>("""{"id":"j1","profile":"alice"}"""))
         waitUntil("the choices are read") { model.choices != null }
         assertEquals(listOf<String?>("alice"), asked.toList())

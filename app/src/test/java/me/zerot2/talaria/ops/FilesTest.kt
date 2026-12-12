@@ -3,13 +3,9 @@ package me.zerot2.talaria.ops
 import me.zerot2.talaria.ui.files.FileRow
 import java.io.File
 import java.nio.file.Files
-import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
+import me.zerot2.talaria.TestViewModels
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.FakeDashboard
 import me.zerot2.talaria.net.TransferSizeExceeded
@@ -30,23 +26,24 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class FilesTest {
     private val fixture = SignedInFixture()
     private val disk = FakeFiles(fixture.dashboard)
     private val api = FilesApi(fixture.api) { null }
-    private val mainThread = Executors.newSingleThreadExecutor()
+    private val models = TestViewModels()
     private val temp: File = Files.createTempDirectory("talaria-files").toFile()
 
     @Before
-    fun setUp() = Dispatchers.setMain(mainThread.asCoroutineDispatcher())
+    fun setUp() = models.setUp()
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
-        mainThread.shutdownNow()
-        fixture.dashboard.close()
-        temp.deleteRecursively()
+        try {
+            models.tearDown()
+        } finally {
+            fixture.dashboard.close()
+            temp.deleteRecursively()
+        }
     }
 
     private fun waitUntil(what: String, condition: () -> Boolean) {
@@ -280,7 +277,7 @@ class FilesTest {
     // ---- the browser
 
     private fun browser(start: String? = null): FilesViewModel {
-        val model = FilesViewModel(api, start)
+        val model = models.track(FilesViewModel(api, start))
         waitUntil("the folder is listed") { model.loaded }
         return model
     }
@@ -289,7 +286,7 @@ class FilesTest {
     fun filesWithoutManagedMetadataCanBeBrowsedButCannotBeRemovedOrMoved() {
         disk.files["/data/example.txt"] = "content".toByteArray()
         fixture.dashboard.routes["/api/files"] = { FakeDashboard.json(503, "{}") }
-        val model = FilesViewModel(api, "/data", temp)
+        val model = models.track(FilesViewModel(api, "/data", temp))
         waitUntil("file listing without metadata") { model.loaded }
         val row = model.rows.single()
         assertEquals("example.txt", row.name)
@@ -459,7 +456,7 @@ class FilesTest {
     }
 
     private fun carrier(start: String = "/data"): FilesViewModel {
-        val model = FilesViewModel(api, start, File(temp, "carrying"))
+        val model = models.track(FilesViewModel(api, start, File(temp, "carrying")))
         waitUntil("the folder is listed") { model.loaded }
         return model
     }
