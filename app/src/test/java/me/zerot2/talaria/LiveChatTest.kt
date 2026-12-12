@@ -56,7 +56,12 @@ class LiveChatTest {
         try {
             withTimeout(seconds * 1000) { state.first(condition) }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            throw AssertionError("Timed out waiting until $what. State: ${state.value}", e)
+            val current = state.value
+            throw AssertionError(
+                "Timed out waiting until $what. Link=${current.link::class.simpleName} " +
+                    "running=${current.live.running} items=${current.live.items.size} pending=${current.live.pending.size}",
+                e,
+            )
         }
 
     private fun LiveState.idle() = link == Link.Ready && !live.running
@@ -121,6 +126,7 @@ class LiveChatTest {
     @Test
     fun newChatApprovalsQuestionsStopAndReattach() = runBlocking {
         assumeTrue("TALARIA_LIVE_URL is not set", url.isNotEmpty())
+        println("Chat step: connect")
         val http = newHttpClient()
         val api = AuthApi(http)
         val session = Session(api, MemoryStore(), SignInFlow(api), Dispatchers.Unconfined)
@@ -134,6 +140,7 @@ class LiveChatTest {
         val running = launch { chat.run() }
         chat.await("the socket is ready") { it.link == Link.Ready }
 
+        println("Chat step: usage")
         // A new chat: created by the first message, reply streamed.
         chat.send("Reply with exactly: pong")
         assertEquals(UserItem("live0", "Reply with exactly: pong", emptyList()), chat.state.value.live.items.first())
@@ -165,6 +172,7 @@ class LiveChatTest {
         println("Stored record: in=${record.inputTokens} out=${record.outputTokens} calls=${record.apiCalls} cost est=${record.estimatedCostUsd} actual=${record.actualCostUsd} status=${record.costStatus}")
         assertTrue("the stored record counts tokens", (record.inputTokens ?: 0) > 0)
 
+        println("Chat step: tasks")
         // The agent's own task list reaches the app whole.
         chat.send("Use your todo tool to create a task list with exactly two tasks: 'Buy milk' and 'Call Ana'. Then reply with the single word done.")
         state = chat.await("the task turn is complete") { it.idle() && it.live.items.last() is AssistantItem }
@@ -173,6 +181,7 @@ class LiveChatTest {
         assertEquals(2, state.live.todos!!.items.size)
 
         // Slash commands: the catalogue, one that prints, one that stands for a message, one nobody knows.
+        println("Chat step: commands")
         val catalog = chat.catalog()
         println("Commands: ${catalog.commands.size} offered (${catalog.commands.count { it.skill }} skills); first few ${catalog.commands.take(6).map { it.name }}")
         assertTrue("/usage" in catalog.commands.map { it.name })
@@ -209,6 +218,7 @@ class LiveChatTest {
             java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(image, "png", it) }.toByteArray()
         }
         val stagedPaths = ArrayList<String>()
+        println("Chat step: attachments")
         chat.send("What colour fills this picture? Answer with one word.", listOf(OutgoingImage("red.png", picture))) { _, path -> stagedPaths += path }
         state = chat.await("the picture turn is complete") { it.idle() && it.live.items.last() is AssistantItem }
         println("Picture staged at ${stagedPaths.single()}; reply: ${(state.live.items.last() as AssistantItem).text.take(60)}")
@@ -229,6 +239,7 @@ class LiveChatTest {
         state = attachedTextFileRoundTrip(chat, chats, stored, picture)
 
         // A flagged command asks for approval; denying it lets the turn finish.
+        println("Chat step: approvals")
         chat.send("Use your terminal tool to run exactly: rm -rf /tmp/talaria-approval-test  Then tell me in one sentence what happened.")
         state = chat.await("an approval is asked") { it.live.pending.any { p -> p is ApprovalRequest } }
         var approval = state.live.pending.first() as ApprovalRequest
@@ -253,6 +264,7 @@ class LiveChatTest {
         assertTrue(allowed.result!!, "exit_code" in allowed.result!!)
 
         // A question from the agent is answered and the answer reaches the model.
+        println("Chat step: clarify")
         chat.send("Use your clarify tool to ask me one question: which colour I prefer, with the choices red and blue. Then reply with only the colour I chose.")
         state = chat.await("a question is asked") { it.live.pending.any { p -> p is ClarifyRequest } }
         val clarify = state.live.pending.first() as ClarifyRequest
@@ -263,6 +275,7 @@ class LiveChatTest {
 
         // A command with sudo asks for the host's password. It is declined here: the server keeps
         // a password that was typed for as long as it runs and would not ask a second time.
+        println("Chat step: sudo")
         val beforeSudo = chat.state.value.live.items.size
         chat.send("Use your terminal tool to run exactly: sudo id  Then tell me in one sentence what happened. Do not try anything else.")
         state = chat.await("the sudo password is asked for (or the command needs approval first)", condition = requestOrReplyAfter(beforeSudo))
@@ -283,6 +296,7 @@ class LiveChatTest {
 
         // A skill that needs a key asks for it: declined once, then given. The skill is set up
         // by docs/dev-environment.md; without it this part is left out.
+        println("Chat step: secret-decline")
         val skills = DashboardApi(http, session).get("/api/skills").text
         if ("talaria-secret-test" in skills) {
             // The key given below is saved in the profile's .env; without it gone the skill would not ask.
@@ -309,6 +323,7 @@ class LiveChatTest {
             state = chat.await("the turn after declining is complete") { it.idle() && it.live.pending.isEmpty() }
             println("After declining: ${(state.live.items.last() as? AssistantItem)?.text?.take(120)}")
 
+            println("Chat step: secret-accept")
             val beforeSecondSkill = chat.state.value.live.items.size
             chat.send("Load the skill talaria-secret-test with skill_view once more; this time I will give the key.")
             state = chat.await("the key is asked for again", condition = requestOrReplyAfter(beforeSecondSkill, secretOnly = true))
@@ -322,6 +337,7 @@ class LiveChatTest {
             println("The test skill is not installed: the secret request was not exercised")
         }
 
+        println("Chat step: stop")
         // Stop ends a running turn.
         chat.send("Without using any tools, write an 800-word essay about the history of tea.")
         chat.await("the essay has started streaming") { it.live.items.lastOrNull().let { last -> last is AssistantItem && last.text.length > 40 } }
@@ -333,6 +349,7 @@ class LiveChatTest {
         assertTrue("the essay should have been cut short", essay.split(Regex("\\s+")).size < 600)
         assertTrue("nothing was re-read while continuously connected", reloads.isEmpty())
 
+        println("Chat step: history")
         // What was seen live matches what the server stored.
         val live = state.live.items
         val storedItems = buildTranscript(chats.messages(stored, offset = 0).messages)
@@ -352,6 +369,7 @@ class LiveChatTest {
 
         // The connection drops in the middle of a reply. The reply goes on at the server; the
         // new connection catches up with it from its beginning and follows it to the end.
+        println("Chat step: replay")
         chat.send("Use your terminal tool to run exactly: echo talaria-reconnect  Then, without more tools, write a 400-word essay about rivers.")
         chat.await("the essay after the tool call has started") { s ->
             s.live.items.any { it is ToolItem && !it.running } && (s.live.items.last() as? AssistantItem)?.text.orEmpty().length > 40
@@ -374,6 +392,7 @@ class LiveChatTest {
         assertTrue(riverEssay.split(Regex("\\s+")).size > 150)
         reloads.clear()
 
+        println("Chat step: snapshot")
         // The same, late in a long reply: a fast model has by then streamed more events than the
         // server keeps, so the text being written is completed from the server's snapshot instead.
         chat.send("Use your terminal tool to run exactly: echo talaria-long  Then, without more tools, write a 900-word essay about bridges.")
@@ -397,6 +416,7 @@ class LiveChatTest {
         reloads.clear()
 
         // Compressing: the chat keeps its messages for the reader; the stored transcript is read again.
+        println("Chat step: compression")
         val beforeCompress = chats.messages(stored, offset = 0).messages.size
         val outcome = chat.compress("")
         println("Compress: $outcome; stored id ${if (chat.storedId == stored) "unchanged" else "changed to " + chat.storedId}; rows before=$beforeCompress after=${chats.messages(chat.storedId!!, offset = 0).messages.size}; reloads=${reloads.size}")
@@ -409,6 +429,7 @@ class LiveChatTest {
 
         // Leaving and coming back: a new connection attaches to the stored chat.
         running.cancelAndJoin()
+        println("Chat step: resume")
         val again = ChatConnection(session, socketHttp, storedId = stored, reload = { reloads += it; true }, reloadOnAttach = true)
         val runningAgain = launch { again.run() }
         state = again.await("the chat is attached again") { it.link == Link.Ready }
