@@ -23,7 +23,7 @@ class LiveLayoutTest {
     private fun tool(key: String, result: String? = "ok") = ToolItem(key, "terminal", "", "sleep 1", "", result)
 
     private fun layout(stored: List<TranscriptItem>, live: List<TranscriptItem>, traces: Map<String, StoredTrace>) =
-        layOver(stored, LiveSnapshot(items = live, traces = traces))
+        layOver(StoredHistory(stored), LiveSnapshot(items = live, traces = traces))
 
     private val earlier = listOf(user("m2", "Original", 10.0), reply("m3", "Original reply", 11.0))
 
@@ -244,7 +244,7 @@ class LiveLayoutTest {
 
     @Test fun aReplyInProgressIsShownFromTheLiveSideAfterTheMessageItAnswers() {
         val stored = earlier + listOf(user("m4", "Hello there", 20.0), reply("m5", "Look", 21.0))
-        val shown = layOver(stored, LiveSnapshot(items = listOf(reply("live0", "Looking.")), coversOpenTurn = true, openPrompt = "Hello there"))
+        val shown = layOver(StoredHistory(stored), LiveSnapshot(items = listOf(reply("live0", "Looking.")), coversOpenTurn = true, openPrompt = "Hello there"))
         assertEquals(listOf("m2", "m3", "m4", "live0"), shown.map { it.key })
     }
 }

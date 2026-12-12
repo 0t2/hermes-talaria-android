@@ -1,6 +1,7 @@
 package me.zerot2.talaria.ui.transcript
 
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import java.util.Date
 import java.time.ZoneId
 import java.time.LocalDate
@@ -112,10 +113,22 @@ internal fun Messages(
 ) {
     // Newest first in a reversed list: it opens at the latest message, and older pages
     // join at the far end without moving what is on screen.
-    val newestFirst = remember(state.items) { transcriptRows(state.items).asReversed() }
+    // A user's message closes all preceding tool groups. Reuse those turns while the last
+    // reply streams. A page, reaction or receipt that changes the prefix rebuilds it.
+    val start = latestTurnStart(state.items)
+    val earlier = state.items.subList(0, start)
+    val latest = state.items.subList(start, state.items.size)
+    val prefix = remember(earlier) { transcriptRows(earlier) }
+    val tail = remember(latest) { transcriptRows(latest) }
+    val newestFirst = remember(prefix, tail) { joined(prefix, tail).asReversed() }
     val context = LocalContext.current
-    // The rows that begin a day, each with that day's name: said above them, once.
-    val days = remember(newestFirst, context) { dayLabels(context, newestFirst) }
+    val locales = LocalConfiguration.current.locales
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val earlierDays = remember(prefix, context, locales, zone, today) { dayLabels(context, prefix, zone, today) }
+    val latestDays = remember(tail, context, locales, zone, today, earlierDays.last) {
+        dayLabels(context, tail, zone, today, earlierDays.last)
+    }
     val pendingReply = newestFirst.firstOrNull()?.takeIf { state.running && it.message == null }
     val separateWorking = state.running && pendingReply == null
     val beforeMessages = (if (state.waiting.isNotEmpty() && state.waitingHeld) 1 else 0) +
@@ -227,7 +240,7 @@ internal fun Messages(
             // drawn again: while a reply streams in, that is every row but the one being written.
             MessageRow(
                 row = row,
-                day = days[row.key],
+                day = latestDays.labels[row.key] ?: earlierDays.labels[row.key],
                 marked = found != null && row.containsKey(found),
                 streaming = state.running && item is AssistantItem && item.key == newestReply,
                 canReact = item != null && state.canReact(item),
@@ -361,18 +374,15 @@ private fun MessageRow(
     }
 }
 
-/**
- * For each row that is the first of its day, that day as it is to be read: "Today", "Yesterday",
- * else the date. Rows whose time is not known begin no day.
- *
- * @param newestFirst the rows as the list holds them
- */
-private fun dayLabels(context: Context, newestFirst: List<TranscriptRow>): Map<String, String> {
-    val zone = ZoneId.systemDefault()
-    val today = LocalDate.now(zone)
+private class DayLabels(val labels: Map<String, String>, val last: LocalDate?)
+
+/** Label the first row of each day in chronological order, skipping rows without a time. */
+private fun dayLabels(
+    context: Context, rows: List<TranscriptRow>, zone: ZoneId, today: LocalDate, previous: LocalDate? = null,
+): DayLabels {
     val labels = HashMap<String, String>()
-    var last: LocalDate? = null
-    for (row in newestFirst.asReversed()) {
+    var last = previous
+    for (row in rows) {
         val seconds = row.time
         if (seconds <= 0) continue
         val millis = (seconds * 1000).toLong()
@@ -385,7 +395,7 @@ private fun dayLabels(context: Context, newestFirst: List<TranscriptRow>): Map<S
             DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_ALL)
         }
     }
-    return labels
+    return DayLabels(labels, last)
 }
 
 /** A file the agent sent with its reply: its name, and a tap opens it where files can be opened. */

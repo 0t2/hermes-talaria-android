@@ -248,9 +248,6 @@ data class UsageSheetState(
  *
  * @param sessionId the chat's stored id, or null for a chat that does not exist yet
  */
-/** How long a reply being written is left alone between two showings of it: some thirty showings a second. */
-private const val STREAM_PAUSE_MILLIS = 33L
-
 class TranscriptViewModel(
     private val api: ChatApi,
     private val settings: SettingsApi,
@@ -342,7 +339,8 @@ class TranscriptViewModel(
     private val initialId = sessionId
     private val rows = HashMap<Long, MessageRow>()
     private var hasOlder = sessionId != null
-    private var stored: List<TranscriptItem> = emptyList()
+    private var history = StoredHistory(emptyList())
+    private val stored get() = history.items
     private var live = LiveSnapshot()
 
     /**
@@ -566,10 +564,6 @@ class TranscriptViewModel(
                 settleReplyPins()
                 if (replyEnded) markSeen()
                 readPendingStoreChange()
-                // A reply arrives in far more pieces than the eye can follow, and each one lays the
-                // conversation out again. While one is being written, the pieces that come within
-                // this pause are taken together with the next: the flow keeps only the latest.
-                if (update.live.running) delay(STREAM_PAUSE_MILLIS)
                 sendWaiting()
             }
         }
@@ -584,9 +578,9 @@ class TranscriptViewModel(
                 // What this chat looked like last time, until the server answers.
                 val remembered = cache?.read(scope, "chat:$sessionId", ListSerializer(MessageRow.serializer()))
                 if (remembered != null && rows.isEmpty()) {
-                    val items = withContext(Dispatchers.Default) { buildTranscript(remembered) }
+                    val items = withContext(Dispatchers.Default) { StoredHistory(buildTranscript(remembered)) }
                     if (rows.isEmpty()) {
-                        stored = items
+                        history = items
                         state = state.copy(items = merged(), loaded = true)
                     }
                 }
@@ -1927,7 +1921,7 @@ class TranscriptViewModel(
 
     private suspend fun rebuild(rememberPage: Boolean = true) = rebuilding.withLock {
         val snapshot = rows.values.toList()
-        stored = withContext(Dispatchers.Default) { buildTranscript(snapshot) }
+        history = withContext(Dispatchers.Default) { StoredHistory(buildTranscript(snapshot)) }
         // Remember the newest page for the next time the chat is opened.
         if (rememberPage && cache != null) remember(snapshot.sortedBy { it.id }.takeLast(ChatApi.MESSAGE_PAGE_SIZE))
     }
@@ -1954,5 +1948,5 @@ class TranscriptViewModel(
     }
 
     /** Stored items, with the live ones laid over them: see [layOver]. */
-    private fun laidOver(): List<TranscriptItem> = layOver(stored, live)
+    private fun laidOver(): List<TranscriptItem> = layOver(history, live)
 }

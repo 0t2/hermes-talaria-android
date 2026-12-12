@@ -10,6 +10,21 @@ import me.zerot2.talaria.chat.UserItem
 import me.zerot2.talaria.chat.UserTag
 import me.zerot2.talaria.chat.splitAttachments
 
+/** Built alongside a REST transcript. A replay can hide the end of it without changing these positions. */
+internal class StoredHistory(val items: List<TranscriptItem>) {
+    val positions = HashMap<String, Int>(items.size)
+    val newestRow: Long
+
+    init {
+        var last = 0L
+        items.forEachIndexed { index, item ->
+            positions[item.key] = index
+            rowOf(item.key)?.let { last = maxOf(last, it) }
+        }
+        newestRow = last
+    }
+}
+
 /**
  * What a chat shows: the [stored] items, with the [live] ones laid over them.
  *
@@ -18,7 +33,8 @@ import me.zerot2.talaria.chat.splitAttachments
  * among the others: each goes before the next live item that has a place, or at the end. So a
  * notice or an agent's card stays where it happened.
  */
-internal fun layOver(stored: List<TranscriptItem>, live: LiveSnapshot): List<TranscriptItem> {
+internal fun layOver(history: StoredHistory, live: LiveSnapshot): List<TranscriptItem> {
+    val stored = history.items
     val liveItems = live.items
     if (liveItems.isEmpty()) return stored
     var shown = stored
@@ -31,7 +47,8 @@ internal fun layOver(stored: List<TranscriptItem>, live: LiveSnapshot): List<Tra
             .takeIf { it >= 0 } ?: shown.indexOfLast { it is UserItem }
         if (prompt >= 0) shown = shown.subList(0, prompt + 1)
     }
-    val slots = standingFor(shown, liveItems, live.traces)
+    val slots = standingFor(history, shown, liveItems, live.traces)
+    if (slots.isEmpty()) return joined(shown, liveItems)
     val liveByKey = liveItems.associateBy { it.key }
     val standIns = slots.entries.associate { (liveKey, storedKey) -> storedKey to liveByKey.getValue(liveKey) }
     val before = HashMap<String, List<TranscriptItem>>()
@@ -72,30 +89,32 @@ internal fun layOver(stored: List<TranscriptItem>, live: LiveSnapshot): List<Tra
  * until both are stored. Live items that are never stored (notices, agents' cards, messages still
  * waiting or dropped) stand for nothing.
  */
-internal fun standingFor(stored: List<TranscriptItem>, liveItems: List<TranscriptItem>, traces: Map<String, StoredTrace>): Map<String, String> {
-    val storedByKey = stored.associateBy { it.key }
+private fun standingFor(
+    history: StoredHistory, stored: List<TranscriptItem>, liveItems: List<TranscriptItem>, traces: Map<String, StoredTrace>,
+): Map<String, String> {
+    fun position(key: String) = history.positions[key]?.takeIf { it < stored.size }
     val taken = HashSet<String>()
     val slots = HashMap<String, String>()
     for (item in liveItems) {
-        if (item.key in storedByKey && taken.add(item.key)) slots[item.key] = item.key
+        if (position(item.key) != null && taken.add(item.key)) slots[item.key] = item.key
     }
-    val storedIndex = stored.withIndex().associate { (i, it) -> it.key to i }
     liveItems.forEachIndexed { i, item ->
         if (item.key in slots || !isThinkingOnly(item)) return@forEachIndexed
         val call = slots[(liveItems.getOrNull(i + 1) as? ToolItem)?.key] ?: return@forEachIndexed
-        val holder = storedIndex[call]?.let { stored.getOrNull(it - 1) } ?: return@forEachIndexed
+        val holder = position(call)?.let { stored.getOrNull(it - 1) } ?: return@forEachIndexed
         if (isThinkingOnly(holder) && taken.add(holder.key)) slots[item.key] = holder.key
     }
     for (item in liveItems) {
         if (item.key in slots || !isStoredMessage(item)) continue
         val row = traces[item.key]?.row ?: (item as? AssistantItem)?.storedRow ?: continue
         val key = "m$row"
-        val target = storedByKey[key] ?: continue
+        val target = position(key)?.let { stored[it] } ?: continue
         if (sameKind(item, target) && taken.add(key)) slots[item.key] = key
     }
     for (item in liveItems) {
         if (item.key in slots || !isStoredMessage(item)) continue
         val trace = traces[item.key] ?: continue
+        if (trace.rows.isEmpty() && (trace.after ?: Long.MAX_VALUE) >= history.newestRow) continue
         val words = wordsOf(item) ?: continue
         val match = stored.firstOrNull {
             it.key !in taken && sameKind(item, it) && isStoredMessage(it) && wordsOf(it) == words && trace.admits(rowOf(it.key))
@@ -103,7 +122,7 @@ internal fun standingFor(stored: List<TranscriptItem>, liveItems: List<Transcrip
         taken += match.key
         slots[item.key] = match.key
     }
-    bindFailures(stored, liveItems, traces, slots, taken)
+    if (liveItems.any(::isFailed)) bindFailures(stored, liveItems, traces, slots, taken)
     return slots
 }
 

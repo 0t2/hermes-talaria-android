@@ -120,6 +120,23 @@ class LiveTranscriptTest {
     }
 
     @Test
+    fun aBurstOfDeltasKeepsOffsetsSnapshotsAndBoundaries() {
+        event("message.start")
+        repeat(40) { event("reasoning.delta", """{"text":"?"}""") }
+        repeat(200) { event("message.delta", """{"text":"ab","turn_id":"T","segment":0,"offset":${it * 2}}""") }
+        event("message.delta", """{"text":"bc","turn_id":"T","segment":0,"offset":399}""")
+        val first = items.single() as AssistantItem
+        event("message.delta", """{"text":"d","turn_id":"T","segment":0,"offset":401}""")
+        event("reasoning.delta", """{"text":"then"}""")
+        event("message.delta", """{"text":"next","turn_id":"T","segment":1,"offset":0}""")
+        event("message.complete", """{"status":"complete","text":""}""")
+        assertEquals("ab".repeat(200) + "c", first.text)
+        assertEquals("?".repeat(40), first.reasoning)
+        assertEquals(listOf(first.text + "d", "next"), items.filterIsInstance<AssistantItem>().map { it.text })
+        assertEquals("then", (items.last() as AssistantItem).reasoning)
+    }
+
+    @Test
     fun aPlainReplyStreamsIntoOneMessage() {
         live.addUser("hi")
         assertTrue(live.snapshot().running)
