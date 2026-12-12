@@ -22,12 +22,41 @@ class StreamingLayoutTest {
         }
     }
 
+    private fun rows(size: Int) = CountedHistory((1..size).map { id ->
+        if (id % 2 == 1) UserItem("m$id", "Question", emptyList())
+        else AssistantItem("m$id", "Reply", "", false)
+    })
+
+    @Test fun streamingANewTurnBeforeAnyReceiptSkipsTheStoredPrefix() {
+        for (size in listOf(100, 1_000, 5_000)) {
+            val rows = rows(size)
+            val history = StoredHistory(rows)
+            val question = UserItem("new", "More", emptyList())
+            val trace = StoredTrace(after = history.newestRow)
+            var previous: List<TranscriptItem>? = null
+            var prefix: List<TranscriptItem>? = null
+            rows.reads = 0
+            for (length in 1..32) {
+                val answer = AssistantItem("stream", "x".repeat(length), "", false)
+                val shown = layOver(history, LiveSnapshot(items = listOf(question, answer),
+                    traces = mapOf("new" to trace, "stream" to trace), running = true))
+                assertEquals(size + 2, shown.size)
+                assertEquals(listOf(question, answer), shown.takeLast(2))
+                val earlierTurns = shown.subList(0, latestTurnStart(shown))
+                assertEquals(size, earlierTurns.size)
+                assertNotEquals(previous, shown)
+                if (prefix != null) assertEquals(prefix, earlierTurns)
+                previous = shown
+                prefix = earlierTurns
+            }
+            println("rows=$size frames=32 noReceiptStoredReads=${rows.reads}")
+            assertTrue("Read ${rows.reads} stored items for $size rows", rows.reads <= 2 * 32)
+        }
+    }
+
     @Test fun aStreamingReplyWithMatchesAtBothEndsReusesTheHistoryBetweenThem() {
         for (size in listOf(100, 1_000, 5_000)) {
-            val rows = CountedHistory((1..size).map { id ->
-                if (id % 2 == 1) UserItem("m$id", "Question", emptyList())
-                else AssistantItem("m$id", "Reply", "", false)
-            })
+            val rows = rows(size)
             val history = StoredHistory(rows)
             val earlier = listOf(
                 AssistantItem("first", "First", "", false, storedRow = 2),

@@ -27,6 +27,23 @@ class TranscriptRowsTest {
         assertEquals(0, latestTurnStart(listOf(task, reply)))
     }
 
+    @Test fun joinedSnapshotsCompareLikeOrdinaryListsAcrossDifferentSplits() {
+        val history = listOf(user, reply)
+        val flat = history + listOf(task, terminal)
+        val combined = joined(history, listOf(task, terminal))
+        val same = listOf(flat, combined, joined(history, listOf(task.copy(), terminal.copy())),
+            joined(flat.take(1), flat.drop(1)), joined(emptyList(), flat), joined(flat, emptyList()))
+        for (a in same) for (b in same) {
+            assertEquals(a, b)
+            assertEquals(a.hashCode(), b.hashCode())
+        }
+        for (start in 0..flat.size) for (end in start..flat.size) {
+            assertEquals(flat.subList(start, end), combined.subList(start, end))
+        }
+        assertNotEquals(combined, joined(history, listOf(terminal, task)))
+        assertThrows(IndexOutOfBoundsException::class.java) { combined[flat.size] }
+    }
+
     @Test fun consecutiveDetailsShareTheReplyRowButOpenSeparately() {
         val lastCommand = terminal.copy(key = "t4")
         val rows = transcriptRows(listOf(user, thought, task, terminal, child, lastCommand, reply))

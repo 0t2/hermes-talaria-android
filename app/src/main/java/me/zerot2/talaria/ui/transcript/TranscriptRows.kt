@@ -14,10 +14,29 @@ import me.zerot2.talaria.chat.UserTag
 internal fun <T> joined(earlier: List<T>, latest: List<T>): List<T> = when {
     earlier.isEmpty() -> latest
     latest.isEmpty() -> earlier
-    else -> object : AbstractList<T>(), RandomAccess {
-        override val size = earlier.size + latest.size
-        override fun get(index: Int): T = if (index < earlier.size) earlier[index] else latest[index - earlier.size]
+    else -> JoinedList(earlier, latest)
+}
+
+private class JoinedList<T>(private val earlier: List<T>, private val latest: List<T>) : AbstractList<T>(), RandomAccess {
+    override val size = earlier.size + latest.size
+    override fun get(index: Int): T = if (index < earlier.size) earlier[index] else latest[index - earlier.size]
+
+    // Before the first receipt the whole history is the prefix remembered by Messages.
+    override fun subList(fromIndex: Int, toIndex: Int): List<T> = when {
+        fromIndex == 0 && toIndex == earlier.size -> earlier
+        fromIndex == earlier.size && toIndex == size -> latest
+        fromIndex == 0 && toIndex in (earlier.size + 1) until size ->
+            JoinedList(earlier, latest.subList(0, toIndex - earlier.size))
+        else -> super.subList(fromIndex, toIndex)
     }
+
+    override fun equals(other: Any?): Boolean = when {
+        this === other -> true
+        other is JoinedList<*> && earlier === other.earlier -> latest == other.latest
+        else -> super.equals(other)
+    }
+
+    override fun hashCode() = super.hashCode()
 }
 
 /** Keep queued messages in the changing tail with the reply they follow. */
