@@ -214,8 +214,12 @@ a tap (S). Do not draw them inline unasked: nobody told the model the page would
 - **Recommendation:** (b) if one fits the Compose BOM in use, else (a). M either way.
 - **Details:** `MediaLoader` samples a preview to fit the long side of its card, up to 1568 px.
   Chat windows share a preview budget of one eighth of the heap, up to 48 MiB. Reads and
-  cached pictures are scoped to one sign-in, profile, chat and path. Concurrent loads share
-  a read. The viewer decodes up to 4096 px and keeps that copy out of the preview cache. Share and Save
+  cached pictures are scoped to one sign-in, profile, chat and path. A new screen checks
+  each visible preview once through `GET /api/fs/read-data-url`. It sends the cached `ETag`
+  with `If-None-Match` and reuses the bitmap on a 304. Without a tag, or when a larger
+  preview is needed, it requests the bytes. Concurrent checks share a read separately
+  from downloads of originals. The viewer decodes up to 4096 px and keeps that copy
+  out of the preview cache. Share and Save
   use the file's original bytes. Each share creates a fresh snapshot under
   `cacheDir/shared-snapshots/<dashboard id>/` and grants the recipient a `FileProvider` URI. Save through
   `MediaStore` on API 29+ and the system "save as" picker on API 28. No new permission. Delete the

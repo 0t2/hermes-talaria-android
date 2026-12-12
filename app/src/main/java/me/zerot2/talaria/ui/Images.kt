@@ -79,6 +79,8 @@ class MediaLoader internal constructor(
     constructor(dashboard: Dashboard, profile: String?) :
         this(MediaApi(dashboard.dashboard) { profile }, dashboard.session.pictures, profile)
 
+    private val screen = cache.newScreen()
+
     fun forSession(id: String) = if (id == sessionId) this else MediaLoader(api, cache, profile, id)
 
     fun cached(path: String, side: Int = 0): ImageBitmap? =
@@ -87,13 +89,13 @@ class MediaLoader internal constructor(
     /** Original wire bytes for sharing, saving and previews. Only concurrent reads share the bytes. */
     suspend fun file(path: String, chat: String? = null): RemoteFile {
         val key = PictureCache.Path(profile, chat ?: sessionId, path)
-        return cache.files.get(key) { api.read(path, key.session) }
+        return cache.file(key, api)
     }
 
     /** A sharp copy for the viewer, never held in the preview cache. */
     suspend fun loadLarge(path: String, maxSide: Int = 4096): Bitmap? =
-        cache.load(PictureCache.Path(profile, sessionId, path), maxSide, viewer = true) {
-            decodePicture(file(path).bytes, maxSide)
+        cache.load(PictureCache.Path(profile, sessionId, path), maxSide, api, screen = null) {
+            decodePicture(it, maxSide)
         }
 
     /** Remembers a picture the app itself just sent to [path], so it is not read back. */
@@ -102,8 +104,8 @@ class MediaLoader internal constructor(
     }
 
     suspend fun load(path: String, side: Int = MAX_SIDE): ImageBitmap? =
-        cache.load(PictureCache.Path(profile, sessionId, path), side, viewer = false) {
-            decodePicture(file(path).bytes, side)
+        cache.load(PictureCache.Path(profile, sessionId, path), side, api, screen) {
+            decodePicture(it, side)
         }?.asImageBitmap()
 }
 
@@ -277,10 +279,10 @@ fun RemoteImage(
     val side = with(LocalDensity.current) { previewSide.roundToPx().coerceIn(1, MAX_SIDE) }
     val result by key(loader, path, side) {
         produceState<Any?>(initialValue = loader?.cached(path, side)) {
-            if (value == null) value = try {
+            value = try {
                 loader?.load(path, side) ?: false
             } catch (_: HermesException) {
-                false
+                value ?: false
             }
         }
     }
