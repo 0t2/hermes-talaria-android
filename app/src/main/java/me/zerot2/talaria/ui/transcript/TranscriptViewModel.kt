@@ -15,11 +15,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import me.zerot2.talaria.chat.pendingConnection
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import me.zerot2.talaria.auth.HermesException
@@ -54,7 +51,6 @@ import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.chat.LiveSnapshot
 import me.zerot2.talaria.chat.MessageRow
 import me.zerot2.talaria.integration.Incoming
-import me.zerot2.talaria.chat.ArtifactPages
 import me.zerot2.talaria.chat.OutgoingFile
 import me.zerot2.talaria.chat.pastedFileName
 import me.zerot2.talaria.chat.pastedRun
@@ -75,7 +71,6 @@ import me.zerot2.talaria.chat.UnsentPaste
 import me.zerot2.talaria.chat.UnsentStore
 import me.zerot2.talaria.chat.UnsentUnconfirmed
 import me.zerot2.talaria.chat.UnconfirmedSend
-import me.zerot2.talaria.chat.stopsInsideATurn
 import me.zerot2.talaria.chat.UsageSnapshot
 import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.gateway.RpcException
@@ -332,22 +327,11 @@ class TranscriptViewModel(
             keepUnsent()
         }
 
-    /** Replaced by the id the server resolves it to (the newest segment of a compressed chat). */
-    private var sessionId = sessionId
-
     /** The id the chat was opened with: what the cache entry is filed under. */
     private val initialId = sessionId
-    private val rows = HashMap<Long, MessageRow>()
-    private var hasOlder = sessionId != null
-    private var history = StoredHistory(emptyList())
-    private val stored get() = history.items
+    private val history = TranscriptHistory(api, initialId, cache, scope) { connection.storedId }
     private var live = LiveSnapshot()
 
-    /**
-     * One [rebuild] at a time: an older page and a re-read of the newest can come in together, and
-     * the one whose rows were taken first must not be the one that finishes last and is shown.
-     */
-    private val rebuilding = Mutex()
     private var loading: Job? = null
     private var openingHistoryTarget: Job? = null
     private var readingTimeline: Job? = null
@@ -363,32 +347,26 @@ class TranscriptViewModel(
     internal val pinOrigin get() = initialId
     internal val watchProfile: String = pinnedProfile ?: profile ?: session.profile.orEmpty()
 
-    private val connection =
+    private val connection: ChatConnection =
         ChatConnection(
             session, socketHttp, sessionId,
             initialCwd = initialCwd, reload = ::reloadForConnection, profile = { watchProfile.ifEmpty { null } }, reacted = ::reactedElsewhere,
             storeChanged = ::onStoreChanged,
-            newestRow = { rows.keys.maxOrNull() ?: 0 },
+            newestRow = history::newestRow,
             // A send the server never answered is settled by whether the transcript, read again, has it.
-            sentSince = ::sentSince,
-            cutShort = { stopsInsideATurn(rows.values) },
+            sentSince = history::sentSince,
+            cutShort = history::cutShort,
             awaiting = { sent ->
                 unconfirmed = sent?.let { UnsentUnconfirmed(leaving(it), it.prompt, it.submission, it.after, it.chat) }
                 keepUnsent()
             },
         )
 
-    private fun sentSince(row: Long, text: String): Boolean =
-        stored.any { it is UserItem && it.text.trim() == text && (storedRowId(it.key) ?: 0) > row }
-
     internal val dashboardTerminal = me.zerot2.talaria.management.DashboardTerminal(session, socketHttp, watchProfile.ifEmpty { null })
     internal fun bindSurfaces(surfaces: ChatSurfaces?, onReveal: ((String) -> Unit)? = null) {
         connection.windowRequest = surfaces?.let { it::request }
         connection.revealPane = onReveal
     }
-
-    /** Reactions that are newer than the stored rows held, by item key. Laid over the items. */
-    private val reactions = HashMap<String, List<Reaction>>()
 
     /** The stored row behind a live item, where reacting to it has told. */
     private val liveRows = HashMap<String, Long>()
@@ -511,13 +489,13 @@ class TranscriptViewModel(
             firstRead.await()
             // A long turn can have written more than the page that was read.
             var pages = 0
-            while (!sentSince(sent.after, words) && hasOlder && (rows.keys.minOrNull() ?: 0) > sent.after && pages++ < MAX_SETTLING_PAGES) {
-                val before = rows.size
+            while (!history.sentSince(sent.after, words) && history.hasOlder && (history.oldestRow ?: 0) > sent.after && pages++ < MAX_SETTLING_PAGES) {
+                val before = history.size
                 loadOlder()
                 loading?.join()
-                if (state.error != null || rows.size <= before) break
+                if (state.error != null || history.size <= before) break
             }
-            sentSince(sent.after, words)
+            history.sentSince(sent.after, words)
         }
         if (leftover !== sent) return
         leftover = null
@@ -576,14 +554,7 @@ class TranscriptViewModel(
             }
             viewModelScope.launch {
                 // What this chat looked like last time, until the server answers.
-                val remembered = cache?.read(scope, "chat:$sessionId", ListSerializer(MessageRow.serializer()))
-                if (remembered != null && rows.isEmpty()) {
-                    val items = withContext(Dispatchers.Default) { StoredHistory(buildTranscript(remembered)) }
-                    if (rows.isEmpty()) {
-                        history = items
-                        state = state.copy(items = merged(), loaded = true)
-                    }
-                }
+                if (history.restore()) state = state.copy(items = merged(), loaded = true)
             }
         }
         loadOlder()
@@ -602,7 +573,7 @@ class TranscriptViewModel(
     }
 
     /** The chat's stored id once it has one: what a notification about it must name. */
-    val storedId: String? get() = connection.storedId ?: sessionId
+    val storedId: String? get() = connection.storedId ?: history.sessionId
 
     internal fun retryNow() = connection.retryNow()
 
@@ -665,35 +636,15 @@ class TranscriptViewModel(
     fun loadOlder() = loadOlder(whileWanted = null)
 
     private fun loadOlder(whileWanted: (() -> Boolean)?) {
-        if (sessionId == null) return
-        if (loading?.isActive == true || !hasOlder) return
+        if (history.sessionId == null || loading?.isActive == true || !history.hasOlder) return
         state = state.copy(loadingOlder = state.loaded, error = null)
         loading = viewModelScope.launch {
-            val initialPage = rows.isEmpty()
-            var pages = 0
-            var error: HermesException? = null
-            try {
-                do {
-                    val id = sessionId ?: break
-                    // The rows held are always the newest ones, so their count is where older ones start.
-                    val previous = rows.size
-                    val page = api.messages(id, offset = previous)
-                    if (page.sessionId.isNotEmpty()) sessionId = page.sessionId
-                    // Pages can overlap when messages arrive between reads; the row id settles it.
-                    page.messages.forEach { rows[it.id] = it }
-                    hasOlder = page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE
-                    pages++
-                    if (rows.size <= previous) break
-                } while (hasOlder && pages < MAX_WHOLE_PAGES && whileWanted?.invoke() == true)
-            } catch (e: HermesException) {
-                error = e
-            }
-            if (pages > 0) {
-                rebuild(rememberPage = initialPage)
+            val read = history.readOlder(MAX_WHOLE_PAGES, whileWanted)
+            if (read.updated) {
                 firstRead.complete(Unit)
                 state = state.copy(items = merged(), loaded = true)
             }
-            state = state.copy(error = error, loadingOlder = false)
+            state = state.copy(error = read.error, loadingOlder = false)
             connectWhenLoaded()
         }
     }
@@ -1444,16 +1395,15 @@ class TranscriptViewModel(
         val item = state.items.firstOrNull { it.key == itemKey } as? AssistantItem ?: return
         if (!state.canReact(item)) return
         val rowId = storedRowId(itemKey) ?: liveRows[itemKey]
-        val before = reactions[itemKey]
-        reactions[itemKey] = picked(item.reactions, emoji)
+        val before = history.setReactions(itemKey, picked(item.reactions, emoji))
         state = state.copy(items = merged())
         act(onFailure = {
-            if (before == null) reactions.remove(itemKey) else reactions[itemKey] = before
+            history.setReactions(itemKey, before)
             state = state.copy(items = merged())
         }) {
             val result = connection.react(rowId, if (rowId == null) "assistant" else null, emoji)
             if (rowId == null) result.rowId?.let { liveRows[itemKey] = it }
-            reactions[itemKey] = result.reactions
+            history.setReactions(itemKey, result.reactions)
             state = state.copy(items = merged())
         }
     }
@@ -1461,12 +1411,12 @@ class TranscriptViewModel(
     /** A message's reactions changed from elsewhere: another device, or the agent itself. */
     private fun reactedElsewhere(rowId: Long, role: String?, list: List<Reaction>) {
         val key = when {
-            rowId in rows -> "m$rowId"
+            rowId in history -> "m$rowId"
             else -> liveRows.entries.firstOrNull { it.value == rowId }?.key
                 // A message with no stored row here yet: the newest live one of that kind.
                 ?: live.items.lastOrNull { if (role == "user") it is UserItem else it is AssistantItem }?.key
         } ?: return
-        reactions[key] = list
+        history.setReactions(key, list)
         state = state.copy(items = merged())
     }
 
@@ -1558,17 +1508,7 @@ class TranscriptViewModel(
         if (id == null) return
         readingArtifacts = viewModelScope.launch {
             val listed = try {
-                withContext(Dispatchers.Default) {
-                    val found = ArtifactPages()
-                    var pages = 0
-                    do {
-                        val known = found.offset
-                        val page = api.messages(id, offset = known)
-                        found.add(page.messages)
-                        pages++
-                    } while (isActive && page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE && found.offset > known && pages < MAX_ARTIFACT_PAGES)
-                    ArtifactsState(found.items(), loading = false, partial = pages >= MAX_ARTIFACT_PAGES)
-                }
+                history.artifacts(id)
             } catch (e: HermesException) {
                 ArtifactsState(loading = false, error = e)
             }
@@ -1588,17 +1528,17 @@ class TranscriptViewModel(
      */
     private suspend fun readWhole(wanted: () -> Boolean = { true }): Boolean {
         loading?.join()
-        if (!hasOlder || sessionId == null) return true
+        if (!history.hasOlder || history.sessionId == null) return true
         if (!wanted()) return false
         loadOlder(whileWanted = wanted)
         loading?.join()
-        return !hasOlder && state.error == null
+        return !history.hasOlder && state.error == null
     }
 
     /** Opens find in chat, and starts reading the rest of the chat so that all of it is looked through. */
     fun openFind(query: String = "") {
         if (state.find != null) return
-        state = state.copy(find = FindState(query = query, reading = hasOlder && sessionId != null, focusField = query.isEmpty()))
+        state = state.copy(find = FindState(query = query, reading = history.hasOlder && history.sessionId != null, focusField = query.isEmpty()))
         viewModelScope.launch {
             val whole = readWhole { state.find != null }
             state.find?.let { state = state.copy(find = it.copy(reading = false, partial = !whole)) }
@@ -1635,7 +1575,7 @@ class TranscriptViewModel(
     }
 
     /** Whether the stored message [rowId] is among those the screen holds. */
-    fun holds(rowId: Long): Boolean = rowId in rows
+    fun holds(rowId: Long): Boolean = rowId in history
 
     /** Closes the sheet and scrolls to the message [rowId]. */
     fun reveal(rowId: Long) {
@@ -1669,7 +1609,7 @@ class TranscriptViewModel(
         settleReplyPins()
     }
 
-    private fun settleReplyPins(allowRead: Boolean = true, visible: List<TranscriptItem> = stored) {
+    private fun settleReplyPins(allowRead: Boolean = true, visible: List<TranscriptItem> = history.items) {
         if (waitingReplyPins.isEmpty()) return
         val replies = connection.state.value.live.items.filterIsInstance<AssistantItem>().associateBy { it.key }
         val again = mutableListOf<WaitingReplyPin>()
@@ -1724,11 +1664,11 @@ class TranscriptViewModel(
                     it.key == visiblePinTargets[key] || (storedRowId(key) != null && it.storedRow == row)
                 }?.key
             }
-            while (target() == null && hasOlder && (rows.keys.minOrNull() ?: Long.MAX_VALUE) > row && pages++ < MAX_WHOLE_PAGES) {
-                val before = rows.size
+            while (target() == null && history.hasOlder && (history.oldestRow ?: Long.MAX_VALUE) > row && pages++ < MAX_WHOLE_PAGES) {
+                val before = history.size
                 loadOlder()
                 loading?.join()
-                if (state.error != null || rows.size <= before) break
+                if (state.error != null || history.size <= before) break
             }
             val found = target()
             state = if (found != null) state.copy(readingTarget = false, historyTarget = found)
@@ -1816,8 +1756,6 @@ class TranscriptViewModel(
 
         /** Commands that act on a terminal session, which this is not; the app has its own ways. */
         val TERMINAL_ONLY = setOf("/new", "/quit", "/exit", "/clear", "/reset")
-        /** How far back "Files in this chat" reads: this many pages of messages. */
-        const val MAX_ARTIFACT_PAGES = 40
         /** How far back find and export read: this many pages, some 24,000 messages. */
         const val MAX_WHOLE_PAGES = 200
 
@@ -1897,22 +1835,7 @@ class TranscriptViewModel(
      */
     private suspend fun reloadNewest(storedId: String): Boolean =
         try {
-            val page = api.messages(storedId, offset = 0)
-            sessionId = page.sessionId.ifEmpty { storedId }
-            if (rows.isNotEmpty() && page.messages.none { it.id in rows }) rows.clear()
-            // A row that the page's range should hold and does not was withdrawn: the server writes
-            // a waiting message when it accepts it and again, as a new row, when its turn comes.
-            page.messages.minOfOrNull { it.id }?.let { oldest ->
-                val kept = page.messages.mapTo(HashSet()) { it.id }
-                rows.keys.removeAll { it >= oldest && it !in kept }
-            }
-            val startedEmpty = rows.isEmpty()
-            page.messages.forEach { rows[it.id] = it }
-            // The rows just read carry their own reactions. (Live items keep theirs: their keys are never used twice.)
-            val read = page.messages.mapTo(HashSet()) { it.id }
-            reactions.keys.removeAll { key -> storedRowId(key) in read }
-            if (startedEmpty) hasOlder = page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE
-            rebuild()
+            history.reloadNewest(storedId)
             firstRead.complete(Unit)
             settleReplyPins(allowRead = false)
             state = state.copy(items = merged(), loaded = true, error = null)
@@ -1921,20 +1844,6 @@ class TranscriptViewModel(
             false
         }
 
-    private suspend fun rebuild(rememberPage: Boolean = true) = rebuilding.withLock {
-        val snapshot = rows.values.toList()
-        history = withContext(Dispatchers.Default) { StoredHistory(buildTranscript(snapshot)) }
-        // Remember the newest page for the next time the chat is opened.
-        if (rememberPage && cache != null) remember(snapshot.sortedBy { it.id }.takeLast(ChatApi.MESSAGE_PAGE_SIZE))
-    }
-
-    /** Files [newest], the chat's last page, under every id the chat may be opened with. */
-    private suspend fun remember(newest: List<MessageRow>) {
-        for (id in setOfNotNull(initialId, connection.storedId)) {
-            cache?.write(scope, "chat:$id", ListSerializer(MessageRow.serializer()), newest)
-        }
-    }
-
     /** What is shown: stored and live items, with the reactions that are newer than either. */
-    private fun merged(): List<TranscriptItem> = layOver(history, live, reactions)
+    private fun merged(): List<TranscriptItem> = history.merged(live)
 }
