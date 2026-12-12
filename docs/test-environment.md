@@ -34,6 +34,8 @@ python3 -B scripts/test-env.py up
 
 ## 重跑與定位失敗
 
+每個 PR 和推送到 `main` 的變更都會由 [GitHub Actions](../.github/workflows/test.yml) 用 JDK 21、單一 Gradle worker 執行 `:app:testDebugUnitTest`。這一輪包含[串流歷史的讀取次數檢查](streaming-layout.md)，不設定耗時門檻，也不啟動模擬器或 Hermes。兩版的實際連線驗證仍在本機執行。
+
 程式碼變更分兩個層級驗證。
 
 - **開發中**：跑 JVM 單元測試（`./gradlew :app:testDebugUnitTest`），再用 `python3 -B scripts/test-env.py live --hermes both` 跑兩版整合測試，約需 12 分鐘。修改範圍較小時，可以用 `--live-class` 只跑相關類別。
