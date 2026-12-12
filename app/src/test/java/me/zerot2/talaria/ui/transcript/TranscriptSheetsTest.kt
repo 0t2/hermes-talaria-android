@@ -106,6 +106,24 @@ class TranscriptSheetsTest {
         assertEquals(0.25, shown.usageSheet?.stored?.actualCostUsd)
     }
 
+    @Test fun closingUsageDropsALateReplyWithoutStoppingLiveCounters() {
+        gateway.deferUsage = true
+        val chat = chat()
+        gateway.event("session.usage", "K", """{"usage":{"calls":3}}""")
+        chat.await { usage?.calls == 3L }
+        onMain { chat.openUsage() }
+        val late = gateway.awaitUsageRequest()
+        onMain { chat.closeUsage() }
+        late("""{"calls":1}""")
+        gateway.event("session.title", "K", """{"title":"After dismissal"}""")
+        val closed = chat.await { title == "After dismissal" }
+        assertNull(closed.usageSheet)
+        assertEquals(3L, closed.usage?.calls)
+        assertEquals(0, server.count(row))
+        gateway.event("session.usage", "K", """{"usage":{"calls":4}}""")
+        assertNull(chat.await { usage?.calls == 4L }.usageSheet)
+    }
+
     @Test fun aUsageRpcFailureKeepsStoredCostAndReopeningClearsTheError() {
         var first = true
         val chat = chat {
@@ -142,29 +160,42 @@ class TranscriptSheetsTest {
         assertEquals("alice", server.seen.single { it.path == row }.url.queryParameter("profile"))
     }
 
-    @Test fun showingAMessageClosesFilesAndCancelsThePendingHttpRequest() {
+    private fun cancelDuringRead(
+        path: String, open: (TranscriptViewModel) -> Unit, close: (TranscriptViewModel) -> Unit,
+    ): TranscriptState {
         val cancelled = CountDownLatch(1)
         val http = newHttpClient().newBuilder().eventListener(object : EventListener() {
             override fun canceled(call: Call) {
-                if (call.request().url.encodedPath == messages) cancelled.countDown()
+                if (call.request().url.encodedPath == path) cancelled.countDown()
             }
         }).build()
         val chat = chat(DashboardApi(http, fixture.session))
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
-        server.api[messages] = {
+        server.api[path] = {
             started.countDown()
             check(release.await(5, TimeUnit.SECONDS))
-            json(200, """{"messages":[]}""")
+            json(200, """{"id":"K","messages":[]}""")
         }
-        onMain { chat.openArtifacts() }
+        onMain { open(chat) }
         try {
             assertTrue(started.await(5, TimeUnit.SECONDS))
-            onMain { chat.reveal(7) }
+            onMain { close(chat) }
             assertTrue(cancelled.await(5, TimeUnit.SECONDS))
-            assertEquals(7L, chat.state.reveal)
-            assertNull(chat.state.artifacts)
+            return chat.state
         } finally { release.countDown() }
+    }
+
+    @Test fun closingUsageCancelsTheCostRequestAlreadyInFlight() {
+        val closed = cancelDuringRead(row, TranscriptViewModel::openUsage, TranscriptViewModel::closeUsage)
+        assertNull(closed.usageSheet)
+        assertEquals(Link.Ready, closed.link)
+    }
+
+    @Test fun showingAMessageClosesFilesAndCancelsThePendingHttpRequest() {
+        val closed = cancelDuringRead(messages, TranscriptViewModel::openArtifacts) { it.reveal(7) }
+        assertEquals(7L, closed.reveal)
+        assertNull(closed.artifacts)
     }
 
     @Test fun retryAfterAnOlderPageFailsStartsAtTheNewestPageAgain() {

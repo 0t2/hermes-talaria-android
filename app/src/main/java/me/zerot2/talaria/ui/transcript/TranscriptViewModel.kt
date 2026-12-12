@@ -1413,6 +1413,8 @@ class TranscriptViewModel(
     }
 
     fun closeUsage() {
+        refreshingUsage?.cancel()
+        refreshingUsage = null
         state = state.copy(usageSheet = null)
     }
 

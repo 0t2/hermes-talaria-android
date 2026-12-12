@@ -249,7 +249,7 @@ Automatic compression inside a turn needs no call: `status.update` kinds `compac
 - `LiveTranscript`: parse `usage` from `session.usage`, `message.complete`, `session.info`; `LiveSnapshot.usage: UsageSnapshot?`; `status.update` → `status` text and `compressing`.
 - New `chat/Usage.kt`: `UsageSnapshot`, parser. `Rows.kt`: token and cost fields on `SessionRow` (today it has none).
 - `ChatConnection`: `usage()`, `compress(focus): CompressResult`, which reloads through the existing `reload` callback and then calls `live.remove(live.keys())`.
-- `TranscriptViewModel` supplies the `usage` state, `openUsage()` (RPC + `api.row`) and `compress()`. `TranscriptScreen` opens `ui/transcript/UsageSheet.kt` from the chart in the top bar.
+- `TranscriptViewModel` supplies the `usage` state, `openUsage()` (live counters followed by `api.row`) and `compress()`. `TranscriptScreen` opens `ui/transcript/UsageSheet.kt` from the chart in the top bar. Dismissing the sheet cancels the wait for the legacy RPC or the HTTP cost request in progress. The live usage events keep updating the chat.
 
 ### Tests
 

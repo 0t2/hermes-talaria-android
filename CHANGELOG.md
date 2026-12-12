@@ -23,6 +23,7 @@ Every change a user would notice is listed here, newest first. The format follow
 ### Changed
 
 - Tap the chart in the top bar of a chat or Bot Chat to open Usage, even before the first reply. In a Bot Chat, choose **Talk out loud** from the More menu to open Voice.
+- Closing Usage stops the pending refresh. The chat still receives live updates to its counters.
 - Chat previews load pictures at a size suited to the screen. Open a picture to zoom in, or save the original as before.
 - While a reply streams, Talaria groups arriving text and reuses earlier turns and their date labels.
 - Closing **Files in this chat** stops reading older pages. Each page is checked for files and links as it arrives.
