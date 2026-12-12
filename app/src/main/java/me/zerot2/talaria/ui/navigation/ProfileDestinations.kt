@@ -42,7 +42,6 @@ import me.zerot2.talaria.ui.providers.ProvidersScreen
 import me.zerot2.talaria.ui.providers.ProvidersViewModel
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
-import me.zerot2.talaria.chat.MediaApi
 import me.zerot2.talaria.ops.FilesApi
 import me.zerot2.talaria.ui.MediaLoader
 import me.zerot2.talaria.ui.LocalMediaLoader
@@ -85,7 +84,7 @@ internal fun ForProfile(
                 val files = remember(dash, name) {
                     FileAccess(FilesApi(dash.dashboard) { name }, dash.fileCache, dash.session.dataScope(name.orEmpty()))
                 }
-                val media = remember(dash, name) { MediaLoader(MediaApi(dash.dashboard) { name }) }
+                val media = remember(dash, name) { MediaLoader(dash, name) }
                 CompositionLocalProvider(LocalFiles provides files, LocalMediaLoader provides media) { content(dash, name, own) }
             },
             onFailure = { error ->

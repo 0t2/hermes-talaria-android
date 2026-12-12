@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import me.zerot2.talaria.chat.GatewayNotices
+import me.zerot2.talaria.cache.PictureCache
 import me.zerot2.talaria.net.AddressException
 import me.zerot2.talaria.net.ServerAddress
 
@@ -48,6 +49,8 @@ class Session(
     internal var disconnects = me.zerot2.talaria.gateway.DisconnectHistory()
         private set
     internal var gatewayNotices = GatewayNotices()
+        private set
+    @Volatile internal var pictures = PictureCache()
         private set
 
     private var network: kotlinx.coroutines.flow.Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
@@ -221,6 +224,7 @@ class Session(
 
     /** Stop using a superseded client without revoking the login its replacement may share. */
     internal suspend fun retire() = mutex.withLock {
+        pictures.close()
         held = Held(saved.copy(tokens = null, environmentEditor = false), null)
         _state.value = signedOut(expired = false)
     }
@@ -300,10 +304,13 @@ class Session(
     }
 
     private suspend fun persist(next: Saved, address: ServerAddress?) {
+        var previousPictures: PictureCache? = null
         if (next.tokens == null || saved.address != next.address || saved.username != next.username) {
             disconnects = me.zerot2.talaria.gateway.DisconnectHistory()
             gatewayNotices.clear()
             gatewayNotices = GatewayNotices()
+            previousPictures = pictures
+            pictures = PictureCache()
         }
         held = Held(next, address)
         try {
@@ -311,6 +318,10 @@ class Session(
         } catch (_: IOException) {
             // Storage failed: the session still works until the app is closed.
         } catch (_: GeneralSecurityException) {
+        } finally {
+            // A picture request can itself discover an expired login. Save that change before
+            // cancelling the old sign-in's reads, including the one that brought us here.
+            previousPictures?.close()
         }
     }
 

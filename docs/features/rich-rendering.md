@@ -212,8 +212,10 @@ a tap (S). Do not draw them inline unasked: nobody told the model the page would
   drag at the picture's edge over to the pager. (b) A zoom modifier library such as
   `me.saket.telephoto:zoomable` or `net.engawapg.lib:zoomable`; not checked `[U1]`.
 - **Recommendation:** (b) if one fits the Compose BOM in use, else (a). M either way.
-- **Details:** `MediaLoader` scales to 1568 px (`Images.kt:43,62-76`), too soft when zoomed. Decode
-  the page on screen again at up to about 4096 px and keep it out of the 48 MB cache. Share and Save
+- **Details:** `MediaLoader` samples a preview to fit the long side of its card, up to 1568 px.
+  Chat windows share a preview budget of one eighth of the heap, up to 48 MiB. Reads and
+  cached pictures are scoped to one sign-in, profile, chat and path. Concurrent loads share
+  a read. The viewer decodes up to 4096 px and keeps that copy out of the preview cache. Share and Save
   use the file's original bytes. Each share creates a fresh snapshot under
   `cacheDir/shared-snapshots/<dashboard id>/` and grants the recipient a `FileProvider` URI. Save through
   `MediaStore` on API 29+ and the system "save as" picker on API 28. No new permission. Delete the

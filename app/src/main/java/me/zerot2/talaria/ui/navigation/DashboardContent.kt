@@ -18,7 +18,6 @@ import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.auth.DashboardsState
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.SessionState
-import me.zerot2.talaria.chat.MediaApi
 import me.zerot2.talaria.ops.FilesApi
 import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.ui.LocalMediaLoader
@@ -62,7 +61,7 @@ internal fun DashboardContent(
     val profile = selected.ifEmpty { null }
     val scope = dash.session.dataScope(selected)
     val files = remember(dash, scope) { FileAccess(FilesApi(dash.dashboard) { profile }, dash.fileCache, scope) }
-    val media = remember(dash, scope) { MediaLoader(MediaApi(dash.dashboard) { profile }) }
+    val media = remember(dash, scope) { MediaLoader(dash, profile) }
     // The bots' colours with no request of their own: as the chat screens last read them, else as
     // the Bots tab last cached its roster. Chat screens provide a fresh read over this.
     val account = dash.session.accountScope

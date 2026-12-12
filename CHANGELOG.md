@@ -23,6 +23,7 @@ Every change a user would notice is listed here, newest first. The format follow
 ### Changed
 
 - Tap the chart in the top bar of a chat or Bot Chat to open Usage, even before the first reply. In a Bot Chat, choose **Talk out loud** from the More menu to open Voice.
+- Chat previews load pictures at a size suited to the screen. Open a picture to zoom in, or save the original as before.
 - Closing **Files in this chat** stops reading older pages. Each page is checked for files and links as it arrives.
 - The chat list refreshes without downloading it again when nothing changed, with Hermes 1.0.0.
 - The Bots tab shows a bot's own profile description, the one every client edits, instead of an older copy Hermes Desktop may have kept with the bot's name.

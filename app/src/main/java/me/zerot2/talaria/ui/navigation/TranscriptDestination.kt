@@ -34,7 +34,6 @@ import me.zerot2.talaria.voice.Speech
 import me.zerot2.talaria.AppContainer
 import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.chat.ChatApi
-import me.zerot2.talaria.chat.MediaApi
 import me.zerot2.talaria.chat.SettingsApi
 import me.zerot2.talaria.integration.ChatShortcuts
 import me.zerot2.talaria.ops.FilesApi
@@ -164,7 +163,7 @@ internal fun BotChat(
     chrome: ChatChrome? = null,
 ) {
     val botProfile = own.ifEmpty { null }
-    val media = remember(dash, own) { MediaLoader(MediaApi(dash.dashboard) { botProfile }) }
+    val media = remember(dash, own) { MediaLoader(dash, botProfile) }
     val botFiles = remember(dash, own) { FileAccess(FilesApi(dash.dashboard) { botProfile }, dash.fileCache, dash.session.dataScope(own)) }
     CompositionLocalProvider(LocalMediaLoader provides media, LocalFiles provides botFiles, LocalChatChrome provides chrome) {
         TranscriptScreen(
