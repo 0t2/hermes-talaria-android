@@ -404,11 +404,13 @@ Built from, per stored row (`GET /api/sessions/{id}/messages`, 03):
 
 - One path is one artifact, shown at its newest mention. The row keeps the message's row id, which
   is the transcript key (`m<id>`), so "Show in chat" scrolls there.
-- Rows are read in pages of 500 with `order=latest&include_compacted=true&inline_images=false`
-  until a short page, at most 10 pages. Past that the sheet says older messages were not read.
+- Rows are read in pages of 120 with `order=latest&include_compacted=true&inline_images=false`
+  until a short page, at most 40 pages. Past that the sheet says older messages were not read.
+  Closing or reopening the sheet cancels the previous read.
 - `exists` and `size`: `HEAD /api/fs/download` per row as it scrolls into view, with the chat's
   `session_id`. `404` dims the row.
-- The list is a pure function `artifactsOf(rows): List<Artifact>` next to `buildTranscript`.
+- `ArtifactPages` runs `artifactsOf` on each page and keeps only row ids and the newest mention
+  of each target. The next page may overlap the last when new messages arrive.
 - The app's `MEDIA:` rule is stricter than the server's: it wants the tag alone on a line with an
   absolute `/` path. The server also accepts `~/`, Windows drives, quotes and `**MEDIA:...**`
   (`gateway/platforms/base.py:1189-1197`). Widen `splitMedia` to match while here.

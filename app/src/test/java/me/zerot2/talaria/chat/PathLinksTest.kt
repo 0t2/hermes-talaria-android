@@ -62,6 +62,22 @@ class PathLinksTest {
     private fun rows(json: String): List<MessageRow> = HermesJson.decodeFromString<MessagePage>("""{"messages":$json}""").messages
 
     @Test
+    fun overlappingPagesKeepOnlyTheNewestMentionAndCountRowsOnce() {
+        val messages = rows("""[
+            {"id":1,"role":"assistant","content":"https://example.com/a and https://example.com/b"},
+            {"id":2,"role":"tool","content":"ok"},
+            {"id":3,"role":"assistant","content":"https://example.com/a"},
+            {"id":4,"role":"assistant","content":"https://example.com/c and https://example.com/d"}
+        ]""")
+        val pages = ArtifactPages()
+        pages.add(messages.takeLast(3))
+        assertEquals(3, pages.offset)
+        pages.add(messages.take(3))
+        assertEquals(4, pages.offset)
+        assertEquals(artifactsOf(messages), pages.items())
+    }
+
+    @Test
     fun aChatsFilesAreListedOnceEachAtTheirNewestMention() {
         val artifacts = artifactsOf(rows("""[
           {"id": 1, "role": "user", "content": "look at this\n@image:attachments/photo.jpg\n@file:`attachments/notes.txt`\n--- Attached Context ---\nthe notes"},

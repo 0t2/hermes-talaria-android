@@ -566,6 +566,39 @@ class ViewModelTest {
     }
 
     @Test
+    fun reopeningFilesInChatCancelsTheFirstRead() {
+        val path = "/api/sessions/K/messages"
+        dashboard.api[path] = { FakeDashboard.json(200, """{"session_id":"K","messages":[]}""") }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "A chat")
+        waitUntil("the transcript loaded") { chat.state.loaded }
+        val loading = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        dashboard.api[path] = {
+            if (calls.incrementAndGet() == 1) {
+                loading.countDown()
+                check(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                val old = (1..ChatApi.MESSAGE_PAGE_SIZE).joinToString(",") {
+                    """{"id":$it,"role":"assistant","content":"https://example.com/old"}"""
+                }
+                FakeDashboard.json(200, """{"messages":[$old]}""")
+            } else FakeDashboard.json(200, """{"messages":[{"id":1,"role":"assistant","content":"https://example.com/new"}]}""")
+        }
+        onMain { chat.openArtifacts() }
+        try {
+            assertTrue(loading.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            onMain {
+                chat.closeArtifacts()
+                assertNull(chat.state.artifacts)
+                chat.openArtifacts()
+            }
+        } finally { release.countDown() }
+        waitUntil("the reopened sheet loaded") { chat.state.artifacts?.loading == false }
+        assertEquals("https://example.com/new", chat.state.artifacts?.items?.single()?.target)
+        assertEquals(2, calls.get())
+    }
+
+    @Test
     fun openingUsageBeforeTheFirstMessageDoesNotCreateAChat() {
         val gateway = FakeGateway().also { dashboard.gateway = it }
         val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), null, "")

@@ -23,6 +23,7 @@ Every change a user would notice is listed here, newest first. The format follow
 ### Changed
 
 - Tap the chart in the top bar of a chat or Bot Chat to open Usage, even before the first reply. In a Bot Chat, choose **Talk out loud** from the More menu to open Voice.
+- Closing **Files in this chat** stops reading older pages. Each page is checked for files and links as it arrives.
 - The chat list refreshes without downloading it again when nothing changed, with Hermes 1.0.0.
 - The Bots tab shows a bot's own profile description, the one every client edits, instead of an older copy Hermes Desktop may have kept with the bot's name.
 - The Usage sheet lays every figure out the same way, label on the left and value on the right, with grouped numbers and seconds marked as such, all in your language. Under Tokens in it shows what was read from and written to the cache and the cache hit rate; it also shows the average time per request, the model with its provider, and the rate limits and plan allowance when Hermes reports them. Server field names such as `cache_read_tokens` no longer appear, and the sheet keeps its shape while a reply runs.

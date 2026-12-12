@@ -13,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,7 +54,7 @@ import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.chat.LiveSnapshot
 import me.zerot2.talaria.chat.MessageRow
 import me.zerot2.talaria.integration.Incoming
-import me.zerot2.talaria.chat.artifactsOf
+import me.zerot2.talaria.chat.ArtifactPages
 import me.zerot2.talaria.chat.OutgoingFile
 import me.zerot2.talaria.chat.pastedFileName
 import me.zerot2.talaria.chat.pastedRun
@@ -352,6 +353,7 @@ class TranscriptViewModel(
     private var loading: Job? = null
     private var openingHistoryTarget: Job? = null
     private var readingTimeline: Job? = null
+    private var readingArtifacts: Job? = null
     internal var timeline by mutableStateOf<PromptTimelineState?>(null)
         private set
     private val visiblePinTargets = mutableMapOf<String, String>()
@@ -1554,30 +1556,33 @@ class TranscriptViewModel(
 
     /** Opens "Files in this chat": reads the chat's stored messages and lists what they hold besides talk. */
     fun openArtifacts() {
+        readingArtifacts?.cancel()
         val id = storedId
         state = state.copy(artifacts = ArtifactsState(loading = id != null))
         if (id == null) return
-        viewModelScope.launch {
+        readingArtifacts = viewModelScope.launch {
             val listed = try {
-                val all = HashMap<Long, MessageRow>()
-                var pages = 0
-                do {
-                    val page = api.messages(id, offset = all.size)
-                    val known = all.size
-                    page.messages.forEach { all[it.id] = it }
-                    pages++
-                } while (page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE && all.size > known && pages < MAX_ARTIFACT_PAGES)
-                val items = withContext(Dispatchers.Default) { artifactsOf(all.values.toList()) }
-                ArtifactsState(items, loading = false, partial = pages >= MAX_ARTIFACT_PAGES)
+                withContext(Dispatchers.Default) {
+                    val found = ArtifactPages()
+                    var pages = 0
+                    do {
+                        val known = found.offset
+                        val page = api.messages(id, offset = known)
+                        found.add(page.messages)
+                        pages++
+                    } while (isActive && page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE && found.offset > known && pages < MAX_ARTIFACT_PAGES)
+                    ArtifactsState(found.items(), loading = false, partial = pages >= MAX_ARTIFACT_PAGES)
+                }
             } catch (e: HermesException) {
                 ArtifactsState(loading = false, error = e)
             }
-            // Unless the sheet was closed meanwhile.
-            if (state.artifacts != null) state = state.copy(artifacts = listed)
+            // A closed sheet may already have been opened again, with a new read of its own.
+            if (isActive) state = state.copy(artifacts = listed)
         }
     }
 
     fun closeArtifacts() {
+        readingArtifacts?.cancel()
         state = state.copy(artifacts = null)
     }
 
@@ -1638,6 +1643,7 @@ class TranscriptViewModel(
 
     /** Closes the sheet and scrolls to the message [rowId]. */
     fun reveal(rowId: Long) {
+        readingArtifacts?.cancel()
         state = state.copy(artifacts = null, reveal = rowId)
     }
 
