@@ -1,14 +1,19 @@
 package me.zerot2.talaria.ui.transcript
 
+import androidx.lifecycle.viewModelScope
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import me.zerot2.talaria.TestViewModels
 import me.zerot2.talaria.auth.FakeDashboard.Companion.json
 import me.zerot2.talaria.auth.SignedInFixture
+import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.ChatApi
 import me.zerot2.talaria.chat.ContextUsage
 import me.zerot2.talaria.chat.FakeGateway
@@ -158,6 +163,78 @@ class TranscriptSheetsTest {
         assertTrue(gateway.calls("session.usage").isEmpty())
         assertEquals("alice", gateway.calls("session.resume").single().string("profile"))
         assertEquals("alice", server.seen.single { it.path == row }.url.queryParameter("profile"))
+    }
+
+    @Test fun switchingBotsDuringACostReadKeepsIdenticalChatIdsSeparate() {
+        gateway.readyPayload = """{"session_authority":true}"""
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        server.api[messages] = { url ->
+            val bot = url.queryParameter("profile")
+            json(200, """{"session_id":"K","messages":[{"id":7,"role":"assistant","content":"$bot"}]}""")
+        }
+        server.api[row] = { url ->
+            val alice = url.queryParameter("profile") == "alice"
+            if (alice) {
+                started.countDown()
+                check(release.await(10, TimeUnit.SECONDS))
+            }
+            json(200, """{"id":"K","actual_cost_usd":${if (alice) 0.25 else 0.5}}""")
+        }
+        val alice = chat(profile = "alice")
+        onMain { alice.openUsage() }
+        val bob = try {
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            onMain { alice.setActive(false) }
+            chat(profile = "bob").also { bot ->
+                onMain { bot.openUsage() }
+                assertEquals(0.5, bot.await { usageSheet?.loading == false }.usageSheet?.stored?.actualCostUsd)
+            }
+        } finally { release.countDown() }
+        val previous = alice.await { usageSheet?.loading == false }
+        assertEquals(0.25, previous.usageSheet?.stored?.actualCostUsd)
+        assertEquals("alice", (previous.items.single() as AssistantItem).text)
+        assertEquals("bob", (bob.state.items.single() as AssistantItem).text)
+        assertEquals(0.5, bob.state.usageSheet?.stored?.actualCostUsd)
+        assertEquals(listOf("alice", "bob"), gateway.calls("session.resume").map { it.string("profile") })
+    }
+
+    @Test fun reconnectRestoresTheStoredReactionAndRemovesAWithdrawnRow() {
+        val first = """{"id":7,"role":"user","content":"Question"},{"id":8,"role":"assistant","content":"Answer"}"""
+        server.api[messages] = { json(200, """{"messages":[$first,{"id":9,"role":"assistant","content":"Withdrawn"}]}""") }
+        val chat = chat()
+        gateway.event("message.reaction", "K", """{"row_id":8,"role":"assistant","reactions":[{"emoji":"👍","author":"user"}]}""")
+        chat.await { (items[1] as AssistantItem).reactions.isNotEmpty() }
+        server.api[messages] = { json(200, """{"messages":[$first,{"id":10,"role":"assistant","content":"New reply"}]}""") }
+        gateway.drop()
+        chat.await { link is Link.Offline || gateway.connections.get() >= 2 }
+        onMain { chat.retryNow() }
+        val resumed = chat.await { link == Link.Ready && gateway.connections.get() >= 2 }
+        assertEquals(listOf("m7", "m8", "m10"), resumed.items.map { it.key })
+        assertTrue((resumed.items[1] as AssistantItem).reactions.isEmpty())
+        assertEquals(2, server.count(messages))
+    }
+
+    @Test fun cancellingTheScreenScopeReleasesTheSocketAndBothPanelReads() {
+        val cancelled = ConcurrentHashMap.newKeySet<String>()
+        val http = newHttpClient().newBuilder().eventListener(object : EventListener() {
+            override fun canceled(call: Call) { cancelled += call.request().url.encodedPath }
+        }).build()
+        val chat = chat(DashboardApi(http, fixture.session))
+        val started = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        for (path in listOf(row, messages)) server.api[path] = {
+            started.countDown()
+            check(release.await(10, TimeUnit.SECONDS))
+            json(200, """{"id":"K","messages":[]}""")
+        }
+        try {
+            onMain { chat.openUsage(); chat.openArtifacts() }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            runBlocking { withTimeout(5_000) { chat.viewModelScope.coroutineContext.job.cancelAndJoin() } }
+            chat.await { gateway.openConnections == 0 }
+            assertEquals(setOf(row, messages), cancelled)
+        } finally { release.countDown() }
     }
 
     private fun cancelDuringRead(

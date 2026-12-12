@@ -30,6 +30,7 @@ class FakeGateway {
 
     /** The connections that are open, oldest first. Events go out on the newest. */
     private val open = CopyOnWriteArrayList<WebSocket>()
+    val openConnections get() = open.size
     private val socket: WebSocket? get() = open.lastOrNull()
 
     fun calls(method: String): List<JsonObject> =
