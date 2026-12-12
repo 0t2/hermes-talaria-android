@@ -152,9 +152,15 @@ data class TranscriptState(
     val confirmSend: String? = null,
     /** Messages held in the app until the running reply ends, oldest first. Nothing of them was sent. */
     val waiting: List<WaitingMessage> = emptyList(),
-    /** The user stopped the reply the waiting messages were waiting for: they stay until sent by hand. */
+    /**
+     * The waiting messages do not go out by themselves: they came back from an earlier run of the
+     * app, or the oldest could not be sent. They stay until sent by hand.
+     */
     val waitingHeld: Boolean = false,
-    /** The same for messages the server holds in its own queue: it keeps them until told to go on. */
+    /**
+     * The same for messages the server holds in its own queue: it keeps them until told to go on.
+     * This app never asks for the hold; another client's stop can.
+     */
     val queueHeld: Boolean = false,
     /** Replies the server lost to a restart; while there are any, it starts nothing that is sent. */
     val lostTurns: Int = 0,
@@ -1136,22 +1142,19 @@ class TranscriptViewModel(
         state = state.copy(waiting = left, waitingHeld = state.waitingHeld && left.isNotEmpty())
     }
 
-    /** Sends what was held back when the user stopped a reply. */
+    /** Sends the waiting messages that were held back, one at a time as ever. */
     fun sendWaitingNow() {
         state = state.copy(waitingHeld = false)
         sendWaiting()
     }
 
     /**
-     * Stops the reply in progress. Messages waiting for it are not sent in its place: the user
-     * asked for things to stop, so they stay until sent by hand.
+     * Stops the reply in progress, and only that: messages waiting for it go out once it has
+     * ended, one at a time, as after any reply.
      */
-    fun stop() {
-        if (state.waiting.isNotEmpty()) state = state.copy(waitingHeld = true)
-        act { connection.interrupt() }
-    }
+    fun stop() = act { connection.interrupt() }
 
-    /** Lets the messages the server held at a stop run after all. */
+    /** Lets the messages the server holds in its queue run after all. */
     fun resumeQueue() = act { connection.resumeQueue() }
 
     /** Gives up the replies lost to a server restart, so that what was sent since is answered. */

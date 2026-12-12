@@ -22,6 +22,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Changed
 
+- Stop ends only the running reply. Messages waiting for it are sent next, one at a time, as after any reply, both those waiting in the app and those waiting on the server. A queue Hermes holds anyway, because another client stopped with a hold, still shows "Send now" above the message box.
 - The chat list refreshes without downloading it again when nothing changed, with Hermes 1.0.0.
 - The Bots tab shows a bot's own profile description, the one every client edits, instead of an older copy Hermes Desktop may have kept with the bot's name.
 - The Usage sheet lays every figure out the same way, label on the left and value on the right, with grouped numbers and seconds marked as such, all in your language. Under Tokens in it shows what was read from and written to the cache and the cache hit rate; it also shows the average time per request, the model with its provider, and the rate limits and plan allowance when Hermes reports them. Server field names such as `cache_read_tokens` no longer appear, and the sheet keeps its shape while a reply runs.

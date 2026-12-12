@@ -1365,7 +1365,7 @@ class ChatConnectionTest {
     }
 
     @Test
-    fun authorityStopHoldsTheServersQueueWhereItCanAndTheQueueIsResumedByHand() {
+    fun authorityStopOnlyEndsTheReplyAndAQueueHeldElsewhereIsResumedByHand() {
         gateway.readyPayload = """{"session_authority":true}"""
         var snapshot = """{"session_id":"K","stored_session_id":"K","execution_generation":4,"authority_epoch":1,"running":true,"pending":[]}"""
         gateway.handler = { method, _ ->
@@ -1375,7 +1375,7 @@ class ChatConnectionTest {
                 else -> "{}"
             }
         }
-        // A gateway from before the hold never says whether its queue is held, and is not asked to hold it.
+        // A gateway from before the hold never says whether its queue is held.
         connection("K").let { chat -> connected(chat) {
             chat.await("ready") { it.link == Link.Ready }
             chat.interrupt()
@@ -1385,23 +1385,35 @@ class ChatConnectionTest {
         connection("K").let { chat -> connected(chat) {
             chat.await("ready") { it.link == Link.Ready && it.live.running }
             chat.send("later", mode = SendMode.Queue)
+            // Stop ends the reply and nothing else: what is queued is not asked to wait, even where it could be.
             chat.interrupt()
-            assertEquals("true", gateway.calls("session.interrupt").last()["hold_queue"].toString())
+            assertEquals(setOf("session_id", "execution_generation"), gateway.calls("session.interrupt").last().keys)
             gateway.event("message.complete", "K", """{"status":"interrupted"}""")
-            gateway.event("session.info", "K", """{"running":false,"queue_held":true,"pending":[{"admission_id":"a1","status":"queued","execution_generation":null,"text":"later"}]}""")
-            val held = chat.await("the queue is held") { it.live.queueHeld }
-            assertEquals("what waits on the server still waits", UserTag.Queued, held.live.items.filterIsInstance<UserItem>().single { it.text == "later" }.tag)
+            gateway.event("session.info", "K", """{"running":true,"queue_held":false,"pending":[{"admission_id":"a1","status":"running","execution_generation":5,"text":"later"}]}""")
+            val next = chat.await("the queued message runs next") { it.live.running }
+            assertFalse(next.live.queueHeld)
+
+            // Another client stopped with the hold: the app says so and can let the queue go on.
+            gateway.event("message.complete", "K", """{"status":"interrupted"}""")
+            gateway.event("session.info", "K", """{"running":false,"queue_held":true,"pending":[{"admission_id":"a2","status":"queued","execution_generation":null,"text":"held elsewhere"}]}""")
+            chat.await("the queue is held") { it.live.queueHeld && !it.live.running }
             chat.resumeQueue()
             assertEquals("""{"session_id":"K"}""", gateway.calls("prompt.resume_queue").single().toString())
             gateway.event("session.info", "K", """{"running":true,"queue_held":false,"pending":[]}""")
             chat.await("the queue runs again") { !it.live.queueHeld }
 
-            snapshot = """{"session_id":"K","stored_session_id":"K","execution_generation":5,"authority_epoch":2,"running":true,"pending":[]}"""
+            // A hold is read from the snapshot on reconnecting too.
+            snapshot = """{"session_id":"K","stored_session_id":"K","execution_generation":5,"authority_epoch":2,"running":false,"pending":[],"queue_held":true}"""
             gateway.drop()
             chat.await("the drop is noticed") { it.link is Link.Offline }
-            chat.await("ready again") { it.link == Link.Ready }
+            chat.await("ready again, with the queue held") { it.link == Link.Ready && it.live.queueHeld }
+            snapshot = """{"session_id":"K","stored_session_id":"K","execution_generation":6,"authority_epoch":3,"running":true,"pending":[],"queue_held":false}"""
+            gateway.drop()
+            chat.await("the drop is noticed") { it.link is Link.Offline }
+            chat.await("ready again") { it.link == Link.Ready && it.live.running && !it.live.queueHeld }
             chat.interrupt()
             assertEquals(setOf("session_id", "execution_generation"), gateway.calls("session.interrupt").last().keys)
+            assertTrue("hold_queue is never sent", gateway.calls("session.interrupt").none { "hold_queue" in it })
         } }
     }
 

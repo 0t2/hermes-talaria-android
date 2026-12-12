@@ -41,7 +41,7 @@ While a reply runs, the send button opens three choices instead of sending blind
 | **Steer** | Nudge the agent without stopping it. It reads the text after its current tool call. | Text only. |
 | **Redirect** | Stop what the model is writing now and follow this instead. Finished work is kept. | Text only. |
 
-A queued message shows as a user bubble at the end with a "Queued" label, until its reply starts. A steered or redirected message shows as a user bubble in place, labelled "Steered" / "Redirected", inside the running reply. Stop (`session.interrupt`) also discards queued messages: say so next to the label. That is the legacy dialect. Where the gateway runs the sessions, a Stop leaves the queue alone; from Hermes 1.0 the app sends `hold_queue: true` with it (only to a server whose snapshot carries `queue_held`), the queued bubbles stay "Queued", and a line above the message box offers **Send now** (`prompt.resume_queue`) while `session.info` says `queue_held`. An input the snapshot lists as `unknown` (its turn was cut by a killed process) shows a line with **Discard** there instead (`prompt.resolve_unknown` for each). While one is listed the server claims nothing from the queue (`_claim_next` refuses with `unknown_execution` and the drain pauses), so a message sent then is not a reply about to start: the `session.info` that admits it ends the turn, and the reply's `message.start` begins it again after the Discard.
+A queued message shows as a user bubble at the end with a "Queued" label, until its reply starts. A steered or redirected message shows as a user bubble in place, labelled "Steered" / "Redirected", inside the running reply. Stop (`session.interrupt`) also discards queued messages, whose label then turns to "Dropped". That is the legacy dialect. Where the gateway runs the sessions, a Stop leaves the queue alone: the next queued message starts as after any reply. The app never sends `hold_queue` with its Stop, the same as Talaria web. Another client can still hold the queue at its stop (Hermes 1.0, an older Talaria web among them): while `session.info` or the resume snapshot says `queue_held`, the queued bubbles stay "Queued" and a line above the message box offers **Send now** (`prompt.resume_queue`). An input the snapshot lists as `unknown` (its turn was cut by a killed process) shows a line with **Discard** there instead (`prompt.resolve_unknown` for each). While one is listed the server claims nothing from the queue (`_claim_next` refuses with `unknown_execution` and the drain pauses), so a message sent then is not a reply about to start: the `session.info` that admits it ends the turn, and the reply's `message.start` begins it again after the Discard.
 
 Today the app calls plain `prompt.submit` and the server's `display.busy_input_mode` decides (default `interrupt`, `hermes_cli/config_defaults.py:815`). Making Queue the default tap is a behaviour change: decide it once, before building.
 
@@ -436,7 +436,7 @@ Items 2, 3 and 7 are independent and safe to start with. Item 5 is the one that 
 ## UNVERIFIED
 
 Item 11 of the build order, the queue in the app, is built as the default for "send after this reply":
-kept in the view model, sent one at a time when nothing runs, held back after a Stop, handed to the
+kept in the view model, sent one at a time when nothing runs (a Stop included), handed to the
 server's queue when the chat is left while a reply runs, lost with the app's process.
 
 Items 1 to 3, 9, 10 and 14 have since been settled on the test container: see "Not yet exercised on a

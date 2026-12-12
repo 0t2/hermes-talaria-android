@@ -518,7 +518,7 @@
     <string name="send_steer_help">Hermes 边做边看这条，不会停下来。</string>
     <string name="send_redirect">改向</string>
     <string name="send_redirect_help">Hermes 停止目前写的内容，改照这条做。</string>
-    <string name="tag_queued">已在服务器排队，等回复结束。停止回复会放弃它。</string>
+    <string name="tag_queued">已在服务器排队，等回复结束。</string>
     <string name="tag_steered">已引导</string>
     <string name="tag_redirected">已改向</string>
     <string name="tag_dropped">未回答：停止回复时被放弃了。</string>
@@ -544,9 +544,9 @@
         <item quantity="other">%d 次工具调用</item>
     </plurals>
     <string name="waiting_label">尚未发送：等这次回复结束。</string>
-    <string name="waiting_held">未发送：你停止了回复。</string>
+    <string name="waiting_held">尚未发送。</string>
     <string name="action_send_now">现在发送</string>
-    <string name="queue_held_notice">在服务器上等待：你停止了回复。</string>
+    <string name="queue_held_notice">在服务器上等待：队列已暂停。</string>
     <string name="lost_turn_notice">Hermes 在回复途中重启了。舍弃那则回复之前，你发送的消息都会等待。</string>
     <string name="lost_turn_discard">舍弃</string>
     <string name="action_remove">移除</string>

@@ -578,7 +578,6 @@ class ChatConnection(
         } }
     })
     internal val hasServerQueue get() = socket?.hello?.sessionAuthority == true
-    internal val canHoldServerQueue get() = hasServerQueue && live.canHoldQueue
     internal val chatActions get() = additionalChatOperations.filter { operation ->
         when (operation.route) {
             in authorityActions -> hasServerQueue
@@ -779,19 +778,23 @@ class ChatConnection(
         catch (_: HermesException) { /* On reconnect the server sends pending approvals again. */ }
     }
 
-    /** Stops the running turn. The turn's end arrives as events; this only asks. */
+    /**
+     * Stops the running turn, and only that: where the server keeps the queue, what is queued runs
+     * next as after any reply. The turn's end arrives as events; this only asks.
+     */
     suspend fun interrupt() {
         val socket = socket ?: return
         val runtime = runtimeId ?: return
         socket.chatCall("session.interrupt", buildJsonObject {
             put("session_id", runtime)
             if (socket.hello.sessionAuthority) put("execution_generation", generation)
-            // The user's stop: what is queued waits for them too, where the server can hold it.
-            if (canHoldServerQueue) put("hold_queue", true)
         })
     }
 
-    /** Lets the queue a stop was holding run again. Sending a new message does the same. */
+    /**
+     * Lets a queue the server holds run again. This app never asks for the hold, but another client
+     * can, with its stop. Sending a new message does the same.
+     */
     suspend fun resumeQueue() {
         val socket = socket ?: throw HermesException.Unreachable(IOException("Not connected"))
         val runtime = runtimeId ?: return
