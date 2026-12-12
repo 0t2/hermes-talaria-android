@@ -205,13 +205,8 @@ class LiveTranscript {
     private var queueHeld = false
     private var lost = emptyList<LostTurn>()
 
-    /** The server can hold its queue at a stop: it has said whether the queue is held. An older one must not be asked to. */
-    var canHoldQueue = false
-        private set
-
     fun configureServerQueue(authority: Boolean) {
         serverQueue = authority
-        canHoldQueue = false
         queueHeld = false
         lost = emptyList()
     }
@@ -223,7 +218,8 @@ class LiveTranscript {
 
     /**
      * What a gateway that runs the sessions says of its queue, on attaching and with each change:
-     * `pending` lists the inputs not yet settled, `queue_held` says a stop is holding the queued ones.
+     * `pending` lists the inputs not yet settled, `queue_held` says a stop is holding the queued ones
+     * (another client's: this app never asks for the hold).
      */
     fun applyServerQueue(info: JsonObject) {
         (info["pending"] as? JsonArray)?.let { rows ->
@@ -232,10 +228,7 @@ class LiveTranscript {
                 LostTurn(id, (row["execution_generation"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null)
             }
         }
-        if ("queue_held" in info) {
-            canHoldQueue = true
-            queueHeld = info.bool("queue_held") == true
-        }
+        if ("queue_held" in info) queueHeld = info.bool("queue_held") == true
     }
 
     /**

@@ -524,7 +524,7 @@
     <string name="send_steer_help">Hermes reads it while it works, without stopping.</string>
     <string name="send_redirect">Redirect</string>
     <string name="send_redirect_help">Hermes stops writing and follows this instead.</string>
-    <string name="tag_queued">Waiting at the server for the reply to end. Stopping the reply discards it.</string>
+    <string name="tag_queued">Waiting at the server for the reply to end.</string>
     <string name="tag_steered">Steered</string>
     <string name="tag_redirected">Redirected</string>
     <string name="tag_dropped">Not answered: it was discarded when the reply was stopped.</string>
@@ -551,9 +551,9 @@
         <item quantity="other">%d tool calls</item>
     </plurals>
     <string name="waiting_label">Not sent yet: waiting for the reply to end.</string>
-    <string name="waiting_held">Not sent: you stopped the reply.</string>
+    <string name="waiting_held">Not sent yet.</string>
     <string name="action_send_now">Send now</string>
-    <string name="queue_held_notice">Waiting on the server: you stopped the reply.</string>
+    <string name="queue_held_notice">Waiting on the server: the queue is paused.</string>
     <string name="lost_turn_notice">Hermes restarted in the middle of a reply. What you send waits until that reply is discarded.</string>
     <string name="lost_turn_discard">Discard</string>
     <string name="action_remove">Remove</string>

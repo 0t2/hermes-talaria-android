@@ -521,7 +521,7 @@
     <string name="send_steer_help">Hermes legge il messaggio mentre lavora, senza interrompersi.</string>
     <string name="send_redirect">Reindirizza</string>
     <string name="send_redirect_help">Hermes smette di scrivere e segue queste istruzioni.</string>
-    <string name="tag_queued">In attesa sul server fino al termine della risposta. Se interrompi la risposta, il messaggio verrà scartato.</string>
+    <string name="tag_queued">In attesa sul server fino al termine della risposta.</string>
     <string name="tag_steered">Istruzioni ricevute</string>
     <string name="tag_redirected">Attività reindirizzata</string>
     <string name="tag_dropped">Senza risposta: il messaggio è stato scartato quando hai interrotto la risposta.</string>
@@ -549,9 +549,9 @@
         <item quantity="other">%d chiamate a strumenti</item>
     </plurals>
     <string name="waiting_label">Invio in attesa del termine della risposta.</string>
-    <string name="waiting_held">Messaggio non inviato: hai interrotto la risposta.</string>
+    <string name="waiting_held">Messaggio non ancora inviato.</string>
     <string name="action_send_now">Invia ora</string>
-    <string name="queue_held_notice">In attesa sul server: hai interrotto la risposta.</string>
+    <string name="queue_held_notice">In attesa sul server: la coda è in pausa.</string>
     <string name="lost_turn_notice">Hermes si è riavviato nel mezzo di una risposta. Ciò che invii attende finché quella risposta non viene scartata.</string>
     <string name="lost_turn_discard">Scarta</string>
     <string name="action_remove">Rimuovi</string>

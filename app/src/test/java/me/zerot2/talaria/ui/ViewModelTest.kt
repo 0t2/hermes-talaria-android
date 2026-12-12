@@ -65,6 +65,20 @@ class ViewModelTest {
         dashboard.close()
     }
 
+    /**
+     * Lets a view model finish what it reads from [cache] when it starts. Those reads go one after
+     * another on the cache's one thread, each coming back on the main thread before the next, so
+     * this moves both threads on in turn until no read can be left. A read still under way when a
+     * test ends would come back after the main thread is gone, and fail whichever test runs next.
+     */
+    private fun settle(cache: DiskCache) {
+        repeat(5) {
+            mainThread.submit {}.get()
+            runBlocking { cache.read("", "settle", kotlinx.serialization.serializer<String>()) }
+        }
+        mainThread.submit {}.get()
+    }
+
     /** The view models answer on other threads; wait for [condition] instead of sleeping a fixed time. */
     private fun waitUntil(what: String, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 5_000
@@ -817,6 +831,7 @@ class ViewModelTest {
         waitUntil("the read has failed") { again.state.error != null }
         assertEquals(listOf("alice", "bob", "carol"), again.state.bots.map { it.profile })
         again.setActive(false)
+        settle(cache)
     }
 
     @Test
@@ -927,6 +942,7 @@ class ViewModelTest {
         val hidden = again.state.hiddenBots.single()
         assertEquals("Ghost", hidden.title)
         assertEquals("#4b94dd", hidden.color)
+        settle(cache)
     }
 
     @Test
@@ -1226,26 +1242,31 @@ class ViewModelTest {
         assertEquals("second, reworded" to false, submitted().last())
         assertTrue(chat.state.waiting.isEmpty())
 
-        // Stop means stop: what waits is not sent in the stopped reply's place.
+        // Stop ends only the reply: what waits goes out once it has ended, one at a time.
         replyStarts()
         write("after the stop", SendMode.Queue)
+        write("after that", SendMode.Queue)
         onMain { chat.stop() }
         waitUntil("the server was asked to stop") { gateway.calls("session.interrupt").size == 1 }
+        assertTrue("nothing is held back", !chat.state.waitingHeld)
+        Thread.sleep(100)
+        assertEquals("nothing was sent before the stopped reply ended", 2, submitted().size)
         replyEnds("interrupted")
-        waitUntil("the reply is over") { !chat.state.running }
-        Thread.sleep(150)
-        assertEquals(2, submitted().size)
-        assertTrue(chat.state.waitingHeld)
-        onMain { chat.sendWaitingNow() }
-        waitUntil("it was sent when the user said so") { submitted().size == 3 }
+        waitUntil("the first waiting message was sent") { submitted().size == 3 }
         assertEquals("after the stop" to false, submitted().last())
+        assertEquals(listOf("after that"), chat.state.waiting.map { it.text })
         assertTrue(!chat.state.waitingHeld)
+        replyStarts()
+        replyEnds()
+        waitUntil("the next one was sent after its reply") { submitted().size == 4 }
+        assertEquals("after that" to false, submitted().last())
+        assertTrue(chat.state.waiting.isEmpty())
 
         // Leaving the chat while a reply runs: the server's queue takes over what waits.
         replyStarts()
         write("for later", SendMode.Queue)
         onMain { chat.setActive(false) }
-        waitUntil("the waiting message was handed to the server") { submitted().size == 4 }
+        waitUntil("the waiting message was handed to the server") { submitted().size == 5 }
         assertEquals("for later" to true, submitted().last())
         waitUntil("nothing waits here any more") { chat.state.waiting.isEmpty() }
     }
