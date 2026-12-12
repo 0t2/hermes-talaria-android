@@ -11,6 +11,8 @@ import me.zerot2.talaria.chat.TranscriptItem
 import me.zerot2.talaria.chat.UserItem
 import me.zerot2.talaria.chat.UserTag
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class LiveLayoutTest {
@@ -43,6 +45,42 @@ class LiveLayoutTest {
         assertEquals(listOf(Reaction("👍")), (shown[5] as AssistantItem).reactions)
         // A tool call keeps the stored result when the live one has none.
         assertEquals("ok", (shown[4] as ToolItem).result)
+    }
+
+    @Test fun extraCardsFollowTheirOwnReceiptEvenWhenStoredPositionsRunBackwards() {
+        val history = StoredHistory(earlier + listOf(user("m4", "Question"), reply("m5", "Answer")))
+        fun card(key: String) = NoticeItem(key, "notice", key)
+        val live = listOf(card("a"), card("b"), reply("last", "New", storedRow = 5),
+            card("c"), reply("first", "Old", storedRow = 3), card("d"), card("e"))
+        val shown = layOver(history, LiveSnapshot(items = live))
+        assertEquals(listOf("m2", "c", "m3", "m4", "a", "b", "m5", "d", "e"), shown.map { it.key })
+        assertEquals(listOf("Old", "New"), shown.filterIsInstance<AssistantItem>().map { it.text })
+        assertEquals(listOf("d", "m5", "b"), shown.subList(5, 8).asReversed().map { it.key })
+        val copied = shown.toList()
+        for (end in 0..shown.size) {
+            val prefix = shown.subList(0, end)
+            assertEquals(copied.take(end), prefix)
+            assertEquals(prefix, copied.take(end))
+            assertEquals(copied.take(end).hashCode(), prefix.hashCode())
+            assertThrows(IndexOutOfBoundsException::class.java) { prefix[end] }
+        }
+    }
+
+    @Test fun equalListsMayComeFromDifferentReceiptsOrDifferentHistoryReads() {
+        val history = StoredHistory(earlier)
+        fun shown(item: TranscriptItem, base: StoredHistory = history) =
+            layOver(base, LiveSnapshot(items = listOf(item)))
+        val question = user("m2", "Original")
+        val reply = reply("m3", "Original reply")
+        val same = listOf(earlier, shown(question), shown(question.copy()), shown(reply), shown(reply, StoredHistory(earlier.toList())))
+        for (a in same) for (b in same) {
+            assertEquals(a, b)
+            assertEquals(a.hashCode(), b.hashCode())
+        }
+        val edited = shown(question.copy(text = "Changed"))
+        assertNotEquals(shown(question), edited)
+        assertNotEquals(edited.subList(0, 1), shown(question).subList(0, 1))
+        assertEquals(earlier, shown(question))
     }
 
     @Test fun aReplyNotStoredYetStaysAtTheEnd() {
