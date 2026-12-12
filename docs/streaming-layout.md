@@ -5,7 +5,8 @@ and 5,000 stored messages. It covers two stages of a conversation.
 
 - **Before a receipt.** The user opens a chat and asks a question. The latest
   known row is the last stored message. Each update appends the question and
-  growing reply to the same history.
+  growing reply to the same history. The test also repeats this case with
+  a new reaction on the second stored message.
 - **With receipts.** Each frame replaces the second, penultimate and last
   stored messages by row ID. It inserts a notice before the last replacement and
   appends the next question and its streaming reply.
@@ -39,7 +40,8 @@ Before a receipt, the previous list comparison read both histories for the
 whole list and again for the prefix on each of 31 transitions. In a JDK 21
 run this meant 12,400, 124,000 and 620,000 reads respectively. Reusing the
 same prefix and comparing only the live items reduced these to zero for
-all three sizes.
+all three sizes. With one reaction to apply, looking up that message by key
+took 32 reads for each size, one per frame.
 
 With receipts, the earlier implementation copied
 the visible list on each update. The new one stores replacements and insertions

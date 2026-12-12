@@ -3,6 +3,7 @@ package me.zerot2.talaria.ui.transcript
 import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.LiveSnapshot
 import me.zerot2.talaria.chat.NoticeItem
+import me.zerot2.talaria.chat.Reaction
 import me.zerot2.talaria.chat.StoredTrace
 import me.zerot2.talaria.chat.ToolItem
 import me.zerot2.talaria.chat.TranscriptItem
@@ -35,12 +36,14 @@ internal class StoredHistory(val items: List<TranscriptItem>) {
  * among the others: each goes before the next live item that has a place, or at the end. So a
  * notice or an agent's card stays where it happened.
  */
-internal fun layOver(history: StoredHistory, live: LiveSnapshot): List<TranscriptItem> {
+internal fun layOver(
+    history: StoredHistory, live: LiveSnapshot, reactions: Map<String, List<Reaction>> = emptyMap(),
+): List<TranscriptItem> {
     val stored = history.items
     val liveItems = live.items
-    if (liveItems.isEmpty()) return stored
+    if (liveItems.isEmpty() && reactions.isEmpty()) return stored
     var shown = stored
-    if (live.coversOpenTurn) {
+    if (liveItems.isNotEmpty() && live.coversOpenTurn) {
         // The reply in progress is shown from the live side in full; the part of it the
         // server has stored so far follows the message it answers. That is usually the last
         // stored user message, but a steered or waiting message is stored after it.
@@ -50,7 +53,7 @@ internal fun layOver(history: StoredHistory, live: LiveSnapshot): List<Transcrip
         if (prompt >= 0) shown = shown.subList(0, prompt + 1)
     }
     val slots = standingFor(history, shown, liveItems, live.traces)
-    if (slots.isEmpty()) return joined(shown, liveItems)
+    if (slots.isEmpty() && reactions.isEmpty()) return joined(shown, liveItems)
     val replacements = HashMap<String, TranscriptItem>(slots.size)
     val extra = ArrayList<Pair<Int, TranscriptItem>>(liveItems.size - slots.size)
     // Walking backwards gives every unstored item its next stored neighbour, or the end.
@@ -58,16 +61,28 @@ internal fun layOver(history: StoredHistory, live: LiveSnapshot): List<Transcrip
     for (item in liveItems.asReversed()) {
         val key = slots[item.key]
         if (key == null) {
-            extra += next to item
+            extra += next to (reactions[item.key]?.let { item.withReactions(it) } ?: item)
         } else {
             next = history.positions.getValue(key)
             replacements[key] = standIn(shown[next], item)
         }
     }
+    // The UI keys a replacement by the stored row, and an unmatched live message by
+    // its own key. Apply even an empty reaction list, which clears an older reaction.
+    for ((key, list) in reactions) {
+        val index = history.positions[key]?.takeIf { it < shown.size } ?: continue
+        replacements[key] = (replacements[key] ?: shown[index]).withReactions(list)
+    }
     // Receipts can arrive out of order. Keep the original order within each group of extras.
     extra.reverse()
     extra.sortBy { it.first }
     return OverlaidTranscript(history, shown.size + extra.size, replacements, extra)
+}
+
+private fun TranscriptItem.withReactions(list: List<Reaction>): TranscriptItem = when (this) {
+    is AssistantItem -> copy(reactions = list)
+    is UserItem -> copy(reactions = list)
+    else -> this
 }
 
 /** Resolve a visible index without copying the stored rows between live replacements. */

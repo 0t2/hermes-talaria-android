@@ -83,6 +83,33 @@ class LiveLayoutTest {
         assertEquals(earlier, shown(question))
     }
 
+    @Test fun reactionOverridesUseTheVisibleKeyAndDoNotChangeAnEarlierSnapshot() {
+        val old = listOf(Reaction("👍"))
+        val fresh = listOf(Reaction("❤️"))
+        val history = StoredHistory(listOf(user("m2", "Question"), reply("m3", "Partial").copy(reactions = old)))
+        val saved = reply("live", "Complete", storedRow = 3)
+        val next = reply("next", "New")
+        val live = LiveSnapshot(items = listOf(saved, next))
+        val reactions = mutableMapOf("m2" to fresh, "m3" to emptyList(), "live" to old, "next" to fresh)
+        val shown = layOver(history, live, reactions)
+        reactions.clear()
+        assertEquals(listOf(user("m2", "Question").copy(reactions = fresh), saved.copy(key = "m3"),
+            next.copy(reactions = fresh)), shown)
+        assertEquals(old, (layOver(history, live, reactions)[1] as AssistantItem).reactions)
+        assertEquals(fresh, (layOver(history, LiveSnapshot(), mapOf("m3" to fresh))[1] as AssistantItem).reactions)
+    }
+
+    @Test fun reactionsDoNotRestoreAHiddenReplayRowOrRequireAStoredMessage() {
+        val asked = user("m2", "Question")
+        val history = StoredHistory(listOf(asked, reply("m3", "Partial")))
+        val answer = reply("live", "New")
+        val replay = LiveSnapshot(items = listOf(answer), coversOpenTurn = true, openPrompt = asked.text)
+        val reactions = mapOf("m3" to listOf(Reaction("👍")), "live" to listOf(Reaction("❤️")))
+        val expected = answer.copy(reactions = reactions.getValue("live"))
+        assertEquals(listOf(asked, expected), layOver(history, replay, reactions))
+        assertEquals(listOf(expected), layOver(StoredHistory(emptyList()), replay, reactions))
+    }
+
     @Test fun aReplyNotStoredYetStaysAtTheEnd() {
         val stored = earlier + user("m4", "Hello there", 20.0)
         val live = listOf(user("live0", "Hello there"), reply("live1", "Done", storedRow = 6))

@@ -1936,19 +1936,5 @@ class TranscriptViewModel(
     }
 
     /** What is shown: stored and live items, with the reactions that are newer than either. */
-    private fun merged(): List<TranscriptItem> {
-        val items = laidOver()
-        if (reactions.isEmpty()) return items
-        return items.map { item ->
-            val newer = reactions[item.key] ?: return@map item
-            when (item) {
-                is AssistantItem -> item.copy(reactions = newer)
-                is UserItem -> item.copy(reactions = newer)
-                else -> item
-            }
-        }
-    }
-
-    /** Stored items, with the live ones laid over them: see [layOver]. */
-    private fun laidOver(): List<TranscriptItem> = layOver(history, live)
+    private fun merged(): List<TranscriptItem> = layOver(history, live, reactions)
 }

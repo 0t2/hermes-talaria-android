@@ -4,6 +4,7 @@ import java.lang.management.ManagementFactory
 import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.LiveSnapshot
 import me.zerot2.talaria.chat.NoticeItem
+import me.zerot2.talaria.chat.Reaction
 import me.zerot2.talaria.chat.StoredTrace
 import me.zerot2.talaria.chat.TranscriptItem
 import me.zerot2.talaria.chat.UserItem
@@ -27,7 +28,11 @@ class StreamingLayoutTest {
         else AssistantItem("m$id", "Reply", "", false)
     })
 
-    @Test fun streamingANewTurnBeforeAnyReceiptSkipsTheStoredPrefix() {
+    @Test fun streamingANewTurnBeforeAnyReceiptSkipsTheStoredPrefix() = newTurn(emptyMap())
+
+    @Test fun aReactionOnAnOldMessageKeepsTheSameReadBudget() = newTurn(mapOf("m2" to listOf(Reaction("👍"))))
+
+    private fun newTurn(reactions: Map<String, List<Reaction>>) {
         for (size in listOf(100, 1_000, 5_000)) {
             val rows = rows(size)
             val history = StoredHistory(rows)
@@ -39,7 +44,7 @@ class StreamingLayoutTest {
             for (length in 1..32) {
                 val answer = AssistantItem("stream", "x".repeat(length), "", false)
                 val shown = layOver(history, LiveSnapshot(items = listOf(question, answer),
-                    traces = mapOf("new" to trace, "stream" to trace), running = true))
+                    traces = mapOf("new" to trace, "stream" to trace), running = true), reactions)
                 assertEquals(size + 2, shown.size)
                 assertEquals(listOf(question, answer), shown.takeLast(2))
                 val earlierTurns = shown.subList(0, latestTurnStart(shown))
@@ -49,7 +54,7 @@ class StreamingLayoutTest {
                 previous = shown
                 prefix = earlierTurns
             }
-            println("rows=$size frames=32 noReceiptStoredReads=${rows.reads}")
+            println("rows=$size frames=32 reactions=${reactions.size} noReceiptStoredReads=${rows.reads}")
             assertTrue("Read ${rows.reads} stored items for $size rows", rows.reads <= 2 * 32)
         }
     }
