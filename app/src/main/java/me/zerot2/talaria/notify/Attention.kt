@@ -44,15 +44,16 @@ data class AttentionItem(
 /**
  * What waits for the user on one dashboard.
  *
- * @param items requests first, then reports, then replies; within each, newest first
+ * @param items requests first, then unread items; within each, newest first
  * @param partial a part could not be read just now, so [items] may lack something
  */
 data class Attention(val items: List<AttentionItem> = emptyList(), val partial: Boolean = false) {
+    fun replyFor(id: String, owner: String?, selected: String?): AttentionItem? =
+        items.firstOrNull { it.kind == NoteKind.Reply && it.target == id && (it.profile ?: selected) == owner }
+
     /** What the Chats tab does not already show in its own list: the rest is there in bold, or in its card of waiting chats. */
     fun beyondChatList(): List<AttentionItem> = items.filter { it.kind == NoteKind.Report || it.profile != null }
 }
-
-private val ORDER = listOf(NoteKind.Request, NoteKind.Report, NoteKind.Reply, NoteKind.Room)
 
 /**
  * Puts together what waits for the user from what the server said. No network, no storage: the
@@ -105,15 +106,15 @@ internal fun attention(
     }
     for (bot in bots) {
         val chat = bot.chat?.takeIf { it.messageCount > 0 } ?: continue
-        if (bot.hidden || bot.profile == selected || chats.any { it.id == chat.id }) continue
+        if (bot.hidden || bot.profile == selected) continue
         // The server said whether this chat is unread: that is what counts.
         if (otherChats[bot.profile].orEmpty().any { it.id == chat.id }) continue
         // As the Bots tab decides it: a bot never seen here counts as seen.
         val last = botsSeen[bot.profile] ?: continue
         if (chat.lastActive > last) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, bot.title, chat.preview, bot.title, chat.lastActive)
     }
-    return items.distinctBy { it.kind to it.target }
-        .sortedWith(compareBy<AttentionItem> { ORDER.indexOf(it.kind) }.thenByDescending { it.at ?: 0.0 })
+    return items.distinctBy { Triple(it.kind, it.profile ?: selected ?: "default", it.target) }
+        .sortedWith(compareBy<AttentionItem> { it.kind != NoteKind.Request }.thenByDescending { it.at ?: 0.0 })
 }
 
 /**

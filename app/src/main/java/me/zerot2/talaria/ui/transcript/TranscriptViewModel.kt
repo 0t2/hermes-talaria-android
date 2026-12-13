@@ -398,6 +398,9 @@ class TranscriptViewModel(
     /** The transcript was read from the server, at least once. */
     private val firstRead = CompletableDeferred<Unit>()
 
+    /** A restored preview alone is not confirmation that the user received the reply. */
+    internal suspend fun awaitHistory() = firstRead.await()
+
     private fun leaving(sent: UnconfirmedSend): UnsentMessage =
         outgoing?.takeIf { it.text == sent.text } ?: UnsentMessage(sent.text, sent.shownAs)
 

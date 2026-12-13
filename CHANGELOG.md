@@ -35,6 +35,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- Opening a chat or bot notification marks the matching reply read after history loads. Report notifications wait for the report to load. Requests still need an answer.
+
 - Reopening a chat refreshes visible pictures that the bot replaced under the same file name. Unchanged pictures reuse their previews when Hermes provides a file tag.
 - A message you send no longer shows twice, once with its time and once without, after its reply or until you leave the chat. The same words sent twice still show twice.
 - A failed reply no longer shows twice after the turn ends, once in the app's words and once as the notice Hermes stores for it.

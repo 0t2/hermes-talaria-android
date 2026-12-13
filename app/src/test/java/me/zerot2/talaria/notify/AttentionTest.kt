@@ -9,6 +9,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AttentionTest {
+    @Test fun openingAChatMatchesOnlyItsProfileAndNeverARequestOrReport() {
+        val shared = SessionRow("same", title = "Unread", unread = true)
+        val items = attention(emptyList(), listOf(shared), setOf("same"),
+            listOf(bot("alice", "other", 1.0), bot("bob", "other", 2.0)), emptyMap(), "main",
+            otherChats = mapOf("alice" to listOf(shared), "bob" to listOf(shared)))
+        val waiting = Attention(items + AttentionItem(NoteKind.Report, null, "run", "Report"))
+        assertEquals(3, items.size)
+        assertEquals(null, waiting.replyFor("same", "main", "main"))
+        assertEquals(null, waiting.replyFor("run", "main", "main"))
+        assertEquals("alice", waiting.replyFor("same", "alice", "main")?.profile)
+        assertEquals("bob", waiting.replyFor("same", "bob", "main")?.profile)
+    }
+
     private fun report(id: String, at: Double, unread: Boolean = true, running: Boolean? = false) =
         InboxEntry(sessionId = id, jobId = "job", title = "Brief $id", preview = "All quiet.", deliveredAt = at, running = running, unread = unread)
 
@@ -16,7 +29,7 @@ class AttentionTest {
         Bot(profile, profile.replaceFirstChar { it.uppercase() }, hidden = hidden, chat = BotChat(chat, "Hello", active, 2))
 
     @Test
-    fun requestsComeFirstThenReportsThenRepliesEachNewestFirst() {
+    fun requestsComeFirstThenAllOtherNotificationsNewestFirst() {
         val chats = listOf(
             SessionRow("read", title = "Read", lastActive = 50.0),
             SessionRow("unread-old", title = "Old", lastActive = 10.0, unread = true),
@@ -29,10 +42,10 @@ class AttentionTest {
             Triple<String?, String, List<InboxEntry>>("alice", "Alice", listOf(report("r-2", 30.0))),
         )
         val items = attention(inboxes, chats, waiting = setOf("asks"), bots = emptyList(), botsSeen = emptyMap(), selected = null)
-        assertEquals(listOf("asks", "r-2", "r-1", "unread-new", "unread-old"), items.map { it.target })
+        assertEquals(listOf("asks", "unread-new", "r-2", "r-1", "unread-old"), items.map { it.target })
         assertEquals("a chat that waits is a request, once", NoteKind.Request, items.first().kind)
-        assertEquals("another bot's report says whose it is", "Alice", items[1].owner)
-        assertEquals("the profile in use needs no name", "", items[2].owner)
+        assertEquals("another bot's report says whose it is", "Alice", items[2].owner)
+        assertEquals("the profile in use needs no name", "", items[3].owner)
     }
 
     @Test
@@ -50,7 +63,7 @@ class AttentionTest {
         val inboxes = listOf(Triple<String?, String, List<InboxEntry>>(null, "", listOf(report("r-1", 3.0))))
         val all = Attention(attention(inboxes, chats, setOf("asks"), listOf(bot("alice", "a-chat", 9.0)), mapOf("alice" to 1.0), selected = null))
         assertEquals(4, all.items.size)
-        assertEquals(listOf("r-1", "a-chat"), all.beyondChatList().map { it.target })
+        assertEquals(listOf("a-chat", "r-1"), all.beyondChatList().map { it.target })
         assertTrue(all.items.map { it.subject("d-1") }.containsAll(listOf("d-1/report/r-1", "d-1/chat/unread")))
     }
 

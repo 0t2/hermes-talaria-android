@@ -164,6 +164,12 @@ class BotsViewModel(
         }
     }
 
+    /** A side conversation must never advance the mark of the bot's own chat. */
+    fun readOwnChat(profile: String, id: String, at: Double?) {
+        val bot = state.bots.firstOrNull { it.profile == profile && it.chat?.id == id } ?: return
+        if (at == null || (bot.chat?.lastActive ?: return) <= at) markSeen(bot)
+    }
+
     /** The user has seen [bot]'s chat as it is now. */
     fun markSeen(bot: Bot) {
         val last = bot.chat?.lastActive ?: return
@@ -324,7 +330,6 @@ class BotsViewModel(
     fun open(bot: Bot, onOpen: (sessionId: String) -> Unit) {
         if (state.opening != null) return // one at a time: two creations for one bot must not race
         state = state.copy(opening = bot.profile, openError = null)
-        markSeen(bot)
         viewModelScope.launch {
             try {
                 val id = botChats.open(bot.profile, bot.chat?.id)

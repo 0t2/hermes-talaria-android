@@ -265,6 +265,13 @@ object ChatNotifications {
             ?.let { ShownChat(asks = it.notification.channelId == CHANNEL_REQUESTS, ageMillis = now - it.postTime) }
     }
 
+    /** Reading a reply must not dismiss a new request for the same chat. */
+    fun cancelReply(context: Context, dashboard: String, chatId: String, profile: String?) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.cancel(notificationTag(dashboard, chatId, profile, false), REPLY_ID)
+        tidy(context)
+    }
+
     fun cancel(context: Context, dashboard: String, chatId: String, profile: String?) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val tag = notificationTag(dashboard, chatId, profile, false)

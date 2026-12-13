@@ -1,6 +1,10 @@
 package me.zerot2.talaria.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import me.zerot2.talaria.ui.notifications.attentionViewModel
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
@@ -166,19 +170,21 @@ internal fun BotChat(
     val media = remember(dash, own) { MediaLoader(dash, botProfile) }
     val botFiles = remember(dash, own) { FileAccess(FilesApi(dash.dashboard) { botProfile }, dash.fileCache, dash.session.dataScope(own)) }
     CompositionLocalProvider(LocalMediaLoader provides media, LocalFiles provides botFiles, LocalChatChrome provides chrome) {
+        val model = viewModel(key = which) {
+            TranscriptViewModel(
+                ChatApi(dash.dashboard) { botProfile }, SettingsApi(dash.dashboard) { botProfile },
+                dash.session, dash.socketHttp,
+                sessionId, title, container.attachments, media,
+                dash.cache, dash.session.dataScope(own), dash.seen,
+                profile = botProfile, pinnedProfile = own, unsent = dash.unsent,
+                preferences = container.preferences, metered = { container.metered() },
+            )
+        }
+        ReadVisibleChat(container, dash, model, sessionId, botProfile)
         TranscriptScreen(
             dashboard = dash.id,
             speech = remember(dash, own) { Speech(dash.dashboard, dash.session, dash.socketHttp, botProfile) },
-            viewModel = viewModel(key = which) {
-                TranscriptViewModel(
-                    ChatApi(dash.dashboard) { botProfile }, SettingsApi(dash.dashboard) { botProfile },
-                    dash.session, dash.socketHttp,
-                    sessionId, title, container.attachments, media,
-                    dash.cache, dash.session.dataScope(own), dash.seen,
-                    profile = botProfile, pinnedProfile = own, unsent = dash.unsent,
-                    preferences = container.preferences, metered = { container.metered() },
-                )
-            },
+            viewModel = model,
             findQuery = findQuery,
             onBack = onBack,
             onAddKey = onAddKey,
@@ -232,6 +238,7 @@ internal fun PlainChat(
             preferences = container.preferences, metered = { container.metered() },
         )
     }
+    ReadVisibleChat(container, dash, model, sessionId, owner)
     // What was shared to this chat, or came with a link: taken once, into the message field.
     LaunchedEffect(incoming) { incoming?.let(container.inbox::take)?.let(model::accept) }
     LaunchedEffect(sessionId) { sessionId?.let { ChatShortcuts.used(context, scope, it) } }
@@ -288,4 +295,18 @@ internal fun newChatStart(
         bot = titles[name]?.trim()?.ifEmpty { null } ?: name.ifEmpty { stringResource(R.string.app_name) },
         place = startPlace(projects, cwd),
     ) { choosing = true }
+}
+
+/** Covers the shelf, bell, bot list, direct links and Android notification taps alike. */
+@Composable
+private fun ReadVisibleChat(container: AppContainer, dash: Dashboard, model: TranscriptViewModel, id: String?, profile: String?) {
+    if (id == null) return
+    val attention = attentionViewModel(container, dash)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, model, attention, id, profile) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            model.awaitHistory()
+            if (model.state.pending.isEmpty()) attention.opened(id, profile)
+        }
+    }
 }

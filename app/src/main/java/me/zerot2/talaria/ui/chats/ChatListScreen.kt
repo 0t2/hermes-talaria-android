@@ -186,6 +186,7 @@ internal class HomeAttention(
     val items: List<AttentionItem>,
     val onOpen: (AttentionItem) -> Unit,
     val onRead: (AttentionItem) -> Unit,
+    val onOpening: (AttentionItem) -> Unit,
     val onAll: () -> Unit,
 )
 
@@ -296,7 +297,8 @@ internal fun ChatListScreen(
         bots = bots,
         attention = attention,
         onOpenChat = { chat ->
-            viewModel.opened(chat)
+            if (attention == null) viewModel.opened(chat)
+            else if (chat.unread) attention.onOpening(AttentionItem(me.zerot2.talaria.notify.NoteKind.Reply, null, chat.id, chat.title.orEmpty()))
             onOpen(chat.id, chatTitle(chat, untitled))
         },
     )

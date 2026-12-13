@@ -48,8 +48,6 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.serialization.builtins.MapSerializer
-import kotlinx.serialization.builtins.serializer
 import me.zerot2.talaria.R
 import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.auth.HermesException
@@ -59,7 +57,6 @@ import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.management.ScheduledInbox
 import me.zerot2.talaria.notify.Attention
 import me.zerot2.talaria.notify.AttentionItem
-import me.zerot2.talaria.notify.BOTS_SEEN_KEY
 import me.zerot2.talaria.notify.ChatNotifications
 import me.zerot2.talaria.notify.Note
 import me.zerot2.talaria.notify.NoteKind
@@ -85,11 +82,32 @@ internal class AttentionViewModel(
     private val dash: Dashboard,
     private val log: NotificationLog,
     private val untitled: String,
+    private val roster: me.zerot2.talaria.ui.bots.BotsViewModel,
 ) : ViewModel() {
     var state by mutableStateOf(AttentionState())
         private set
 
     private var reading: Job? = null
+    private val selected = dash.session.profile
+    private val scope = dash.session.dataScope
+    private val marking = mutableSetOf<AttentionItem>()
+    private var queued: AttentionItem? = null
+
+    fun opening(item: AttentionItem) { queued = item }
+
+    suspend fun opened(id: String, profile: String?) {
+        if (scope != dash.session.dataScope) return
+        if (state.attention == null && queued == null) refresh()
+        reading?.join()
+        if (scope != dash.session.dataScope) return
+        val current = state.attention ?: Attention()
+        val fallback = queued?.takeIf { it.target == id && (it.profile ?: selected) == profile }
+        if (fallback != null) queued = null
+        if (current.items.any { it.target == id && (it.profile ?: selected) == profile && it.kind == NoteKind.Request }) return
+        val reply = current.replyFor(id, profile, selected) ?: fallback
+        if (reply != null) markRead(listOf(reply))
+        else if (profile != null) roster.readOwnChat(profile, id, null)
+    }
 
     /** Reads again; a read under way is left to finish. */
     fun refresh(changeSocket: GatewaySocket? = null) {
@@ -97,7 +115,8 @@ internal class AttentionViewModel(
         state = state.copy(refreshing = true)
         reading = viewModelScope.launch {
             state = try {
-                AttentionState(readAttention(dash, untitled, changeSocket = changeSocket))
+                val result = readAttention(dash, untitled, changeSocket = changeSocket)
+                AttentionState(result.copy(items = result.items.filterNot(marking::contains)))
             } catch (e: Exception) {
                 // A damaged chat store or an answer Hermes does not send is shown as any failed read is.
                 if (!isAttentionFailure(e)) throw e
@@ -108,14 +127,17 @@ internal class AttentionViewModel(
 
     /** Marks [items] read on the server where that can be said; a request is answered in its chat, not here. */
     fun markRead(items: List<AttentionItem>) {
-        val marked = items.filter { it.kind != NoteKind.Request }
+        if (scope != dash.session.dataScope) return
+        val marked = items.filter { it.kind != NoteKind.Request && marking.add(it) }
         if (marked.isEmpty()) return
         // Gone from the list at once; the next read says what the server made of it.
         state.attention?.let { now -> state = state.copy(attention = now.copy(items = now.items - marked.toSet())) }
         viewModelScope.launch {
             val session = dash.session
-            val selected = session.profile
+
+            val failed = mutableListOf<AttentionItem>()
             for (item in marked) {
+                if (scope != session.dataScope) break
                 try {
                     when (item.kind) {
                         NoteKind.Report -> {
@@ -125,20 +147,23 @@ internal class AttentionViewModel(
                         else -> {
                             val whose = item.profile ?: selected
                             ChatApi(dash.dashboard) { whose }.markRead(item.target)
-                            dash.seen.sawChat(if (item.profile != null) session.dataScope(item.profile) else session.dataScope, item.target)
-                            if (item.profile != null && item.at != null) {
-                                // A bot's own chat is unread by what the Bots tab last saw of it.
-                                val marks = MapSerializer(String.serializer(), Double.serializer())
-                                val seen = dash.cache.read(session.dataScope, BOTS_SEEN_KEY, marks).orEmpty()
-                                dash.cache.write(session.dataScope, BOTS_SEEN_KEY, marks, seen + (item.profile to maxOf(item.at, seen[item.profile] ?: 0.0)))
-                            }
-                            ChatNotifications.cancel(context, dash.id, item.target, whose.orEmpty())
+                            dash.seen.sawChat(session.dataScope(whose.orEmpty()), item.target)
+                            if (item.profile != null) roster.readOwnChat(item.profile, item.target, item.at)
+                            ChatNotifications.cancelReply(context, dash.id, item.target, whose)
                         }
                     }
-                } catch (_: HermesException) {
-                    // Not reachable: it comes back as unread with the next read.
-                } catch (_: RpcException) {
+                } catch (e: Exception) {
+                    if (!isAttentionFailure(e)) throw e
+                    failed += item
                 }
+            }
+            // A refresh that started before PATCH completed may still carry the old unread flag.
+            reading?.join()
+            marking.removeAll(marked.toSet())
+            if (scope != session.dataScope) return@launch
+            if (failed.isNotEmpty()) state.attention?.let { now ->
+                val restored = (now.items + failed).distinctBy { Triple(it.profile, it.target, it.kind == NoteKind.Report) }
+                state = state.copy(attention = now.copy(items = restored))
             }
             refresh()
         }
@@ -364,10 +389,11 @@ internal fun AttentionShelf(
 internal fun attentionViewModel(container: me.zerot2.talaria.AppContainer, dash: Dashboard): AttentionViewModel {
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application
     val untitled = stringResource(R.string.chat_untitled)
+    val roster = me.zerot2.talaria.ui.navigation.rosterViewModel(dash)
     return androidx.lifecycle.viewmodel.compose.viewModel(
         me.zerot2.talaria.ui.navigation.keptOwner(dash),
         key = "attention:${dash.id}:${dash.session.dataScope}",
-    ) { AttentionViewModel(context, dash, container.notificationLog, untitled) }
+    ) { AttentionViewModel(context, dash, container.notificationLog, untitled, roster) }
 }
 
 /**

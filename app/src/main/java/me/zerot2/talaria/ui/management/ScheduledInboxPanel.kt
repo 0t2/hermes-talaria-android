@@ -86,8 +86,6 @@ internal fun ScheduledInboxPanel(
         load()
         val asked = page?.items?.distinctBy { it.sessionId }?.indexOfFirst { it.sessionId == open } ?: -1
         if (asked < 0) return@LaunchedEffect
-        // Opened from its notification: that is reading it, on every client.
-        if (page?.items?.any { it.sessionId == open && it.unread } == true) load(open, markRead = true)
         list.scrollToItem(asked)
     }
     LaunchedEffect(refreshes) { refreshes?.collect { load() } }
@@ -108,6 +106,9 @@ internal fun ScheduledInboxPanel(
             LazyColumn(if (fill) Modifier.weight(1f, fill = false) else Modifier.heightIn(max = 480.dp), state = list) {
                 items(rows.distinctBy { it.sessionId }, key = { it.sessionId }) { entry ->
                     InboxReport(entry, prefs.expandedReports || entry.sessionId == open, { id -> service.report(id, dashboardHistory) }, busy,
+                        onDisplayed = {
+                            if (entry.sessionId == open && entry.unread && entry.running != true) refresh(entry.sessionId, true)
+                        },
                         onOpen = { openChat(entry.sessionId, entry.title) },
                         onMark = { refresh(entry.sessionId, entry.unread) })
                 }
@@ -139,7 +140,7 @@ internal fun ScheduledInboxScreen(others: List<Pair<String, Int>>, onOther: (Int
 @Composable
 private fun InboxReport(
     entry: InboxEntry, defaultExpanded: Boolean, report: suspend (String) -> String?,
-    busy: Boolean, onOpen: () -> Unit, onMark: () -> Unit,
+    busy: Boolean, onDisplayed: () -> Unit, onOpen: () -> Unit, onMark: () -> Unit,
 ) {
     var expanded by rememberSaveable(entry.sessionId, defaultExpanded) { mutableStateOf(defaultExpanded) }
     Column {
@@ -159,6 +160,7 @@ private fun InboxReport(
                     try {
                         body = report(entry.sessionId)
                         loaded = true
+                        if (body != null || entry.preview != null) onDisplayed()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
