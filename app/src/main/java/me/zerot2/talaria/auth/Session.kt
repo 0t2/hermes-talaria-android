@@ -89,6 +89,7 @@ class Session(
     private var held = Held(Saved(), null)
 
     private val saved: Saved get() = held.saved
+    internal val credentialRequests = me.zerot2.talaria.notify.CredentialRequests()
     private val server: ServerAddress? get() = held.server
 
     /** Reads the saved session. Call once at start. */

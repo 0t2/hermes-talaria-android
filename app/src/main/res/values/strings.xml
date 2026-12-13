@@ -1490,4 +1490,17 @@
     <string name="turn_failure_no_provider">No model provider is set up for this profile. Add one under Providers.</string>
     <string name="turn_failure_rate_limit">The model provider is limiting requests. Wait a moment, then try again.</string>
     <string name="turn_failure_rate_limit_until">The model provider is limiting requests. Try again after %1$s.</string>
+    <string name="credentials_title">Keys and website logins</string>
+    <string name="credentials_save">Save login to Hermes</string>
+    <string name="credentials_unlock">Unlock vault</string>
+    <string name="credentials_otp">One-time code</string>
+    <string name="credentials_user">Email, username or phone</string>
+    <string name="credentials_password">Password</string>
+    <string name="credentials_site">Website (HTTPS)</string>
+    <string name="credentials_use">Use private message</string>
+    <string name="credentials_pending">Credentials required</string>
+    <string name="credentials_failed">Could not verify the site or update the vault. Check Hermes and try again.</string>
+    <string name="credentials_remove">Remove this login from Hermes?</string>
+    <string name="credentials_hint">Saved on this bot’s Hermes profile. Check the site before submitting.</string>
+    <string name="credentials_empty">No saved website logins</string>
 </resources>

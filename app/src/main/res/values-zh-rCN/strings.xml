@@ -1465,4 +1465,17 @@
     <string name="turn_failure_no_provider">这个配置文件还没有设置模型提供商。请到“模型提供商”添加。</string>
     <string name="turn_failure_rate_limit">模型提供商正在限制请求。请稍后再试。</string>
     <string name="turn_failure_rate_limit_until">模型提供商正在限制请求。请在 %1$s 之后再试。</string>
+    <string name="credentials_title">密钥与网站登录</string>
+    <string name="credentials_save">将登录信息保存到 Hermes</string>
+    <string name="credentials_unlock">解锁保险库</string>
+    <string name="credentials_otp">一次性验证码</string>
+    <string name="credentials_user">电子邮件、用户名或电话</string>
+    <string name="credentials_password">密码</string>
+    <string name="credentials_site">网站（HTTPS）</string>
+    <string name="credentials_use">使用私人消息</string>
+    <string name="credentials_pending">等待提供凭据</string>
+    <string name="credentials_failed">无法验证网站或更新保险库。请检查 Hermes 后重试。</string>
+    <string name="credentials_remove">从 Hermes 移除此登录信息？</string>
+    <string name="credentials_hint">登录信息将保存在此 Bot 的 Hermes 配置文件中。提交前请核对网站。</string>
+    <string name="credentials_empty">没有保存的网站登录信息</string>
 </resources>

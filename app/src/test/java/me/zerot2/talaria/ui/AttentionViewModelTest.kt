@@ -37,6 +37,29 @@ class AttentionViewModelTest {
     @Before fun start() = Dispatchers.setMain(StandardTestDispatcher())
     @After fun stop() = Dispatchers.resetMain()
 
+    @Test fun aCredentialBlocksReadUntilTheActualRequestSettles() = runTest {
+        val pending = me.zerot2.talaria.notify.CredentialRequests()
+        val model = AttentionViewModel(
+            selected = null, isCurrent = { true }, load = { server },
+            write = { writes += it }, sawBot = { _, _ -> }, forget = {},
+            credentials = pending, account = "mine", credentialLabel = "Credentials required",
+        )
+        model.refresh()
+        pending.set("tab", me.zerot2.talaria.notify.CredentialTarget("mine", "work", "c1"))
+        runCurrent()
+        val first = model.state.attention!!.items.first()
+        assertTrue(first.credential)
+        assertEquals(NoteKind.Request, first.kind)
+        model.opening(first)
+        model.opened("c1", "work")
+        model.markRead(listOf(first))
+        runCurrent()
+        assertTrue(writes.isEmpty())
+        pending.set("tab", null)
+        runCurrent()
+        assertEquals(server, model.state.attention)
+    }
+
     @Test fun leavingAfterHistoryLoadsDoesNotCancelTheReadWhileTheShelfIsRefreshing() = runTest {
         val model = model()
         model.refresh()

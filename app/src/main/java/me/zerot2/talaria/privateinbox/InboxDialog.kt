@@ -35,7 +35,7 @@ import me.zerot2.talaria.ui.signin.GoogleCodeScanner
 
 /** No saved state, previews, or automatic forwarding into a conversation. */
 @Composable
-internal fun InboxDialog(account: String, inbox: Inbox, registration: String?, close: () -> Unit) {
+internal fun InboxDialog(account: String, inbox: Inbox, registration: String?, pick: ((String) -> Unit)? = null, close: () -> Unit) {
     val activity = LocalActivity.current as? FragmentActivity
     val title = stringResource(R.string.private_inbox)
     var unlocked by remember { mutableStateOf(false) }
@@ -52,11 +52,11 @@ internal fun InboxDialog(account: String, inbox: Inbox, registration: String?, c
         )
         return
     }
-    UnlockedInbox(account, inbox, registration, close)
+    UnlockedInbox(account, inbox, registration, pick, close)
 }
 
 @Composable
-private fun UnlockedInbox(account: String, inbox: Inbox, registration: String?, close: () -> Unit) {
+private fun UnlockedInbox(account: String, inbox: Inbox, registration: String?, pick: ((String) -> Unit)?, close: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var device by remember { mutableStateOf<Device?>(null) }
@@ -195,7 +195,12 @@ private fun UnlockedInbox(account: String, inbox: Inbox, registration: String?, 
                     }
                 } else {
                     Text(letter.title, style = MaterialTheme.typography.titleMedium)
-                    if (shortText != null) {
+                    if (pick != null && shortText != null) {
+                        TextButton(enabled = !busy, onClick = {
+                            pick(shortText.removeSuffix("\n").removeSuffix("\r"))
+                            close()
+                        }) { Text(stringResource(R.string.credentials_use)) }
+                    } else if (pick == null && shortText != null) {
                         TextButton(enabled = !busy, onClick = { work {
                             val clip = ClipData.newPlainText("", shortText)
                             clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
@@ -213,7 +218,7 @@ private fun UnlockedInbox(account: String, inbox: Inbox, registration: String?, 
                     if (!letter.once) TextButton(enabled = !busy, onClick = { confirm = R.string.private_delete }) {
                         Text(stringResource(R.string.chat_delete))
                     }
-                    letter.text?.let { Text(it, fontFamily = FontFamily.Monospace) }
+                    if (pick == null) letter.text?.let { Text(it, fontFamily = FontFamily.Monospace) }
                 }
             }
         },

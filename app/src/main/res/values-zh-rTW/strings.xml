@@ -1482,4 +1482,17 @@
     <string name="turn_failure_no_provider">這個設定檔還沒有設定模型供應商。請到「模型供應商」新增。</string>
     <string name="turn_failure_rate_limit">模型供應商正在限制請求。請稍候再試。</string>
     <string name="turn_failure_rate_limit_until">模型供應商正在限制請求。請在 %1$s 之後再試。</string>
+    <string name="credentials_title">金鑰與網站登入</string>
+    <string name="credentials_save">將登入資料儲存至 Hermes</string>
+    <string name="credentials_unlock">解鎖保險箱</string>
+    <string name="credentials_otp">一次性驗證碼</string>
+    <string name="credentials_user">電子郵件、使用者名稱或電話</string>
+    <string name="credentials_password">密碼</string>
+    <string name="credentials_site">網站（HTTPS）</string>
+    <string name="credentials_use">使用私人訊息</string>
+    <string name="credentials_pending">等待提供憑證</string>
+    <string name="credentials_failed">無法驗證網站或更新保險箱。請檢查 Hermes 後再試一次。</string>
+    <string name="credentials_remove">要從 Hermes 移除此登入資料嗎？</string>
+    <string name="credentials_hint">登入資料會儲存在這個 Bot 的 Hermes 設定檔。送出前請核對網站。</string>
+    <string name="credentials_empty">尚未儲存網站登入資料</string>
 </resources>

@@ -1492,4 +1492,17 @@
     <string name="turn_failure_no_provider">Este perfil no tiene ningún proveedor de modelos configurado. Añade uno en Proveedores.</string>
     <string name="turn_failure_rate_limit">El proveedor del modelo está limitando las solicitudes. Espera un momento y vuelve a intentarlo.</string>
     <string name="turn_failure_rate_limit_until">El proveedor del modelo está limitando las solicitudes. Vuelve a intentarlo después de %1$s.</string>
+    <string name="credentials_title">Claves e inicios de sesión</string>
+    <string name="credentials_save">Guardar acceso en Hermes</string>
+    <string name="credentials_unlock">Desbloquear bóveda</string>
+    <string name="credentials_otp">Código de un solo uso</string>
+    <string name="credentials_user">Correo, usuario o teléfono</string>
+    <string name="credentials_password">Contraseña</string>
+    <string name="credentials_site">Sitio (HTTPS)</string>
+    <string name="credentials_use">Usar mensaje privado</string>
+    <string name="credentials_pending">Se necesitan credenciales</string>
+    <string name="credentials_failed">No se pudo verificar el sitio o actualizar la bóveda. Revisa Hermes.</string>
+    <string name="credentials_remove">¿Eliminar este acceso de Hermes?</string>
+    <string name="credentials_hint">Se guarda en el perfil de Hermes de este bot. Verifica el sitio antes de enviar.</string>
+    <string name="credentials_empty">Sin accesos guardados</string>
 </resources>

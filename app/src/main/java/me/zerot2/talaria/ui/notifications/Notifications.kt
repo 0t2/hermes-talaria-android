@@ -60,6 +60,7 @@ import me.zerot2.talaria.notify.ChatNotifications
 import me.zerot2.talaria.notify.Note
 import me.zerot2.talaria.notify.NoteKind
 import me.zerot2.talaria.notify.isAttentionFailure
+import me.zerot2.talaria.notify.withCredentials
 import me.zerot2.talaria.notify.readAttention
 import me.zerot2.talaria.ui.components.BackBar
 import me.zerot2.talaria.ui.components.EmptyState
@@ -82,9 +83,23 @@ internal class AttentionViewModel(
     private val write: suspend (AttentionItem) -> Unit,
     private val sawBot: (String, String) -> Unit,
     private val forget: (Set<String>) -> Unit,
+    credentials: me.zerot2.talaria.notify.CredentialRequests? = null,
+    private val account: String = "",
+    private val credentialLabel: String = "",
 ) : ViewModel() {
-    var state by mutableStateOf(AttentionState())
-        private set
+    private var server by mutableStateOf(AttentionState())
+    private var targets by mutableStateOf(emptyList<me.zerot2.talaria.notify.CredentialTarget>())
+    val state: AttentionState get() = if (targets.isEmpty()) server else server.copy(
+        attention = (server.attention ?: Attention()).withCredentials(targets, account, selected, credentialLabel)
+    )
+
+    init {
+        credentials?.let { source ->
+            viewModelScope.launch {
+                source.pending.collect { targets = it.values.toList() }
+            }
+        }
+    }
 
     private var reading: Job? = null
     private val marking = mutableSetOf<AttentionItem>()
@@ -124,16 +139,16 @@ internal class AttentionViewModel(
     /** Reads again; a read under way is left to finish. */
     fun refresh(changeSocket: GatewaySocket? = null) {
         if (reading?.isActive == true) return
-        state = state.copy(refreshing = true)
+        server = server.copy(refreshing = true)
         reading = viewModelScope.launch {
-            state = try {
+            server = try {
                 val result = load(changeSocket)
                 if (!result.partial && acknowledged.isNotEmpty()) acknowledged.retainAll(result.items.toSet())
                 AttentionState(result.copy(items = result.items.filterNot { it in marking || it in acknowledged }))
             } catch (e: Exception) {
                 // A damaged chat store or an answer Hermes does not send is shown as any failed read is.
                 if (!isAttentionFailure(e)) throw e
-                state.copy(refreshing = false, error = e)
+                server.copy(refreshing = false, error = e)
             }
         }
     }
@@ -144,7 +159,7 @@ internal class AttentionViewModel(
         val marked = items.filter { it.kind != NoteKind.Request && it !in acknowledged && marking.add(it) }
         if (marked.isEmpty()) return
         // Gone from the list at once; the next read says what the server made of it.
-        state.attention?.let { now -> state = state.copy(attention = now.copy(items = now.items - marked.toSet())) }
+        server.attention?.let { now -> server = server.copy(attention = now.copy(items = now.items - marked.toSet())) }
         viewModelScope.launch {
             val failed = mutableListOf<AttentionItem>()
             for (item in marked) {
@@ -161,9 +176,9 @@ internal class AttentionViewModel(
             reading?.join()
             marking.removeAll(marked.toSet())
             if (!isCurrent()) return@launch
-            if (failed.isNotEmpty()) state.attention?.let { now ->
+            if (failed.isNotEmpty()) server.attention?.let { now ->
                 val restored = (now.items + failed).distinctBy { Triple(it.profile, it.target, it.kind == NoteKind.Report) }
-                state = state.copy(attention = now.copy(items = restored))
+                server = server.copy(attention = now.copy(items = restored))
             }
             refresh()
         }
@@ -422,6 +437,9 @@ internal fun attentionViewModel(container: me.zerot2.talaria.AppContainer, dash:
         val scope = session.dataScope
         AttentionViewModel(
             selected = selected,
+            credentials = session.credentialRequests,
+            account = session.accountScope,
+            credentialLabel = context.getString(R.string.credentials_pending),
             isCurrent = { session.dataScope == scope },
             load = { readAttention(dash, untitled, changeSocket = it) },
             sawBot = { profile, id -> roster.readOwnChat(profile, id, null) },

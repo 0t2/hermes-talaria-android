@@ -258,14 +258,17 @@ fun ClarifyCard(request: ClarifyRequest, onAnswer: (Map<String, String?>) -> Uni
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Modifier = Modifier) {
+fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Modifier = Modifier,
+               dashboard: me.zerot2.talaria.auth.Dashboard? = null, profile: String = "") {
     if (request.kind.startsWith("vault.")) {
-        VaultCard(request, onAnswer)
+        VaultCard(request, dashboard, profile, onAnswer)
         return
     }
     me.zerot2.talaria.ui.SecureWindow()
-    var value by remember(request.id) { mutableStateOf("") }
+    var value by remember(request, dashboard, profile) { mutableStateOf("") }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { value = "" }
     RequestSurface(modifier) {
+        if (profile.isNotBlank()) Text(profile, style = MaterialTheme.typography.labelLarge)
         Text(
             text = stringResource(if (request.kind == "sudo") R.string.secret_title_sudo else R.string.secret_title_key),
             style = MaterialTheme.typography.titleSmall,
@@ -289,8 +292,12 @@ fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Mod
         )
         Text(stringResource(R.string.secret_note), style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-            Button(onClick = { onAnswer(value) }, enabled = value.isNotEmpty()) {
-                Text(stringResource(R.string.secret_submit))
+            if (request.kind == "secret") me.zerot2.talaria.ui.providers.PrivateFill(dashboard) { value = it }
+            androidx.compose.runtime.key(request.id) {
+                me.zerot2.talaria.ui.providers.CredentialSubmit(stringResource(R.string.secret_submit), value.isNotEmpty()) {
+                    onAnswer(value)
+                    value = ""
+                }
             }
             // An empty value is how the request is declined.
             TextButton(onClick = { onAnswer("") }) { Text(stringResource(R.string.clarify_skip)) }

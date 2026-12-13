@@ -8,6 +8,9 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Manage website logins for one bot in Providers. Fill a login, code or API key from the private inbox and verify submissions with the device lock when configured.
+- The notification bell distinguishes pending credential requests without including the requested secret or site.
+
 - Tap an optional Android push reminder to unlock the private inbox. No message text or title is pushed.
 - Receive encrypted terminal output and files from a paired Mac in the private inbox under Notifications.
 

@@ -1492,4 +1492,17 @@
     <string name="turn_failure_no_provider">Nenhum provedor de modelos está configurado para este perfil. Adicione um em Provedores.</string>
     <string name="turn_failure_rate_limit">O provedor do modelo está limitando as solicitações. Aguarde um pouco e tente de novo.</string>
     <string name="turn_failure_rate_limit_until">O provedor do modelo está limitando as solicitações. Tente de novo depois de %1$s.</string>
+    <string name="credentials_title">Chaves e logins</string>
+    <string name="credentials_save">Salvar login no Hermes</string>
+    <string name="credentials_unlock">Desbloquear cofre</string>
+    <string name="credentials_otp">Código de uso único</string>
+    <string name="credentials_user">E-mail, usuário ou telefone</string>
+    <string name="credentials_password">Senha</string>
+    <string name="credentials_site">Site (HTTPS)</string>
+    <string name="credentials_use">Usar mensagem privada</string>
+    <string name="credentials_pending">Credenciais necessárias</string>
+    <string name="credentials_failed">Não foi possível verificar o site ou atualizar o cofre. Verifique o Hermes.</string>
+    <string name="credentials_remove">Remover este login do Hermes?</string>
+    <string name="credentials_hint">Salvo no perfil Hermes deste bot. Confira o site antes de enviar.</string>
+    <string name="credentials_empty">Nenhum login salvo</string>
 </resources>

@@ -345,6 +345,15 @@ class TranscriptViewModel(
 
     internal val pinAccount = session.accountScope
     internal val pinOrigin get() = initialId
+    private val credentialOwner = Any()
+    private val credentialRequests = session.credentialRequests
+    private val credentialAccount = session.accountScope
+
+    override fun onCleared() {
+        credentialRequests.set(credentialOwner, null)
+        super.onCleared()
+    }
+
     internal val watchProfile: String = pinnedProfile ?: profile ?: session.profile.orEmpty()
 
     private val connection: ChatConnection =
@@ -515,6 +524,13 @@ class TranscriptViewModel(
     init {
         viewModelScope.launch {
             connection.state.collect { update ->
+                if (update.live.pending.isNotEmpty() || live.pending.isNotEmpty() ||
+                    credentialRequests.pending.value.containsKey(credentialOwner)) {
+                    val target = storedId?.takeIf {
+                        update.link == Link.Ready && update.live.pending.any { request -> request is SecretRequest }
+                    }?.let { me.zerot2.talaria.notify.CredentialTarget(credentialAccount, watchProfile.ifEmpty { null }, it) }
+                    credentialRequests.set(credentialOwner, target)
+                }
                 val replyEnded = live.running && !update.live.running && update.link == Link.Ready
                 if (replyEnded && state.link == Link.Ready) storeChangePending = true
                 val usageChanged = live.usage != update.live.usage

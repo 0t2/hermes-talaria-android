@@ -132,7 +132,8 @@ internal fun NavGraphBuilder.profileDestinations(
         }
         ForProfile(container, route.profile?.ifEmpty { null }, target) { dash, name, _ ->
             ProvidersScreen(
-                viewModel = viewModel(key = "providers:${dash.id}:$name") {
+                dashboard = dash,
+                viewModel = viewModel(key = "providers:${dash.id}:${dash.session.accountScope}:$name") {
                     ProvidersViewModel(ProvidersApi(dash.dashboard, name), SettingsApi(dash.dashboard) { name })
                 },
                 onBack = { navController.popBackStack() },

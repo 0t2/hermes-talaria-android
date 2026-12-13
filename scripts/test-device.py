@@ -310,6 +310,19 @@ class DeviceTests(unittest.TestCase):
         finally:
             shell("wm", "size", "reset")
 
+    def test_website_login_editor_opens_without_saving(self):
+        self.open_fixture()
+        node(TEXT["web_diagram"])
+        click("action_more")
+        click("credentials_title")
+        tap(node(TEXT["credentials_title"], text_contains=True))
+        click("credentials_save")
+        node(TEXT["credentials_site"])
+        node(TEXT["credentials_user"])
+        node(TEXT["credentials_password"])
+        node(TEXT["private_inbox"], text_contains=True)
+        click("action_close")
+
     def test_account_and_dashboard(self):
         click("tab_settings")
         # The dashboard's card in Settings leads to the account page: who is signed in, where, and the connection.

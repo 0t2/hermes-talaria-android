@@ -1498,4 +1498,17 @@
     <string name="turn_failure_no_provider">Per questo profilo non è configurato alcun fornitore di modelli. Aggiungine uno in Fornitori.</string>
     <string name="turn_failure_rate_limit">Il fornitore del modello sta limitando le richieste. Attendi un momento, poi riprova.</string>
     <string name="turn_failure_rate_limit_until">Il fornitore del modello sta limitando le richieste. Riprova dopo %1$s.</string>
+    <string name="credentials_title">Chiavi e accessi</string>
+    <string name="credentials_save">Salva accesso in Hermes</string>
+    <string name="credentials_unlock">Sblocca cassaforte</string>
+    <string name="credentials_otp">Codice monouso</string>
+    <string name="credentials_user">Email, nome utente o telefono</string>
+    <string name="credentials_password">Password</string>
+    <string name="credentials_site">Sito (HTTPS)</string>
+    <string name="credentials_use">Usa messaggio privato</string>
+    <string name="credentials_pending">Credenziali richieste</string>
+    <string name="credentials_failed">Impossibile verificare il sito o aggiornare la cassaforte. Controlla Hermes.</string>
+    <string name="credentials_remove">Eliminare questo accesso da Hermes?</string>
+    <string name="credentials_hint">Salvato nel profilo Hermes di questo bot. Controlla il sito prima di inviare.</string>
+    <string name="credentials_empty">Nessun accesso salvato</string>
 </resources>

@@ -93,7 +93,7 @@ private fun CheckedLine(checked: Checked?, checking: Boolean) {
         checked.ok && checked.reachable -> Text(stringResource(R.string.providers_check_ok), color = MaterialTheme.colorScheme.primary)
         // Could not be tried at all: that says nothing against it.
         checked.ok || (!checked.reachable && checked.message.isBlank()) -> Text(stringResource(R.string.providers_check_unknown), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else -> Text(checked.message.ifBlank { stringResource(R.string.providers_check_bad) }, color = MaterialTheme.colorScheme.error)
+        else -> Text(stringResource(R.string.providers_check_bad), color = MaterialTheme.colorScheme.error)
     }
 }
 
@@ -103,7 +103,7 @@ private fun CheckedLine(checked: Checked?, checking: Boolean) {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ProvidersScreen(viewModel: ProvidersViewModel, onBack: () -> Unit) {
+fun ProvidersScreen(viewModel: ProvidersViewModel, dashboard: me.zerot2.talaria.auth.Dashboard, onBack: () -> Unit) {
     var keyOf by remember { mutableStateOf<KeyProvider?>(null) }
     var endpoint by remember { mutableStateOf(false) }
     var endpointOf by remember { mutableStateOf<CustomEndpoint?>(null) }
@@ -113,6 +113,9 @@ fun ProvidersScreen(viewModel: ProvidersViewModel, onBack: () -> Unit) {
     var unsharing by remember { mutableStateOf<SharedKey?>(null) }
     Scaffold(topBar = { BackBar(listOfNotNull(stringResource(R.string.providers_title), viewModel.profile).joinToString(" · "), onBack) }) { innerPadding ->
         LoadingList(viewModel, viewModel.keys.isEmpty() && viewModel.accounts.isEmpty(), stringResource(R.string.caps_empty), viewModel::refresh, Modifier.padding(innerPadding)) {
+            viewModel.profile?.takeIf { it.isNotBlank() }?.let { profile ->
+                item(key = "website-logins") { WebsiteLogins(dashboard, profile) }
+            }
             if (viewModel.connected.isNotEmpty()) item { SectionTitle(stringResource(R.string.providers_working)) }
             items(viewModel.connected, key = { "c" + it.slug }) { provider ->
                 AppListItem(
@@ -184,7 +187,7 @@ fun ProvidersScreen(viewModel: ProvidersViewModel, onBack: () -> Unit) {
         }
     }
 
-    keyOf?.let { row -> KeyDialog(row, viewModel, onDismiss = { keyOf = null }) }
+    keyOf?.let { row -> KeyDialog(row, viewModel, dashboard, onDismiss = { keyOf = null }) }
     if (endpoint) EndpointDialog(viewModel, onDismiss = { endpoint = false })
     if (viewModel.removedKey) {
         AlertDialog(
@@ -404,11 +407,12 @@ private fun ProviderBrowserButton(address: String) {
  * screen's saved state, not in the view model, and the window cannot be captured while it is open.
  */
 @Composable
-private fun KeyDialog(row: KeyProvider, viewModel: ProvidersViewModel, onDismiss: () -> Unit) {
+private fun KeyDialog(row: KeyProvider, viewModel: ProvidersViewModel, dashboard: me.zerot2.talaria.auth.Dashboard, onDismiss: () -> Unit) {
     var key by remember { mutableStateOf("") }
     var confirmRemove by remember { mutableStateOf(false) }
     // For this profile only, or kept in the default profile for every profile that has none of its own.
-    var forAll by rememberSaveable { mutableStateOf(false) }
+    var forAll by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { key = "" }
     val sharedLabel = stringResource(R.string.providers_shared_label)
     SecureWindow()
     AlertDialog(
@@ -416,7 +420,8 @@ private fun KeyDialog(row: KeyProvider, viewModel: ProvidersViewModel, onDismiss
         properties = SECURE_DIALOG,
         title = { Text(row.label) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+                Text(row.variable)
                 Text(stringResource(if (row.isSet) R.string.providers_key_replace else R.string.providers_key_about, viewModel.profile.orEmpty()))
                 OutlinedTextField(
                     value = key,
@@ -434,6 +439,7 @@ private fun KeyDialog(row: KeyProvider, viewModel: ProvidersViewModel, onDismiss
                     Text(stringResource(R.string.providers_shared_choice), Modifier.padding(start = Spacing.small))
                 }
                 if (forAll) Text(stringResource(R.string.providers_shared_about), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!forAll) PrivateFill(dashboard) { key = it.trim() }
                 CheckedLine(viewModel.checked, viewModel.checking)
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
                     TextButton(onClick = { viewModel.checkKey(row.variable, key) }, enabled = key.isNotEmpty() && !viewModel.checking) { Text(stringResource(R.string.providers_check)) }
@@ -442,14 +448,11 @@ private fun KeyDialog(row: KeyProvider, viewModel: ProvidersViewModel, onDismiss
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    if (forAll) viewModel.shareKey(row.slug, key, sharedLabel) else viewModel.saveKey(row.variable, key)
-                    key = ""
-                    onDismiss()
-                },
-                enabled = key.isNotEmpty(),
-            ) { Text(stringResource(R.string.action_save)) }
+            CredentialSubmit(stringResource(R.string.action_save), key.isNotEmpty() && !viewModel.checking) {
+                if (forAll) viewModel.shareKey(row.slug, key, sharedLabel) else viewModel.saveKey(row.variable, key)
+                key = ""
+                onDismiss()
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )

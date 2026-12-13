@@ -918,7 +918,7 @@ class ChatConnection(
     fun answer(request: SecretRequest, value: String) {
         if (request !in live.snapshot().pending) return
         val socket = socket ?: return
-        socket.respond(JsonPrimitive(request.id), buildJsonObject { put("value", value) })
+        if (!socket.respond(JsonPrimitive(request.id), buildJsonObject { put("value", value) })) return
         live.removeRequest(request.id)
         publish()
     }

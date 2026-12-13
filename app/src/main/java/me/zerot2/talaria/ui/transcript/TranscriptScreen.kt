@@ -529,6 +529,9 @@ internal fun TranscriptScreen(
                 }
             }
         },
+        onCredentials = onAddKey,
+        requestDashboard = (context.applicationContext as? TalariaApplication)?.container?.dashboards?.byId(dashboard),
+        requestProfile = viewModel.watchProfile.ifEmpty { botProfile },
         onSecret = viewModel::answer,
         onSetup = viewModel::answerSetup,
         onLoadOlder = viewModel::loadOlder,
@@ -639,6 +642,9 @@ private fun TranscriptContent(
     onClarify: (ClarifyRequest, Map<String, String?>, Boolean) -> Unit,
     onLockAnswer: ((ClarifyRequest, String, String?) -> Unit)? = null,
     gatewayNotices: @Composable () -> Unit = {},
+    onCredentials: (() -> Unit)? = null,
+    requestDashboard: me.zerot2.talaria.auth.Dashboard? = null,
+    requestProfile: String = "",
     onSecret: (SecretRequest, String) -> Unit,
     onSetup: (me.zerot2.talaria.chat.SetupRequest, kotlinx.serialization.json.JsonObject) -> Unit = { _, _ -> },
     onLoadOlder: () -> Unit,
@@ -759,6 +765,10 @@ private fun TranscriptContent(
                                     text = { Text(stringResource(R.string.bot_details)) },
                                     onClick = { more = false; onBotDetails() },
                                 )
+                                if (onCredentials != null) DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.credentials_title)) },
+                                    onClick = { more = false; onCredentials() },
+                                )
                                 if (!inlineShortcuts) {
                                     DropdownMenuItem(text = { Text(state.model.ifEmpty { stringResource(R.string.model_action) }) },
                                         enabled = state.link == Link.Ready, onClick = { more = false; onModel() })
@@ -833,7 +843,8 @@ private fun TranscriptContent(
                         onSkip = { onClarify(request, emptyMap(), true) },
                         onLock = onLockAnswer?.let { lock -> { q, a -> lock(request, q, a) } })
                     is me.zerot2.talaria.chat.SetupRequest -> OnboardingCard(request) { onSetup(request, it) }
-                    is SecretRequest -> SecretCard(request, onAnswer = { onSecret(request, it) })
+                    is SecretRequest -> SecretCard(request, onAnswer = { onSecret(request, it) },
+                        dashboard = requestDashboard, profile = requestProfile)
                     null -> Unit
                 }
                 if (hostUpload != null) {

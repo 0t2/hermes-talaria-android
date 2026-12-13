@@ -1460,4 +1460,17 @@
     <string name="turn_failure_no_provider">このプロファイルにはモデルプロバイダが設定されていません。「プロバイダ」で追加してください。</string>
     <string name="turn_failure_rate_limit">モデルプロバイダがリクエストを制限しています。少し待ってから、もう一度お試しください。</string>
     <string name="turn_failure_rate_limit_until">モデルプロバイダがリクエストを制限しています。%1$s 以降にもう一度お試しください。</string>
+    <string name="credentials_title">キーとサイトのログイン</string>
+    <string name="credentials_save">ログイン情報を Hermes に保存</string>
+    <string name="credentials_unlock">保管庫のロック解除</string>
+    <string name="credentials_otp">ワンタイムコード</string>
+    <string name="credentials_user">メール、ユーザー名、電話番号</string>
+    <string name="credentials_password">パスワード</string>
+    <string name="credentials_site">サイト（HTTPS）</string>
+    <string name="credentials_use">プライベートメッセージを使う</string>
+    <string name="credentials_pending">認証情報が必要です</string>
+    <string name="credentials_failed">サイトの確認または保管庫の更新に失敗しました。Hermes を確認してください。</string>
+    <string name="credentials_remove">Hermes からこのログイン情報を削除しますか？</string>
+    <string name="credentials_hint">このボットの Hermes プロファイルに保存します。送信前にサイトを確認してください。</string>
+    <string name="credentials_empty">保存したログイン情報はありません</string>
 </resources>

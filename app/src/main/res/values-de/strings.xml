@@ -1479,4 +1479,17 @@
     <string name="turn_failure_no_provider">Für dieses Profil ist kein Modellanbieter eingerichtet. Füge unter Anbieter einen hinzu.</string>
     <string name="turn_failure_rate_limit">Der Modellanbieter begrenzt die Anfragen. Warte kurz und versuche es dann erneut.</string>
     <string name="turn_failure_rate_limit_until">Der Modellanbieter begrenzt die Anfragen. Versuche es nach %1$s erneut.</string>
+    <string name="credentials_title">Schlüssel und Anmeldungen</string>
+    <string name="credentials_save">Anmeldung in Hermes speichern</string>
+    <string name="credentials_unlock">Tresor entsperren</string>
+    <string name="credentials_otp">Einmalcode</string>
+    <string name="credentials_user">E-Mail, Benutzername oder Telefon</string>
+    <string name="credentials_password">Passwort</string>
+    <string name="credentials_site">Website (HTTPS)</string>
+    <string name="credentials_use">Private Nachricht verwenden</string>
+    <string name="credentials_pending">Zugangsdaten erforderlich</string>
+    <string name="credentials_failed">Website oder Tresor konnte nicht geprüft werden. Prüfen Sie Hermes.</string>
+    <string name="credentials_remove">Anmeldung aus Hermes entfernen?</string>
+    <string name="credentials_hint">Im Hermes-Profil dieses Bots gespeichert. Prüfen Sie die Website vor dem Senden.</string>
+    <string name="credentials_empty">Keine Anmeldungen gespeichert</string>
 </resources>

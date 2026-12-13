@@ -938,6 +938,34 @@ for this installation containing exactly `talaria.inbox.v1.` and the current 24-
 This is an untrusted hint. It never opens a file, marks it read, supplies a title or navigates
 to a sender-chosen chat. Tapping opens the locked inbox on the matching dashboard.
 
+## Bot credentials and login requests
+
+The chat overflow menu opens **Keys and website logins** for that chat’s profile. In Providers
+the website login row opens a secure dialog. The list reads only login metadata from
+`vault.list`. A new entry through `vault.add` has an HTTPS origin and a login secret containing
+the identifier, identifier type and password. Use an international number starting with + for
+phone identifiers. Removal uses `vault.remove` with the returned id and the same profile.
+Model keys use the existing provider settings and `PUT /api/env`. Sharing a key with other
+profiles is a separate choice, off when the dialog opens.
+
+During a conversation Hermes can request `secret`, `vault.save_login`, `vault.unlock_prompt`
+or `vault.code`. The answer uses the request id on the original gateway connection.
+The interactive login payload has only identifier and password. Declining sends an empty
+value. A login for an invalid or non-HTTPS origin can only be declined. Never put credentials
+in the prompt text. Saving a login authorizes the host vault to retain it. Whether a site can
+complete login depends on the agent’s browser, vault backend and the site’s own challenges.
+
+For supported inputs the private inbox fills a masked field on explicit selection, without
+using the clipboard or chat draft. Filling a field does not submit it. The system verifies
+submissions with biometrics or device credentials when configured. Pairing and opening the
+private inbox always require a screen lock. A one-time message may already have been
+consumed even if the user then cancels the form.
+
+The bell overlays credential requests from live transcripts on the dashboard’s waiting
+sessions. Only routing information is collected. Closing a transcript, losing its connection
+or settling the request clears that local indication. Background alerts use the existing
+reply watcher and open the chat. They cannot submit a credential from a notification.
+
 ## Real-time notifications over UnifiedPush
 
 Optional, off by default, per dashboard. Everything above keeps working without it and stays on as the fallback; with it, a scheduled report or a reply is announced when Hermes says so and not when the app next looks.

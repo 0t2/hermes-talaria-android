@@ -1460,4 +1460,17 @@
     <string name="turn_failure_no_provider">이 프로필에는 모델 제공업체가 설정되어 있지 않습니다. 제공업체에서 추가하세요.</string>
     <string name="turn_failure_rate_limit">모델 제공업체가 요청을 제한하고 있습니다. 잠시 후 다시 시도하세요.</string>
     <string name="turn_failure_rate_limit_until">모델 제공업체가 요청을 제한하고 있습니다. %1$s 이후에 다시 시도하세요.</string>
+    <string name="credentials_title">키 및 사이트 로그인</string>
+    <string name="credentials_save">Hermes에 로그인 정보 저장</string>
+    <string name="credentials_unlock">보관함 잠금 해제</string>
+    <string name="credentials_otp">일회용 코드</string>
+    <string name="credentials_user">이메일, 사용자 이름 또는 전화번호</string>
+    <string name="credentials_password">비밀번호</string>
+    <string name="credentials_site">웹사이트(HTTPS)</string>
+    <string name="credentials_use">개인 메시지 사용</string>
+    <string name="credentials_pending">인증 정보 필요</string>
+    <string name="credentials_failed">사이트 확인 또는 보관함 업데이트에 실패했습니다. Hermes를 확인하세요.</string>
+    <string name="credentials_remove">Hermes에서 로그인 정보를 삭제할까요?</string>
+    <string name="credentials_hint">이 봇의 Hermes 프로필에 저장합니다. 제출 전에 사이트를 확인하세요.</string>
+    <string name="credentials_empty">저장된 로그인 없음</string>
 </resources>
