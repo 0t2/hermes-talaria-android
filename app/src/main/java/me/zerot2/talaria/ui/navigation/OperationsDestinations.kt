@@ -178,7 +178,20 @@ internal fun NavGraphBuilder.operationsDestinations(
         DashboardContent(container) { dash ->
             val attention = me.zerot2.talaria.ui.notifications.attentionViewModel(container, dash)
             val notes by container.notificationLog.notes.collectAsState()
+            val owner = dash.session.accountScope
+            var privateOpen by remember(dash, owner) { mutableStateOf(false) }
+            if (privateOpen && owner.isNotEmpty()) {
+                val push by container.push.state.collectAsState()
+                val registration = push?.dashboards?.get(dash.id)?.takeIf { it.enabled && it.pairings.isNotEmpty() }
+                val inbox = remember(dash, owner) {
+                    me.zerot2.talaria.privateinbox.Inbox(dash.dashboard, {
+                        container.active === dash && dash.session.accountScope == owner
+                    })
+                }
+                me.zerot2.talaria.privateinbox.InboxDialog(owner, inbox, registration?.device) { privateOpen = false }
+            }
             me.zerot2.talaria.ui.notifications.NotificationsScreen(
+                onPrivate = { privateOpen = true },
                 viewModel = attention,
                 dashboard = dash.id,
                 notes = notes,

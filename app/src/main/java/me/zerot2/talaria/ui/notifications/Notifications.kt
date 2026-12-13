@@ -285,6 +285,7 @@ internal fun NotificationsScreen(
     viewModel: AttentionViewModel,
     dashboard: String,
     notes: List<Note>,
+    onPrivate: () -> Unit,
     onOpen: (kind: NoteKind, profile: String?, target: String, title: String, room: Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -306,6 +307,11 @@ internal fun NotificationsScreen(
         PullToRefreshBox(isRefreshing = state.refreshing && state.attention != null, onRefresh = { viewModel.refresh() }, modifier = Modifier.padding(inner).fillMaxSize()) {
             // Always a list, so that pulling down reads again from an empty one too.
             LazyColumn(Modifier.fillMaxSize()) {
+                item(key = "private") {
+                    TextButton(onClick = onPrivate, modifier = Modifier.fillMaxWidth()) {
+                        Text("🔒 " + stringResource(R.string.private_inbox) + " ›")
+                    }
+                }
                 if (state.error != null || state.attention?.partial == true) item(key = "partial") {
                     Text(
                         stringResource(R.string.notifications_partial),

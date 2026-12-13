@@ -8,6 +8,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Receive encrypted terminal output and files from a paired Mac in the private inbox under Notifications.
+
 - Separate requests from unread notifications on the Chats tab and in the bell. Swipe a reply or report left or hold it to mark it read.
 
 - Add and remove the bots of a group chat from Members in its details, when the server offers it (Hermes 1.0.0). A room keeps two to six bots, and the change shows in the conversation as a line naming who joined and who left.
