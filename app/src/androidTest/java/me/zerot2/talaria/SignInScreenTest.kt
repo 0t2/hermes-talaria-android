@@ -34,6 +34,8 @@ class SignInScreenTest {
     private val cancels = AtomicInteger()
     private val headerOpens = AtomicInteger()
     private val dashboardOpens = AtomicInteger()
+    private val adds = AtomicInteger()
+    private val backs = AtomicInteger()
     private val address = mutableStateOf("")
 
     /** What changes between the cases: which callbacks exist, and whether the browser is being waited for. */
@@ -67,6 +69,8 @@ class SignInScreenTest {
             onCancelBrowser = { cancels.incrementAndGet() },
             message = null,
             notice = null,
+            onBack = if (!setup.newDashboard) ({ backs.incrementAndGet() }) else null,
+            onAddDashboard = if (!setup.newDashboard) ({ adds.incrementAndGet() }) else null,
             onScan = if (setup.newDashboard) ({ scans.incrementAndGet() }) else null,
             onPaste = if (setup.newDashboard) ({ pastes.incrementAndGet() }) else null,
             missed = setup.missed,
@@ -141,6 +145,18 @@ class SignInScreenTest {
         test.waitForIdleSync()
         awaitLabel(context.getString(R.string.sign_in_browser_waiting))
         assertNull(find(missed))
+    }
+
+    @Test
+    fun savedSignInAllowsEditingAndOffersBackAndAdd() {
+        address.value = "https://old.example"
+        show(Setup(newDashboard = false)) {
+            typeAddress("https://new.example")
+            tap(context.getString(R.string.dashboards_add), scrollForm = false)
+            awaitCount(adds, 1)
+            tap(context.getString(R.string.action_back), scrollForm = false)
+            awaitCount(backs, 1)
+        }
     }
 
     @Test

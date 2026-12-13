@@ -6,6 +6,10 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+### Fixed
+
+- After signing out, edit the prefilled address, go back to saved dashboards or add a new one directly. Changing the endpoint keeps the previous dashboard separate.
+
 ### Added
 
 - Share mixed batches from other apps. Review originals before uploading to the Hermes host, then send the draft when ready.

@@ -338,6 +338,45 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["dashboards_title"])
         node("127.0.0.1", text_contains=True)
 
+    def test_signed_out_address_and_dashboard_navigation(self):
+        def check_blank_form():
+            node(TEXT["field_password"])
+            fields = [n for n in tree() if n.get("class") == "android.widget.EditText"]
+            self.assertEqual(3, len(fields))
+            self.assertTrue(all(not field.get("text") for field in fields))
+
+        click("tab_settings")
+        node(TEXT["settings_dashboard_section"], 35)
+        tap(scroll_to(TEXT["connection_ready"], text_contains=True))
+        tap(scroll_to(TEXT["action_sign_out"]))
+        node(QA_URL)
+        node(TEXT["dashboards_add"])
+        tap(node(QA_URL))
+        shell("input", "keyevent", "KEYCODE_MOVE_END")
+        shell("input", "text", "1")
+        node(QA_URL + "1")
+        click("dashboards_add")
+        check_blank_form()
+        click("action_back")
+        node(QA_URL + "1")
+        click("action_back")
+        node(TEXT["dashboards_title"])
+        tap(node(QA_URL, text_contains=True))
+        node(QA_URL)
+        shell("input", "keyevent", "KEYCODE_BACK")
+        node(TEXT["dashboards_title"])
+        click("dashboards_add")
+        check_blank_form()
+        click("action_back")
+        tap(node(QA_URL, text_contains=True))
+        node(QA_URL)
+        # Restore the QA session for subsequent tests, with the original saved address.
+        fields = [n for n in tree() if n.get("class") == "android.widget.EditText"]
+        self.assertEqual(3, len(fields))
+        tap(fields[-1])
+        adb("shell", input="input text " + os.environ[PASSWORD] + "\ninput keyevent 66\n")
+        node(TEXT["action_more"], 35)
+
     def test_archived_chats(self):
         click("action_more")
         click("chats_archived")
