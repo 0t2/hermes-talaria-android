@@ -211,17 +211,83 @@ class TranscriptDetailsTest {
             val list = waitFor { it.isScrollable }
             assertTrue(list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))
             waitFor { it.contentDescription?.toString() == label }
-            test.waitForIdleSync()
-            val reading = waitFor { it.isVisibleToUser && it.text?.startsWith("Reading position") == true }
-            val top = bounds(reading).top
-            val text = reading.text.toString()
+            // Accessibility can report an idle window while the last frames of a page
+            // scroll are still moving. Establish a stationary baseline before appending.
+            val text = waitFor { it.isVisibleToUser && it.text?.startsWith("Reading position") == true }.text.toString()
+            var top = Int.MIN_VALUE
+            var lastChange = SystemClock.uptimeMillis()
+            waitFor { node ->
+                if (node.text?.toString() != text) return@waitFor false
+                val y = bounds(node).top
+                if (y != top) {
+                    top = y
+                    lastChange = SystemClock.uptimeMillis()
+                }
+                SystemClock.uptimeMillis() - lastChange >= 300
+            }
             test.runOnMainSync { state.value = reply(20) }
-            test.waitForIdleSync()
-            assertEquals(top, bounds(waitFor { it.text?.toString() == text }).top)
+            val until = SystemClock.uptimeMillis() + 500
+            do {
+                SystemClock.sleep(50)
+                assertEquals(top, bounds(waitFor { it.text?.toString() == text }).top)
+            } while (SystemClock.uptimeMillis() < until)
             tap(bounds(waitFor { it.contentDescription?.toString() == label }))
             visible(20)
             test.runOnMainSync { state.value = reply(28) }
             visible(28)
+        }
+    }
+
+    @Test fun shortTouchDragHoldsALongReplyUntilScrollingBackToTheBottom() {
+        fun reply(lines: Int) = TranscriptState(loaded = true, running = true, items = listOf(
+            UserItem("m1", "Question", emptyList()),
+            AssistantItem("live2", (1..lines).joinToString("\n\n") { "Line $it" }, "", false),
+        ))
+        val state = mutableStateOf(reply(40))
+        val label = test.targetContext.getString(R.string.transcript_latest)
+        val density = test.targetContext.resources.displayMetrics.density
+        withTranscriptDialog({ Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}) }) {
+            fun settle() = test.uiAutomation.waitForIdle(500, 4000)
+            fun visible(line: Int) = waitFor { it.text?.toString() == "Line $line" && it.isVisibleToUser }
+            visible(40)
+            settle()
+            val viewport = bounds(waitFor { it.isScrollable })
+            fun drag(distance: Float) {
+                val down = SystemClock.uptimeMillis()
+                fun touch(action: Int, dy: Float) {
+                    val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                        viewport.exactCenterX(), viewport.exactCenterY() + dy, 0)
+                    event.source = InputDevice.SOURCE_TOUCHSCREEN
+                    try { assertTrue(test.uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+                }
+                touch(MotionEvent.ACTION_DOWN, 0f)
+                for (step in 1..8) {
+                    SystemClock.sleep(16)
+                    touch(MotionEvent.ACTION_MOVE, distance * step / 8)
+                }
+                // Release without flinging.
+                SystemClock.sleep(150)
+                touch(MotionEvent.ACTION_UP, distance)
+                settle()
+            }
+            drag(40 * density)
+            waitFor { it.contentDescription?.toString() == label }
+            val anchor = waitFor {
+                it.text?.startsWith("Line ") == true && it.isVisibleToUser &&
+                    bounds(it).centerY() in viewport.centerY()..(viewport.bottom - viewport.height() / 4)
+            }
+            val text = anchor.text.toString()
+            val top = bounds(anchor).top
+            for (line in 41..43) {
+                test.runOnMainSync { state.value = reply(line) }
+                settle()
+                assertEquals(top, bounds(waitFor { it.text?.toString() == text }).top)
+            }
+            drag(-viewport.height() * .43f)
+            visible(43)
+            assertTrue(current { it.contentDescription?.toString() == label } == null)
+            test.runOnMainSync { state.value = reply(46) }
+            visible(46)
         }
     }
 
