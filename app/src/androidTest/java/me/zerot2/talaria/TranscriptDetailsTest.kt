@@ -197,6 +197,34 @@ class TranscriptDetailsTest {
         }
     }
 
+    @Test fun streamingFollowsTheBottomAndRespectsTheReadingPosition() {
+        val questions = (1..30).map { UserItem("m$it", "Reading position $it", emptyList()) }
+        fun reply(lines: Int) = TranscriptState(loaded = true, running = true, items = questions +
+            AssistantItem("live2", "Paragraph\n\n".repeat(lines) + "Last line $lines", "", false))
+        val state = mutableStateOf(reply(1))
+        val label = test.targetContext.getString(R.string.transcript_latest)
+        withTranscriptDialog({ Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}) }) {
+            fun visible(line: Int) = waitFor { it.text?.toString() == "Last line $line" && it.isVisibleToUser }
+            visible(1)
+            test.runOnMainSync { state.value = reply(5) }
+            visible(5)
+            val list = waitFor { it.isScrollable }
+            assertTrue(list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))
+            waitFor { it.contentDescription?.toString() == label }
+            test.waitForIdleSync()
+            val reading = waitFor { it.isVisibleToUser && it.text?.startsWith("Reading position") == true }
+            val top = bounds(reading).top
+            val text = reading.text.toString()
+            test.runOnMainSync { state.value = reply(20) }
+            test.waitForIdleSync()
+            assertEquals(top, bounds(waitFor { it.text?.toString() == text }).top)
+            tap(bounds(waitFor { it.contentDescription?.toString() == label }))
+            visible(20)
+            test.runOnMainSync { state.value = reply(28) }
+            visible(28)
+        }
+    }
+
     @Test fun replySpeakerTargetsTheExactVisibleAssistantMessage() {
         val context = test.targetContext
         val played = AtomicReference<String>()

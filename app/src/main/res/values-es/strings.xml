@@ -103,6 +103,7 @@
     <string name="composer_hint">Mensaje</string>
     <string name="action_send">Enviar</string>
     <string name="action_stop">Detener la respuesta</string>
+    <string name="transcript_latest">Ir al último mensaje</string>
     <string name="transcript_working">Trabajando…</string>
     <string name="notice_interrupted">Detenido</string>
     <string name="link_connecting">Conectando…</string>

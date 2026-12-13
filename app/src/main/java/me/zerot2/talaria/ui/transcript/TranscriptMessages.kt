@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,7 +50,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,8 +114,8 @@ internal fun Messages(
     onFindQuote: ((UserItem) -> Unit)? = null,
     onReadAloud: ((AssistantItem) -> Unit)? = null,
 ) {
-    // Newest first in a reversed list: it opens at the latest message, and older pages
-    // join at the far end without moving what is on screen.
+    // Anchor rows at the top so a growing reply extends below the reader. Stable keys
+    // keep the first visible row in place when history is prepended.
     // A user's message closes all preceding tool groups. Reuse those turns while the last
     // reply streams. A page, reaction or receipt that changes the prefix rebuilds it.
     val start = latestTurnStart(state.items)
@@ -120,7 +123,7 @@ internal fun Messages(
     val latest = state.items.subList(start, state.items.size)
     val prefix = remember(earlier) { transcriptRows(earlier) }
     val tail = remember(latest) { transcriptRows(latest) }
-    val newestFirst = remember(prefix, tail) { joined(prefix, tail).asReversed() }
+    val rows = remember(prefix, tail) { joined(prefix, tail) }
     val context = LocalContext.current
     val locales = LocalConfiguration.current.locales
     val zone = ZoneId.systemDefault()
@@ -129,18 +132,22 @@ internal fun Messages(
     val latestDays = remember(tail, context, locales, zone, today, earlierDays.last) {
         dayLabels(context, tail, zone, today, earlierDays.last)
     }
-    val pendingReply = newestFirst.firstOrNull()?.takeIf { state.running && it.message == null }
+    val pendingReply = rows.lastOrNull()?.takeIf { state.running && it.message == null }
     val separateWorking = state.running && pendingReply == null
-    val beforeMessages = (if (state.waiting.isNotEmpty() && state.waitingHeld) 1 else 0) +
+    val beforeMessages = if (state.loadingOlder || state.error != null) 1 else 0
+    // The end marker is reachable even when the last reply is taller than the screen.
+    val end = beforeMessages + rows.size + (if (state.waiting.isNotEmpty() && state.waitingHeld) 1 else 0) +
         state.waiting.size + (if (separateWorking) 1 else 0) + state.commandOutputs.size
     // A turn that is still waiting for its first words must not mark a previous turn as streaming.
-    val newestReply = remember(newestFirst) {
-        newestFirst.asSequence().takeWhile { it.message !is UserItem }.firstOrNull { it.message is AssistantItem }?.key
+    val newestReply = remember(rows) {
+        rows.asReversed().asSequence().takeWhile { it.message !is UserItem }.firstOrNull { it.message is AssistantItem }?.key
     }
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = end)
+    val scope = rememberCoroutineScope()
+    var paused by rememberReadingPause(listState)
     var openDetail by rememberSaveable { mutableStateOf<String?>(null) }
     openDetail?.let { key ->
-        val row = newestFirst.firstOrNull { it.containsKey(key) }
+        val row = rows.firstOrNull { it.containsKey(key) }
         val group = row?.detailGroup(key)
         if (row != null && group != null) {
             TranscriptDetailDialog(row.detailGroups, group, onAgent, onSelect = { openDetail = it }, onDismiss = { openDetail = null })
@@ -148,133 +155,145 @@ internal fun Messages(
             LaunchedEffect(key) { openDetail = null }
         }
     }
-    val nearOldest by remember {
-        derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last >= listState.layoutInfo.totalItemsCount - 8
-        }
+    val nearOldest by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex < 8 }
     }
     LaunchedEffect(nearOldest, state.items.size) { if (nearOldest && state.error == null) onLoadOlder() }
 
-    // A new item at the bottom would appear below the fold, because the list holds on to what
-    // is on screen. Follow it when the reader is at the bottom, and always for their own message.
-    val newest = state.items.lastOrNull()
-    LaunchedEffect(newest?.key, state.running) {
-        val atBottom = listState.firstVisibleItemIndex <= 2
-        if (atBottom || newest is UserItem) listState.scrollToItem(0)
-    }
-    LaunchedEffect(state.waiting.size) {
-        if (state.waiting.isNotEmpty()) listState.scrollToItem(0)
+    // Explicit sends and commands can jump even if the reader has paused following.
+    val request = state.scrollRequest()
+    var previous by remember { mutableStateOf(request) }
+    LaunchedEffect(request) {
+        val jump = request.advances(previous)
+        previous = request
+        if (jump) {
+            paused = false
+            listState.scrollToItem(end)
+        }
     }
     // Asked for from "Files in this chat": the message that names the file, or the next one that is shown.
     LaunchedEffect(state.reveal) {
         val wanted = state.reveal ?: return@LaunchedEffect
         val target = state.items.firstOrNull { storedRowId(it.key.substringBefore('c'))?.let { id -> id >= wanted } == true }
-        val at = if (target == null) -1 else newestFirst.indexOfFirst { it.containsKey(target.key) }
+        val at = if (target == null) -1 else rows.indexOfFirst { it.containsKey(target.key) }
         if (at >= 0) {
+            paused = true
             listState.scrollToItem(beforeMessages + at)
+            paused = listState.canScrollForward
         }
         onRevealed()
     }
     LaunchedEffect(state.historyTarget) {
         val wanted = state.historyTarget ?: return@LaunchedEffect
-        val at = newestFirst.indexOfFirst { it.containsKey(wanted) }
+        val at = rows.indexOfFirst { it.containsKey(wanted) }
         if (at >= 0) {
+            paused = true
             listState.scrollToItem(beforeMessages + at)
-            newestFirst[at].detailGroup(wanted)?.let { openDetail = wanted }
+            paused = listState.canScrollForward
+            rows[at].detailGroup(wanted)?.let { openDetail = wanted }
         }
         onRevealed()
     }
-    // Find in chat moved to another match: bring that message to the bottom edge, where reading starts.
+    // Bring the selected match into view.
     LaunchedEffect(found) {
         if (found == null) return@LaunchedEffect
-        val at = newestFirst.indexOfFirst { it.containsKey(found) }
+        val at = rows.indexOfFirst { it.containsKey(found) }
         if (at >= 0) {
+            paused = true
             listState.scrollToItem(beforeMessages + at)
+            paused = listState.canScrollForward
         }
     }
-    // The user asked for it: show a command's output when it arrives.
-    LaunchedEffect(state.commandOutputs.lastOrNull()?.key) {
-        if (state.commandOutputs.isNotEmpty()) listState.scrollToItem(0)
-    }
-
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        reverseLayout = true,
-        contentPadding = PaddingValues(
-            start = Spacing.large, end = Spacing.large, top = Spacing.medium, bottom = Spacing.medium,
-        ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.large),
-    ) {
-        // Last of all, what has not been sent yet: it waits for the reply above it.
-        if (state.waiting.isNotEmpty() && state.waitingHeld) {
-            item(key = "waiting-held") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = Spacing.large, end = Spacing.large, top = Spacing.medium, bottom = 0.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(Spacing.large),
+        ) {
+            if (state.loadingOlder) {
+                item(key = "older", contentType = "older") {
+                    Box(Modifier.fillMaxWidth().padding(Spacing.small), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    }
+                }
+            } else if (state.error != null) {
+                item(key = "older-error", contentType = "older-error") {
                     Text(
-                        text = stringResource(R.string.waiting_held),
-                        modifier = Modifier.weight(1f),
+                        text = stringResource(R.string.transcript_older_failed, errorText(state.error)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onLoadOlder)
+                            .padding(Spacing.small),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.End,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
                     )
-                    TextButton(onClick = onSendWaiting, enabled = state.link == Link.Ready && !state.running) {
-                        Text(stringResource(R.string.action_send_now))
+                }
+            }
+            items(rows, key = { it.key }, contentType = { it.message?.javaClass }) { row ->
+                val item = row.message
+                val pending = row.key == pendingReply?.key
+                val history = item?.let(state::historyAction)
+                // Plain values and the row itself, so that a row whose own values did not change is not
+                // drawn again: while a reply streams in, that is every row but the one being written.
+                MessageRow(
+                    row = row,
+                    day = latestDays.labels[row.key] ?: earlierDays.labels[row.key],
+                    marked = found != null && row.containsKey(found),
+                    streaming = state.running && item is AssistantItem && item.key == newestReply,
+                    canReact = item != null && state.canReact(item),
+                    // Not while a reply runs: the chat is not yet what it is about to be.
+                    canBranch = onBranch != null && !state.running && !state.commandRunning && state.link == Link.Ready,
+                    status = if (pending) state.status else null,
+                    onQuote = onQuote,
+                    onPinReply = onPinReply,
+                    onFindQuote = onFindQuote,
+                    onReadAloud = onReadAloud,
+                    onHistory = if (history != null && onHistoryAction != null) { { onHistoryAction(history) } } else null,
+                    onReact = onReact,
+                    onBranch = onBranch,
+                    onOpenDetail = { openDetail = it },
+                )
+            }
+            // What commands printed sits below the conversation: it is about the chat, not in it.
+            items(state.commandOutputs, key = { it.key }, contentType = { "command" }) { CommandOutputCard(it) }
+            if (separateWorking) {
+                item(key = "working", contentType = "working") { Working(state.status) }
+            }
+            items(state.waiting, key = { it.key }, contentType = { "waiting" }) { message ->
+                WaitingBubble(message, onEdit = { onEditWaiting(message.key) }, onRemove = { onRemoveWaiting(message.key) })
+            }
+            // Last of all, what has not been sent yet: it waits for the reply above it.
+            if (state.waiting.isNotEmpty() && state.waitingHeld) {
+                item(key = "waiting-held", contentType = "waiting-held") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.waiting_held),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.End,
+                        )
+                        TextButton(onClick = onSendWaiting, enabled = state.link == Link.Ready && !state.running) {
+                            Text(stringResource(R.string.action_send_now))
+                        }
                     }
                 }
             }
+            item(key = "transcript-end", contentType = "end") { Spacer(Modifier) }
         }
-        items(state.waiting.asReversed(), key = { it.key }) { message ->
-            WaitingBubble(message, onEdit = { onEditWaiting(message.key) }, onRemove = { onRemoveWaiting(message.key) })
-        }
-        if (separateWorking) {
-            item(key = "working") { Working(state.status) }
-        }
-        // What commands printed sits below the conversation: it is about the chat, not in it.
-        items(state.commandOutputs.asReversed(), key = { it.key }) { CommandOutputCard(it) }
-        items(newestFirst, key = { it.key }, contentType = { it.message?.javaClass }) { row ->
-            val item = row.message
-            val pending = row.key == pendingReply?.key
-            val history = item?.let(state::historyAction)
-            // Plain values and the row itself, so that a row whose own values did not change is not
-            // drawn again: while a reply streams in, that is every row but the one being written.
-            MessageRow(
-                row = row,
-                day = latestDays.labels[row.key] ?: earlierDays.labels[row.key],
-                marked = found != null && row.containsKey(found),
-                streaming = state.running && item is AssistantItem && item.key == newestReply,
-                canReact = item != null && state.canReact(item),
-                // Not while a reply runs: the chat is not yet what it is about to be.
-                canBranch = onBranch != null && !state.running && !state.commandRunning && state.link == Link.Ready,
-                status = if (pending) state.status else null,
-                onQuote = onQuote,
-                onPinReply = onPinReply,
-                onFindQuote = onFindQuote,
-                onReadAloud = onReadAloud,
-                onHistory = if (history != null && onHistoryAction != null) { { onHistoryAction(history) } } else null,
-                onReact = onReact,
-                onBranch = onBranch,
-                onOpenDetail = { openDetail = it },
-            )
-        }
-        if (state.loadingOlder) {
-            item(key = "older") {
-                Box(Modifier.fillMaxWidth().padding(Spacing.small), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        if (paused && listState.canScrollForward) {
+            Surface(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.small),
+                shape = androidx.compose.foundation.shape.CircleShape,
+                shadowElevation = 3.dp,
+            ) {
+                IconButton(onClick = { scope.launch { listState.scrollToItem(end) } }) {
+                    Icon(painterResource(R.drawable.ic_expand), stringResource(R.string.transcript_latest))
                 }
-            }
-        } else if (state.error != null) {
-            item(key = "older-error") {
-                Text(
-                    text = stringResource(R.string.transcript_older_failed, errorText(state.error)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onLoadOlder)
-                        .padding(Spacing.small),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
-                )
             }
         }
     }

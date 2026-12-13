@@ -104,6 +104,7 @@
     <string name="composer_hint">メッセージ</string>
     <string name="action_send">送信</string>
     <string name="action_stop">返信を停止</string>
+    <string name="transcript_latest">最新のメッセージに移動</string>
     <string name="transcript_working">処理中…</string>
     <string name="notice_interrupted">停止しました</string>
     <string name="link_connecting">接続中…</string>

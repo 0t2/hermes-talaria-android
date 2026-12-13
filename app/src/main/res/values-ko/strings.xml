@@ -104,6 +104,7 @@
     <string name="composer_hint">메시지</string>
     <string name="action_send">보내기</string>
     <string name="action_stop">답변 중지</string>
+    <string name="transcript_latest">최신 메시지로 이동</string>
     <string name="transcript_working">작업 중…</string>
     <string name="notice_interrupted">중지됨</string>
     <string name="link_connecting">연결 중…</string>

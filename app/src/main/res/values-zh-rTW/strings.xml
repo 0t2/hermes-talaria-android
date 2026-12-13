@@ -124,6 +124,7 @@
     <string name="composer_hint">訊息</string>
     <string name="action_send">傳送</string>
     <string name="action_stop">停止回覆</string>
+    <string name="transcript_latest">跳到最新訊息</string>
     <string name="transcript_working">處理中…</string>
     <string name="notice_interrupted">已停止</string>
     <string name="link_connecting">連線中…</string>

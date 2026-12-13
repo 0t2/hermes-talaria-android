@@ -107,6 +107,7 @@
     <string name="composer_hint">消息</string>
     <string name="action_send">发送</string>
     <string name="action_stop">停止回复</string>
+    <string name="transcript_latest">跳到最新消息</string>
     <string name="transcript_working">处理中…</string>
     <string name="notice_interrupted">已停止</string>
     <string name="link_connecting">连接中…</string>

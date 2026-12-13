@@ -111,6 +111,7 @@
     <string name="composer_hint">Message</string>
     <string name="action_send">Send</string>
     <string name="action_stop">Stop the reply</string>
+    <string name="transcript_latest">Jump to latest message</string>
     <string name="transcript_working">Working…</string>
     <string name="notice_interrupted">Stopped</string>
     <string name="link_connecting">Connecting…</string>
