@@ -877,11 +877,22 @@ class ViewModelTest {
         gateway.event("sessions.changed", "")
         waitUntil("the new bot appears") { bots.state.bots.any { it.profile == "carol" } }
 
+        // A side conversation or a stale read cannot clear the bot's newer reply.
+        roster = """{"profiles":[{"name":"alice","canonical_session":{"id":"a2","last_active":200,"message_count":3}},{"name":"bob"},{"name":"carol"}]}"""
+        gateway.event("sessions.changed", "")
+        waitUntil("the next reply arrives") { bots.state.bots.first { it.profile == "alice" }.chat?.id == "a2" }
+        bots.readOwnChat("alice", "side", 300.0)
+        bots.readOwnChat("alice", "a2", 150.0)
+        assertEquals(100.0, bots.state.seen["alice"])
+
         // Opening goes by the chat's name, on a connection of its own.
         var opened: String? = null
         bots.open(bots.state.bots.first { it.profile == "alice" }) { opened = it }
         waitUntil("the chat is resolved") { opened != null }
         assertEquals("a2", opened)
+        assertEquals("resolution is not a successful history read", 100.0, bots.state.seen["alice"])
+        bots.readOwnChat("alice", "a2", 200.0)
+        assertEquals(200.0, bots.state.seen["alice"])
         assertNull(bots.state.opening)
         bots.setActive(false)
         Thread.sleep(200) // the cache is written off the main thread

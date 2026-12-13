@@ -1438,6 +1438,8 @@
     <string name="notifications_empty">Niente ti sta aspettando.</string>
     <string name="notifications_partial">Una parte non è stata letta in questo momento.</string>
     <string name="notifications_see_all">Vedi tutte e %1$d</string>
+    <string name="notifications_unread">Notifiche non lette</string>
+    <string name="notifications_review">Esamina</string>
     <string name="notifications_shelf">In attesa di te</string>
     <string name="notifications_clear_recent">Cancella le recenti</string>
     <plurals name="notify_summary">

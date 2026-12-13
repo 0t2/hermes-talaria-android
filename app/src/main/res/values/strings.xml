@@ -1431,6 +1431,8 @@
     <string name="notifications_empty">Nothing is waiting for you.</string>
     <string name="notifications_partial">Some of this could not be read just now.</string>
     <string name="notifications_see_all">See all %1$d</string>
+    <string name="notifications_unread">Unread notifications</string>
+    <string name="notifications_review">Review</string>
     <string name="notifications_shelf">Waiting for you</string>
     <string name="notifications_clear_recent">Clear recent</string>
     <plurals name="notify_summary">

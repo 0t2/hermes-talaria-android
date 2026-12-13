@@ -182,6 +182,7 @@ class ChatListActions(
  * @param items of those, what this list does not show itself: reports, and other bots' replies
  */
 internal class HomeAttention(
+    val hasRequests: Boolean,
     val count: Int,
     val items: List<AttentionItem>,
     val onOpen: (AttentionItem) -> Unit,
@@ -550,7 +551,7 @@ private fun HomeActions(
 ) {
     Box(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            attention?.let { NotificationBell(it.count, it.onAll) }
+            attention?.let { NotificationBell(it.count, it.hasRequests, it.onAll) }
             IconButton(onClick = onSearch) {
                 Icon(painterResource(R.drawable.ic_search), stringResource(R.string.action_search))
             }

@@ -8,6 +8,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Separate requests from unread notifications on the Chats tab and in the bell. Swipe a reply or report left or hold it to mark it read.
+
 - Add and remove the bots of a group chat from Members in its details, when the server offers it (Hermes 1.0.0). A room keeps two to six bots, and the change shows in the conversation as a line naming who joined and who left.
 - Rename files, folders and links in place with Hermes 1.0.0: instantly, keeping their date and permissions, and also over SSH. Older servers rename files through the phone as before. A taken name is never overwritten.
 - Turn single tools of an MCP server on and off after testing it, with Hermes 1.0.0. Each switch is saved at once; a server whose tools the administrator manages says so.

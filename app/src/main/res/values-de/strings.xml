@@ -1420,6 +1420,8 @@
     <string name="notifications_empty">Nichts wartet auf dich.</string>
     <string name="notifications_partial">Ein Teil konnte gerade nicht gelesen werden.</string>
     <string name="notifications_see_all">Alle %1$d anzeigen</string>
+    <string name="notifications_unread">Ungelesene Benachrichtigungen</string>
+    <string name="notifications_review">Prüfen</string>
     <string name="notifications_shelf">Wartet auf dich</string>
     <string name="notifications_clear_recent">Letzte löschen</string>
     <plurals name="notify_summary">

@@ -1402,6 +1402,8 @@
     <string name="notifications_empty">기다리는 항목이 없습니다.</string>
     <string name="notifications_partial">일부를 지금 읽을 수 없습니다.</string>
     <string name="notifications_see_all">%1$d개 모두 보기</string>
+    <string name="notifications_unread">읽지 않은 알림</string>
+    <string name="notifications_review">확인</string>
     <string name="notifications_shelf">확인 대기</string>
     <string name="notifications_clear_recent">최근 알림 지우기</string>
     <plurals name="notify_summary">

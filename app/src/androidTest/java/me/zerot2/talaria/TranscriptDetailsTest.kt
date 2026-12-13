@@ -53,9 +53,61 @@ import me.zerot2.talaria.ui.transcript.TranscriptState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import me.zerot2.talaria.notify.AttentionItem
+import me.zerot2.talaria.notify.NoteKind
+import me.zerot2.talaria.ui.notifications.AttentionShelf
 import org.junit.Test
 
 class TranscriptDetailsTest {
+    @Test fun notificationGesturesOnlyDismissReadableRows() {
+        val rows = androidx.compose.runtime.mutableStateListOf(
+            AttentionItem(NoteKind.Request, null, "a", "Approve export"),
+            AttentionItem(NoteKind.Reply, "writer", "b", "Ready draft"),
+            AttentionItem(NoteKind.Report, null, "c", "Daily report"),
+        )
+        val opened = java.util.concurrent.atomic.AtomicInteger()
+        withTranscriptDialog({
+            AttentionShelf(rows, rows.size, { opened.incrementAndGet() }, { rows.remove(it) }, {})
+        }) {
+            fun find(title: String): Rect {
+                val text = waitFor { it.text?.contains(title) == true }
+                return bounds(generateSequence(text) { it.parent }.first { it.isClickable })
+            }
+            fun gesture(title: String, fraction: Float) {
+                val rect = find(title)
+                val time = SystemClock.uptimeMillis()
+                fun send(action: Int, distance: Float) {
+                    val x = if (fraction == 0f) rect.exactCenterX() else rect.left + rect.width() * (0.85f - distance)
+                    val event = MotionEvent.obtain(time, SystemClock.uptimeMillis(), action, x, rect.exactCenterY(), 0)
+                    event.source = InputDevice.SOURCE_TOUCHSCREEN
+                    try { assertTrue(test.uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+                }
+                send(MotionEvent.ACTION_DOWN, 0f)
+                if (fraction == 0f) SystemClock.sleep(1100) else for (i in 1..10) {
+                    SystemClock.sleep(24)
+                    send(MotionEvent.ACTION_MOVE, fraction * i / 10)
+                }
+                send(MotionEvent.ACTION_UP, fraction)
+                test.uiAutomation.waitForIdle(450, 3000)
+            }
+            test.uiAutomation.waitForIdle(400, 3000)
+            gesture("Approve export", 0.65f)
+            assertTrue("drag opened the request", opened.get() == 0)
+            gesture("Ready draft", 0.2f)
+            assertTrue(rows.size == 3)
+            gesture("Daily report", 0f)
+            tap(bounds(waitFor { it.text?.toString() == test.targetContext.getString(R.string.notify_action_read) }))
+            test.uiAutomation.waitForIdle(450, 3000)
+            assertTrue(rows.map { it.target } == listOf("a", "b"))
+            gesture("Ready draft", 0.65f)
+            assertTrue(rows.single().kind == NoteKind.Request)
+            assertTrue(opened.get() == 0)
+            tap(find("Approve export"))
+            test.waitForIdleSync()
+            assertTrue(opened.get() == 1)
+        }
+    }
+
     private val test = InstrumentationRegistry.getInstrumentation()
 
     private fun current(match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {

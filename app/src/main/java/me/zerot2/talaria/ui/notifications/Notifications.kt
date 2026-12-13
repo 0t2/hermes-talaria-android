@@ -3,7 +3,8 @@ package me.zerot2.talaria.ui.notifications
 import android.text.format.DateUtils
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateContentSize
+import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -213,48 +214,51 @@ private fun NotificationRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val about = kind.label()
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = Spacing.large, vertical = Spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(36.dp).background(
-                when {
-                    !waiting -> scheme.surfaceContainerHigh
-                    kind == NoteKind.Request -> scheme.tertiaryContainer
-                    else -> scheme.secondaryContainer
-                },
-                CircleShape,
-            ).semantics { contentDescription = about },
-            contentAlignment = Alignment.Center,
+    ReadGesture(onRead, onOpen) { action ->
+        Row(
+            action.fillMaxWidth().padding(horizontal = Spacing.large, vertical = Spacing.small),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painterResource(kind.icon()), contentDescription = null, modifier = Modifier.size(20.dp),
-                tint = when {
-                    !waiting -> scheme.onSurfaceVariant
-                    kind == NoteKind.Request -> scheme.onTertiaryContainer
-                    else -> scheme.onSecondaryContainer
-                },
-            )
-        }
-        Column(Modifier.weight(1f).padding(start = Spacing.medium)) {
-            Text(
-                title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (waiting) FontWeight.SemiBold else null,
-                color = if (waiting) scheme.onSurface else scheme.onSurfaceVariant,
-            )
-            // A request without words of its own still says what it is.
-            val words = listOf(owner, text.ifBlank { if (kind == NoteKind.Request) about else "" }).filter { it.isNotBlank() }.joinToString(" · ")
-            if (words.isNotEmpty()) {
-                Text(words.replace('\n', ' '), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            Box(
+                Modifier.size(36.dp).background(
+                    when {
+                        !waiting -> scheme.surfaceContainerHigh
+                        kind == NoteKind.Request -> scheme.tertiaryContainer
+                        else -> scheme.secondaryContainer
+                    },
+                    CircleShape,
+                ).semantics { contentDescription = about },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(kind.icon()), contentDescription = null, modifier = Modifier.size(20.dp),
+                    tint = when {
+                        !waiting -> scheme.onSurfaceVariant
+                        kind == NoteKind.Request -> scheme.onTertiaryContainer
+                        else -> scheme.onSecondaryContainer
+                    },
+                )
             }
-        }
-        if (at != null && at > 0) {
-            Text(ago(at), modifier = Modifier.padding(start = Spacing.small), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-        }
-        if (onRead != null) {
-            IconButton(onClick = onRead) { Icon(painterResource(R.drawable.ic_check), stringResource(R.string.notify_action_read)) }
+            Column(Modifier.weight(1f).padding(start = Spacing.medium)) {
+                Text(
+                    title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (waiting) FontWeight.SemiBold else null,
+                    color = if (waiting) scheme.onSurface else scheme.onSurfaceVariant,
+                )
+                // A request without words of its own still says what it is.
+                val words = listOf(owner, text.ifBlank { if (kind == NoteKind.Request) about else "" }).filter { it.isNotBlank() }.joinToString(" · ")
+                if (words.isNotEmpty()) {
+                    Text(words.replace('\n', ' '), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                }
+            }
+            if (at != null && at > 0) {
+                Text(ago(at), modifier = Modifier.padding(start = Spacing.small), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+            }
+            if (waiting && kind == NoteKind.Request) {
+                Text(stringResource(R.string.notifications_review) + " ›", Modifier.padding(start = Spacing.small),
+                    style = MaterialTheme.typography.labelLarge, color = scheme.primary)
+            }
         }
     }
 }
@@ -310,14 +314,16 @@ internal fun NotificationsScreen(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                     )
                 }
-                if (waiting.isNotEmpty()) {
-                    item(key = "unread") { SectionHeading(stringResource(R.string.chat_unread)) }
-                    items(waiting, key = { "w:${it.kind}:${it.target}" }) { item ->
-                        NotificationRow(
-                            item.kind, item.title, item.text, item.owner, item.at?.let { (it * 1000).toLong() }, waiting = true,
-                            onOpen = { onOpen(item.kind, item.profile, item.target, item.title, false) },
-                            onRead = if (item.kind == NoteKind.Request) null else ({ viewModel.markRead(listOf(item)) }),
-                        )
+                for ((heading, rows) in sections(waiting)) {
+                    item(key = "heading:$heading") { SectionHeading(stringResource(heading)) }
+                    items(rows, key = { "w:${it.kind}:${it.profile}:${it.target}" }) { item ->
+                        Box(Modifier.animateItem()) {
+                            NotificationRow(
+                                item.kind, item.title, item.text, item.owner, item.at?.let { (it * 1000).toLong() }, waiting = true,
+                                onOpen = { onOpen(item.kind, item.profile, item.target, item.title, false) },
+                                onRead = if (item.kind == NoteKind.Request) null else ({ viewModel.markRead(listOf(item)) }),
+                            )
+                        }
                     }
                 }
                 if (recent.isNotEmpty()) {
@@ -343,10 +349,10 @@ internal fun NotificationsScreen(
 
 /** The bell at the top of the Chats tab, with how many things wait for the user. */
 @Composable
-internal fun NotificationBell(count: Int, onClick: () -> Unit) {
+internal fun NotificationBell(count: Int, hasRequests: Boolean, onClick: () -> Unit) {
     val label = if (count > 0) LocalResources.current.getQuantityString(R.plurals.notify_summary, count, count) else stringResource(R.string.notifications_title)
     IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = label }) {
-        BadgedBox(badge = { if (count > 0) Badge { Text(if (count > 99) "99+" else count.toString()) } }) {
+        BadgedBox(badge = { if (count > 0) Badge(containerColor = if (hasRequests) MaterialTheme.colorScheme.error else Color(0xFFA34312), contentColor = Color.White) { Text(if (count > 99) "99+" else count.toString()) } }) {
             Icon(painterResource(if (count > 0) R.drawable.ic_bell else R.drawable.ic_bell_outline), contentDescription = null)
         }
     }
@@ -368,20 +374,29 @@ internal fun AttentionShelf(
     onAll: () -> Unit,
 ) {
     if (items.isEmpty()) return
-    Column {
-        SectionHeading(stringResource(R.string.notifications_shelf))
-        OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = Spacing.medium), colors = androidx.compose.material3.CardDefaults.outlinedCardColors(containerColor = Color.Transparent)) {
-            for (item in items.take(SHELF_ROWS)) {
-                NotificationRow(
-                    item.kind, item.title, item.text, item.owner, item.at?.let { (it * 1000).toLong() }, waiting = true,
-                    onOpen = { onOpen(item) }, onRead = if (item.kind == NoteKind.Request) null else ({ onRead(item) }),
-                )
-            }
-            if (total > minOf(items.size, SHELF_ROWS)) {
-                TextButton(onClick = onAll, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.notifications_see_all, total)) }
+    val groups = sections(items)
+    Column(Modifier.animateContentSize()) {
+        for ((heading, rows) in groups) {
+            SectionHeading(stringResource(heading))
+            OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = Spacing.medium), colors = androidx.compose.material3.CardDefaults.outlinedCardColors(containerColor = Color.Transparent)) {
+                for (item in rows.take(SHELF_ROWS)) key(item.kind, item.profile, item.target) {
+                    NotificationRow(
+                        item.kind, item.title, item.text, item.owner, item.at?.let { (it * 1000).toLong() }, waiting = true,
+                        onOpen = { onOpen(item) }, onRead = if (item.kind == NoteKind.Request) null else ({ onRead(item) }),
+                    )
+                }
             }
         }
+        if (total > groups.sumOf { minOf(it.second.size, SHELF_ROWS) }) {
+            TextButton(onClick = onAll, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.notifications_see_all, total)) }
+        }
     }
+}
+
+private fun sections(items: List<AttentionItem>): List<Pair<Int, List<AttentionItem>>> {
+    val (requests, unread) = items.partition { it.kind == NoteKind.Request }
+    return listOf(R.string.notifications_shelf to requests, R.string.notifications_unread to unread)
+        .filter { it.second.isNotEmpty() }
 }
 
 /** [dash]'s [AttentionViewModel], kept with its list screens: the Chats tab and the list of notifications share it. */

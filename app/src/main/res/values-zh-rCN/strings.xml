@@ -1407,6 +1407,8 @@
     <string name="notifications_empty">没有等你处理的事。</string>
     <string name="notifications_partial">有一部分暂时读不到。</string>
     <string name="notifications_see_all">查看全部 %1$d 条</string>
+    <string name="notifications_unread">未读通知</string>
+    <string name="notifications_review">处理</string>
     <string name="notifications_shelf">待处理</string>
     <string name="notifications_clear_recent">清除最近的通知</string>
     <plurals name="notify_summary">

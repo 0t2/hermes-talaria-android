@@ -1402,6 +1402,8 @@
     <string name="notifications_empty">対応が必要なものはありません。</string>
     <string name="notifications_partial">一部を読み込めませんでした。</string>
     <string name="notifications_see_all">%1$d 件すべて表示</string>
+    <string name="notifications_unread">未読の通知</string>
+    <string name="notifications_review">確認</string>
     <string name="notifications_shelf">対応待ち</string>
     <string name="notifications_clear_recent">最近の通知を消去</string>
     <plurals name="notify_summary">

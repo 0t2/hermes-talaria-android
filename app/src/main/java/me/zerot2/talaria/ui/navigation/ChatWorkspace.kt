@@ -438,6 +438,7 @@ internal fun ChatWorkspace(
                     ChatListScreen(
                         viewModel = chats,
                         attention = me.zerot2.talaria.ui.chats.HomeAttention(
+                            hasRequests = waitingNow?.items?.any { it.kind == me.zerot2.talaria.notify.NoteKind.Request } == true,
                             count = waitingNow?.items?.size ?: 0,
                             items = waitingNow?.beyondChatList().orEmpty(),
                             onOpen = openWaiting,
