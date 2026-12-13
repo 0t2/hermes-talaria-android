@@ -680,10 +680,11 @@
     <string name="link_send_title">Enviar esta mensagem?</string>
     <string name="shortcut_signed_out">Entre no Talaria para abrir este chat.</string>
     <string name="shortcut_add_bot">Adicionar à tela inicial</string>
+    <string name="share_originals">Revise %1$d originais na conversa antes de enviar.</string>
     <plurals name="share_left_out">
-        <item quantity="one">%d item foi omitido. Cada mensagem aceita até 4 imagens e 4 arquivos de até 10 MB cada.</item>
-        <item quantity="many">%d itens foram omitidos. Cada mensagem aceita até 4 imagens e 4 arquivos de até 10 MB cada.</item>
-        <item quantity="other">%d itens foram omitidos. Cada mensagem aceita até 4 imagens e 4 arquivos de até 10 MB cada.</item>
+        <item quantity="one">Não foi possível ler %d item compartilhado.</item>
+        <item quantity="many">Não foi possível ler %d itens compartilhados.</item>
+        <item quantity="other">Não foi possível ler %d itens compartilhados.</item>
     </plurals>
     <string name="share_unreadable">Não foi possível ler o conteúdo compartilhado ou ele é grande demais para enviar.</string>
     <string name="account_titles_outside">Mostrar títulos dos chats fora do app</string>

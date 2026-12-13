@@ -301,7 +301,7 @@ known, a filter field over the current folder, and a row for the parent path.
     and read-only mounts left out, `/workspace` preferred): the file is written under the host side
     and named to the agent by the container side; a chosen folder must lie inside such a mount.
     Without one the app says to mount one. Over SSH and other remote backends the app explains
-    that the agent cannot read the host folder. Shares from other apps are not covered.
+    that the agent cannot read the host folder. For shares from other apps see [Share target](android-integration.md#1-share-target).
 
 ### 6.4 Rename, move, copy
 

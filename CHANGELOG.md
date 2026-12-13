@@ -8,6 +8,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Share mixed batches from other apps. Review originals before uploading to the Hermes host, then send the draft when ready.
+
 - Select photos and videos together, or mix media and documents in Files. Selections beyond the chat attachment slots can be uploaded as originals to a host folder with one confirmation.
 
 - Manage website logins for one bot in Providers. Fill a login, code or API key from the private inbox and verify submissions with the device lock when configured.

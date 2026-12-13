@@ -680,10 +680,11 @@
     <string name="link_send_title">Envoyer ce message ?</string>
     <string name="shortcut_signed_out">Connectez-vous à Talaria pour ouvrir cette discussion.</string>
     <string name="shortcut_add_bot">Ajouter à l’écran d’accueil</string>
+    <string name="share_originals">Vérifiez les %1$d fichiers originaux dans la discussion avant l’envoi.</string>
     <plurals name="share_left_out">
-        <item quantity="one">%d élément a été omis : un message accepte 4 images et 4 fichiers de 10 Mo chacun au maximum.</item>
-        <item quantity="many">%d d’éléments ont été omis : un message accepte 4 images et 4 fichiers de 10 Mo chacun au maximum.</item>
-        <item quantity="other">%d éléments ont été omis : un message accepte 4 images et 4 fichiers de 10 Mo chacun au maximum.</item>
+        <item quantity="one">Impossible de lire %d élément partagé.</item>
+        <item quantity="many">Impossible de lire %d éléments partagés.</item>
+        <item quantity="other">Impossible de lire %d éléments partagés.</item>
     </plurals>
     <string name="share_unreadable">Le contenu partagé est illisible ou trop volumineux pour être envoyé.</string>
     <string name="account_titles_outside">Afficher les titres des discussions hors de l’application</string>

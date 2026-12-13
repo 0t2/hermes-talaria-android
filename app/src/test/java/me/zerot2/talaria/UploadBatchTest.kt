@@ -3,7 +3,10 @@ package me.zerot2.talaria
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import me.zerot2.talaria.auth.HermesException
+import me.zerot2.talaria.integration.Incoming
+import me.zerot2.talaria.integration.shareAsOriginals
 import me.zerot2.talaria.ops.MAX_UPLOAD_BYTES
+import me.zerot2.talaria.ui.MAX_FILE_BYTES
 import me.zerot2.talaria.ui.LargeFile
 import me.zerot2.talaria.ui.transcript.BatchFailures
 import me.zerot2.talaria.ui.transcript.needsBatch
@@ -21,6 +24,16 @@ class UploadBatchTest {
         assertTrue(mixed.needsBatch(4, 3))
         assertTrue((mixed + source(8, "image/svg+xml")).needsBatch(5, 4))
         assertTrue((mixed + source(8, "image/png")).needsBatch(4, 5))
+    }
+
+    @Test fun sharedOriginalsKeepTheInlineBoundaryAndReserveSpaceForLongText() {
+        val videos = List(4) { source(it, "video/mp4", MAX_FILE_BYTES.toLong()) }
+        assertFalse(videos.shareAsOriginals(0))
+        assertTrue(videos.shareAsOriginals(1))
+        assertTrue(listOf(source(1, "video/mp4", MAX_FILE_BYTES + 1L)).shareAsOriginals(0))
+        assertTrue(List(24) { source(it, "image/jpeg") }.shareAsOriginals(0))
+        assertFalse(Incoming(text = "only text").needsHost(0, 0))
+        assertTrue(Incoming(originals = videos, batch = true).needsHost(4, 4))
     }
 
     @Test fun continuesAfterFailuresAndDoesNotOpenOversizedFiles() = runBlocking {

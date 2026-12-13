@@ -1,6 +1,10 @@
 package me.zerot2.talaria.integration
 
-/** The most pictures, and the most other files, one share brings into a message. */
+import me.zerot2.talaria.ui.LargeFile
+import me.zerot2.talaria.ui.MAX_FILE_BYTES
+import me.zerot2.talaria.ui.transcript.needsBatch
+
+/** Inline capacity. A larger share is offered as a single host upload. */
 const val MAX_SHARED_PICTURES = 4
 const val MAX_SHARED_FILES = 4
 
@@ -47,3 +51,8 @@ fun isSharedAddressAccepted(scheme: String?, authority: String?, ownAuthorities:
 /** A file name as another app gave it, made fit to be sent on: no folders, no control characters, not too long. */
 fun sharedFileName(name: String): String =
     name.substringAfterLast('/').substringAfterLast('\\').filterNot { it.isISOControl() }.trim().trimStart('.').takeLast(120).ifEmpty { "file" }
+
+/** Avoid decoding an entire gallery just to discover it will not fit. */
+internal fun List<LargeFile>.shareAsOriginals(extraFiles: Int): Boolean =
+    needsBatch(MAX_SHARED_PICTURES, MAX_SHARED_FILES - extraFiles) ||
+        any { it.size > MAX_FILE_BYTES && (!it.mime.startsWith("image/") || it.mime == "image/svg+xml") }

@@ -138,9 +138,10 @@ Steps inside `ShareActivity`:
 
 1. Not signed in: say so, offer "Open Talaria", drop the share.
 2. Read the intent: `EXTRA_TEXT`, `EXTRA_SUBJECT`, `EXTRA_STREAM` (one `Uri` or a list), and `clipData`.
-3. Prepare attachments **now**, with `AttachmentPreparer.prepareDocument`, while this activity holds
-   the read grant. The grant ends when the activity finishes, so the bytes are read first and the
-   URIs are never passed on.
+3. Deduplicate streams and ClipData. Accept external content URIs with a read grant, exclude the
+   app's own providers and clean display names. Prepare small previews inline. Read only metadata
+   for batches. A fresh ClipData carries read-only grants to the private main activity alias. No
+   nested intents, write permissions or persistent grants are forwarded.
 4. Show the picker: `RecentChats.read` at once, then `ChatApi.sessions(0)` when reachable.
    `ChatListViewModel` can be reused as it is (it already caches, refreshes and searches).
 5. On a pick: `inbox.put(...)`, start `MainActivity` with `FLAG_ACTIVITY_NEW_TASK or
@@ -154,7 +155,7 @@ Content rules:
 | Text over 20,000 characters | A `shared.txt` file attachment, so the composer stays usable |
 | Pictures | Picture attachments, scaled as picked ones are; at most 4 |
 | Other files | File attachments; at most 4, 10 MB each (`MAX_FILE_BYTES`) |
-| More than fits, or too large | The first ones are kept; the screen says how many were left out and why |
+| More than fits, or larger than the inline file budget | Review the original files as one batch in the chat. Only after confirmation, stream them to the host (up to 100 MiB each) and add the paths to the draft. This also covers a draft with too few free attachment slots. |
 
 **Direct share.** Sharing shortcuts, API 29 and later (Android 9 gets the plain target only; the
 `androidx.sharetarget` back-port is not worth a dependency). They are the same shortcut objects as

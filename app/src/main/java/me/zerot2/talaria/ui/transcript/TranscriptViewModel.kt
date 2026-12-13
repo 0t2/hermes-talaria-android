@@ -719,7 +719,7 @@ class TranscriptViewModel(
     private var fileImports by mutableIntStateOf(0)
     internal val importingFiles: Boolean get() = fileImports > 0 || hostUpload != null || hostUploadAsk != null
 
-    internal class HostUploadAsk(val files: List<LargeFile>, val limit: Int?, val plan: HostUploads.Plan.Ready) {
+    internal class HostUploadAsk(val files: List<LargeFile>, val limit: Int?, val plan: HostUploads.Plan.Ready, val shared: Boolean) {
         val folder: String get() = plan.hostFolder
         val batch = files.size > 1 || limit == null
         val total = if (files.any { it.size < 0 }) -1L else files.sumOf { it.size }
@@ -745,7 +745,7 @@ class TranscriptViewModel(
     private val uploadAccount = session.accountScope
 
     /** A null limit means the selection exceeds the inline slots, regardless of file sizes. */
-    private suspend fun offerHostUpload(large: List<LargeFile>, limit: Int?) {
+    private suspend fun offerHostUpload(large: List<LargeFile>, limit: Int?, shared: Boolean = false) {
         val preparer = attachments ?: return
         if (large.isEmpty()) return
         if (large.all { it.size > me.zerot2.talaria.ops.MAX_UPLOAD_BYTES }) {
@@ -762,8 +762,9 @@ class TranscriptViewModel(
             state = state.copy(actionError = HostUnavailable(plan == HostUploads.Plan.NeedsVolume))
             return
         }
-        large.forEach { preparer.hold(it.uri) }
-        hostUploadQueue.addLast(HostUploadAsk(large, limit, plan))
+        // Shares use activity-scoped read grants. Never persist or revoke a previous picker grant.
+        if (!shared) large.forEach { preparer.hold(it.uri) }
+        hostUploadQueue.addLast(HostUploadAsk(large, limit, plan, shared))
         nextHostUpload()
     }
 
@@ -776,7 +777,9 @@ class TranscriptViewModel(
         if (next.batch || asksBeforeUpload()) hostUploadAsk = next else startHostUpload(next)
     }
 
-    private fun release(asked: HostUploadAsk) = asked.files.forEach { attachments?.release(it.uri) }
+    private fun release(asked: HostUploadAsk) {
+        if (!asked.shared) asked.files.forEach { attachments?.release(it.uri) }
+    }
 
     internal fun answerHostUpload(send: Boolean, dontAskAgain: Boolean = false) {
         val asked = hostUploadAsk ?: return
@@ -890,6 +893,19 @@ class TranscriptViewModel(
             // After what was left unsent here is back in the field, so that it is added to and not replaced.
             restoring.join()
             if (incoming.text.isNotEmpty()) draft = if (draft.isBlank()) incoming.text else "${draft.trimEnd()}\n${incoming.text}"
+            if (incoming.needsHost(MAX_IMAGES - picked.size, MAX_FILES - pickedFiles.size)) {
+                incoming.textFile?.let {
+                    if (pickedFiles.size < MAX_FILES) pickedFiles = pickedFiles + it
+                    else draft = listOf(draft, it.outgoing.bytes.decodeToString()).filter { s -> s.isNotEmpty() }.joinToString("\n")
+                }
+                fileImports++
+                try {
+                    offerHostUpload(incoming.originals, null, shared = true)
+                } finally {
+                    fileImports--
+                }
+                return@launch
+            }
             picked = (picked + incoming.images).take(MAX_IMAGES)
             pickedFiles = (pickedFiles + incoming.files).take(MAX_FILES)
             if (incoming.confirmSend && incoming.text.isNotBlank() && draft == incoming.text) state = state.copy(confirmSend = incoming.text)

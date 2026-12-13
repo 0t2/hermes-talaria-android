@@ -676,9 +676,10 @@
     <string name="link_send_title">Diese Nachricht senden?</string>
     <string name="shortcut_signed_out">Melden Sie sich bei Talaria an, um diesen Chat zu öffnen.</string>
     <string name="shortcut_add_bot">Zum Startbildschirm hinzufügen</string>
+    <string name="share_originals">Vor dem Hochladen %1$d Originale im Chat prüfen.</string>
     <plurals name="share_left_out">
-        <item quantity="one">%d Element wurde ausgelassen: Pro Nachricht sind höchstens 4 Bilder und 4 Dateien mit je maximal 10 MB möglich.</item>
-        <item quantity="other">%d Elemente wurden ausgelassen: Pro Nachricht sind höchstens 4 Bilder und 4 Dateien mit je maximal 10 MB möglich.</item>
+        <item quantity="one">%d geteiltes Element konnte nicht gelesen werden.</item>
+        <item quantity="other">%d geteilte Elemente konnten nicht gelesen werden.</item>
     </plurals>
     <string name="share_unreadable">Der geteilte Inhalt ist nicht lesbar oder zum Senden zu groß.</string>
     <string name="account_titles_outside">Chattitel außerhalb der App anzeigen</string>

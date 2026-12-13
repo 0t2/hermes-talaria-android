@@ -684,10 +684,11 @@
     <string name="link_send_title">Inviare questo messaggio?</string>
     <string name="shortcut_signed_out">Accedi a Talaria per aprire questa chat.</string>
     <string name="shortcut_add_bot">Aggiungi alla schermata Home</string>
+    <string name="share_originals">Controlla %1$d originali nella chat prima di caricarli.</string>
     <plurals name="share_left_out">
-        <item quantity="one">%d elemento escluso: un messaggio può contenere fino a 4 immagini e 4 file di massimo 10 MB ciascuno.</item>
-        <item quantity="many">%d elementi esclusi: un messaggio può contenere fino a 4 immagini e 4 file di massimo 10 MB ciascuno.</item>
-        <item quantity="other">%d elementi esclusi: un messaggio può contenere fino a 4 immagini e 4 file di massimo 10 MB ciascuno.</item>
+        <item quantity="one">Impossibile leggere %d elemento condiviso.</item>
+        <item quantity="many">Impossibile leggere %d elementi condivisi.</item>
+        <item quantity="other">Impossibile leggere %d elementi condivisi.</item>
     </plurals>
     <string name="share_unreadable">Impossibile leggere i contenuti condivisi o inviarli a causa delle loro dimensioni.</string>
     <string name="account_titles_outside">Mostra i titoli delle chat fuori dall’app</string>

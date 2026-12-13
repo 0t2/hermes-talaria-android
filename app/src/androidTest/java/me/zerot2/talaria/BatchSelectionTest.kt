@@ -4,6 +4,7 @@ import androidx.core.content.FileProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import me.zerot2.talaria.integration.shareGrants
 import me.zerot2.talaria.ui.AttachmentPreparer
 import me.zerot2.talaria.ui.transcript.needsBatch
 import org.junit.Assert.*
@@ -24,6 +25,14 @@ class BatchSelectionTest {
             assertEquals(files.map { it.name }, items.map { it.name })
             assertEquals(files.map { it.length() }, items.map { it.size })
             assertTrue(items.needsBatch(4, 4))
+            val clip = requireNotNull(shareGrants(items))
+            assertEquals(items.size, clip.itemCount)
+            items.forEachIndexed { index, original ->
+                val item = clip.getItemAt(index)
+                assertEquals(original.uri, item.uri.toString())
+                assertNull(item.intent)
+                assertNull(item.text)
+            }
             items.forEachIndexed { index, item ->
                 assertEquals("fixture $index", preparer.open(item.uri).bufferedReader().use { it.readText() })
             }

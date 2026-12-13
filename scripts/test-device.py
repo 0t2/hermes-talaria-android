@@ -522,8 +522,36 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["share_title"])
         # A shared text starts a chat at once, where new chats start; the chat can change it before sending.
         click("chat_new")
-        node("Talaria QA share")
+        node("Talaria QA share", text_contains=True)
         node(TEXT["action_send"])
+
+    def test_mixed_share_needs_confirmation_and_keeps_all_originals(self):
+        def share():
+            launch("-n", PACKAGE + ".test/me.zerot2.talaria.ShareFixture")
+            node(TEXT["share_originals"].replace("%1$d", "12"))
+            click("chat_new")
+            node(TEXT["host_upload_title"])
+            node("-11.txt", text_contains=True)
+
+        share()
+        click("action_cancel")
+        node("Mixed share fixture", text_contains=True)
+        self.assertFalse(any(n.get("content-desc") == TEXT["host_upload_chip"] for n in tree()))
+        share()
+        click("host_upload_confirm")
+        # Remove each chip after observing it. This also deletes the synthetic files from the QA host.
+        for index in range(12):
+            suffix = (".jpg", ".mp4", ".txt")[index % 3]
+            chip = node(f"-{index}{suffix}", timeout=35, text_contains=True)
+            self.assertTrue(chip.get("text", "").startswith("qa-share-"))
+            tap(chip)
+        # Cancelling the first upload preserved its draft. Sharing again appends to that draft.
+        field = node("Mixed share fixture\nMixed share fixture", text_contains=True)
+        node(TEXT["action_send"])
+        tap(field)
+        shell("input", "keycombination", "113", "29")
+        shell("input", "keyevent", "KEYCODE_DEL")
+        self.assertFalse(any(n.get("content-desc") == TEXT["host_upload_chip"] for n in tree()))
 
     def test_cancel_picture_and_file_pickers_returns_to_chat(self):
         self.open_fixture()

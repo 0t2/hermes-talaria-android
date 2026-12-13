@@ -684,9 +684,10 @@
     <string name="link_send_title">Send this message?</string>
     <string name="shortcut_signed_out">Sign in to Talaria to open this chat.</string>
     <string name="shortcut_add_bot">Add to home screen</string>
+    <string name="share_originals">Review %1$d originals in the chat before uploading.</string>
     <plurals name="share_left_out">
-        <item quantity="one">%d item was left out: a message carries at most 4 pictures and 4 files of up to 10 MB each.</item>
-        <item quantity="other">%d items were left out: a message carries at most 4 pictures and 4 files of up to 10 MB each.</item>
+        <item quantity="one">Could not read %d shared item.</item>
+        <item quantity="other">Could not read %d shared items.</item>
     </plurals>
     <string name="share_unreadable">What was shared could not be read, or is too large to send.</string>
     <string name="account_titles_outside">Show chat titles outside the app</string>

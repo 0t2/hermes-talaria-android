@@ -675,8 +675,9 @@
     <string name="link_send_title">要发送这条消息吗？</string>
     <string name="shortcut_signed_out">请登录 Talaria 才能打开这个对话。</string>
     <string name="shortcut_add_bot">加到主屏幕</string>
+    <string name="share_originals">共 %1$d 个原始文件，进入对话确认后才会上传。</string>
     <plurals name="share_left_out">
-        <item quantity="other">有 %d 个项目没有带入：一条消息最多带 4 张图片与 4 个文件，每个最多 10 MB。</item>
+        <item quantity="other">有 %d 个分享项目无法读取。</item>
     </plurals>
     <string name="share_unreadable">分享的内容无法读取，或太大而无法发送。</string>
     <string name="account_titles_outside">应用外显示对话标题</string>

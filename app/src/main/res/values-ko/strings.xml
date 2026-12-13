@@ -672,8 +672,9 @@
     <string name="link_send_title">이 메시지를 보낼까요?</string>
     <string name="shortcut_signed_out">이 채팅을 열려면 Talaria에 로그인하세요.</string>
     <string name="shortcut_add_bot">홈 화면에 추가</string>
+    <string name="share_originals">원본 %1$d개를 채팅에서 확인한 후 업로드합니다.</string>
     <plurals name="share_left_out">
-        <item quantity="other">항목 %d개를 제외했습니다. 메시지에는 사진 4장과 파일 4개까지 첨부할 수 있으며 개당 10MB 이하여야 합니다.</item>
+        <item quantity="other">공유 항목 %d개를 읽을 수 없습니다.</item>
     </plurals>
     <string name="share_unreadable">공유된 내용을 읽을 수 없거나 크기가 너무 커서 보낼 수 없습니다.</string>
     <string name="account_titles_outside">앱 밖에 채팅 제목 표시</string>
