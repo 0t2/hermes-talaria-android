@@ -40,6 +40,7 @@ data class AttentionItem(
     // Two replies can have the same timestamp and preview.
     val messageCount: Int = 0,
     val ownChat: Boolean = false,
+    val credential: Boolean = false,
 ) {
     fun subject(dashboard: String): String = noteSubject(dashboard, kind == NoteKind.Report, false, target)
 }
@@ -55,7 +56,7 @@ data class Attention(val items: List<AttentionItem> = emptyList(), val partial: 
         items.firstOrNull { it.kind == NoteKind.Reply && it.target == id && (it.profile ?: selected) == owner }
 
     /** What the Chats tab does not already show in its own list: the rest is there in bold, or in its card of waiting chats. */
-    fun beyondChatList(): List<AttentionItem> = items.filter { it.kind == NoteKind.Report || it.profile != null }
+    fun beyondChatList(): List<AttentionItem> = items.filter { it.credential || it.kind == NoteKind.Report || it.profile != null }
 }
 
 /**
