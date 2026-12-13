@@ -915,6 +915,29 @@ On a server without `inbox.list` (RPC error -32601, Hermes 0.23.5) the step does
 
 **In the app.** On a server with an inbox, the Scheduled tasks screen has it behind a bell with the unread count; the Scheduled tasks row in Settings carries the same count. The count is the sum over the profiles the step read; the inbox screen lists the other profiles that have unread reports and opens theirs.
 
+## Private inbox
+
+Open Notifications, then Private inbox. A device credential or biometric check gates access.
+Run `talaria pair NAME` on the Mac, scan the QR or enter the code, then compare the
+fingerprint and run `talaria confirm NAME FINGERPRINT`. The pairing code contains the shared
+secret. Android imports it as a non-exportable AES key under a per-dashboard account alias.
+The dialog blocks screenshots and closes on backgrounding, except during QR scanning or export.
+Only explicit actions copy, export or offer a regular chat draft.
+
+The client lists `Talaria-Inbox-v1` through `GET /api/files`, downloads selected compact JWE
+objects with `GET /api/files/download`, and verifies the authenticated id and expiry before
+trusting the filename. For a one-time item it requires a successful `DELETE /api/files`
+before display. Expiry is local with opportunistic cleanup, with no guarantees about backups
+or concurrent access.
+
+An optional Android wake-up uses the existing UnifiedPush registration. Enable `private_inbox`
+in Talaria Notify and use the separate `talaria push NAME CODE` shown in the paired inbox.
+Use `talaria push NAME off` to stop. Only the CLI calls the authenticated
+`POST /api/plugins/talaria-notify/private-inbox`. The app accepts only a Web Push decrypted
+for this installation containing exactly `talaria.inbox.v1.` and the current 24-hex key id.
+This is an untrusted hint. It never opens a file, marks it read, supplies a title or navigates
+to a sender-chosen chat. Tapping opens the locked inbox on the matching dashboard.
+
 ## Real-time notifications over UnifiedPush
 
 Optional, off by default, per dashboard. Everything above keeps working without it and stays on as the fallback; with it, a scheduled report or a reply is announced when Hermes says so and not when the app next looks.

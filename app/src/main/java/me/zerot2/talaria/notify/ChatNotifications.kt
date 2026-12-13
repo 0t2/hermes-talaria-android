@@ -362,6 +362,32 @@ object ChatNotifications {
             .setAutoCancel(true)
     }
 
+    /** A single content-free reminder per dashboard. Never add it to the chat history or summary. */
+    fun privateInbox(context: Context, dashboard: String) {
+        if (!mayNotify(context)) return
+        val tag = "talaria-private-inbox:$dashboard"
+        val open = PendingIntent.getActivity(
+            context, 0,
+            Intent().setComponent(internalChatComponent(context)).addCategory(tag)
+                .putExtra(LaunchExtras.PRIVATE_INBOX, true)
+                .putExtra(LaunchExtras.DASHBOARD, dashboard)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val title = context.getString(R.string.private_inbox)
+        manager.createNotificationChannel(NotificationChannel("private_inbox", title, NotificationManager.IMPORTANCE_DEFAULT))
+        val note = NotificationCompat.Builder(context, "private_inbox")
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(context.getString(R.string.private_message))
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(tag, 0, note)
+    }
+
     private fun mayNotify(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 

@@ -445,7 +445,7 @@ internal fun ChatWorkspace(
                             onOpen = openWaiting,
                             onRead = { waiting.markRead(listOf(it)) },
                             onOpening = waiting::opening,
-                            onAll = { navController.navigate(me.zerot2.talaria.ui.NotificationsRoute) { launchSingleTop = true } },
+                            onAll = { navController.navigate(me.zerot2.talaria.ui.NotificationsRoute()) { launchSingleTop = true } },
                         ),
                         onOpenMatch = { id, title, query ->
                             navController.navigate(TranscriptRoute(id, title, findQuery = query))

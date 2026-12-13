@@ -112,7 +112,7 @@ internal data class InboxRoute(val profile: String?, val report: String? = null)
 
 /** The list of notifications: what waits for the user, and what this phone was told lately. */
 @Serializable
-internal data object NotificationsRoute
+internal data class NotificationsRoute(val privateInbox: Boolean = false)
 
 /** The Board tab: the Kanban board, shown unless hidden in Settings. */
 @Serializable

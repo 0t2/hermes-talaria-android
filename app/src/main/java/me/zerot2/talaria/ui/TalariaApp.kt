@@ -355,6 +355,7 @@ fun TalariaApp(launch: Launch? = null, windowContent: (@Composable () -> Unit)? 
         }
         // A notification says which dashboard it is about. That one is shown first; one that is gone is not asked for anything.
         val wanted = (launch as? Launch.Chat)?.dashboard ?: (launch as? Launch.Report)?.dashboard
+            ?: (launch as? Launch.PrivateInbox)?.dashboard
         if (wanted != null && wanted != active?.id) {
             if (container.dashboards.byId(wanted) == null) onLaunched() else container.dashboards.activate(wanted)
             return@LaunchedEffect
@@ -382,7 +383,8 @@ fun TalariaApp(launch: Launch? = null, windowContent: (@Composable () -> Unit)? 
             is Launch.Connect -> null
             // The report is opened where it was filed: in the inbox of its profile, which marks it read.
             is Launch.Report -> InboxRoute(launch.profile, launch.id)
-            Launch.Notifications -> NotificationsRoute
+            Launch.Notifications -> NotificationsRoute()
+            is Launch.PrivateInbox -> NotificationsRoute(privateInbox = true)
             // A bot's chat is looked up, never made, for a request from outside; without one, the bots are shown.
             is Launch.Bot -> try {
                 val socket = dash.session.withTicket { server, ticket -> GatewaySocket.open(dash.socketHttp, server, ticket) }

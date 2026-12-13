@@ -56,6 +56,7 @@ sealed interface Launch {
 
     /** The list of notifications: what the summary of the app's notifications opens. */
     data object Notifications : Launch
+    data class PrivateInbox(val dashboard: String) : Launch
 }
 
 /** The names of the extras the app's own intents carry. */
@@ -76,6 +77,7 @@ object LaunchExtras {
     const val REPORT = "me.zerot2.talaria.report"
 
     /** "true" to open the list of notifications. Only the app's own notifications carry it. */
+    const val PRIVATE_INBOX = "me.zerot2.talaria.privateInbox"
     const val NOTIFICATIONS = "me.zerot2.talaria.notifications"
 
     /** The [Inbox] token of shared content. */
@@ -134,6 +136,7 @@ fun parseLaunch(action: String?, data: String?, extras: Map<String, String?>): L
         report != null -> Launch.Report(report, title, profile?.ifEmpty { null }, dashboard)
         chat != null -> Launch.Chat(chat, title, profile, extras[LaunchExtras.ROOM] == "true", incoming, dashboard)
         incoming != null -> Launch.NewChat(incoming = incoming)
+        dashboard != null && extras[LaunchExtras.PRIVATE_INBOX] == "true" -> Launch.PrivateInbox(dashboard)
         extras[LaunchExtras.NOTIFICATIONS] == "true" -> Launch.Notifications
         else -> null
     }

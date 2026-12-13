@@ -8,6 +8,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Tap an optional Android push reminder to unlock the private inbox. No message text or title is pushed.
 - Receive encrypted terminal output and files from a paired Mac in the private inbox under Notifications.
 
 - Separate requests from unread notifications on the Chats tab and in the bell. Swipe a reply or report left or hold it to mark it read.

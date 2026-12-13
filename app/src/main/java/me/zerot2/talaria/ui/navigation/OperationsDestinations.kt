@@ -174,12 +174,13 @@ internal fun NavGraphBuilder.operationsDestinations(
             }
         }
     }
-    composable<NotificationsRoute> {
+    composable<NotificationsRoute> { entry ->
+        val startPrivate = entry.toRoute<NotificationsRoute>().privateInbox
         DashboardContent(container) { dash ->
             val attention = me.zerot2.talaria.ui.notifications.attentionViewModel(container, dash)
             val notes by container.notificationLog.notes.collectAsState()
             val owner = dash.session.accountScope
-            var privateOpen by remember(dash, owner) { mutableStateOf(false) }
+            var privateOpen by remember(dash, owner) { mutableStateOf(startPrivate) }
             if (privateOpen && owner.isNotEmpty()) {
                 val push by container.push.state.collectAsState()
                 val registration = push?.dashboards?.get(dash.id)?.takeIf { it.enabled && it.pairings.isNotEmpty() }
