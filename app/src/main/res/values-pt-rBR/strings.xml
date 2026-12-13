@@ -282,7 +282,7 @@
     <string name="error_chat_busy">Este chat está gerando uma resposta. Tente novamente quando terminar.</string>
     <string name="action_remove_image">Remover imagem</string>
     <string name="action_attach">Anexar</string>
-    <string name="attach_pictures">Imagens</string>
+    <string name="attach_pictures">Fotos e vídeos</string>
     <string name="attach_files">Arquivos</string>
     <string name="action_remove_file">Remover arquivo</string>
     <string name="error_file_too_large">%1$s ultrapassa %2$d MiB e não pode ser enviado.</string>
@@ -890,7 +890,8 @@
     <string name="host_upload_confirm">Enviar</string>
     <string name="host_upload_progress">Enviando “%1$s” para o host: %2$s</string>
     <string name="host_upload_size_unknown">tamanho desconhecido</string>
-    <string name="host_upload_needs_volume">%1$s é maior que %2$d MiB. Este bot roda no Docker: monte uma pasta do host em terminal.docker_volumes e o Talaria poderá enviar arquivos grandes para lá.</string>
+    <string name="host_upload_batch">Enviar %1$d originais (%2$s) com metadados para %3$s? Os arquivos de até 100 MiB cada ficam no servidor. Os caminhos serão adicionados ao rascunho.</string>
+    <string name="host_upload_failed">Falha ao enviar %1$d itens (%2$s).</string>
     <string name="host_upload_dont_ask">Não perguntar de novo (uma conexão limitada ainda pergunta)</string>
     <string name="host_upload_chip">No host do Hermes</string>
     <string name="host_upload_folder">Envio de arquivos grandes</string>

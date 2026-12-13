@@ -285,7 +285,7 @@
     <string name="error_chat_busy">这个对话正在回复中，请等它结束后再试。</string>
     <string name="action_remove_image">移除图片</string>
     <string name="action_attach">附加</string>
-    <string name="attach_pictures">图片</string>
+    <string name="attach_pictures">照片和视频</string>
     <string name="attach_files">文件</string>
     <string name="action_remove_file">移除文件</string>
     <string name="error_file_too_large">%1$s 超过 %2$d MiB，无法发送。</string>
@@ -881,7 +881,8 @@
     <string name="host_upload_confirm">上传</string>
     <string name="host_upload_progress">正在上传“%1$s”到主机：%2$s</string>
     <string name="host_upload_size_unknown">大小未知</string>
-    <string name="host_upload_needs_volume">%1$s 超过 %2$d MiB。这个 bot 在 Docker 里运行：在 terminal.docker_volumes 挂载一个主机文件夹后，Talaria 就能把大文件上传到那里。</string>
+    <string name="host_upload_batch">要将 %1$d 个原始文件（%2$s）及元数据上传到 %3$s 吗？每个文件上限 100 MiB。文件会保留在主机上，路径会添加到草稿。</string>
+    <string name="host_upload_failed">有 %1$d 个项目未上传（%2$s）。</string>
     <string name="host_upload_dont_ask">以后不要再问（按流量计费的网络仍会询问）</string>
     <string name="host_upload_chip">在 Hermes 主机上</string>
     <string name="host_upload_folder">大文件上传位置</string>

@@ -290,7 +290,7 @@
     <string name="error_chat_busy">This chat is busy with a reply. Try again when it has finished.</string>
     <string name="action_remove_image">Remove picture</string>
     <string name="action_attach">Attach</string>
-    <string name="attach_pictures">Pictures</string>
+    <string name="attach_pictures">Photos and videos</string>
     <string name="attach_files">Files</string>
     <string name="action_remove_file">Remove file</string>
     <string name="error_file_too_large">%1$s is larger than %2$d MiB and cannot be sent.</string>
@@ -892,7 +892,8 @@
     <string name="host_upload_confirm">Upload</string>
     <string name="host_upload_progress">Uploading “%1$s” to the host: %2$s</string>
     <string name="host_upload_size_unknown">size unknown</string>
-    <string name="host_upload_needs_volume">%1$s is larger than %2$d MiB. This bot runs in Docker: mount a host folder in terminal.docker_volumes and Talaria can upload large files there.</string>
+    <string name="host_upload_batch">Upload %1$d originals (%2$s), including metadata, to %3$s? Files up to 100 MiB each stay on the host. Their paths will be added to your draft.</string>
+    <string name="host_upload_failed">Could not upload %1$d items (%2$s).</string>
     <string name="host_upload_dont_ask">Don’t ask again (a metered connection still asks)</string>
     <string name="host_upload_chip">On the Hermes host</string>
     <string name="host_upload_folder">Large file uploads</string>

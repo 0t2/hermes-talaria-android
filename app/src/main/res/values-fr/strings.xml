@@ -282,7 +282,7 @@
     <string name="error_chat_busy">Une réponse est en cours dans cette discussion. Réessayez lorsqu’elle sera terminée.</string>
     <string name="action_remove_image">Retirer l’image</string>
     <string name="action_attach">Joindre</string>
-    <string name="attach_pictures">Images</string>
+    <string name="attach_pictures">Photos et vidéos</string>
     <string name="attach_files">Fichiers</string>
     <string name="action_remove_file">Retirer le fichier</string>
     <string name="error_file_too_large">%1$s dépasse %2$d MiB et ne peut pas être envoyé.</string>
@@ -890,7 +890,8 @@
     <string name="host_upload_confirm">Téléverser</string>
     <string name="host_upload_progress">Téléversement de « %1$s » sur l’hôte : %2$s</string>
     <string name="host_upload_size_unknown">taille inconnue</string>
-    <string name="host_upload_needs_volume">%1$s dépasse %2$d Mio. Ce bot tourne dans Docker : montez un dossier de l’hôte dans terminal.docker_volumes et Talaria pourra y téléverser les gros fichiers.</string>
+    <string name="host_upload_batch">Envoyer %1$d originaux (%2$s) avec leurs métadonnées vers %3$s ? Les fichiers de 100 Mio maximum chacun restent sur le serveur. Leurs chemins seront ajoutés au brouillon.</string>
+    <string name="host_upload_failed">Échec de l’envoi de %1$d éléments (%2$s).</string>
     <string name="host_upload_dont_ask">Ne plus demander (une connexion limitée demande toujours)</string>
     <string name="host_upload_chip">Sur l’hôte Hermes</string>
     <string name="host_upload_folder">Téléversement des gros fichiers</string>

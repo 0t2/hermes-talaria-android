@@ -219,8 +219,8 @@ internal fun TranscriptScreen(
             viewModel.setActive(false)
         }
     }
-    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(4)) { uris ->
-        viewModel.addImages(uris.map { it.toString() })
+    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        viewModel.addFiles(uris.map { it.toString() })
     }
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         viewModel.addFiles(uris.map { it.toString() })
@@ -263,22 +263,26 @@ internal fun TranscriptScreen(
     }
     viewModel.hostUploadAsk?.let { asked ->
         var dontAsk by remember(asked) { mutableStateOf(false) }
-        // Every file too large for a message is asked about: it is copied to the host and stays there.
-        val size = asked.file.size.takeIf { it >= 0 }?.let { android.text.format.Formatter.formatShortFileSize(context, it) }
+        val size = asked.total.takeIf { it >= 0 }?.let { android.text.format.Formatter.formatShortFileSize(context, it) }
             ?: stringResource(R.string.host_upload_size_unknown)
-        val limit = android.text.format.Formatter.formatShortFileSize(context, asked.limit.toLong())
         AlertDialog(
             onDismissRequest = { viewModel.answerHostUpload(send = false) },
             title = { Text(stringResource(R.string.host_upload_title)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                    Text(stringResource(R.string.host_upload_body, asked.file.name, size, limit, asked.folder))
-                    Text(stringResource(R.string.host_upload_kept), style = MaterialTheme.typography.bodySmall)
+                    if (asked.batch) {
+                        Text(stringResource(R.string.host_upload_batch, asked.files.size, size, asked.folder))
+                        Text(asked.files.joinToString("\n") { it.name }, style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        val limit = android.text.format.Formatter.formatShortFileSize(context, requireNotNull(asked.limit).toLong())
+                        Text(stringResource(R.string.host_upload_body, asked.files.single().name, size, limit, asked.folder))
+                        Text(stringResource(R.string.host_upload_kept), style = MaterialTheme.typography.bodySmall)
+                    }
                     if (context.isMetered()) {
                         Text(stringResource(R.string.host_upload_metered), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error)
                     }
-                    Row(
+                    if (!asked.batch) Row(
                         Modifier.fillMaxWidth().toggleable(dontAsk, role = Role.Checkbox) { dontAsk = it },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -462,7 +466,7 @@ internal fun TranscriptScreen(
         onDraftChange = viewModel::onDraftChange,
         picked = viewModel.picked,
         files = viewModel.pickedFiles,
-        onPickImages = { pickImages.launchSafely(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly), context) },
+        onPickImages = { pickImages.launchSafely(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo), context) },
         onPickFiles = { pickFiles.launchSafely(arrayOf("*/*"), context) },
         onTakePhoto = if (hasCamera) {
             {

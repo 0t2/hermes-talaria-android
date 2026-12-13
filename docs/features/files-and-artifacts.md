@@ -284,7 +284,14 @@ known, a filter field over the current folder, and a row for the parent path.
   as a chip with the server icon; the message, when sent, ends with each such file's path in
   backticks, for the agent to read there. Taking the chip off deletes the copy on the host. A taken
   name gets `name (1).ext`.
-  - **Asking**: a dialog names the file, its size, the folder and a metered connection. "Don't ask
+  - **Mixed batches**: Photos and videos accepts both media types. Files accepts any combination
+    of documents and media. If a selection exceeds the remaining four picture or four file slots,
+    the whole selection goes through the host route. The phone reads metadata first and asks once,
+    even when single-file prompts are disabled. Originals retain metadata, including any location
+    data provided by the picker. The 100 MiB limit applies to each file. The app streams one at a
+    time, keeps successful paths in the draft, reports failures and lets the user cancel the rest.
+    It never sends the draft automatically.
+  - **Asking for a single large file**: a dialog names the file, its size, the folder and a metered connection. "Don't ask
     again" (also a switch under Settings → Profile) skips it, except on a metered connection.
   - **Where**: `talaria-uploads` in the host's start folder, or a folder chosen under Settings →
     Profile, kept per dashboard and user (`Session.accountScope`). The same page opens the folder in
@@ -293,8 +300,8 @@ known, a filter field over the current folder, and a row for the parent path.
     folder in `terminal.docker_volumes` (`host:container[:mode]`, parsed as Hermes parses it, named
     and read-only mounts left out, `/workspace` preferred): the file is written under the host side
     and named to the agent by the container side; a chosen folder must lie inside such a mount.
-    Without one the app says to mount one. Over SSH and other remote backends the file is refused
-    as too large, as before. Shares from other apps are not covered.
+    Without one the app says to mount one. Over SSH and other remote backends the app explains
+    that the agent cannot read the host folder. Shares from other apps are not covered.
 
 ### 6.4 Rename, move, copy
 

@@ -37,6 +37,8 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import me.zerot2.talaria.R
 import me.zerot2.talaria.auth.Dashboard
@@ -128,13 +130,7 @@ class PickedFile(
     val name: String get() = outgoing.name
 }
 
-/**
- * [name] is too large for a message, and the agent works in Docker with no host folder mounted
- * (`terminal.docker_volumes`), so it cannot be sent to the host for it either.
- */
-class HostUploadNeedsVolume(val name: String, val maxBytes: Int) : Exception()
-
-/** A picked document too large for a message, left where it is until it is sent to the host. */
+/** A picked document for a streaming upload, left where it is until it is sent to the host. */
 class LargeFile(val uri: String, val name: String, val mime: String, /** -1 when the provider does not say */ val size: Long)
 
 /** What became of a document the user picked. */
@@ -189,6 +185,34 @@ class AttachmentPreparer(private val resolver: ContentResolver) {
         }
     }
 
+    /** Metadata only. Batch imports never decode the originals or hold their contents in memory. */
+    internal suspend fun describeDocuments(uris: List<String>): List<LargeFile> = withContext(Dispatchers.IO) {
+        uris.distinct().map { uri ->
+            currentCoroutineContext().ensureActive()
+            try {
+                describeDocument(uri, resolver.getType(uri.toUri()) ?: "application/octet-stream")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: RuntimeException) {
+                LargeFile(uri, "file-${counter.incrementAndGet()}", "application/octet-stream", -1)
+            }
+        }
+    }
+
+    private fun describeDocument(uri: String, mime: String): LargeFile {
+        val address = uri.toUri()
+        var name = address.lastPathSegment?.substringAfterLast('/').orEmpty()
+        var size = -1L
+        resolver.query(address, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { row ->
+            if (row.moveToFirst()) {
+                row.getString(0)?.takeIf { it.isNotBlank() }?.let { name = it }
+                if (!row.isNull(1)) size = row.getLong(1)
+            }
+        }
+        if (name.isEmpty()) name = "file-${counter.incrementAndGet()}"
+        return LargeFile(uri, name, mime, size.coerceAtLeast(-1))
+    }
+
     /** Reads a document of any kind. A picture among them is prepared as one. */
     suspend fun prepareDocument(uri: String, maxBytes: Int = MAX_FILE_BYTES): Picked = withContext(Dispatchers.IO) {
         try {
@@ -200,15 +224,9 @@ class AttachmentPreparer(private val resolver: ContentResolver) {
                     Picked.TooLarge(picture.outgoing.name)
                 } else Picked.Picture(picture)
             }
-            var name = address.lastPathSegment?.substringAfterLast('/').orEmpty()
-            var size = -1L
-            resolver.query(address, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { row ->
-                if (row.moveToFirst()) {
-                    row.getString(0)?.takeIf { it.isNotBlank() }?.let { name = it }
-                    if (!row.isNull(1)) size = row.getLong(1)
-                }
-            }
-            if (name.isEmpty()) name = "file-${counter.incrementAndGet()}"
+            val source = describeDocument(uri, mime)
+            val name = source.name
+            val size = source.size
             if (size > maxBytes) return@withContext Picked.TooLarge(name, LargeFile(uri, name, mime, size))
             // The size a provider reports can be missing or wrong: stop reading at the limit.
             val read = ByteArrayOutputStream()

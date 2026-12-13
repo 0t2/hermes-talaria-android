@@ -76,7 +76,6 @@ import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.ui.AttachmentPreparer
 import me.zerot2.talaria.ui.FileTooLarge
-import me.zerot2.talaria.ui.HostUploadNeedsVolume
 import me.zerot2.talaria.ui.LargeFile
 import me.zerot2.talaria.ops.HostUploads
 import me.zerot2.talaria.ui.files.UploadTooLarge
@@ -350,6 +349,7 @@ class TranscriptViewModel(
     private val credentialAccount = session.accountScope
 
     override fun onCleared() {
+        cancelHostUpload()
         credentialRequests.set(credentialOwner, null)
         super.onCleared()
     }
@@ -690,9 +690,16 @@ class TranscriptViewModel(
         if (uris.isEmpty()) return null
         fileImports++
         val job = viewModelScope.launch {
+            if (uris.size > minOf(MAX_IMAGES - picked.size, MAX_FILES - pickedFiles.size)) {
+                val sources = preparer.describeDocuments(uris)
+                if (sources.needsBatch(MAX_IMAGES - picked.size, MAX_FILES - pickedFiles.size)) {
+                    offerHostUpload(sources, null)
+                    return@launch
+                }
+            }
             val limit = attachmentLimit()
             val large = mutableListOf<LargeFile>()
-            for (uri in uris.take(MAX_FILES + MAX_IMAGES)) {
+            for (uri in uris.distinct()) {
                 when (val result = preparer.prepareDocument(uri, limit)) {
                     is Picked.Picture -> if (picked.size < MAX_IMAGES) picked = picked + result.image
                         else state = state.copy(actionError = AttachmentSlotsFull())
@@ -710,15 +717,14 @@ class TranscriptViewModel(
     }
 
     private var fileImports by mutableIntStateOf(0)
-    internal val importingFiles: Boolean get() = fileImports > 0 || hostUpload != null
+    internal val importingFiles: Boolean get() = fileImports > 0 || hostUpload != null || hostUploadAsk != null
 
-    /** Asked before a file too large for a message is sent to the host: where it goes and how large it is. */
-    internal class HostUploadAsk(val file: LargeFile, val limit: Int, val plan: HostUploads.Plan.Ready) {
-        /** The folder as the user knows it, on the host. */
+    internal class HostUploadAsk(val files: List<LargeFile>, val limit: Int?, val plan: HostUploads.Plan.Ready) {
         val folder: String get() = plan.hostFolder
+        val batch = files.size > 1 || limit == null
+        val total = if (files.any { it.size < 0 }) -1L else files.sumOf { it.size }
     }
 
-    /** A file being sent to the host. [size] is -1 when unknown. */
     internal class HostUploadProgress(val name: String, val sent: Long, val size: Long)
 
     internal var hostUploadAsk by mutableStateOf<HostUploadAsk?>(null)
@@ -738,83 +744,66 @@ class TranscriptViewModel(
     private val hostUploads by lazy { api.hostUploads() }
     private val uploadAccount = session.accountScope
 
-    /** Files too large for a message: each goes to the host, after the user agrees unless they chose not to be asked. */
-    private suspend fun offerHostUpload(large: List<LargeFile>, limit: Int) {
+    /** A null limit means the selection exceeds the inline slots, regardless of file sizes. */
+    private suspend fun offerHostUpload(large: List<LargeFile>, limit: Int?) {
         val preparer = attachments ?: return
+        if (large.isEmpty()) return
+        if (large.all { it.size > me.zerot2.talaria.ops.MAX_UPLOAD_BYTES }) {
+            state = state.copy(actionError = UploadTooLarge(large.first().name))
+            return
+        }
         val plan = try {
             hostUploads.plan(preferences?.hostUploadFolder(uploadAccount))
-        } catch (_: HermesException) {
-            HostUploads.Plan.Unsupported
+        } catch (e: HermesException) {
+            state = state.copy(actionError = e)
+            return
         }
-        val folder = when (plan) {
-            is HostUploads.Plan.Ready -> plan
-            // In Docker the agent sees only what is mounted: say what would make it work.
-            HostUploads.Plan.NeedsVolume -> {
-                state = state.copy(actionError = HostUploadNeedsVolume(large.first().name, limit))
-                return
-            }
-            // The agent could not read it there: what is left is to say the file is too large.
-            HostUploads.Plan.Unsupported -> {
-                state = state.copy(actionError = FileTooLarge(large.first().name, limit))
-                return
-            }
+        if (plan !is HostUploads.Plan.Ready) {
+            state = state.copy(actionError = HostUnavailable(plan == HostUploads.Plan.NeedsVolume))
+            return
         }
-        for (file in large) {
-            if (file.size > me.zerot2.talaria.ops.MAX_UPLOAD_BYTES) {
-                state = state.copy(actionError = UploadTooLarge(file.name))
-                continue
-            }
-            preparer.hold(file.uri)
-            hostUploadQueue.addLast(HostUploadAsk(file, limit, folder))
-        }
+        large.forEach { preparer.hold(it.uri) }
+        hostUploadQueue.addLast(HostUploadAsk(large, limit, plan))
         nextHostUpload()
     }
 
-    /** Whether the next file waits for a yes: when the user asked to be asked, and always on a metered connection. */
     private fun asksBeforeUpload(): Boolean = preferences?.askBeforeHostUpload != false || metered()
 
     private fun nextHostUpload() {
         if (hostUploadAsk != null || hostUploadJob?.isActive == true) return
         val next = hostUploadQueue.removeFirstOrNull() ?: return
-        if (asksBeforeUpload()) hostUploadAsk = next else startHostUpload(next)
+        // Batch selections include originals and metadata even for pictures. Always ask first.
+        if (next.batch || asksBeforeUpload()) hostUploadAsk = next else startHostUpload(next)
     }
 
-    /**
-     * The user's answer to "send this file to the host?".
-     *
-     * @param dontAskAgain the next files go without asking, except on a metered connection
-     */
+    private fun release(asked: HostUploadAsk) = asked.files.forEach { attachments?.release(it.uri) }
+
     internal fun answerHostUpload(send: Boolean, dontAskAgain: Boolean = false) {
         val asked = hostUploadAsk ?: return
         hostUploadAsk = null
-        if (send && dontAskAgain) preferences?.chooseAskBeforeHostUpload(false)
-        if (send) {
-            startHostUpload(asked)
-        } else {
-            attachments?.release(asked.file.uri)
+        if (send && !asked.batch && dontAskAgain) preferences?.chooseAskBeforeHostUpload(false)
+        if (send) startHostUpload(asked) else {
+            release(asked)
             nextHostUpload()
         }
     }
 
     private fun startHostUpload(asked: HostUploadAsk) {
         val preparer = attachments ?: return
-        val file = asked.file
         state = state.copy(actionError = null)
-        hostUpload = HostUploadProgress(file.name, 0, file.size)
         hostUploadJob = viewModelScope.launch {
             try {
-                val sent = hostUploads.upload(asked.plan, file.name, file.mime, file.size, open = { preparer.open(file.uri) }) { bytes ->
-                    hostUpload = HostUploadProgress(file.name, bytes, file.size)
+                val failed = uploadBatch(asked.files) { index, file ->
+                    val label = if (asked.batch) "${index + 1}/${asked.files.size}  ${file.name}" else file.name
+                    hostUpload = HostUploadProgress(label, 0, file.size)
+                    val sent = hostUploads.upload(asked.plan, file.name, file.mime, file.size, open = { preparer.open(file.uri) }) { bytes ->
+                        hostUpload = HostUploadProgress(label, bytes, file.size)
+                    }
+                    hostFiles = hostFiles + sent
                 }
-                hostFiles = hostFiles + sent
-            } catch (_: me.zerot2.talaria.net.TransferSizeExceeded) {
-                state = state.copy(actionError = UploadTooLarge(file.name))
-            } catch (e: HermesException.Server) {
-                state = state.copy(actionError = if (e.status == 413) UploadTooLarge(file.name) else e)
-            } catch (e: HermesException) {
-                state = state.copy(actionError = e)
+                if (failed != null) state = state.copy(actionError = failed)
             } finally {
-                preparer.release(file.uri)
+                release(asked)
                 hostUpload = null
                 hostUploadJob = null
                 nextHostUpload()
@@ -836,8 +825,9 @@ class TranscriptViewModel(
 
     /** Stops the file being sent to the host, and drops those still waiting. The host keeps nothing of it. */
     internal fun cancelHostUpload() {
-        val preparer = attachments
-        for (waiting in hostUploadQueue) preparer?.release(waiting.file.uri)
+        hostUploadAsk?.let(::release)
+        hostUploadAsk = null
+        hostUploadQueue.forEach(::release)
         hostUploadQueue.clear()
         hostUploadJob?.cancel()
     }

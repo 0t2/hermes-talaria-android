@@ -286,7 +286,7 @@
     <string name="error_chat_busy">È in corso una risposta in questa chat. Riprova al termine.</string>
     <string name="action_remove_image">Rimuovi immagine</string>
     <string name="action_attach">Allega</string>
-    <string name="attach_pictures">Immagini</string>
+    <string name="attach_pictures">Foto e video</string>
     <string name="attach_files">File</string>
     <string name="action_remove_file">Rimuovi file</string>
     <string name="error_file_too_large">%1$s supera i %2$d MiB e non può essere inviato.</string>
@@ -894,7 +894,8 @@
     <string name="host_upload_confirm">Carica</string>
     <string name="host_upload_progress">Caricamento di “%1$s” sull’host: %2$s</string>
     <string name="host_upload_size_unknown">dimensione sconosciuta</string>
-    <string name="host_upload_needs_volume">%1$s supera i %2$d MiB. Questo bot gira in Docker: monta una cartella dell’host in terminal.docker_volumes e Talaria potrà caricarvi i file grandi.</string>
+    <string name="host_upload_batch">Caricare %1$d originali (%2$s) con metadati in %3$s? I file fino a 100 MiB ciascuno restano sul server. I percorsi saranno aggiunti alla bozza.</string>
+    <string name="host_upload_failed">Caricamento non riuscito per %1$d elementi (%2$s).</string>
     <string name="host_upload_dont_ask">Non chiedere più (una connessione a consumo chiede comunque)</string>
     <string name="host_upload_chip">Sull’host Hermes</string>
     <string name="host_upload_folder">Caricamento dei file grandi</string>

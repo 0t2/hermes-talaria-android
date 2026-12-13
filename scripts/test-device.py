@@ -535,6 +535,8 @@ class DeviceTests(unittest.TestCase):
         ]:
             with self.subTest(action=action):
                 click("action_attach")
+                node(TEXT["attach_pictures"])
+                node(TEXT["attach_files"])
                 click(action)
                 deadline = time.monotonic() + 18
                 while not any(n.get("package") in packages for n in tree()):

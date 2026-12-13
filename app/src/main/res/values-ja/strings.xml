@@ -282,7 +282,7 @@
     <string name="error_chat_busy">このチャットは返信を生成中です。完了してからもう一度お試しください。</string>
     <string name="action_remove_image">画像を削除</string>
     <string name="action_attach">添付</string>
-    <string name="attach_pictures">画像</string>
+    <string name="attach_pictures">写真と動画</string>
     <string name="attach_files">ファイル</string>
     <string name="action_remove_file">ファイルを削除</string>
     <string name="error_file_too_large">%1$s は %2$d MiB を超えているため送信できません。</string>
@@ -878,7 +878,8 @@
     <string name="host_upload_confirm">アップロード</string>
     <string name="host_upload_progress">「%1$s」をホストにアップロード中：%2$s</string>
     <string name="host_upload_size_unknown">サイズ不明</string>
-    <string name="host_upload_needs_volume">%1$s は %2$d MiB を超えています。この bot は Docker で動いています。terminal.docker_volumes にホストのフォルダをマウントすると、Talaria が大きなファイルをそこへアップロードできます。</string>
+    <string name="host_upload_batch">元のファイル %1$d 件（%2$s）をメタデータとともに %3$s に送信しますか？各 100 MiB まで。ファイルはホストに残り、パスが下書きに追加されます。</string>
+    <string name="host_upload_failed">%1$d 件をアップロードできませんでした（%2$s）。</string>
     <string name="host_upload_dont_ask">今後は確認しない（従量制の接続では確認します）</string>
     <string name="host_upload_chip">Hermes ホスト上</string>
     <string name="host_upload_folder">大きなファイルのアップロード先</string>

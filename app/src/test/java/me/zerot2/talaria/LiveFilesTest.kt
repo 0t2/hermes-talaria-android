@@ -14,6 +14,9 @@ import me.zerot2.talaria.chat.MediaApi
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.ServerAddress
 import me.zerot2.talaria.net.newHttpClient
+import me.zerot2.talaria.ops.HostUploads
+import me.zerot2.talaria.ui.LargeFile
+import me.zerot2.talaria.ui.transcript.uploadBatch
 import me.zerot2.talaria.ops.FileCache
 import me.zerot2.talaria.ops.FilesApi
 import me.zerot2.talaria.ops.RenameOutcome
@@ -142,6 +145,23 @@ class LiveFilesTest {
             println("A folder above the root: ${refusal { files.makeFolder("/talaria-outside") }}")
             println("A secret file: ${refusal { files.createFile("$folder/.env") }}")
             println("Listing above the root: ${refusal { files.list("/") }} / ${refusal { files.details("/") }}")
+
+            // Original files go through the same sequential upload as a large mixed selection.
+            val host = HostUploads(files) { kotlinx.serialization.json.JsonObject(emptyMap()) }
+            val plan = HostUploads.Plan.Ready(folder, folder)
+            val batch = List(12) { index ->
+                val (name, mime) = listOf("photo.jpg" to "image/jpeg", "clip.mp4" to "video/mp4", "doc.txt" to "text/plain")[index % 3]
+                LargeFile("fixture:$index", name, mime, -1)
+            }
+            val paths = mutableSetOf<String>()
+            assertNull(uploadBatch(batch) { index, file ->
+                val payload = "original $index".toByteArray()
+                val uploaded = host.upload(plan, file.name, file.mime, file.size, open = { payload.inputStream() })
+                assertTrue(paths.add(uploaded.agentPath))
+                files.download(uploaded.hostPath, target)
+                assertTrue(payload.contentEquals(target.readBytes()))
+            })
+            assertEquals(batch.size, paths.size)
 
             // Deleting: a folder with something in it does not go without saying so.
             val notEmpty = refusal { files.delete(folder) }

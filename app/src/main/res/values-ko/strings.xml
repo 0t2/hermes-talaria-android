@@ -282,7 +282,7 @@
     <string name="error_chat_busy">이 채팅은 답변을 작성 중입니다. 완료된 후 다시 시도하세요.</string>
     <string name="action_remove_image">사진 제거</string>
     <string name="action_attach">첨부</string>
-    <string name="attach_pictures">사진</string>
+    <string name="attach_pictures">사진 및 동영상</string>
     <string name="attach_files">파일</string>
     <string name="action_remove_file">파일 제거</string>
     <string name="error_file_too_large">%1$s 파일은 %2$d MiB를 초과하여 보낼 수 없습니다.</string>
@@ -878,7 +878,8 @@
     <string name="host_upload_confirm">업로드</string>
     <string name="host_upload_progress">“%1$s”을(를) 호스트에 업로드하는 중: %2$s</string>
     <string name="host_upload_size_unknown">크기 알 수 없음</string>
-    <string name="host_upload_needs_volume">%1$s은(는) %2$d MiB보다 큽니다. 이 bot은 Docker에서 실행됩니다. terminal.docker_volumes에 호스트 폴더를 마운트하면 Talaria가 큰 파일을 그곳에 업로드할 수 있습니다.</string>
+    <string name="host_upload_batch">원본 %1$d개(%2$s)를 메타데이터와 함께 %3$s에 업로드할까요? 파일당 최대 100 MiB입니다. 파일은 호스트에 남고 경로는 초안에 추가됩니다.</string>
+    <string name="host_upload_failed">%1$d개를 업로드하지 못했습니다(%2$s).</string>
     <string name="host_upload_dont_ask">다시 묻지 않기(데이터 요금 연결에서는 계속 물어봄)</string>
     <string name="host_upload_chip">Hermes 호스트에 있음</string>
     <string name="host_upload_folder">큰 파일 업로드 위치</string>
