@@ -51,17 +51,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.zerot2.talaria.R
 import me.zerot2.talaria.auth.Dashboard
-import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.chat.ChatApi
 import me.zerot2.talaria.gateway.GatewaySocket
-import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.management.ScheduledInbox
 import me.zerot2.talaria.notify.Attention
 import me.zerot2.talaria.notify.AttentionItem
 import me.zerot2.talaria.notify.ChatNotifications
 import me.zerot2.talaria.notify.Note
 import me.zerot2.talaria.notify.NoteKind
-import me.zerot2.talaria.notify.NotificationLog
 import me.zerot2.talaria.notify.isAttentionFailure
 import me.zerot2.talaria.notify.readAttention
 import me.zerot2.talaria.ui.components.BackBar
@@ -79,35 +76,49 @@ internal data class AttentionState(val attention: Attention? = null, val refresh
  * the list of notifications. Kept with the dashboard's list screens, so both show one reading.
  */
 internal class AttentionViewModel(
-    private val context: android.app.Application,
-    private val dash: Dashboard,
-    private val log: NotificationLog,
-    private val untitled: String,
-    private val roster: me.zerot2.talaria.ui.bots.BotsViewModel,
+    private val selected: String?,
+    private val isCurrent: () -> Boolean,
+    private val load: suspend (GatewaySocket?) -> Attention,
+    private val write: suspend (AttentionItem) -> Unit,
+    private val sawBot: (String, String) -> Unit,
+    private val forget: (Set<String>) -> Unit,
 ) : ViewModel() {
     var state by mutableStateOf(AttentionState())
         private set
 
     private var reading: Job? = null
-    private val selected = dash.session.profile
-    private val scope = dash.session.dataScope
     private val marking = mutableSetOf<AttentionItem>()
+    // Keep successful reads only while Hermes is still returning that exact unread version.
+    private val acknowledged = mutableSetOf<AttentionItem>()
     private var queued: AttentionItem? = null
 
-    fun opening(item: AttentionItem) { queued = item }
+    fun opening(item: AttentionItem) {
+        queued = item.takeIf { it.kind == NoteKind.Reply }
+    }
 
-    suspend fun opened(id: String, profile: String?) {
-        if (scope != dash.session.dataScope) return
-        if (state.attention == null && queued == null) refresh()
-        reading?.join()
-        if (scope != dash.session.dataScope) return
-        val current = state.attention ?: Attention()
+    /** History is visible. A slow refresh must not tie the read to the lifetime of the transcript. */
+    fun opened(id: String, profile: String?) {
+        if (!isCurrent()) return
         val fallback = queued?.takeIf { it.target == id && (it.profile ?: selected) == profile }
         if (fallback != null) queued = null
+        if (state.attention != null || fallback != null) {
+            readVisible(id, profile, fallback)
+            return
+        }
+        // A cold start from a system notification has no shelf yet.
+        refresh()
+        viewModelScope.launch {
+            reading?.join()
+            if (isCurrent()) readVisible(id, profile, null)
+        }
+    }
+
+    private fun readVisible(id: String, profile: String?, fallback: AttentionItem?) {
+        val current = state.attention ?: Attention()
         if (current.items.any { it.target == id && (it.profile ?: selected) == profile && it.kind == NoteKind.Request }) return
         val reply = current.replyFor(id, profile, selected) ?: fallback
         if (reply != null) markRead(listOf(reply))
-        else if (profile != null) roster.readOwnChat(profile, id, null)
+        else if (profile != null) sawBot(profile, id)
     }
 
     /** Reads again; a read under way is left to finish. */
@@ -116,8 +127,9 @@ internal class AttentionViewModel(
         state = state.copy(refreshing = true)
         reading = viewModelScope.launch {
             state = try {
-                val result = readAttention(dash, untitled, changeSocket = changeSocket)
-                AttentionState(result.copy(items = result.items.filterNot(marking::contains)))
+                val result = load(changeSocket)
+                if (!result.partial && acknowledged.isNotEmpty()) acknowledged.retainAll(result.items.toSet())
+                AttentionState(result.copy(items = result.items.filterNot { it in marking || it in acknowledged }))
             } catch (e: Exception) {
                 // A damaged chat store or an answer Hermes does not send is shown as any failed read is.
                 if (!isAttentionFailure(e)) throw e
@@ -128,31 +140,18 @@ internal class AttentionViewModel(
 
     /** Marks [items] read on the server where that can be said; a request is answered in its chat, not here. */
     fun markRead(items: List<AttentionItem>) {
-        if (scope != dash.session.dataScope) return
-        val marked = items.filter { it.kind != NoteKind.Request && marking.add(it) }
+        if (!isCurrent()) return
+        val marked = items.filter { it.kind != NoteKind.Request && it !in acknowledged && marking.add(it) }
         if (marked.isEmpty()) return
         // Gone from the list at once; the next read says what the server made of it.
         state.attention?.let { now -> state = state.copy(attention = now.copy(items = now.items - marked.toSet())) }
         viewModelScope.launch {
-            val session = dash.session
-
             val failed = mutableListOf<AttentionItem>()
             for (item in marked) {
-                if (scope != session.dataScope) break
+                if (!isCurrent()) break
                 try {
-                    when (item.kind) {
-                        NoteKind.Report -> {
-                            ScheduledInbox(session, dash.socketHttp, item.profile ?: selected).mark(item.target, true)
-                            ChatNotifications.cancelReports(context, dash.id, setOf(item.target))
-                        }
-                        else -> {
-                            val whose = item.profile ?: selected
-                            ChatApi(dash.dashboard) { whose }.markRead(item.target)
-                            dash.seen.sawChat(session.dataScope(whose.orEmpty()), item.target)
-                            if (item.profile != null) roster.readOwnChat(item.profile, item.target, item.at)
-                            ChatNotifications.cancelReply(context, dash.id, item.target, whose)
-                        }
-                    }
+                    write(item)
+                    if (item.kind == NoteKind.Reply) acknowledged.add(item)
                 } catch (e: Exception) {
                     if (!isAttentionFailure(e)) throw e
                     failed += item
@@ -161,7 +160,7 @@ internal class AttentionViewModel(
             // A refresh that started before PATCH completed may still carry the old unread flag.
             reading?.join()
             marking.removeAll(marked.toSet())
-            if (scope != session.dataScope) return@launch
+            if (!isCurrent()) return@launch
             if (failed.isNotEmpty()) state.attention?.let { now ->
                 val restored = (now.items + failed).distinctBy { Triple(it.profile, it.target, it.kind == NoteKind.Report) }
                 state = state.copy(attention = now.copy(items = restored))
@@ -171,7 +170,7 @@ internal class AttentionViewModel(
     }
 
     /** Forgets the recent notifications of this dashboard that are shown: [notes]. */
-    fun clear(notes: List<Note>) = log.remove(notes.mapTo(HashSet()) { it.subject })
+    fun clear(notes: List<Note>) = forget(notes.mapTo(HashSet()) { it.subject })
 }
 
 /** The notes of [dashboard] that say nothing [attention] does not say already, newest first. */
@@ -320,7 +319,10 @@ internal fun NotificationsScreen(
                         Box(Modifier.animateItem()) {
                             NotificationRow(
                                 item.kind, item.title, item.text, item.owner, item.at?.let { (it * 1000).toLong() }, waiting = true,
-                                onOpen = { onOpen(item.kind, item.profile, item.target, item.title, false) },
+                                onOpen = {
+                                    viewModel.opening(item)
+                                    onOpen(item.kind, item.profile, item.target, item.title, false)
+                                },
                                 onRead = if (item.kind == NoteKind.Request) null else ({ viewModel.markRead(listOf(item)) }),
                             )
                         }
@@ -408,7 +410,36 @@ internal fun attentionViewModel(container: me.zerot2.talaria.AppContainer, dash:
     return androidx.lifecycle.viewmodel.compose.viewModel(
         me.zerot2.talaria.ui.navigation.keptOwner(dash),
         key = "attention:${dash.id}:${dash.session.dataScope}",
-    ) { AttentionViewModel(context, dash, container.notificationLog, untitled, roster) }
+    ) {
+        val session = dash.session
+        val selected = session.profile
+        val scope = session.dataScope
+        AttentionViewModel(
+            selected = selected,
+            isCurrent = { session.dataScope == scope },
+            load = { readAttention(dash, untitled, changeSocket = it) },
+            sawBot = { profile, id -> roster.readOwnChat(profile, id, null) },
+            forget = { container.notificationLog.remove(it) },
+            write = { item ->
+                when (item.kind) {
+                    NoteKind.Report -> {
+                        ScheduledInbox(session, dash.socketHttp, item.profile ?: selected).mark(item.target, true)
+                        ChatNotifications.cancelReports(context, dash.id, setOf(item.target))
+                    }
+                    else -> {
+                        val whose = item.profile ?: selected
+                        // A bot's hidden chat is counted from the roster, even when Hermes
+                        // has no unread row for it. Advance that local mark independently.
+                        if (whose != null && item.ownChat) roster.readOwnChat(whose, item.target, item.at, knownOwn = true)
+                        ChatApi(dash.dashboard) { whose }.markRead(item.target)
+                        dash.seen.sawChat(session.dataScope(whose.orEmpty()), item.target)
+                        if (whose != null && !item.ownChat) roster.readOwnChat(whose, item.target, item.at)
+                        ChatNotifications.cancelReply(context, dash.id, item.target, whose)
+                    }
+                }
+            },
+        )
+    }
 }
 
 /**

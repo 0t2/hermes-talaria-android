@@ -432,6 +432,7 @@ internal fun ChatWorkspace(
                     }
                     val waitingNow = waiting.state.attention
                     val openWaiting = { item: me.zerot2.talaria.notify.AttentionItem ->
+                        waiting.opening(item)
                         if (item.kind != me.zerot2.talaria.notify.NoteKind.Report && item.profile == null) onOpenChat(item.target, item.title)
                         else navController.navigate(me.zerot2.talaria.ui.notifications.attentionRoute(item.kind, item.profile, item.target, item.title, false))
                     }

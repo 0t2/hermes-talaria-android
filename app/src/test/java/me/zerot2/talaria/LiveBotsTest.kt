@@ -23,6 +23,7 @@ import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.gateway.GatewaySocket
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.ServerAddress
+import me.zerot2.talaria.notify.attention
 import me.zerot2.talaria.net.newHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,6 +103,16 @@ class LiveBotsTest {
         assertEquals(id, after.chat!!.id)
         assertTrue(after.chat!!.messageCount >= 2)
         assertFalse(after.hidden)
+
+        // The hidden chat gets its unread mark from the roster, not the ordinary session list.
+        fun shelf(lastSeen: Double) = attention(emptyList(), emptyList(), emptySet(), listOf(after),
+            mapOf(profile to lastSeen), selected = null)
+        val notification = shelf(0.0).single()
+        assertTrue(notification.ownChat)
+        assertEquals(id, notification.target)
+        assertTrue(chats.messages(notification.target, 0).messages.isNotEmpty())
+        chats.markRead(notification.target)
+        assertTrue(shelf(notification.at!!).isEmpty())
         assertTrue("the server was told", session.signOut())
     }
 }

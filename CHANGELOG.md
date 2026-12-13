@@ -37,6 +37,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- Keep a reply off the Chats shelf after its history loads, even when you return immediately or an older unread list arrives late.
+
 - Opening a chat or bot notification marks the matching reply read after history loads. Report notifications wait for the report to load. Requests still need an answer.
 
 - Reopening a chat refreshes visible pictures that the bot replaced under the same file name. Unchanged pictures reuse their previews when Hermes provides a file tag.

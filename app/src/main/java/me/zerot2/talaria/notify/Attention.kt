@@ -37,6 +37,9 @@ data class AttentionItem(
     val text: String = "",
     val owner: String = "",
     val at: Double? = null,
+    // Two replies can have the same timestamp and preview.
+    val messageCount: Int = 0,
+    val ownChat: Boolean = false,
 ) {
     fun subject(dashboard: String): String = noteSubject(dashboard, kind == NoteKind.Report, false, target)
 }
@@ -85,7 +88,7 @@ internal fun attention(
         val title = chat.title?.takeIf { it.isNotBlank() } ?: chat.preview.take(60).ifBlank { untitled }
         val at = chat.lastActive ?: chat.startedAt
         if (chat.id in waiting) items += AttentionItem(NoteKind.Request, null, chat.id, title, at = at)
-        else if (chat.unread) items += AttentionItem(NoteKind.Reply, null, chat.id, title, chat.preview, at = at)
+        else if (chat.unread) items += AttentionItem(NoteKind.Reply, null, chat.id, title, chat.preview, at = at, messageCount = chat.messageCount)
     }
     for ((profile, owner, entries) in inboxes) {
         for (entry in entries) {
@@ -101,7 +104,10 @@ internal fun attention(
             val title = chat.title?.takeIf { it.isNotBlank() } ?: chat.preview.take(60).ifBlank { untitled }
             val at = chat.lastActive ?: chat.startedAt
             if (chat.id in asks) items += AttentionItem(NoteKind.Request, bot.profile, chat.id, title, owner = bot.title, at = at)
-            else if (chat.unread) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, title, chat.preview, bot.title, at)
+            else if (chat.unread) items += AttentionItem(
+                NoteKind.Reply, bot.profile, chat.id, title, chat.preview, bot.title, at,
+                messageCount = chat.messageCount, ownChat = bot.chat?.id == chat.id,
+            )
         }
     }
     for (bot in bots) {
@@ -111,7 +117,7 @@ internal fun attention(
         if (otherChats[bot.profile].orEmpty().any { it.id == chat.id }) continue
         // As the Bots tab decides it: a bot never seen here counts as seen.
         val last = botsSeen[bot.profile] ?: continue
-        if (chat.lastActive > last) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, bot.title, chat.preview, bot.title, chat.lastActive)
+        if (chat.lastActive > last) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, bot.title, chat.preview, bot.title, chat.lastActive, chat.messageCount, ownChat = true)
     }
     return items.distinctBy { Triple(it.kind, it.profile ?: selected ?: "default", it.target) }
         .sortedWith(compareBy<AttentionItem> { it.kind != NoteKind.Request }.thenByDescending { it.at ?: 0.0 })

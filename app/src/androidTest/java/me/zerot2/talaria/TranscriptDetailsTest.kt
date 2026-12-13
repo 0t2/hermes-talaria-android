@@ -53,12 +53,45 @@ import me.zerot2.talaria.ui.transcript.TranscriptState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import me.zerot2.talaria.notify.Attention
 import me.zerot2.talaria.notify.AttentionItem
+import me.zerot2.talaria.ui.notifications.AttentionViewModel
 import me.zerot2.talaria.notify.NoteKind
 import me.zerot2.talaria.ui.notifications.AttentionShelf
 import org.junit.Test
 
 class TranscriptDetailsTest {
+    @Test fun returningFromAReadBotReplyDoesNotRestoreItsShelfRow() {
+        val reply = AttentionItem(NoteKind.Reply, "writer", "b", "Ready draft", at = 10.0, ownChat = true)
+        val request = AttentionItem(NoteKind.Request, "writer", "a", "Approve export")
+        val written = java.util.concurrent.atomic.AtomicReference<AttentionItem>()
+        val model = AttentionViewModel(
+            selected = null, isCurrent = { true },
+            load = { Attention(listOf(request, reply)) }, // Even the next refresh still says unread.
+            write = { written.set(it) }, sawBot = { _, _ -> }, forget = {},
+        )
+        val opened = mutableStateOf<AttentionItem?>(null)
+        test.runOnMainSync { model.refresh() }
+        withTranscriptDialog({
+            val item = opened.value
+            if (item == null) {
+                val rows = model.state.attention?.beyondChatList().orEmpty()
+                AttentionShelf(rows, rows.size, { model.opening(it); opened.value = it }, {}, {})
+            } else {
+                androidx.compose.material3.Text("Visible reply")
+                androidx.compose.runtime.LaunchedEffect(item) { model.opened(item.target, item.profile) }
+            }
+        }) {
+            tap(bounds(waitFor { it.text?.toString() == "Ready draft" }))
+            waitFor { it.text?.toString() == "Visible reply" }
+            test.runOnMainSync { opened.value = null; model.refresh() }
+            waitFor { it.text?.toString() == "Approve export" }
+            test.uiAutomation.waitForIdle(300, 3000)
+            assertTrue(written.get() == reply)
+            assertNull(current { it.text?.toString() == "Ready draft" })
+        }
+    }
+
     @Test fun notificationGesturesOnlyDismissReadableRows() {
         val rows = androidx.compose.runtime.mutableStateListOf(
             AttentionItem(NoteKind.Request, null, "a", "Approve export"),

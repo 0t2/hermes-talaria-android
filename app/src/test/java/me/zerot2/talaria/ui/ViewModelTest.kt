@@ -893,6 +893,10 @@ class ViewModelTest {
         assertEquals("resolution is not a successful history read", 100.0, bots.state.seen["alice"])
         bots.readOwnChat("alice", "a2", 200.0)
         assertEquals(200.0, bots.state.seen["alice"])
+        // The shelf can be the first screen to see a bot or its next reply.
+        bots.readOwnChat("writer", "w1", 250.0, knownOwn = true)
+        bots.readOwnChat("writer", "w1", 180.0, knownOwn = true)
+        assertEquals(250.0, bots.state.seen["writer"])
         assertNull(bots.state.opening)
         bots.setActive(false)
         Thread.sleep(200) // the cache is written off the main thread
