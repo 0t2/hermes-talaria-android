@@ -6,6 +6,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
 ### Added
 
 - Open Private inbox from the lock icon at the top right of Notifications. The notification list now starts directly below the toolbar.
@@ -20,34 +22,25 @@ Every change a user would notice is listed here, newest first. The format follow
 - Choose a project or folder above the composer when starting a new topic from Agents or Recent chats, just as in chat history.
 - Search older history from the agent feed. Test builds show a source fingerprint in the app version.
 - The notification list groups counts by kind. Failed read updates can be retried, and Stop explains what happens to queued messages.
-
 - Long-press a recent or nested chat to manage it without opening it. Chat menus also offer read or unread and Copy ID.
 - Usage shows the model, thinking level and reply speed together at the top. Tap the summary to change them. The phone title bar also shows reported settings when there is room.
 - Agents and Recent chats show the notification bell with the same unread count as the notification list.
 - A scheduled notification opens its exact run under the original agent. Its report has a link to the full inbox.
 - Projects and history and agent management use the app’s standard back button and themed title bar.
-
 - Scrolling up pauses automatic scrolling. Scroll to the bottom or tap the translucent arrow above the composer to follow new replies again.
-
 - Questions show separate choices with two-line previews. Expand a choice to read it or select it to see the full text.
 - While a question or approval is pending, the message box keeps your draft and the stop button is disabled. Use More and confirm to stop deliberately.
-
 - Recent chats and pinned topics show the owning agent’s portrait beside its name.
 - Browse chats by agent or recent activity. Open an agent’s Bot Chat from its name, expand other topics, or start one with +. Find agent management in More.
-
 - An expanded inbox report with a job ID links to its bot's schedules and opens the matching job when available.
 - Filter loaded chats by activity, unread state or local drafts. Chat search now also opens screens, bot details and settings.
 - Scheduled tasks show the previous outcome, its time and the owning profile alongside the next run.
 - Bot details group identity, models and capabilities. Settings name the affected bot. Search files and links within a chat.
 - Share mixed batches from other apps. Review originals before uploading to the Hermes host, then send the draft when ready.
-
 - Select photos and videos together, or mix media and documents in Files. Selections beyond the chat attachment slots can be uploaded as originals to a host folder with one confirmation.
-
 - Manage website logins for one bot in Providers. Fill a login, code or API key from the private inbox and verify submissions with the device lock when configured.
 - The notification bell distinguishes pending credential requests without including the requested secret or site.
-
 - Separate requests from unread notifications on the Chats tab and in the bell. Swipe a reply or report left or hold it to mark it read.
-
 - Add and remove the bots of a group chat from Members in its details, when the server offers it (Hermes 1.0.0). A room keeps two to six bots, and the change shows in the conversation as a line naming who joined and who left.
 - Rename files, folders and links in place with Hermes 1.0.0: instantly, keeping their date and permissions, and also over SSH. Older servers rename files through the phone as before. A taken name is never overwritten.
 - Turn single tools of an MCP server on and off after testing it, with Hermes 1.0.0. Each switch is saved at once; a server whose tools the administrator manages says so.
@@ -64,7 +57,6 @@ Every change a user would notice is listed here, newest first. The format follow
 
 - Stop ends only the running reply. Messages waiting in the app or a persistent server queue run next, one at a time. The legacy dashboard discards messages queued there, and the app warns you before stopping. A queue Hermes holds anyway, because another client stopped with a hold, still shows "Send now" above the message box.
 - Follow replies smoothly at the bottom of chats and bot conversations. Scroll up to pause and return to the bottom to resume.
-
 - Tap the chart in the top bar of a chat or Bot Chat to open Usage, even before the first reply. In a Bot Chat, choose **Talk out loud** from the More menu to open Voice.
 - Closing Usage stops the pending refresh. The chat still receives live updates to its counters.
 - Chat previews load pictures at a size suited to the screen. Open a picture to zoom in, or save the original as before.
@@ -80,19 +72,13 @@ Every change a user would notice is listed here, newest first. The format follow
 - After signing out, edit the prefilled address, go back to saved dashboards or add a new one directly. Changing the endpoint keeps the previous dashboard separate.
 - Choosing a one-time message for a key leaves it in the private inbox until you use its value. Files and invalid text stay available.
 - Bot Chat notifications show their message and links by default. Tap the heading to collapse or reopen the notification.
-
 - Returning to a streaming reply reuses text seen on this phone and recovers recent chunks. A partial reply is labeled until the full text arrives.
-
 - Keep equal conversation and report IDs separate across agents. Wait for content before marking it read and use the same unread flag in both agent views.
 - Keep the previous agent list during temporary failures and avoid polling unchanged history at the live status rate.
-
 - Reading earlier lines of a streaming reply keeps them in place. Reconnecting can restore the beginning of a reply from the gateway snapshot or a matching local segment.
-
 - Opening an unread chat reply from the bell, the chat shelf, the agent feed or an Android notification marks it read on its own profile. Pending requests still need an answer.
 - Keep a reply off the Chats shelf after its history loads, even when you return immediately or an older unread list arrives late.
-
 - Opening a chat or bot notification marks the matching reply read after history loads. Report notifications wait for the report to load. Requests still need an answer.
-
 - Reopening a chat refreshes visible pictures that the bot replaced under the same file name. Unchanged pictures reuse their previews when Hermes provides a file tag.
 - A message you send no longer shows twice, once with its time and once without, after its reply or until you leave the chat. The same words sent twice still show twice.
 - A failed reply no longer shows twice after the turn ends, once in the app's words and once as the notice Hermes stores for it.
@@ -110,7 +96,6 @@ Every change a user would notice is listed here, newest first. The format follow
 - Scale very tall PDF pages to fit the viewer's bitmap budget and close the renderer safely when you leave during rendering.
 - Preserve room read marks when a background check overlaps with reading a room. Restart tracking when a room’s authority epoch changes.
 - Ask before downloading a PDF for preview under the same conditions as “Open with” and show download progress with a Cancel button.
-
 - Read an open chat's stored history once after a streamed reply and pick up messages sent from another client, including after reconnecting to a finished reply.
 - Load the remaining pages together for Find in chat, sharing a chat, and branching from history.
 - Keep the pages already loaded when Chats refreshes, and follow up on changes that arrive during a page load.
@@ -206,6 +191,7 @@ The first public release.
 - App lock, layouts for large screens and foldables, keyboard shortcuts, and an offline copy of recent chats.
 - English, Traditional Chinese, Simplified Chinese, Japanese, Korean, Spanish, Portuguese, French, German and Italian.
 
-[Unreleased]: https://github.com/0t2/hermes-talaria-android/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/0t2/hermes-talaria-android/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/0t2/hermes-talaria-android/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/0t2/hermes-talaria-android/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/0t2/hermes-talaria-android/releases/tag/v0.1.0
