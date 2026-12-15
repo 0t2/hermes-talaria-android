@@ -602,6 +602,14 @@ class DeviceTests(unittest.TestCase):
         click("files_show_source")
         node('"Tea, hot",123', text_contains=True)
         click("action_close")
+        tap(node("talaria-qa-preview.html", text_contains=True))
+        tap(node("Try preview"))
+        node("Page updated")
+        click("files_show_source")
+        node("<!doctype html>", text_contains=True)
+        click("files_preview")
+        node("Try preview")
+        click("action_close")
         node("talaria-qa-preview.md", text_contains=True)
 
     def test_reply_link_and_large_pdf_require_confirmation(self):

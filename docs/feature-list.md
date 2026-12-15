@@ -52,6 +52,9 @@ Talaria supports Hermes 0.23.6 and 1.0.0. The server announces which chat protoc
   `<sub>`, `<sup>`, `<br>` and the like; formulas on lines of their own set by KaTeX; `mermaid` blocks
   drawn as diagrams. A formula or diagram that cannot be drawn is shown as its source. Formulas inside a
   line of text stay as written.
+- **Interactive HTML files** open from a chat attachment or Files. On a wide screen the page can
+  sit beside the chat. On a phone, tap the file to open it full screen. Switch to source to see the
+  code. The file viewer runs self-contained pages up to 4 MiB and keeps incomplete pages as text.
 - **Pages the agent makes**: when the agent writes an HTML file and points at it with `::preview`, the
   page is drawn in the reply, in the app's colours, and opens full screen on a tap. A page is shut in: it
   cannot reach the network (so not the dashboard or the tailnet either), has no storage, cannot navigate

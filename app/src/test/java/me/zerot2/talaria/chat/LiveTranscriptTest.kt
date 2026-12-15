@@ -19,6 +19,24 @@ class LiveTranscriptTest {
 
     private val items get() = live.snapshot().items
 
+    @Test fun previewFilesBelongToTheChatHostAndReplayCannotOpenAPane() {
+        assertEquals("/workspace/one two.HTML", GatewayPreview("file:///workspace/one%20two.HTML", "").file)
+        assertEquals("./folder/demo.htm", GatewayPreview("./folder/demo.htm", "").file)
+        for (target in listOf("https://example.com/test.html", "file://other/share/page.html", "data:text/html,test.html",
+            "file:///tmp/%00bad.html", "//other/page.html", "javascript:page.html")) {
+            assertNull(target, GatewayPreview(target, "").file)
+        }
+        live.apply(Inbound.Event("preview.open", "S", json("""{"url":"/tmp/demo.html"}""")), replayed = true)
+        assertTrue(live.snapshot().preview!!.replayed)
+        event("preview.open", """{"url":"/tmp/demo.html"}""")
+        assertFalse(live.snapshot().preview!!.replayed)
+        event("preview.close")
+        assertNull(live.snapshot().preview)
+        event("preview.open", """{"url":"file:///tmp/my%20page.html"}""")
+        event("preview.close", """{"url":"/tmp/my page.html"}""")
+        assertNull(live.snapshot().preview)
+    }
+
     @Test fun previewEventsOfferATargetUntilThatTargetIsClosed() {
         event("preview.open", """{"url":"https://example.com/report","label":"Report"}""")
         event("preview.close", """{"url":"elsewhere.html"}""")

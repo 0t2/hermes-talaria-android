@@ -566,8 +566,8 @@ Gateway notification	EVENT	pet.generate.progress	Reviewed workflow: management/P
 Gateway notification	EVENT	pet.hatch.progress	Reviewed workflow: management/ManagementEvents.kt	Show hatch stage, detail and completed/total work, then refresh pet status.
 Gateway notification	EVENT	platforms.changed	Reviewed workflow: management/ManagementEvents.kt	Refresh visible messaging platforms and pairing state.
 Gateway notification	EVENT	plugin.card	Symbol: chat/GatewayEventDetails.kt	Display-only plugin card; plugin/card identity, directive and attributes in live and stored history
-Gateway notification	EVENT	preview.close	Symbol: chat/LiveTranscript.kt	Chat offers the file or web target to the user. A matching close withdraws the offer
-Gateway notification	EVENT	preview.open	Symbol: chat/LiveTranscript.kt	Chat offers the file or web target to the user. A matching close withdraws the offer
+Gateway notification	EVENT	preview.close	Symbol: chat/LiveTranscript.kt	Withdraw the matching offer and close its preview
+Gateway notification	EVENT	preview.open	Symbol: chat/LiveTranscript.kt	Live local HTML can open beside a wide chat. Other targets require a tap
 Gateway notification	EVENT	preview.restart.complete	Symbol: chat/LiveTranscript.kt	Chat result card; task identity and original question when supplied
 Gateway notification	EVENT	preview.restart.progress	No direct reference	Desktop renderer, host integration or terminal surface
 Gateway notification	EVENT	projects.changed	Reviewed workflow: management/ManagementEvents.kt	Refresh the projects view after a project catalog change.

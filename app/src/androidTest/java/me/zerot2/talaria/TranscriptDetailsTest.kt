@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import me.zerot2.talaria.chat.GatewayPreview
+import me.zerot2.talaria.ui.transcript.ChatFileLayout
 import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.ui.components.ChatChrome
 import me.zerot2.talaria.ui.components.LocalChatChrome
@@ -904,6 +908,33 @@ class TranscriptDetailsTest {
             clickLabel(high)
             waitFor { it.text?.toString() == "$thinking · $high" }
             assertEquals("high", level.value)
+        }
+    }
+
+    @Test fun liveHtmlOfferUsesTheRightHalfOfAWideChatAndClosesWithTheOffer() {
+        val offered = mutableStateOf<GatewayPreview?>(null)
+        val requested = mutableStateOf<GatewayPreview?>(null)
+        withTranscriptDialog({
+            // Give this chat tablet-sized constraints on the phone test AVD.
+            CompositionLocalProvider(LocalDensity provides Density(0.75f)) {
+                ChatFileLayout("fixture", null, offered.value, requested.value, { requested.value = null },
+                    { requested.value = it }, null, { false }) { modifier ->
+                    androidx.compose.material3.Text("Chat remains visible", modifier.safeDrawingPadding())
+                }
+            }
+        }) { activity ->
+            waitFor { it.text?.toString() == "Chat remains visible" && activity.hasWindowFocus() }
+            val preview = GatewayPreview("file:///tmp/interactive.html", "")
+            test.runOnMainSync { offered.value = preview.copy(replayed = true) }
+            test.waitForIdleSync()
+            assertNull(requested.value)
+            test.runOnMainSync { offered.value = preview }
+            val title = bounds(waitFor { it.text?.toString() == "interactive.html" })
+            val chat = bounds(waitFor { it.text?.toString() == "Chat remains visible" })
+            assertTrue(title.left >= chat.right)
+            test.runOnMainSync { offered.value = null }
+            waitFor { it.text?.toString() == "Chat remains visible" && requested.value == null }
+            assertNull(current { it.text?.toString() == "interactive.html" })
         }
     }
 

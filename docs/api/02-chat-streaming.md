@@ -153,7 +153,8 @@ The registry holds 254 methods (`tui_gateway/contracts/*.py`, `method(...)` call
 | `terminal.close` | An agent-owned background process closed | P2 |
 | `cron.changed`, `platforms.changed`, `projects.changed`, `pairing.changed`, `skills.changed`, `groups.changed`, `bot_relay.outbox.pending` | Change-watcher signals (payload `{}`) | P2 |
 | `agent.print` | Status line printed by the agent (session-authority dialect only) | skip |
-| `skin.changed`, `setup.ready`, `onboarding.ended`, `free_tier.challenge`, `billing.step_up.verification`, `tip.show`, `preview.open`, `preview.close`, `pane.reveal`, `preview.restart.progress`, `preview.restart.complete`, `browser.progress` | Desktop / onboarding surfaces | skip |
+| `preview.open`, `preview.close` | Offer a file or URL in the owning chat or withdraw the matching offer. Live local HTML can open beside a wide chat. | P2 |
+| `skin.changed`, `setup.ready`, `onboarding.ended`, `free_tier.challenge`, `billing.step_up.verification`, `tip.show`, `pane.reveal`, `preview.restart.progress`, `preview.restart.complete`, `browser.progress` | Desktop / onboarding surfaces | skip |
 | `voice.interrupted`, `voice.status`, `voice.partial`, `voice.transcript`, `wake.detected` | Voice | skip |
 | `pet.changed`, `pet.generate.progress`, `pet.hatch.progress` | Pets | skip |
 | `display.status`, `display.lease`, `display.install.log`, `display.install.done` | Bot screen | skip |

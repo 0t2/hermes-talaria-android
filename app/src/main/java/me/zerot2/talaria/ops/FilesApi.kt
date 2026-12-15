@@ -2,6 +2,11 @@ package me.zerot2.talaria.ops
 
 import java.io.File
 import java.io.InputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import me.zerot2.talaria.chat.MAX_PAGE_BYTES
+import me.zerot2.talaria.chat.MediaApi
+import me.zerot2.talaria.chat.isWebPage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -113,9 +118,28 @@ class FilesApi(private val api: DashboardApi, private val profile: () -> String?
      * @param sessionId the chat the path comes from, so that a relative path means that chat's folder
      * @throws HermesException `Server(400)` for a folder, `Server(413)` when too large to read as text
      */
-    suspend fun readText(path: String, sessionId: String? = null): TextFile =
-        api.get("/api/fs/read-text", "path" to path, "profile" to profile(), "session_id" to sessionId).ok().decodeOnDefault<TextFile>()
-            ?: throw HermesException.NotHermes()
+    suspend fun readText(path: String, sessionId: String? = null): TextFile = readText(path, sessionId, profile())
+
+    private suspend fun readText(path: String, sessionId: String?, owner: String?): TextFile =
+        api.get("/api/fs/read-text", "path" to path, "profile" to owner, "session_id" to sessionId)
+            .ok().decodeOnDefault<TextFile>() ?: throw HermesException.NotHermes()
+
+    /** Only complete, bounded HTML can run. Keep the source excerpt if a second read fails. */
+    internal suspend fun readDocument(path: String, sessionId: String? = null): TextFile {
+        val owner = profile()
+        val file = readText(path, sessionId, owner)
+        if (!isWebPage(path) || !file.truncated || file.binary || file.byteSize !in 1..MAX_PAGE_BYTES.toLong()) return file
+        val bytes = try {
+            MediaApi(api) { owner }.read(path, sessionId).bytes
+        } catch (_: HermesException) {
+            return file
+        }
+        if (bytes.size > MAX_PAGE_BYTES) return file
+        return withContext(Dispatchers.Default) {
+            val html = bytes.decodeToString()
+            if ('\u0000' in html || '�' in html) file else TextFile(html, byteSize = bytes.size.toLong())
+        }
+    }
 
     /**
      * Writes [content] as the whole of the file, replacing what was there without asking:

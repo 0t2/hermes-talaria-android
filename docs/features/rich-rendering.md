@@ -172,7 +172,15 @@ alternate text, or a copied sentence loses its formula.
   `--foreground`, `--muted-foreground`, `--accent`, `--border`, `--card`, the app font, zero margins
   and a transparent background.
 - **`window.hermes.send`:** when a file preview is open full screen, a compatible WebView accepts a prompt of up to 500 characters from its main frame. `data-hermes-send` controls use the same path. The native confirmation shows the exact text and sends it as a visible message to the owning chat only after the user taps Send. It then returns the send receipt to the page. Inline cards and HTML written into the reply return `undelivered`.
-- **Gateway previews:** `preview.open` offers the named file or web address in the owning chat. A tap opens the file through that chat's Dashboard or the address through the browser. A matching `preview.close` withdraws the offer.
+- **HTML attachments.** Tap a file in a reply to open it beside the chat when the chat has at least
+  760 dp of width, or full screen on a smaller device. The file viewer and Files share a source
+  switch and an isolated WebView without a chat bridge. When `GET /api/fs/read-text` only returns
+  an excerpt, fetch the complete page through `GET /api/fs/read-data-url` with the same profile and
+  session. If the read fails or exceeds 4 MiB, keep the excerpt as text.
+- **Gateway previews.** A live `preview.open` can open a local HTML file beside the foreground chat.
+  On a phone, tap the offer to open the preview. Replayed events and website links always require a
+  tap. A matching `preview.close` withdraws the offer and closes its preview. Files opened separately
+  from a reply stay open.
 - **Streaming:** never draw while the reply runs; the file is often half written
   (`inline-preview-directive.tsx:379-383`). Re-read the file when the row comes back on screen and
   the copy is older than 30 s, because the agent rewrites the same file in later replies.

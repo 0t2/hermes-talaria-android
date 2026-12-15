@@ -64,6 +64,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -135,6 +136,8 @@ import me.zerot2.talaria.ui.errorText
 import me.zerot2.talaria.ui.files.FileViewer
 import me.zerot2.talaria.ui.management.DashboardTuiDialog
 import me.zerot2.talaria.ui.files.LocalFiles
+import me.zerot2.talaria.chat.isWebPage
+import me.zerot2.talaria.chat.GatewayPreview
 import me.zerot2.talaria.ui.files.LocalOpenPath
 import me.zerot2.talaria.ui.LocalMediaLoader
 import me.zerot2.talaria.ui.rememberSessionMedia
@@ -241,7 +244,7 @@ internal fun TranscriptScreen(
     val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     // A file path tapped in the chat. Read with the chat's id, so that a relative path means the chat's own folder.
     var opened by remember(viewModel) { mutableStateOf<String?>(null) }
-    var gatewayFile by remember(viewModel) { mutableStateOf<Pair<String, me.zerot2.talaria.chat.GatewayPreview>?>(null) }
+    var gatewayFile by remember(viewModel) { mutableStateOf<GatewayPreview?>(null) }
     var tui by remember(viewModel) { mutableStateOf(false) }
     var paneOffer by remember(viewModel) { mutableStateOf<String?>(null) }
     val surfaces = remember(viewModel) { ChatSurfaces() }
@@ -254,18 +257,7 @@ internal fun TranscriptScreen(
         onDispose { viewModel.bindSurfaces(null) }
     }
     val gatewayPreview = viewModel.state.gatewayPreview
-    LaunchedEffect(gatewayPreview) {
-        if (gatewayFile?.second?.target != gatewayPreview?.target) gatewayFile = null
-    }
     if (tui) DashboardTuiDialog(viewModel.dashboardTerminal, surfaces) { tui = false }
-    opened?.let { path ->
-        FileViewer(
-            path = path,
-            sessionId = viewModel.storedId,
-            onDismiss = { opened = null },
-            onFolder = onOpenFolder?.let { open -> { folder -> opened = null; open(folder) } },
-        )
-    }
     viewModel.hostUploadAsk?.let { asked ->
         var dontAsk by remember(asked) { mutableStateOf(false) }
         val size = asked.total.takeIf { it >= 0 }?.let { android.text.format.Formatter.formatShortFileSize(context, it) }
@@ -447,12 +439,19 @@ internal fun TranscriptScreen(
     }
     val media = rememberSessionMedia(chatId, viewModel.media ?: LocalMediaLoader.current)
     CompositionLocalProvider(LocalMediaLoader provides media, LocalReportSession provides chatId, LocalChatSurfaces provides surfaces,
-        LocalPreviewPrompt provides viewModel::sendPreviewPrompt, LocalOpenPath provides { path: String -> opened = path }) {
-    gatewayFile?.takeIf { it.second.target == gatewayPreview?.target }?.let { (path, preview) ->
-        GatewayHtmlPreview(path, preview.label.ifBlank { path.substringAfterLast('/') }, viewModel::sendPreviewPrompt) { gatewayFile = null }
-    }
+        LocalPreviewPrompt provides viewModel::sendPreviewPrompt, LocalOpenPath provides { path: String ->
+            gatewayFile = null
+            opened = path
+        }) {
+    ChatFileLayout(
+        sessionId = chatId, path = opened, offer = gatewayPreview, requested = gatewayFile,
+        onDismiss = { opened = null; gatewayFile = null },
+        onRequest = { gatewayFile = it },
+        onFolder = onOpenFolder?.let { open -> { folder -> opened = null; open(folder) } },
+        onSend = viewModel::sendPreviewPrompt,
+    ) { pane ->
     // With two chats side by side, the one being typed in is the one the keyboard shortcuts mean.
-    Box(Modifier.onFocusChanged { if (it.hasFocus) { focused(); onPaneFocused() } }) {
+    Box(pane.onFocusChanged { if (it.hasFocus) { focused(); onPaneFocused() } }) {
     val openBot = LocalOpenBotDetails.current
     viewModel.environmentName?.let { initial ->
         me.zerot2.talaria.ui.account.ChatEnvironment(initial, viewModel.watchProfile) { viewModel.environmentName = null }
@@ -519,10 +518,15 @@ internal fun TranscriptScreen(
         gatewayNotices = {
             GatewayNoticePanel(viewModel)
             ConnectorRequestCard(viewModel)
-            gatewayPreview?.let { preview ->
+            gatewayPreview?.takeUnless { it == gatewayFile }?.let { preview ->
                 GatewayPreviewLink(preview) { path ->
-                    if (path.endsWith(".html", true) || path.endsWith(".htm", true)) gatewayFile = path to preview
-                    else opened = path
+                    if (isWebPage(path)) {
+                        opened = null
+                        gatewayFile = preview
+                    } else {
+                        gatewayFile = null
+                        opened = path
+                    }
                 }
             }
             paneOffer?.let { pane ->
@@ -583,6 +587,7 @@ internal fun TranscriptScreen(
         onShare = viewModel::exportChat,
         onBack = onBack,
     )
+    }
     }
     viewModel.state.usageSheet?.let { sheet ->
         UsageSheet(
@@ -1099,6 +1104,49 @@ internal fun TranscriptContent(
                     // On top of the system's text size, never in place of it.
                     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {
                         Messages(state, onLoadOlder, onQuote, onReact, onBranch, onEditWaiting, onRemoveWaiting, onSendWaiting, onRevealed, found, onAgent, onPinReply = onPinReply, onHistoryAction = onHistoryAction, onFindQuote = onFindQuote, onReadAloud = onReadAloud)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Use the space available to this chat, not the total tablet or multi-window width. */
+@Composable
+internal fun ChatFileLayout(
+    sessionId: String?, path: String?, offer: GatewayPreview?, requested: GatewayPreview?,
+    onDismiss: () -> Unit, onRequest: (GatewayPreview?) -> Unit, onFolder: ((String) -> Unit)?,
+    onSend: suspend (String) -> Boolean, chat: @Composable (Modifier) -> Unit,
+) {
+    val window = LocalView.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 760.dp
+        val offeredPath = remember(offer) { offer?.file?.takeIf(::isWebPage) }
+        // A replay or a background conversation may offer a link, never take over the screen.
+        LaunchedEffect(offer) {
+            if (requested != offer) onRequest(null)
+            if (wide && offer != null && !offer.replayed && offeredPath != null && path == null &&
+                window.hasWindowFocus() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                onRequest(offer)
+            }
+        }
+        val gateway = requested?.takeIf { it == offer && path == null }
+        // Rotating a docked page must not activate a gateway bridge without a tap.
+        val openedInPane = remember(gateway) { wide }
+        val file = path ?: offeredPath?.takeIf { gateway != null }
+        var expanded by remember(file, gateway) { mutableStateOf(false) }
+        val dock = wide && file != null && isWebPage(file) && !expanded
+        Row(Modifier.fillMaxSize()) {
+            chat(Modifier.weight(1f))
+            if (file != null) {
+                if (dock) androidx.compose.material3.VerticalDivider()
+                Box(if (dock) Modifier.weight(1f) else Modifier) {
+                    if (!dock && gateway != null && (expanded || !openedInPane)) {
+                        GatewayHtmlPreview(file, gateway.label.ifBlank { file.substringAfterLast('/') }, onSend, onDismiss)
+                    } else key(gateway) {
+                        FileViewer(file, sessionId, onDismiss, onFolder,
+                            onExpand = if (dock) { { expanded = true } } else null)
                     }
                 }
             }

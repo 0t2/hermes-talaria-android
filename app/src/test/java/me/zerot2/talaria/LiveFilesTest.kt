@@ -163,6 +163,16 @@ class LiveFilesTest {
             })
             assertEquals(batch.size, paths.size)
 
+            // The interactive part follows the ordinary 512 KiB excerpt.
+            val page = "<!doctype html><!--" + " ".repeat(530_000) + "--><button>Try</button>"
+            val article = "$folder/article.html"
+            files.saveText(article, page)
+            assertTrue(files.readText(article).truncated)
+            val doc = files.readDocument(article)
+            assertFalse(doc.truncated || doc.binary)
+            assertEquals(page, doc.text)
+            files.delete(article)
+
             // Deleting: a folder with something in it does not go without saying so.
             val notEmpty = refusal { files.delete(folder) }
             println("Deleting a folder that is not empty: $notEmpty")

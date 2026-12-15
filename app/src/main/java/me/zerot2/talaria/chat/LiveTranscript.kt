@@ -64,7 +64,19 @@ data class SecretRequest(
     val prompt: String,
 ) : PendingRequest
 
-data class GatewayPreview(val target: String, val label: String)
+data class GatewayPreview(val target: String, val label: String, val sequence: Long? = null, val replayed: Boolean = false) {
+    /** A file on this chat's host. Website navigation always requires a tap. */
+    val file: String? get() {
+        val path = when {
+            target.startsWith("file:/", ignoreCase = true) -> runCatching {
+                java.net.URI(target).takeIf { it.rawAuthority.isNullOrEmpty() }?.path
+            }.getOrNull() ?: return null
+            Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(target) -> return null
+            else -> target
+        }
+        return path.takeUnless { it.isBlank() || it.startsWith("//") || '\\' in it || it.any(Char::isISOControl) }
+    }
+}
 
 /** What the live side of a chat looks like at one moment. */
 data class LiveSnapshot(
@@ -469,17 +481,19 @@ class LiveTranscript {
      *
      * @return true when the event ended a turn
      */
-    fun apply(event: Inbound.Event): Boolean {
+    fun apply(event: Inbound.Event, replayed: Boolean = false): Boolean {
         if (event.type != "message.delta" && event.type != "reasoning.delta") flushOpen()
         val payload = event.payload
         when (event.type) {
             "preview.open" -> {
                 val target = payload.string("url")?.trim()?.takeIf { it.length in 1..4096 } ?: return false
-                preview = GatewayPreview(target, payload.string("label").orEmpty().take(160))
+                preview = GatewayPreview(target, payload.string("label").orEmpty().take(160), event.seq, replayed)
             }
             "preview.close" -> {
                 val target = payload.string("url").orEmpty().trim()
-                if (target.isEmpty() || target == preview?.target) preview = null
+                val current = preview
+                if (target.isEmpty() || target == current?.target ||
+                    current?.file?.let { it == GatewayPreview(target, "").file } == true) preview = null
             }
             "message.start" -> {
                 val kind = payload.string("display_kind")

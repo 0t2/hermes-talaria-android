@@ -24,7 +24,9 @@ if mode == "create":
         table = Path("/opt/data/talaria-qa-preview.csv")
         plan.write_text("# Preview heading\n\n**Formatted notes**\n", encoding="utf-8")
         table.write_text('Name,Amount\n"Tea, hot",123\n', encoding="utf-8")
-        reply = f'::preview{{file="{plan}"}}\n\nMEDIA:{table}'
+        page = Path("/opt/data/talaria-qa-preview.html")
+        page.write_text("""<!doctype html><button onclick="this.textContent='Page updated'">Try preview</button>""", encoding="utf-8")
+        reply = f'::preview{{file="{plan}"}}\n\nMEDIA:{table}\n\nMEDIA:{page}'
     if fixture == ["viewer"]:
         pdf = Path("/opt/data/talaria-qa-large-preview.pdf")
         if not pdf.exists():

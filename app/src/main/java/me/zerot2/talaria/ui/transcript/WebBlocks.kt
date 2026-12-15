@@ -114,6 +114,7 @@ import me.zerot2.talaria.chat.navigationFor
 import me.zerot2.talaria.ui.LocalMediaLoader
 import me.zerot2.talaria.ui.MediaLoader
 import me.zerot2.talaria.ui.replyToPage
+import me.zerot2.talaria.chat.MAX_PAGE_BYTES
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
@@ -514,13 +515,8 @@ private data class PreviewPrompt(val text: String, val reply: JavaScriptReplyPro
 @Composable
 internal fun GatewayPreviewLink(preview: GatewayPreview, onFile: (String) -> Unit) {
     val context = LocalContext.current
-    val target = remember(preview) { preview.target.toUri() }
     val external = remember(preview) { preview.target.toHttpUrlOrNull()?.takeIf { it.username.isEmpty() && it.password.isEmpty() } }
-    val file = when (target.scheme) {
-        null -> preview.target
-        "file" -> target.path?.takeIf { target.authority.isNullOrEmpty() }
-        else -> null
-    }
+    val file = remember(preview) { preview.file }
     if (external == null && file.isNullOrBlank()) return
     TextButton(onClick = {
         if (external != null) {
@@ -739,8 +735,13 @@ fun MathBlock(source: String) {
     if (open) WebPageDialog(stringResource(R.string.web_formula), content, source, onDismiss = { open = false })
 }
 
-/** The largest page that is drawn. A larger file is offered as a file. */
-private const val MAX_PAGE_BYTES = 4 * 1024 * 1024
+/** A file opened in the document reader gets no prompt bridge, host resources or remote controls. */
+@Composable
+internal fun HtmlDocument(html: String, onGone: () -> Unit) {
+    val theme = pageTheme()
+    val content = remember(html, theme) { WebContent(agentPage(html, theme), own = false) }
+    SandboxedWeb(content, interactive = true, modifier = Modifier.fillMaxSize(), onGone = onGone)
+}
 
 /**
  * `::preview{file="…"}`: a page the agent wrote to a file on its host, drawn in the reply.

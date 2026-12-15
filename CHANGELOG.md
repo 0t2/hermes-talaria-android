@@ -6,6 +6,10 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+### Fixed
+
+- Open an interactive HTML file from chat or Files and switch between the page and its source. A wide chat can show the page alongside the conversation. A phone opens it full screen on tap.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

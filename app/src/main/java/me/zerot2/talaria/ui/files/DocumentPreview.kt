@@ -22,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,6 +33,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.zerot2.talaria.R
 import me.zerot2.talaria.chat.MARKDOWN_TYPES
+import me.zerot2.talaria.chat.MAX_PAGE_BYTES
+import me.zerot2.talaria.chat.HTML_TYPES
+import me.zerot2.talaria.ui.transcript.HtmlDocument
 import me.zerot2.talaria.ops.TextFile
 import me.zerot2.talaria.ui.theme.AppStyle
 import me.zerot2.talaria.ui.theme.Spacing
@@ -91,7 +95,11 @@ internal fun tableRows(extension: String, file: TextFile): List<List<String>>? {
 @Composable
 internal fun DocumentPreview(file: TextFile, extension: String, rows: List<List<String>>?) {
     val markdown = extension in MARKDOWN_TYPES
-    val formatted = (markdown || rows != null) && file.text.isNotEmpty()
+    val html = remember(file, extension) {
+        extension in HTML_TYPES && !file.truncated && !file.binary && file.byteSize <= MAX_PAGE_BYTES &&
+            '�' !in file.text && '\u0000' !in file.text
+    }
+    val formatted = (html || markdown || rows != null) && file.text.isNotEmpty()
     var source by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
@@ -105,7 +113,11 @@ internal fun DocumentPreview(file: TextFile, extension: String, rows: List<List<
                 style = typography.labelMedium, color = colors.onSurfaceVariant)
             if (formatted) {
                 TextButton(onClick = { source = !source }) {
-                    Text(stringResource(if (source) R.string.files_show_rendered else R.string.files_show_source))
+                    Text(stringResource(when {
+                        !source -> R.string.files_show_source
+                        html -> R.string.files_preview
+                        else -> R.string.files_show_rendered
+                    }))
                 }
             }
         }
@@ -117,6 +129,7 @@ internal fun DocumentPreview(file: TextFile, extension: String, rows: List<List<
         key(source) {
             when {
                 file.text.isEmpty() -> Text(stringResource(R.string.files_empty_document), Modifier.padding(Spacing.large), color = colors.onSurfaceVariant)
+                html && !source -> HtmlDocument(file.text) { source = true }
                 rows != null && !source -> TablePreview(rows)
                 else -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.large)) {
                     SelectionContainer {

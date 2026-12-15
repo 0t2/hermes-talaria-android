@@ -46,6 +46,38 @@ class FilesTest {
         }
     }
 
+    @Test fun onlyCompleteHtmlIsRenderedAndBothReadsStayInTheSameChat() = runBlocking {
+        val requests = mutableListOf<Pair<String?, String?>>()
+        val dashboard = fixture.dashboard
+        var profile = "design"
+        var size = 600_000
+        var payload = "<p>Complete</p>".toByteArray()
+        val files = FilesApi(fixture.api) { profile }
+        dashboard.routes["/api/fs/read-text"] = { req ->
+            requests.add(req.url.queryParameter("profile") to req.url.queryParameter("session_id"))
+            profile = "other"
+            FakeDashboard.json(200, """{"text":"<p>partial","truncated":true,"byteSize":$size}""")
+        }
+        dashboard.routes["/api/fs/read-data-url"] = { req ->
+            requests.add(req.url.queryParameter("profile") to req.url.queryParameter("session_id"))
+            val data = java.util.Base64.getEncoder().encodeToString(payload)
+            FakeDashboard.json(200, """{"dataUrl":"data:text/html;base64,$data"}""")
+        }
+        val read = files.readDocument("page.HTML", "chat")
+        assertEquals("<p>Complete</p>", read.text)
+        assertFalse(read.truncated)
+        assertEquals(listOf("design" to "chat", "design" to "chat"), requests)
+        payload = byteArrayOf(0, 1, 2)
+        assertTrue(files.readDocument("page.xhtml", "chat").truncated)
+        payload = byteArrayOf(0xff.toByte())
+        assertTrue(files.readDocument("page.htm", "chat").truncated)
+        requests.clear()
+        assertTrue(files.readDocument("source.txt", "chat").truncated)
+        size = 4 * 1024 * 1024 + 1
+        assertTrue(files.readDocument("page.html", "chat").truncated)
+        assertEquals(2, requests.size)
+    }
+
     private fun waitUntil(what: String, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 5_000
         while (!condition()) {

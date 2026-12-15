@@ -168,8 +168,11 @@ fun replySegments(text: String, streaming: Boolean = false): List<ReplySegment> 
     return segments
 }
 
+internal const val MAX_PAGE_BYTES = 4 * 1024 * 1024
+internal val HTML_TYPES = setOf("html", "htm", "xhtml")
+
 /** Whether a file a reply points at is a page to draw rather than a file to offer. */
-fun isWebPage(path: String): Boolean = path.substringAfterLast('.', "").lowercase() in setOf("html", "htm", "xhtml")
+fun isWebPage(path: String): Boolean = path.substringAfterLast('.', "").lowercase() in HTML_TYPES
 
 /**
  * Rewrites the few HTML tags models put into a line of prose as the Markdown that means the

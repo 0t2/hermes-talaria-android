@@ -123,7 +123,7 @@ private enum class With { PreviewPdf, OpenWith, Share, Save }
  * @param onChanged the file was saved
  */
 @Composable
-fun FileViewer(path: String, sessionId: String? = null, onDismiss: () -> Unit, onFolder: ((String) -> Unit)? = null, onChanged: () -> Unit = {}) {
+fun FileViewer(path: String, sessionId: String? = null, onDismiss: () -> Unit, onFolder: ((String) -> Unit)? = null, onChanged: () -> Unit = {}, onExpand: (() -> Unit)? = null) {
     if (isImagePath(path)) {
         val loader = rememberSessionMedia(sessionId)
         CompositionLocalProvider(LocalMediaLoader provides loader) {
@@ -133,7 +133,7 @@ fun FileViewer(path: String, sessionId: String? = null, onDismiss: () -> Unit, o
     }
     val files = LocalFiles.current
     key(files, path, sessionId) {
-        FileViewerContent(files, path, sessionId, onDismiss, onFolder, onChanged)
+        FileViewerContent(files, path, sessionId, onDismiss, onFolder, onChanged, onExpand)
     }
 }
 
@@ -145,6 +145,7 @@ private fun FileViewerContent(
     onDismiss: () -> Unit,
     onFolder: ((String) -> Unit)?,
     onChanged: () -> Unit,
+    onExpand: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -248,7 +249,7 @@ private fun FileViewerContent(
                 files == null -> Shown.Failed(HermesException.NotHermes())
                 extension in FilesApi.STREAMED -> Shown.Media(files.api.streamAddress(path, sessionId).toString())
                 else -> {
-                    val text = files.api.readText(path, sessionId)
+                    val text = files.api.readDocument(path, sessionId)
                     if (text.binary) {
                         val info = files.api.info(path, sessionId)
                         Shown.Other(info.size ?: text.byteSize, info.type)
@@ -310,7 +311,7 @@ private fun FileViewerContent(
         }
     }
 
-    Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val body: @Composable () -> Unit = {
         BackHandler(onBack = ::close)
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.systemBarsPadding().imePadding()) {
@@ -319,7 +320,8 @@ private fun FileViewerContent(
                     Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                     when {
                         draft != null -> TextButton(onClick = { save() }, enabled = changed && !storing) { Text(stringResource(R.string.action_save)) }
-                        opened != null && canEdit(opened) -> TextButton(onClick = { draft = opened.text }) { Text(stringResource(R.string.action_edit)) }
+                        onExpand != null -> TextButton(onClick = onExpand) { Text(stringResource(R.string.video_fullscreen)) }
+                        opened != null && opened.byteSize <= 512 * 1024 && canEdit(opened) -> TextButton(onClick = { draft = opened.text }) { Text(stringResource(R.string.action_edit)) }
                     }
                     if (draft == null) {
                         Box {
@@ -443,6 +445,8 @@ private fun FileViewerContent(
             )
         }
     }
+    if (onExpand != null && draft == null) body()
+    else Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false), content = body)
 }
 
 /** Whether the connection in use is one that is paid for by the megabyte. */

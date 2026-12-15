@@ -1117,7 +1117,7 @@ class ChatConnection(
         }
         if (piece.isEmpty()) return
         if (piece.first().payload.int("offset") == 0 || live.previousText(turn, segment) != null) {
-            piece.forEach(live::apply)
+            piece.forEach { live.apply(it, replayed = true) }
         } else {
             // Confirm a disjoint tail against the next live delta before showing it.
             live.offerTail(piece)
@@ -1180,7 +1180,7 @@ class ChatConnection(
             if (soFar.isNullOrEmpty()) recoverRecentText(events)
             return false
         }
-        turn.forEach(live::apply)
+        turn.forEach { live.apply(it, replayed = true) }
         // What arrives from now on with a number up to this one was just applied.
         lastSeq = maxOf(lastSeq, events.last().seq ?: 0)
         // Only these end a reply for certain. A `session.info` saying "not running" can be a late
@@ -1785,6 +1785,7 @@ class ChatConnection(
                     reacted(row, frame.payload.string("role"), parseReactions(frame.payload["reactions"]))
                     return
                 }
+                if (!ownSession && (frame.type == "preview.open" || frame.type == "preview.close")) return
                 val turnEnded = live.apply(frame)
                 live.storedId?.let { storedId = it }
                 // Every event advances replay and segment offsets immediately. Only the immutable
