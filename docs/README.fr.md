@@ -39,13 +39,13 @@ Aucun serveur supplémentaire : il se connecte au tableau de bord que vous utili
 > Talaria est un client non officiel. Il n’est ni conçu, ni approuvé, ni pris en charge par Nous Research.
 
 <p align="center">
-  <img src="images/screenshots/chats.png" width="24%" alt="Chat list with a pinned chat and an unread one">
+  <img src="images/screenshots/chats.png" width="24%" alt="Discussion épinglée et autres sujets de l’agent par défaut">
   <img src="images/screenshots/chat-dark.png" width="24%" alt="A reply with a table">
   <img src="images/screenshots/whiteboard.png" width="24%" alt="An HTML page the agent made, previewed in the chat">
   <img src="images/screenshots/group-dark.png" width="24%" alt="A group chat with three bots">
 </p>
 <p align="center">
-  <img src="images/screenshots/bots-dark.png" width="24%" alt="The Bots tab">
+  <img src="images/screenshots/bots-dark.png" width="24%" alt="Agents et discussion de groupe dans l’onglet des discussions">
   <img src="images/screenshots/board.png" width="24%" alt="A Kanban board">
   <img src="images/screenshots/icons-dark.png" width="24%" alt="Pictures from the agent as an album">
   <img src="images/screenshots/checkout.png" width="24%" alt="A bug report the agent wrote from a screenshot">
@@ -57,6 +57,8 @@ Aucun serveur supplémentaire : il se connecte au tableau de bord que vous utili
 
 - Les réponses s’affichent en direct, avec Markdown, réflexion et appels d’outils. Arrêtez une réponse, ou envoyez un message pendant qu’elle s’écrit : mettez-le en file d’attente, guidez l’agent ou réorientez-le.
 - Autorisez les appels d’outils (une fois, pour la discussion, toujours, ou refusez-les), répondez aux questions de l’agent et fournissez-lui un mot de passe sudo ou un secret quand il le demande.
+- Saisissez `/env MY_API_KEY` dans la discussion pour ouvrir le formulaire du fichier `.env` du profil. Saisissez la valeur uniquement dans le champ masqué ou sélectionnez-la dans la boîte de réception privée.
+- Dans les notifications, touchez le cadenas en haut à droite pour ouvrir la boîte de réception privée. Associez votre appareil hors ligne avec [Talaria CLI](https://github.com/0t2/talaria-cli#install) sur votre Mac pour recevoir du texte et des fichiers chiffrés en dehors des discussions.
 - Blocs de code avec coloration syntaxique, formules (KaTeX), diagrammes Mermaid, listes de tâches et pages HTML créées par l’agent, chacune coupée du réseau.
 - Images et fichiers dans les deux sens, commandes slash, réactions, nouvelle discussion à partir de n’importe quelle réponse, utilisation et compression du contexte.
 - Les discussions peuvent être recherchées, épinglées, renommées, archivées et regroupées par projet. Les dernières discussions restent lisibles hors connexion.
@@ -125,8 +127,9 @@ through the steps below. Ask me before anything that changes this machine outsid
    - your Hermes version, and whether you run on the host or inside a Docker container;
    - whether the dashboard is running, on which address and port (9119 by default),
      and whether a sign-in is set up for it;
-   - whether the gateway's Webapp is on (`webapp.enabled`) and on which port. The
-     inbox of scheduled reports is served there, not by the dashboard;
+   - whether the gateway's Webapp is on (`webapp.enabled`) and on which port.
+     The reports inbox needs the Webapp on Hermes 0.23.6. On 1.0.0, the dashboard
+     also supports the reports inbox when it offers inbox.list;
    - this machine's addresses: on the local network, on a tailnet (`tailscale status`),
      and behind a reverse proxy with HTTPS if one runs here.
 

@@ -29,7 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -100,49 +100,18 @@ import me.zerot2.talaria.ui.theme.Spacing
 
 // Request past the last row, letting LazyColumn clamp to the viewport even for a
 // last reply many screens tall. Leave headroom for the padding and spacing math.
-private const val END_OFFSET = 1 shl 24
-
-internal data class ReadingAnchor(
-    val index: Int, val offset: Int, val count: Int, val atBottom: Boolean, val moving: Boolean,
-) {
-    // A drag, fling, or a discrete jump towards history pauses following. An older
-    // page being prepended changes the indices but keeps the same visible key.
-    fun leftBottom(previous: ReadingAnchor?): Boolean = !atBottom && (moving ||
-        previous != null && previous.count == count &&
-        (index < previous.index || index == previous.index && offset < previous.offset))
-}
+internal const val END_OFFSET = 1 shl 24
 
 @Composable
 private fun TranscriptList(
     listState: LazyListState,
     paused: Boolean,
-    onPause: () -> Unit,
     onResume: () -> Unit,
     content: LazyListScope.() -> Unit,
 ) {
     // Chronological layout anchors the top of the first visible row during
     // measurement. While paused, no scroll correction competes with Markdown
     // layout, the reader's finger or a fling, even inside a single tall reply.
-    LaunchedEffect(listState, paused) {
-        var previous: ReadingAnchor? = null
-        snapshotFlow {
-            // requestScrollToItem changes the requested index before the next measure.
-            // Compare only placed rows, so a jump and its new scroll range arrive together.
-            val layout = listState.layoutInfo
-            val first = layout.visibleItemsInfo.firstOrNull()
-            ReadingAnchor(first?.index ?: 0, -(first?.offset ?: 0), layout.totalItemsCount,
-                !listState.canScrollForward, listState.isScrollInProgress)
-        }.collect { now ->
-            val before = previous
-            previous = now
-            if (now.count == 0) return@collect
-            when {
-                paused -> if (now.atBottom) onResume()
-                now.leftBottom(before) -> onPause()
-                !now.atBottom -> listState.requestScrollToItem(now.count - 1, END_OFFSET)
-            }
-        }
-    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -195,10 +164,22 @@ internal fun Messages(
     onReadAloud: ((AssistantItem) -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
 ) {
-    val rows = remember(state.items) { transcriptRows(state.items) }
+    // A user's message closes all preceding tool groups. Reuse those turns while the last
+    // reply streams. A page, reaction or receipt that changes the prefix rebuilds it.
+    val start = latestTurnStart(state.items)
+    val earlier = state.items.subList(0, start)
+    val latest = state.items.subList(start, state.items.size)
+    val prefix = remember(earlier) { transcriptRows(earlier) }
+    val tail = remember(latest) { transcriptRows(latest) }
+    val rows = remember(prefix, tail) { joined(prefix, tail) }
     val context = LocalContext.current
-    // The rows that begin a day, each with that day's name: said above them, once.
-    val days = remember(rows, context) { dayLabels(context, rows) }
+    val locales = LocalConfiguration.current.locales
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val earlierDays = remember(prefix, context, locales, zone, today) { dayLabels(context, prefix, zone, today) }
+    val latestDays = remember(tail, context, locales, zone, today, earlierDays.last) {
+        dayLabels(context, tail, zone, today, earlierDays.last)
+    }
     val showWorking = state.running && !state.composerPaused
     val pendingReply = rows.lastOrNull()?.takeIf { showWorking && it.message == null }
     val separateWorking = showWorking && pendingReply == null
@@ -217,7 +198,7 @@ internal fun Messages(
             LaunchedEffect(key) { openDetail = null }
         }
     }
-    var paused by rememberSaveable { mutableStateOf(false) }
+    var paused by rememberReadingPause(listState)
     val nearOldest by remember(listState) {
         derivedStateOf {
             listState.firstVisibleItemIndex < 8 && (paused || !listState.canScrollForward)
@@ -225,6 +206,17 @@ internal fun Messages(
     }
     LaunchedEffect(nearOldest, state.items.size) { if (nearOldest && state.error == null) onLoadOlder() }
 
+    // Explicit sends and commands can jump even if the reader has paused following.
+    val request = state.scrollRequest()
+    var previous by remember { mutableStateOf(request) }
+    LaunchedEffect(request) {
+        val jump = request.advances(previous)
+        previous = request
+        if (jump) {
+            paused = false
+            listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0), END_OFFSET)
+        }
+    }
     // Asked for from "Files in this chat": the message that names the file, or the next one that is shown.
     LaunchedEffect(state.reveal) {
         val wanted = state.reveal ?: return@LaunchedEffect
@@ -256,7 +248,7 @@ internal fun Messages(
         }
     }
 
-    TranscriptList(listState, paused, onPause = { paused = true }, onResume = { paused = false }) {
+    TranscriptList(listState, paused, onResume = { paused = false }) {
         if (state.loadingOlder) {
             item(key = "older") {
                 Box(Modifier.fillMaxWidth().padding(Spacing.small), contentAlignment = Alignment.Center) {
@@ -285,7 +277,7 @@ internal fun Messages(
             // drawn again: while a reply streams in, that is every row but the one being written.
             MessageRow(
                 row = row,
-                day = days[row.key],
+                day = latestDays.labels[row.key] ?: earlierDays.labels[row.key],
                 marked = found != null && row.containsKey(found),
                 streaming = state.running && item is AssistantItem && item.key == newestReply,
                 canReact = item != null && state.canReact(item),
@@ -425,17 +417,14 @@ private fun MessageRow(
     }
 }
 
-/**
- * For each row that is the first of its day, that day as it is to be read: "Today", "Yesterday",
- * else the date. Rows whose time is not known begin no day.
- *
- * @param rows the rows as the list holds them
- */
-private fun dayLabels(context: Context, rows: List<TranscriptRow>): Map<String, String> {
-    val zone = ZoneId.systemDefault()
-    val today = LocalDate.now(zone)
+private class DayLabels(val labels: Map<String, String>, val last: LocalDate?)
+
+/** Label the first row of each day in chronological order, skipping rows without a time. */
+private fun dayLabels(
+    context: Context, rows: List<TranscriptRow>, zone: ZoneId, today: LocalDate, previous: LocalDate? = null,
+): DayLabels {
     val labels = HashMap<String, String>()
-    var last: LocalDate? = null
+    var last = previous
     for (row in rows) {
         val seconds = row.time
         if (seconds <= 0) continue
@@ -449,7 +438,7 @@ private fun dayLabels(context: Context, rows: List<TranscriptRow>): Map<String, 
             DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_ALL)
         }
     }
-    return labels
+    return DayLabels(labels, last)
 }
 
 /** A file the agent sent with its reply: its name, and a tap opens it where files can be opened. */

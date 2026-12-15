@@ -39,13 +39,13 @@
 > Talaria は非公式のクライアントです。Nous Research が開発、推奨、サポートしているものではありません。
 
 <p align="center">
-  <img src="images/screenshots/chats.png" width="24%" alt="Chat list with a pinned chat and an unread one">
+  <img src="images/screenshots/chats.png" width="24%" alt="固定したチャットと既定のエージェントの他のトピック">
   <img src="images/screenshots/chat-dark.png" width="24%" alt="A reply with a table">
   <img src="images/screenshots/whiteboard.png" width="24%" alt="An HTML page the agent made, previewed in the chat">
   <img src="images/screenshots/group-dark.png" width="24%" alt="A group chat with three bots">
 </p>
 <p align="center">
-  <img src="images/screenshots/bots-dark.png" width="24%" alt="The Bots tab">
+  <img src="images/screenshots/bots-dark.png" width="24%" alt="チャットタブのエージェントとグループチャット">
   <img src="images/screenshots/board.png" width="24%" alt="A Kanban board">
   <img src="images/screenshots/icons-dark.png" width="24%" alt="Pictures from the agent as an album">
   <img src="images/screenshots/checkout.png" width="24%" alt="A bug report the agent wrote from a screenshot">
@@ -57,6 +57,8 @@
 
 - 返信は Markdown、思考過程、ツール呼び出しとともにストリーミング表示されます。返信を止めることも、返信中にメッセージを送ることもできます。送り方は、返信の後に送信、追加の指示、指示の切り替えから選べます。
 - ツール呼び出しを承認（今回のみ、このチャットで、常に許可、または拒否）し、エージェントからの質問に答え、求められたときは sudo パスワードやシークレットを渡せます。
+- チャットで `/env MY_API_KEY` と入力すると、現在のプロファイルの `.env` フォームが開きます。値はマスクされた欄にのみ入力するか、プライベート受信箱から選びます。
+- 通知画面の右上の鍵をタップしてプライベート受信箱を開きます。Mac の [Talaria CLI](https://github.com/0t2/talaria-cli#install) とオフラインでペアリングすると、暗号化されたテキストやファイルをチャットを介さずに受け取れます。
 - シンタックスハイライト付きのコードブロック、数式（KaTeX）、Mermaid 図、タスクリスト、そしてエージェントが作った HTML ページを表示。いずれもネットワークから切り離されています。
 - 画像とファイルの送受信、スラッシュコマンド、リアクション、任意の返信からの分岐、使用量の確認とコンテキストの圧縮。
 - チャットは検索でき、固定、名前の変更、アーカイブ、プロジェクトごとのグループ分けができます。最近のチャットはオフラインでも読めます。
@@ -125,8 +127,9 @@ through the steps below. Ask me before anything that changes this machine outsid
    - your Hermes version, and whether you run on the host or inside a Docker container;
    - whether the dashboard is running, on which address and port (9119 by default),
      and whether a sign-in is set up for it;
-   - whether the gateway's Webapp is on (`webapp.enabled`) and on which port. The
-     inbox of scheduled reports is served there, not by the dashboard;
+   - whether the gateway's Webapp is on (`webapp.enabled`) and on which port.
+     The reports inbox needs the Webapp on Hermes 0.23.6. On 1.0.0, the dashboard
+     also supports the reports inbox when it offers inbox.list;
    - this machine's addresses: on the local network, on a tailnet (`tailscale status`),
      and behind a reverse proxy with HTTPS if one runs here.
 

@@ -168,6 +168,10 @@ class LiveTranscript {
 
     /** Index of the assistant item still receiving text, or -1. */
     private var open = -1
+    // Only the open reply changes between snapshots. Keep its arriving words out of older
+    // snapshots, and copy the prefix once per batch instead of once per frame.
+    private var writing: StringBuilder? = null
+    private var thinking: StringBuilder? = null
     private val turnReplies = mutableSetOf<String>()
 
     // Identity of the text segment being streamed, for dropping re-sent chunks.
@@ -214,25 +218,32 @@ class LiveTranscript {
     private var queueHeld = false
     private var lost = emptyList<LostTurn>()
 
-    /** The server can hold its queue at a stop: it has said whether the queue is held. An older one must not be asked to. */
-    var canHoldQueue = false
-        private set
-
     fun configureServerQueue(authority: Boolean) {
         serverQueue = authority
-        canHoldQueue = false
         queueHeld = false
         lost = emptyList()
     }
 
-    fun snapshot() = LiveSnapshot(
-        items + queued, running, status, pending.toList(), title, model, provider, reasoningEffort, coversOpenTurn,
-        usage?.withModel(model, provider), todos, compressing, openPrompt, preview, speed, queueHeld, lost, traces.toMap(),
-    )
+    private fun flushOpen() {
+        if (writing == null && thinking == null) return
+        val reply = assistant(open)
+        items[open] = reply.copy(text = writing?.toString() ?: reply.text, reasoning = thinking?.toString() ?: reply.reasoning)
+        writing = null
+        thinking = null
+    }
+
+    fun snapshot(): LiveSnapshot {
+        flushOpen()
+        return LiveSnapshot(
+            items + queued, running, status, pending.toList(), title, model, provider, reasoningEffort, coversOpenTurn,
+            usage?.withModel(model, provider), todos, compressing, openPrompt, preview, speed, queueHeld, lost, traces.toMap(),
+        )
+    }
 
     /**
      * What a gateway that runs the sessions says of its queue, on attaching and with each change:
-     * `pending` lists the inputs not yet settled, `queue_held` says a stop is holding the queued ones.
+     * `pending` lists the inputs not yet settled, `queue_held` says a stop is holding the queued ones
+     * (another client's: this app never asks for the hold).
      */
     fun applyServerQueue(info: JsonObject) {
         (info["pending"] as? JsonArray)?.let { rows ->
@@ -241,10 +252,7 @@ class LiveTranscript {
                 LostTurn(id, (row["execution_generation"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null)
             }
         }
-        if ("queue_held" in info) {
-            canHoldQueue = true
-            queueHeld = info.bool("queue_held") == true
-        }
+        if ("queue_held" in info) queueHeld = info.bool("queue_held") == true
     }
 
     /**
@@ -285,6 +293,7 @@ class LiveTranscript {
      * @param clearItems forget what was seen live, because the stored transcript was read again
      */
     fun reset(running: Boolean, requests: List<PendingRequest>, clearItems: Boolean) {
+        flushOpen()
         if (!running || !clearItems) previousPrefix = null
         else rememberPrefix()
         if (clearItems) {
@@ -319,6 +328,7 @@ class LiveTranscript {
     }
 
     private fun drop(keys: Set<String>) {
+        flushOpen()
         if (items.removeAll { it.key in keys }) open = -1
         turnReplies.removeAll(keys)
         queued.removeAll { it.key in keys }
@@ -349,6 +359,7 @@ class LiveTranscript {
     }
 
     internal fun addUser(message: ParsedAttachments, tag: UserTag): String {
+        flushOpen()
         val key = nextKey()
         val item = UserItem(key, message.text, message.names, message.images, tag, attachmentPaths = message.paths)
         if (tag == UserTag.Queued) {
@@ -387,6 +398,7 @@ class LiveTranscript {
 
     /** The server said how it took the message with this [key]; show it that way. */
     fun retag(key: String, tag: UserTag) {
+        flushOpen()
         val waiting = queued.indexOfFirst { it.key == key }
         if (waiting >= 0) {
             if (tag == UserTag.Queued) return
@@ -443,6 +455,7 @@ class LiveTranscript {
 
     /** The server no longer has the live session; nothing more will arrive for the open turn. */
     fun connectionLost() {
+        flushOpen()
         rememberPrefix()
         turnReplies.clear()
         status = ""
@@ -457,6 +470,7 @@ class LiveTranscript {
      * @return true when the event ended a turn
      */
     fun apply(event: Inbound.Event): Boolean {
+        if (event.type != "message.delta" && event.type != "reasoning.delta") flushOpen()
         val payload = event.payload
         when (event.type) {
             "preview.open" -> {
@@ -495,8 +509,11 @@ class LiveTranscript {
             "reasoning.delta", "reasoning.available" -> {
                 val text = payload.string("text") ?: return false
                 // Thinking that follows finished text belongs to the next part of the reply.
+                if (writing != null) flushOpen()
                 if (open >= 0 && assistant(open).text.isNotEmpty()) open = -1
-                updateOpen { it.copy(reasoning = it.reasoning + text) }
+                if (open < 0) updateOpen { it }
+                val words = thinking ?: StringBuilder(assistant(open).reasoning).also { thinking = it }
+                words.append(text)
                 markRunning()
             }
 
@@ -723,6 +740,7 @@ class LiveTranscript {
     }
 
     private fun currentPrefix(): Prefix? {
+        flushOpen()
         val turn = segmentTurn ?: return null
         if (open < 0 || segmentLength == 0) return null
         val item = assistant(open)
@@ -769,6 +787,7 @@ class LiveTranscript {
         if (turn != null && segmentIndex != null) {
             if (turn to segmentIndex in sealed) return // a re-sent chunk of a segment that is already complete
             if (turn != segmentTurn || segmentIndex != segment) {
+                flushOpen()
                 // A new piece of text starts a new message, unless the open one holds only the
                 // thinking that led up to this text.
                 val previous = previousPrefix
@@ -815,12 +834,13 @@ class LiveTranscript {
         }
         if (text.isEmpty()) return
         segmentLength += text.length
-        updateOpen {
-            // Mark a missing start in the UI, not in the copied text. Keep a visible break
-            // between disjoint fragments so they can never read as one sentence.
-            val separator = if (gap && it.text.isNotEmpty()) "\n\n[…]\n\n" else ""
-            it.copy(text = it.text + separator + text, incomplete = it.incomplete || gap)
+        if (open < 0) updateOpen { it }
+        val words = writing ?: StringBuilder(assistant(open).text).also { writing = it }
+        if (gap) {
+            if (words.isNotEmpty()) words.append("\n\n[…]\n\n")
+            updateOpen { it.copy(incomplete = true) }
         }
+        words.append(text)
         markRunning()
     }
 

@@ -24,6 +24,24 @@ GC_THRASHING = "garbage collector is thrashing"
 EMULATORS = defaultdict(threading.Lock)
 
 
+def chat_failure_details(output, issues):
+    """Keep the summary useful even when the private test transcript isn't available."""
+    steps = {"connect", "usage", "tasks", "commands", "attachments", "approvals", "clarify", "sudo",
+             "secret-decline", "secret-accept", "stop", "history", "replay", "snapshot", "compression", "resume"}
+    details = {}
+    for message in output:
+        for line in message.splitlines():
+            step = line.removeprefix("Chat step: ")
+            if step != line and step in steps:
+                details["last_step"] = step
+    for issue in issues:
+        match = re.search(r"(?m)^\s*at me\.zerot2\.talaria\.LiveChatTest[^\n(]*\((LiveChatTest\.kt:\d+)\)", issue.text or "")
+        if match:
+            details["location"] = match.group(1)
+            break
+    return details
+
+
 def instrumentation_cases(log):
     cases = []
     fields = {}
@@ -164,6 +182,7 @@ def run_suite(root, report, device, qa, login, dialect, selected=None, include_l
             if junit:
                 cases = []
                 diagnostic = []
+                chat_issues = []
                 output_messages = []
                 for path in sorted((stage / "app/build/test-results/testDebugUnitTest").glob("TEST-*.xml")):
                     suite = ET.parse(path).getroot()
@@ -174,6 +193,8 @@ def run_suite(root, report, device, qa, login, dialect, selected=None, include_l
                         if status in ("failure", "error"):
                             issue = case.find(status)
                             diagnostic.append((issue.text or "").splitlines()[:10])
+                            if name == "LiveChatTest":
+                                chat_issues.append(issue)
                         cases.append({"class": case.get("classname"), "name": case.get("name"), "status": status})
                 if name == "unit":
                     # Opt-in integration classes are separate lanes; LiveTranscriptTest is an ordinary unit suite.
@@ -206,6 +227,8 @@ def run_suite(root, report, device, qa, login, dialect, selected=None, include_l
                     covered = any(marker in message for message in output_messages)
                     result["scenarios"] = {scenario: covered}
                     result["ok"] = result["ok"] and covered
+                    if name == "LiveChatTest" and not result["ok"]:
+                        result.update(chat_failure_details(output_messages, chat_issues))
             elif name.startswith("instrumentation"):
                 log_text = log_path.read_text()
                 cases = instrumentation_cases(log_text)

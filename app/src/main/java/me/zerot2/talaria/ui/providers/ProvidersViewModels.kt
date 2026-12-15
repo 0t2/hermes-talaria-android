@@ -92,7 +92,11 @@ class ProvidersViewModel(private val api: ProvidersApi, private val settings: Se
     }
 
     /** Tries a key without saving it. Most providers cannot be tried; that is no reason to refuse a key. */
-    fun checkKey(variable: String, value: String) = check { api.checkKey(variable, value) }
+    fun checkKey(variable: String, value: String) = check {
+        val result = api.checkKey(variable, value)
+        // A provider may echo a rejected key in its explanatory text.
+        Checked(ok = result.ok, reachable = result.reachable)
+    }
 
     fun saveKey(variable: String, value: String) = secret { api.setKey(variable, value) }
 

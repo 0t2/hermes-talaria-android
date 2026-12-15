@@ -28,4 +28,9 @@
     <string name="environment_missing">Hermes ne trouve pas cette variable ou cette route API.</string>
     <string name="environment_failed">Hermes n’a pas pu traiter la demande.</string>
     <string name="environment_write_uncertain">Le résultat reste incertain. Consultez la liste avant de réessayer.</string>
+    <string name="environment_pick">Choisir dans la boîte privée</string>
+    <string name="environment_use">Utiliser cette valeur</string>
+    <string name="environment_single">Ouvrez une conversation individuelle pour définir une variable d’environnement.</string>
+    <string name="environment_overwrite">Remplacer %1$s ?</string>
+    <string name="environment_quick">Ajouter une variable d’environnement</string>
 </resources>

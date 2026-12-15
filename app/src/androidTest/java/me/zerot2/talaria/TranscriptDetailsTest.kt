@@ -35,6 +35,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.serialization.json.JsonPrimitive
 import me.zerot2.talaria.chat.AssistantItem
+import me.zerot2.talaria.chat.ContextUsage
 import me.zerot2.talaria.chat.MessageRow
 import me.zerot2.talaria.chat.PromptTimelineEntry
 import me.zerot2.talaria.chat.ModelOptions
@@ -53,6 +54,7 @@ import me.zerot2.talaria.ui.components.LocalOpenBotDetails
 import me.zerot2.talaria.ui.theme.AppAppearance
 import me.zerot2.talaria.ui.theme.TalariaTheme
 import me.zerot2.talaria.ui.transcript.Messages
+import me.zerot2.talaria.ui.transcript.UsageButton
 import me.zerot2.talaria.ui.transcript.PromptTimelineDialog
 import me.zerot2.talaria.ui.transcript.PromptTimelineState
 import me.zerot2.talaria.ui.transcript.QuoteReviewDialog
@@ -61,9 +63,94 @@ import me.zerot2.talaria.ui.transcript.TranscriptState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import me.zerot2.talaria.notify.Attention
+import me.zerot2.talaria.notify.AttentionItem
+import me.zerot2.talaria.ui.notifications.AttentionViewModel
+import me.zerot2.talaria.notify.NoteKind
+import me.zerot2.talaria.ui.notifications.AttentionShelf
 import org.junit.Test
 
 class TranscriptDetailsTest {
+    @Test fun returningFromAReadBotReplyDoesNotRestoreItsShelfRow() {
+        val reply = AttentionItem(NoteKind.Reply, "writer", "b", "Ready draft", at = 10.0, ownChat = true)
+        val request = AttentionItem(NoteKind.Request, "writer", "a", "Approve export")
+        val written = java.util.concurrent.atomic.AtomicReference<AttentionItem>()
+        val model = AttentionViewModel(
+            selected = null, isCurrent = { true },
+            load = { Attention(listOf(request, reply)) }, // Even the next refresh still says unread.
+            write = { written.set(it) }, sawBot = { _, _ -> }, forget = {},
+        )
+        val opened = mutableStateOf<AttentionItem?>(null)
+        test.runOnMainSync { model.refresh() }
+        withTranscriptDialog({
+            val item = opened.value
+            if (item == null) {
+                val rows = model.state.attention?.beyondChatList().orEmpty()
+                AttentionShelf(rows, rows.size, { model.opening(it); opened.value = it }, {}, {})
+            } else {
+                androidx.compose.material3.Text("Visible reply")
+                androidx.compose.runtime.LaunchedEffect(item) { model.opened(item.target, item.profile) }
+            }
+        }) {
+            tap(bounds(waitFor { it.text?.toString() == "Ready draft" }))
+            waitFor { it.text?.toString() == "Visible reply" }
+            test.runOnMainSync { opened.value = null; model.refresh() }
+            waitFor { it.text?.toString() == "Approve export" }
+            test.uiAutomation.waitForIdle(300, 3000)
+            assertTrue(written.get() == reply)
+            assertNull(current { it.text?.toString() == "Ready draft" })
+        }
+    }
+
+    @Test fun notificationGesturesOnlyDismissReadableRows() {
+        val rows = androidx.compose.runtime.mutableStateListOf(
+            AttentionItem(NoteKind.Request, null, "a", "Approve export"),
+            AttentionItem(NoteKind.Reply, "writer", "b", "Ready draft"),
+            AttentionItem(NoteKind.Report, null, "c", "Daily report"),
+        )
+        val opened = java.util.concurrent.atomic.AtomicInteger()
+        withTranscriptDialog({
+            AttentionShelf(rows, rows.size, { opened.incrementAndGet() }, { rows.remove(it) }, {})
+        }) {
+            fun find(title: String): Rect {
+                val text = waitFor { it.text?.contains(title) == true }
+                return bounds(generateSequence(text) { it.parent }.first { it.isClickable })
+            }
+            fun gesture(title: String, fraction: Float) {
+                val rect = find(title)
+                val time = SystemClock.uptimeMillis()
+                fun send(action: Int, distance: Float) {
+                    val x = if (fraction == 0f) rect.exactCenterX() else rect.left + rect.width() * (0.85f - distance)
+                    val event = MotionEvent.obtain(time, SystemClock.uptimeMillis(), action, x, rect.exactCenterY(), 0)
+                    event.source = InputDevice.SOURCE_TOUCHSCREEN
+                    try { assertTrue(test.uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+                }
+                send(MotionEvent.ACTION_DOWN, 0f)
+                if (fraction == 0f) SystemClock.sleep(1100) else for (i in 1..10) {
+                    SystemClock.sleep(24)
+                    send(MotionEvent.ACTION_MOVE, fraction * i / 10)
+                }
+                send(MotionEvent.ACTION_UP, fraction)
+                test.uiAutomation.waitForIdle(450, 3000)
+            }
+            test.uiAutomation.waitForIdle(400, 3000)
+            gesture("Approve export", 0.65f)
+            assertTrue("drag opened the request", opened.get() == 0)
+            gesture("Ready draft", 0.2f)
+            assertTrue(rows.size == 3)
+            gesture("Daily report", 0f)
+            tap(bounds(waitFor { it.text?.toString() == test.targetContext.getString(R.string.notify_action_read) }))
+            test.uiAutomation.waitForIdle(450, 3000)
+            assertTrue(rows.map { it.target } == listOf("a", "b"))
+            gesture("Ready draft", 0.65f)
+            assertTrue(rows.single().kind == NoteKind.Request)
+            assertTrue(opened.get() == 0)
+            tap(find("Approve export"))
+            test.waitForIdleSync()
+            assertTrue(opened.get() == 1)
+        }
+    }
+
     private val test = InstrumentationRegistry.getInstrumentation()
 
     private fun current(match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
@@ -103,6 +190,33 @@ class TranscriptDetailsTest {
         }
     }
 
+    @Test fun secretCardNeedsExplicitActionAndCancelDoesNotDecline() {
+        val answers = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val request = me.zerot2.talaria.chat.SecretRequest("qa", "secret", "TALARIA_TEST_KEY", "Test prompt")
+        withTranscriptDialog({
+            me.zerot2.talaria.ui.transcript.SecretCard(request, { answers.add(it) })
+        }) { activity ->
+            fun press(resource: Int) = tap(bounds(waitFor { it.text?.toString() == activity.getString(resource) }))
+            waitFor { it.text?.toString() == request.subject }
+            assertTrue(current { it.isEditable } == null)
+            press(R.string.web_open)
+            waitFor { it.isPassword && it.isEditable }
+            press(R.string.action_cancel)
+            press(R.string.web_open)
+            assertTrue(answers.isEmpty())
+            val field = waitFor { it.isPassword && it.isEditable }
+            field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "qa-fixture")
+            })
+            val masked = waitFor { it.isPassword && !it.text.isNullOrEmpty() }
+            assertEquals("•".repeat("qa-fixture".length), masked.text.toString())
+            press(R.string.secret_submit)
+            press(R.string.clarify_skip)
+            test.waitForIdleSync()
+            assertEquals(listOf("qa-fixture", ""), answers.toList())
+        }
+    }
+
     @Test fun botNotificationStartsOpenAndCanBeCollapsedAndReopenedWithoutLosingLinks() {
         val heading = test.targetContext.getString(R.string.notice_other)
         val web = "https://example.org/status"
@@ -130,6 +244,26 @@ class TranscriptDetailsTest {
         }
     }
 
+    @Test fun usageOpensBeforeAndAfterHermesReportsContext() {
+        val label = test.targetContext.getString(R.string.usage_action)
+        val reading = mutableStateOf<ContextUsage?>(null)
+        val taps = AtomicInteger()
+        withTranscriptDialog({
+            Box(Modifier.safeDrawingPadding()) {
+                UsageButton(reading.value, inline = true) {
+                    taps.incrementAndGet()
+                    reading.value = ContextUsage(30, 100, 30, true)
+                }
+            }
+        }) {
+            tap(bounds(waitFor { it.contentDescription?.toString() == label }))
+            waitFor { it.text?.toString() == "~30%" }
+            tap(bounds(waitFor { it.contentDescription?.toString() == label }))
+            test.waitForIdleSync()
+            assertEquals(2, taps.get())
+        }
+    }
+
     @Test fun replyLinksConfirmWebAddressesAndKeepHostPathsInTheApp() {
         val context = test.targetContext
         val opened = AtomicReference<String>()
@@ -142,7 +276,7 @@ class TranscriptDetailsTest {
             CompositionLocalProvider(LocalUriHandler provides links, LocalOpenPath provides hostFile::set) {
                 ReplyBody(
                     "[Unsupported link](custom:example)\n\n[Host file](/tmp/result.pdf)\n\n[Documentation]($web)",
-                    key = "links",
+                    key = "links", modifier = Modifier.safeDrawingPadding(),
                 )
             }
         }) {
@@ -186,7 +320,8 @@ class TranscriptDetailsTest {
                 }
             }) { activity ->
                 fun follow(label: String) {
-                    val area = bounds(waitFor { it.text?.toString() == label })
+                    // The transcript is still in the accessibility tree while a dialog is closing.
+                    val area = bounds(waitFor { it.text?.toString() == label && activity.hasWindowFocus() })
                     area.right = minOf(area.right, area.left + 48)
                     tap(area)
                 }
@@ -255,6 +390,121 @@ class TranscriptDetailsTest {
             clickLabel(context.getString(R.string.reply_pins_jump))
             test.waitForIdleSync()
             assertEquals("m2", selected.get())
+        }
+    }
+
+    @Test fun streamingFollowsTheBottomAndRespectsTheReadingPosition() {
+        val questions = (1..30).map { UserItem("m$it", "Reading position $it", emptyList()) }
+        fun reply(lines: Int) = TranscriptState(loaded = true, running = true, items = questions +
+            AssistantItem("live2", "Paragraph\n\n".repeat(lines) + "Last line $lines", "", false))
+        val state = mutableStateOf(reply(1))
+        val label = test.targetContext.getString(R.string.chat_back_to_bottom)
+        withTranscriptDialog({
+            Box(Modifier.safeDrawingPadding()) {
+                Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {})
+            }
+        }) {
+            fun visible(line: Int) = waitFor { it.text?.toString() == "Last line $line" && it.isVisibleToUser }
+            visible(1)
+            test.runOnMainSync { state.value = reply(5) }
+            visible(5)
+            val list = waitFor { it.isScrollable }
+            assertTrue(list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))
+            waitFor { it.contentDescription?.toString() == label }
+            // Accessibility can report an idle window while the last frames of a page
+            // scroll are still moving. Establish a stationary baseline before appending.
+            val text = waitFor { it.isVisibleToUser && it.text?.startsWith("Reading position") == true }.text.toString()
+            var top = Int.MIN_VALUE
+            var lastChange = SystemClock.uptimeMillis()
+            waitFor { node ->
+                if (node.text?.toString() != text) return@waitFor false
+                val y = bounds(node).top
+                if (y != top) {
+                    top = y
+                    lastChange = SystemClock.uptimeMillis()
+                }
+                SystemClock.uptimeMillis() - lastChange >= 300
+            }
+            test.runOnMainSync { state.value = reply(20) }
+            val until = SystemClock.uptimeMillis() + 500
+            do {
+                SystemClock.sleep(50)
+                assertEquals(top, bounds(waitFor { it.text?.toString() == text }).top)
+            } while (SystemClock.uptimeMillis() < until)
+            tap(bounds(waitFor { it.contentDescription?.toString() == label }))
+            visible(20)
+            test.runOnMainSync { state.value = reply(28) }
+            visible(28)
+        }
+    }
+
+    @Test fun shortTouchDragHoldsALongReplyUntilScrollingBackToTheBottom() {
+        fun reply(lines: Int) = TranscriptState(loaded = true, running = true, items = listOf(
+            UserItem("m1", "Question", emptyList()),
+            AssistantItem("live2", (1..lines).joinToString("\n\n") { "Line $it" }, "", false),
+        ))
+        val state = mutableStateOf(reply(40))
+        val label = test.targetContext.getString(R.string.chat_back_to_bottom)
+        val density = test.targetContext.resources.displayMetrics.density
+        withTranscriptDialog({ Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}) }) {
+            // Streaming indicators keep accessibility busy even when scrolling is idle.
+            fun settle() {
+                val center = bounds(waitFor { it.isScrollable }).centerY()
+                val line = waitFor {
+                    it.isVisibleToUser && it.text?.startsWith("Line ") == true && bounds(it).centerY() >= center
+                }.text.toString()
+                var top = Int.MIN_VALUE
+                var changed = SystemClock.uptimeMillis()
+                waitFor { node ->
+                    if (node.text?.toString() != line || !node.isVisibleToUser) return@waitFor false
+                    val position = bounds(node).top
+                    if (top != position) {
+                        top = position
+                        changed = SystemClock.uptimeMillis()
+                    }
+                    SystemClock.uptimeMillis() - changed >= 300
+                }
+            }
+            fun visible(line: Int) = waitFor { it.text?.toString() == "Line $line" && it.isVisibleToUser }
+            visible(40)
+            settle()
+            val viewport = bounds(waitFor { it.isScrollable })
+            fun drag(distance: Float) {
+                val down = SystemClock.uptimeMillis()
+                fun touch(action: Int, dy: Float) {
+                    val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                        viewport.exactCenterX(), viewport.exactCenterY() + dy, 0)
+                    event.source = InputDevice.SOURCE_TOUCHSCREEN
+                    try { assertTrue(test.uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+                }
+                touch(MotionEvent.ACTION_DOWN, 0f)
+                for (step in 1..8) {
+                    SystemClock.sleep(16)
+                    touch(MotionEvent.ACTION_MOVE, distance * step / 8)
+                }
+                // Release without flinging.
+                SystemClock.sleep(150)
+                touch(MotionEvent.ACTION_UP, distance)
+                settle()
+            }
+            drag(40 * density)
+            waitFor { it.contentDescription?.toString() == label }
+            val anchor = waitFor {
+                it.text?.startsWith("Line ") == true && it.isVisibleToUser &&
+                    bounds(it).centerY() in viewport.centerY()..(viewport.bottom - viewport.height() / 4)
+            }
+            val text = anchor.text.toString()
+            val top = bounds(anchor).top
+            for (line in 41..43) {
+                test.runOnMainSync { state.value = reply(line) }
+                settle()
+                assertEquals(top, bounds(waitFor { it.text?.toString() == text }).top)
+            }
+            drag(-viewport.height() * .43f)
+            visible(43)
+            assertTrue(current { it.contentDescription?.toString() == label } == null)
+            test.runOnMainSync { state.value = reply(46) }
+            visible(46)
         }
     }
 
@@ -384,7 +634,12 @@ class TranscriptDetailsTest {
                 SystemClock.sleep(40)
             }
         }
-        withTranscriptDialog({ Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}, listState = list) }) {
+        withTranscriptDialog({
+            // As in the chat screen, keep the jump button above the system navigation bar.
+            Box(Modifier.safeDrawingPadding()) {
+                Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}, listState = list)
+            }
+        }) {
             waitUntil { (position() ?: 0) < -420 && !list.canScrollForward }
             // A small drag inside a tall reply pauses following even with the spinner visible.
             val working = test.targetContext.getString(R.string.transcript_working)

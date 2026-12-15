@@ -126,7 +126,6 @@ import me.zerot2.talaria.chat.ApprovalRequest
 import me.zerot2.talaria.chat.ChatApi
 import me.zerot2.talaria.chat.ClarifyRequest
 import me.zerot2.talaria.chat.Link
-import me.zerot2.talaria.chat.MediaApi
 import me.zerot2.talaria.chat.SecretRequest
 import me.zerot2.talaria.chat.SettingsApi
 import me.zerot2.talaria.chat.SetupRequest
@@ -325,7 +324,7 @@ private fun ColumnScope.Conversation(container: AppContainer, dash: Dashboard, b
     val model = viewModel(key = "voice:${dash.id}:$chat:$own") {
         TranscriptViewModel(
             ChatApi(dash.dashboard) { target }, SettingsApi(dash.dashboard) { target }, dash.session, dash.socketHttp,
-            chat, bot.title, container.attachments, MediaLoader(MediaApi(dash.dashboard) { target }),
+            chat, bot.title, container.attachments, MediaLoader(dash, target),
             dash.cache, dash.session.dataScope(own), dash.seen,
             profile = target, pinnedProfile = own,
         )

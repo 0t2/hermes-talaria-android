@@ -33,6 +33,21 @@ data class Artifact(val target: String, val source: ArtifactSource, val rowId: L
     val isPicture: Boolean get() = !isLink && isImagePath(target)
 }
 
+/** Pages arrive newest first and may overlap. Keep the links and row ids, never the message bodies. */
+internal class ArtifactPages {
+    private val seen = HashSet<Long>()
+    private val newest = LinkedHashMap<String, Artifact>()
+    val offset get() = seen.size
+
+    fun add(page: List<MessageRow>) {
+        for (item in artifactsOf(page.filter { seen.add(it.id) })) {
+            newest.putIfAbsent(item.target, item)
+        }
+    }
+
+    fun items() = newest.values.toList()
+}
+
 /**
  * What a chat's stored messages hold besides talk: files sent, written and attached, pages
  * drawn, and links. Each is listed once, at its newest mention, newest first. Hidden messages

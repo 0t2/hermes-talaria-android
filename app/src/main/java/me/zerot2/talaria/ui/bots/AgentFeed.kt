@@ -60,6 +60,7 @@ internal class FeedActions(
     val grouped: Boolean,
     val switch: (Boolean) -> Unit,
     val notificationCount: Int,
+    val hasRequests: Boolean,
     val notifications: () -> Unit,
     val history: () -> Unit,
     val allHosts: () -> Unit,
@@ -163,7 +164,7 @@ internal fun FeedHeader(
                     DropdownMenuItem(text = { Text(stringResource(R.string.project_new)) }, onClick = { creating = false; actions.project() })
                 }
             }
-            me.zerot2.talaria.ui.notifications.NotificationBell(actions.notificationCount, actions.notifications)
+            me.zerot2.talaria.ui.notifications.NotificationBell(actions.notificationCount, actions.hasRequests, actions.notifications)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),

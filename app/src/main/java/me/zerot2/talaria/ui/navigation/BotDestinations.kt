@@ -230,8 +230,9 @@ internal fun BotsWorkspace(navController: NavHostController, container: AppConta
         BotsScreen(
             feed = FeedActions(
                 dash, container.preferences.botsHome, container.preferences::chooseBotsHome,
+                hasRequests = waiting.state.attention?.items?.any { it.kind == me.zerot2.talaria.notify.NoteKind.Request } == true,
                 notificationCount = waiting.state.attention?.items?.size ?: 0,
-                notifications = { navController.navigate(me.zerot2.talaria.ui.NotificationsRoute) { launchSingleTop = true } },
+                notifications = { navController.navigate(me.zerot2.talaria.ui.NotificationsRoute()) { launchSingleTop = true } },
                 history = { history(false) },
                 searchHistory = { words -> navController.navigate(CombinedChatsRoute(dash.id, dash.session.accountScope, words = words)) },
                 allHosts = { navController.navigate(CombinedChatsRoute()) },

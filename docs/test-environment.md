@@ -34,6 +34,10 @@ python3 -B scripts/test-env.py up
 
 ## 重跑與定位失敗
 
+每個 PR 和推送到 `main` 的變更都會由 [GitHub Actions](../.github/workflows/test.yml) 先檢查翻譯及測試腳本，再用 JDK 21、單一 Gradle worker 執行 `./gradlew -Pcoverage :app:createDebugUnitTestCoverageReport`。這個任務會跑 JVM 單元測試並產生 JaCoCo 報告（`app/build/reports/coverage/test/debug/index.html`），CI 摘要列出行與分支覆蓋率。一般開發未指定 `-Pcoverage` 時不收集覆蓋率。這一輪包含[串流歷史的讀取次數檢查](streaming-layout.md)，不設定耗時門檻，也不啟動模擬器或 Hermes。兩版的實際連線驗證仍在本機執行。
+
+`python3 -B scripts/check-strings.py` 檢查各語系的字串與複數資源。缺漏會失敗，疑似未用只提示。若 `LiveChatTest` 失敗，先看測試摘要的 `last_step` 與 `location`（有 Kotlin 堆疊時才有）。單看要求密鑰的情境未完成，無法判斷是哪一步失敗。
+
 程式碼變更分兩個層級驗證。
 
 - **開發中**：跑 JVM 單元測試（`./gradlew :app:testDebugUnitTest`），再用 `python3 -B scripts/test-env.py live --hermes both` 跑兩版整合測試，約需 12 分鐘。修改範圍較小時，可以用 `--live-class` 只跑相關類別。
@@ -78,7 +82,7 @@ python3 -B scripts/test-env.py local --hermes both
 
 ## 0.23.6 與 1.0.0 相容驗證
 
-Hermes 0.23.6 的獨立 dashboard 使用舊式協定，Hermes 1.0.0 的預設 `dashboard.sessions` 由 gateway 執行聊天。Android 依每條 WebSocket 的 `gateway.ready.session_authority` 選擇協定。即使走 gateway，Android 也會等伺服器送出 `queue_held`，才會在停止時要求保留佇列。Hermes 1.0.0 的強制重啟案例會等待伺服器的 turn lease 到期，該步驟最多等七分鐘。
+Hermes 0.23.6 的獨立 dashboard 使用舊式協定，Hermes 1.0.0 的預設 `dashboard.sessions` 由 gateway 執行聊天。Android 依每條 WebSocket 的 `gateway.ready.session_authority` 選擇協定。Android 停止時只結束正在跑的回覆，不送 `hold_queue`；走 gateway 時排隊的訊息接著送出。伺服器回報 `queue_held` 時（別的 client 停止時保留了佇列），Android 照樣顯示並可用 `prompt.resume_queue` 放行。Hermes 1.0.0 的強制重啟案例會等待伺服器的 turn lease 到期，該步驟最多等七分鐘。
 
 跨客戶端案例在 Android 保持聊天開啟時，用第二條 WebSocket 的 `session.resume` 和 `prompt.submit` 送出訊息。大型附件案例預先建立含約 4.1 MiB 文字的歷史訊息，驗證 Android 能從 REST 讀回並顯示正文與附件名稱。
 

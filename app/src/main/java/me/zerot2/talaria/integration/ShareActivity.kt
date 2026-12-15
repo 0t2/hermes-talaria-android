@@ -3,6 +3,7 @@ package me.zerot2.talaria.integration
 import androidx.core.content.IntentCompat
 import me.zerot2.talaria.ui.theme.FollowClock
 import me.zerot2.talaria.ui.theme.Spacing
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -63,6 +64,7 @@ import me.zerot2.talaria.auth.SessionState
 import me.zerot2.talaria.chat.ChatStoreUnavailable
 import me.zerot2.talaria.chat.OutgoingFile
 import me.zerot2.talaria.chat.SessionRow
+import me.zerot2.talaria.ui.LargeFile
 import me.zerot2.talaria.ui.Picked
 import me.zerot2.talaria.ui.PickedFile
 import me.zerot2.talaria.ui.PickedImage
@@ -72,9 +74,16 @@ import me.zerot2.talaria.ui.theme.TalariaTheme
 /** `Intent.EXTRA_SHORTCUT_ID`, which has a name only from Android 10 on; before that the share sheet offers no chats. */
 private const val EXTRA_SHORTCUT = "android.intent.extra.shortcut.ID"
 
-/** A share, read and ready: what will go into a chat's message field, and how much of the share did not fit. */
-private class Shared(val text: String, val images: List<PickedImage>, val files: List<PickedFile>, val leftOut: Int) {
-    val empty: Boolean get() = text.isEmpty() && images.isEmpty() && files.isEmpty()
+/** A fresh grant list for the private chat activity. Never forward an item's text or nested intent. */
+internal fun shareGrants(originals: List<LargeFile>): ClipData? {
+    val first = originals.firstOrNull() ?: return null
+    return ClipData.newRawUri(null, first.uri.toUri()).apply {
+        for (index in 1 until originals.size) addItem(ClipData.Item(originals[index].uri.toUri()))
+    }
+}
+
+private class Shared(val incoming: Incoming, val leftOut: Int) {
+    val empty: Boolean get() = incoming.run { text.isEmpty() && images.isEmpty() && files.isEmpty() && originals.isEmpty() }
 }
 
 /**
@@ -84,12 +93,15 @@ private class Shared(val text: String, val images: List<PickedImage>, val files:
  *
  * It is a screen of its own because the share sheet starts its target inside the sharing app's
  * window: the whole app there would be a second copy of it. This screen only picks, hands over
- * to the one main screen, and ends. The files are read here and now, while the sharing app's
- * permission to read them lasts.
+ * to the one main screen, and ends. An explicit read grant follows originals into the main activity.
  */
 class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) {
+            finish()
+            return
+        }
         enableEdgeToEdge()
         val container = (application as TalariaApplication).container
         setContent {
@@ -194,7 +206,8 @@ class ShareActivity : ComponentActivity() {
 
     /** What is about to be shared, so that the user picks a chat knowing what goes there. */
     @Composable
-    private fun Preview(content: Shared) {
+    private fun Preview(share: Shared) {
+        val content = share.incoming
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.large, vertical = Spacing.small),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -212,14 +225,17 @@ class ShareActivity : ComponentActivity() {
                 for (file in content.files) {
                     Text(stringResource(R.string.transcript_attachment, file.name), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                 }
-                if (content.leftOut > 0) {
+                if (share.leftOut > 0) {
                     Text(
-                        text = pluralStringResource(R.plurals.share_left_out, content.leftOut, content.leftOut),
+                        text = pluralStringResource(R.plurals.share_left_out, share.leftOut, share.leftOut),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                Text(stringResource(R.string.share_not_sent_yet), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (content.batch) {
+                    Text(stringResource(R.string.share_originals, content.originals.size), style = MaterialTheme.typography.bodyMedium)
+                    Text(content.originals.joinToString(limit = 3) { it.name }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                } else Text(stringResource(R.string.share_not_sent_yet), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -236,33 +252,44 @@ class ShareActivity : ComponentActivity() {
         }
     }
 
-    /** Reads the share: its words, and its files while this screen may read them. */
     private suspend fun read(container: AppContainer): Shared {
-        val words = sharedText(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(), intent.getStringExtra(Intent.EXTRA_SUBJECT))
-        val images = ArrayList<PickedImage>()
-        val files = ArrayList<PickedFile>()
-        var leftOut = 0
-        if (words is SharedText.AsFile) files += PickedFile(OutgoingFile(words.name, "text/plain", words.text.toByteArray()))
+        val words = try {
+            sharedText(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(), intent.getStringExtra(Intent.EXTRA_SUBJECT))
+        } catch (_: RuntimeException) {
+            SharedText.None
+        }
+        val text = (words as? SharedText.Draft)?.text.orEmpty()
+        val extra = if (words is SharedText.AsFile) {
+            listOf(PickedFile(OutgoingFile(words.name, "text/plain", words.text.toByteArray())))
+        } else emptyList()
         @Suppress("DEPRECATION")
-        val ownAuthorities = packageManager.getPackageInfo(packageName, PackageManager.GET_PROVIDERS).providers
+        val own = packageManager.getPackageInfo(packageName, PackageManager.GET_PROVIDERS).providers
             .orEmpty().flatMap { it.authority.orEmpty().split(';') }.toSet()
-        for (address in addresses()) {
-            if (!isSharedAddressAccepted(address.scheme, address.authority, ownAuthorities)) {
-                leftOut++
-                continue
-            }
-            when (val read = container.attachments.prepareDocument(address.toString())) {
-                is Picked.Picture -> if (images.size < MAX_SHARED_PICTURES) images += read.image else leftOut++
-                // The name is the other app's word for the file: only a name is kept of it.
+        val all = addresses()
+        val allowed = all.filter { uri ->
+            isSharedAddressAccepted(uri.scheme, uri.authority, own) &&
+                checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
+        }
+        var leftOut = all.size - allowed.size
+        val originals = container.attachments.describeDocuments(allowed.map { it.toString() }).map {
+            LargeFile(it.uri, sharedFileName(it.name).replace('`', '_'), it.mime, it.size)
+        }
+        fun batch() = Shared(Incoming(text, files = extra, originals = originals, batch = true, textFile = extra.firstOrNull()), leftOut)
+        if (originals.shareAsOriginals(extra.size)) return batch()
+        val images = ArrayList<PickedImage>()
+        val files = ArrayList(extra)
+        for (source in originals) {
+            when (val read = container.attachments.prepareDocument(source.uri)) {
+                is Picked.Picture -> if (images.size < MAX_SHARED_PICTURES) images += read.image else return batch()
                 is Picked.Document -> if (files.size < MAX_SHARED_FILES) {
-                    files += PickedFile(OutgoingFile(sharedFileName(read.file.name), read.file.outgoing.mime, read.file.outgoing.bytes))
-                } else {
-                    leftOut++
-                }
-                is Picked.TooLarge, Picked.Unreadable -> leftOut++
+                    files += PickedFile(OutgoingFile(source.name, read.file.outgoing.mime, read.file.outgoing.bytes))
+                } else return batch()
+                is Picked.TooLarge -> return batch()
+                Picked.Unreadable -> leftOut++
             }
         }
-        return Shared((words as? SharedText.Draft)?.text.orEmpty(), images, files, leftOut)
+        return Shared(Incoming(text, images, files, originals = originals, textFile = extra.firstOrNull()), leftOut)
     }
 
     /** Every address the share names, once each: one file, several, or what the clipboard part of the intent holds. */
@@ -294,7 +321,7 @@ class ShareActivity : ComponentActivity() {
 
     /** Leaves the content for the chat to pick up, opens that chat in the app's own window, and ends. */
     private fun handOver(container: AppContainer, content: Shared, chatId: String?, title: String, chatScope: String = "") {
-        val token = container.inbox.put(Incoming(content.text, content.images, content.files))
+        val token = container.inbox.put(content.incoming)
         val open = Intent(Intent.ACTION_VIEW, (if (chatId != null) chatLink(chatId) else "$LINK_SCHEME://new").toUri())
             .setComponent(internalChatComponent(this))
             .putExtra(LaunchExtras.CHAT, chatId)
@@ -302,7 +329,16 @@ class ShareActivity : ComponentActivity() {
             .putExtra(LaunchExtras.INCOMING, token)
             .putExtra(LaunchExtras.SHORTCUT, chatId?.let { shortcutId(chatScope, it) })
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        startActivity(open)
+        shareGrants(content.incoming.originals)?.let {
+            open.clipData = it
+            open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(open)
+        } catch (_: SecurityException) {
+            container.inbox.take(token)
+            android.widget.Toast.makeText(this, R.string.share_unreadable, android.widget.Toast.LENGTH_LONG).show()
+        }
         finish()
     }
 }

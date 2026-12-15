@@ -3,12 +3,30 @@ package me.zerot2.talaria.ui.transcript
 import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.LiveSnapshot
 import me.zerot2.talaria.chat.NoticeItem
+import me.zerot2.talaria.chat.Reaction
 import me.zerot2.talaria.chat.StoredTrace
 import me.zerot2.talaria.chat.ToolItem
 import me.zerot2.talaria.chat.TranscriptItem
 import me.zerot2.talaria.chat.UserItem
 import me.zerot2.talaria.chat.UserTag
 import me.zerot2.talaria.chat.splitAttachments
+
+/** Built alongside a REST transcript. A replay can hide the end of it without changing these positions. */
+internal class StoredHistory(val items: List<TranscriptItem>) {
+    val positions: Map<String, Int>
+    val newestRow: Long
+
+    init {
+        var last = 0L
+        val indexByKey = HashMap<String, Int>(items.size)
+        items.forEachIndexed { index, item ->
+            indexByKey[item.key] = index
+            rowOf(item.key)?.let { last = maxOf(last, it) }
+        }
+        positions = indexByKey
+        newestRow = last
+    }
+}
 
 /**
  * What a chat shows: the [stored] items, with the [live] ones laid over them.
@@ -18,11 +36,14 @@ import me.zerot2.talaria.chat.splitAttachments
  * among the others: each goes before the next live item that has a place, or at the end. So a
  * notice or an agent's card stays where it happened.
  */
-internal fun layOver(stored: List<TranscriptItem>, live: LiveSnapshot): List<TranscriptItem> {
+internal fun layOver(
+    history: StoredHistory, live: LiveSnapshot, reactions: Map<String, List<Reaction>> = emptyMap(),
+): List<TranscriptItem> {
+    val stored = history.items
     val liveItems = live.items
-    if (liveItems.isEmpty()) return stored
+    if (liveItems.isEmpty() && reactions.isEmpty()) return stored
     var shown = stored
-    if (live.coversOpenTurn) {
+    if (liveItems.isNotEmpty() && live.coversOpenTurn) {
         // The reply in progress is shown from the live side in full; the part of it the
         // server has stored so far follows the message it answers. That is usually the last
         // stored user message, but a steered or waiting message is stored after it.
@@ -31,28 +52,82 @@ internal fun layOver(stored: List<TranscriptItem>, live: LiveSnapshot): List<Tra
             .takeIf { it >= 0 } ?: shown.indexOfLast { it is UserItem }
         if (prompt >= 0) shown = shown.subList(0, prompt + 1)
     }
-    val slots = standingFor(shown, liveItems, live.traces)
-    val liveByKey = liveItems.associateBy { it.key }
-    val standIns = slots.entries.associate { (liveKey, storedKey) -> storedKey to liveByKey.getValue(liveKey) }
-    val before = HashMap<String, List<TranscriptItem>>()
-    val waiting = ArrayList<TranscriptItem>()
-    for (item in liveItems) {
-        val slot = slots[item.key]
-        if (slot == null) {
-            waiting += item
-        } else if (waiting.isNotEmpty()) {
-            before[slot] = before[slot].orEmpty() + waiting
-            waiting.clear()
+    val slots = standingFor(history, shown, liveItems, live.traces)
+    if (slots.isEmpty() && reactions.isEmpty()) return joined(shown, liveItems)
+    val replacements = HashMap<String, TranscriptItem>(slots.size)
+    val extra = ArrayList<Pair<Int, TranscriptItem>>(liveItems.size - slots.size)
+    // Walking backwards gives every unstored item its next stored neighbour, or the end.
+    var next = shown.size
+    for (item in liveItems.asReversed()) {
+        val key = slots[item.key]
+        if (key == null) {
+            extra += next to (reactions[item.key]?.let { item.withReactions(it) } ?: item)
+        } else {
+            next = history.positions.getValue(key)
+            replacements[key] = standIn(shown[next], item)
         }
     }
-    val all = ArrayList<TranscriptItem>(shown.size + liveItems.size)
-    for (item in shown) {
-        before[item.key]?.let(all::addAll)
-        val replacement = standIns[item.key]
-        all += if (replacement == null) item else standIn(item, replacement)
+    // The UI keys a replacement by the stored row, and an unmatched live message by
+    // its own key. Apply even an empty reaction list, which clears an older reaction.
+    for ((key, list) in reactions) {
+        val index = history.positions[key]?.takeIf { it < shown.size } ?: continue
+        replacements[key] = (replacements[key] ?: shown[index]).withReactions(list)
     }
-    all += waiting
-    return all
+    // Receipts can arrive out of order. Keep the original order within each group of extras.
+    extra.reverse()
+    extra.sortBy { it.first }
+    return OverlaidTranscript(history, shown.size + extra.size, replacements, extra)
+}
+
+private fun TranscriptItem.withReactions(list: List<Reaction>): TranscriptItem = when (this) {
+    is AssistantItem -> copy(reactions = list)
+    is UserItem -> copy(reactions = list)
+    else -> this
+}
+
+/** Resolve a visible index without copying the stored rows between live replacements. */
+private class OverlaidTranscript(
+    private val history: StoredHistory,
+    override val size: Int,
+    private val replacements: Map<String, TranscriptItem>,
+    private val extra: List<Pair<Int, TranscriptItem>>,
+) : AbstractList<TranscriptItem>(), RandomAccess {
+    // An insertion moves one place to the right for each earlier insertion.
+    private val positions = IntArray(extra.size) { extra[it].first + it }
+
+    override fun get(index: Int): TranscriptItem {
+        if (index !in indices) throw IndexOutOfBoundsException("Index $index, size $size")
+        val match = positions.binarySearch(index)
+        if (match >= 0) return extra[match].second
+        val preceding = -match - 1
+        val original = history.items[index - preceding]
+        return replacements[original.key] ?: original
+    }
+
+    // Messages remembers the prefix before the latest turn. Keep just its edits so the
+    // comparison below also applies to that prefix and it cannot retain an old live tail.
+    override fun subList(fromIndex: Int, toIndex: Int): List<TranscriptItem> {
+        if (fromIndex != 0 || toIndex !in 0..size) return super.subList(fromIndex, toIndex)
+        if (toIndex == 0) return emptyList()
+        if (toIndex == size) return this
+        val match = positions.binarySearch(toIndex)
+        val inserted = if (match >= 0) match else -match - 1
+        val storedEnd = toIndex - inserted
+        return OverlaidTranscript(history, toIndex,
+            replacements.filterKeys { history.positions.getValue(it) < storedEnd }, extra.take(inserted))
+    }
+
+    // Compose compares both the entire state and the remembered prefix. When the base
+    // snapshot and the edited slots coincide, all other positions are equal by construction.
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other is OverlaidTranscript && history === other.history && size == other.size &&
+            positions.contentEquals(other.positions) && replacements.keys == other.replacements.keys
+        ) return replacements == other.replacements && extra == other.extra
+        return super.equals(other)
+    }
+
+    override fun hashCode() = super.hashCode()
 }
 
 /**
@@ -72,30 +147,32 @@ internal fun layOver(stored: List<TranscriptItem>, live: LiveSnapshot): List<Tra
  * until both are stored. Live items that are never stored (notices, agents' cards, messages still
  * waiting or dropped) stand for nothing.
  */
-internal fun standingFor(stored: List<TranscriptItem>, liveItems: List<TranscriptItem>, traces: Map<String, StoredTrace>): Map<String, String> {
-    val storedByKey = stored.associateBy { it.key }
+private fun standingFor(
+    history: StoredHistory, stored: List<TranscriptItem>, liveItems: List<TranscriptItem>, traces: Map<String, StoredTrace>,
+): Map<String, String> {
+    fun position(key: String) = history.positions[key]?.takeIf { it < stored.size }
     val taken = HashSet<String>()
     val slots = HashMap<String, String>()
     for (item in liveItems) {
-        if (item.key in storedByKey && taken.add(item.key)) slots[item.key] = item.key
+        if (position(item.key) != null && taken.add(item.key)) slots[item.key] = item.key
     }
-    val storedIndex = stored.withIndex().associate { (i, it) -> it.key to i }
     liveItems.forEachIndexed { i, item ->
         if (item.key in slots || !isThinkingOnly(item)) return@forEachIndexed
         val call = slots[(liveItems.getOrNull(i + 1) as? ToolItem)?.key] ?: return@forEachIndexed
-        val holder = storedIndex[call]?.let { stored.getOrNull(it - 1) } ?: return@forEachIndexed
+        val holder = position(call)?.let { stored.getOrNull(it - 1) } ?: return@forEachIndexed
         if (isThinkingOnly(holder) && taken.add(holder.key)) slots[item.key] = holder.key
     }
     for (item in liveItems) {
         if (item.key in slots || !isStoredMessage(item)) continue
         val row = traces[item.key]?.row ?: (item as? AssistantItem)?.storedRow ?: continue
         val key = "m$row"
-        val target = storedByKey[key] ?: continue
+        val target = position(key)?.let { stored[it] } ?: continue
         if (sameKind(item, target) && taken.add(key)) slots[item.key] = key
     }
     for (item in liveItems) {
         if (item.key in slots || !isStoredMessage(item)) continue
         val trace = traces[item.key] ?: continue
+        if (trace.rows.isEmpty() && (trace.after ?: Long.MAX_VALUE) >= history.newestRow) continue
         val words = wordsOf(item) ?: continue
         val match = stored.firstOrNull {
             it.key !in taken && sameKind(item, it) && isStoredMessage(it) && wordsOf(it) == words && trace.admits(rowOf(it.key))
@@ -103,7 +180,7 @@ internal fun standingFor(stored: List<TranscriptItem>, liveItems: List<Transcrip
         taken += match.key
         slots[item.key] = match.key
     }
-    bindFailures(stored, liveItems, traces, slots, taken)
+    if (liveItems.any(::isFailed)) bindFailures(stored, liveItems, traces, slots, taken)
     return slots
 }
 

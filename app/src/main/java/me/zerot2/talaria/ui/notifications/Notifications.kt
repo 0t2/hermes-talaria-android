@@ -4,7 +4,8 @@ import me.zerot2.talaria.ui.chats.relativeTime
 import me.zerot2.talaria.chat.plainPreview
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateContentSize
+import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -57,8 +59,6 @@ import kotlinx.coroutines.flow.drop
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.serialization.builtins.MapSerializer
-import kotlinx.serialization.builtins.serializer
 import me.zerot2.talaria.R
 import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.notify.readChatReply
@@ -66,12 +66,11 @@ import me.zerot2.talaria.gateway.GatewaySocket
 import me.zerot2.talaria.management.ScheduledInbox
 import me.zerot2.talaria.notify.Attention
 import me.zerot2.talaria.notify.AttentionItem
-import me.zerot2.talaria.notify.BOTS_SEEN_KEY
 import me.zerot2.talaria.notify.ChatNotifications
 import me.zerot2.talaria.notify.Note
 import me.zerot2.talaria.notify.NoteKind
-import me.zerot2.talaria.notify.NotificationLog
 import me.zerot2.talaria.notify.isAttentionFailure
+import me.zerot2.talaria.notify.withCredentials
 import me.zerot2.talaria.notify.readAttention
 import me.zerot2.talaria.ui.components.BackBar
 import me.zerot2.talaria.ui.components.EmptyState
@@ -88,94 +87,130 @@ internal data class AttentionState(val attention: Attention? = null, val refresh
  * the list of notifications. Kept with the dashboard's list screens, so both show one reading.
  */
 internal class AttentionViewModel(
-    private val context: android.app.Application,
-    private val dash: Dashboard,
-    private val log: NotificationLog,
-    private val untitled: String,
+    val selected: String?,
+    private val isCurrent: () -> Boolean,
+    private val load: suspend (GatewaySocket?) -> Attention,
+    private val write: suspend (AttentionItem) -> Unit,
+    private val sawBot: (String, String) -> Unit,
+    private val forget: (Set<String>) -> Unit,
+    credentials: me.zerot2.talaria.notify.CredentialRequests? = null,
+    private val account: String = "",
+    private val credentialLabel: String = "",
 ) : ViewModel() {
-    var state by mutableStateOf(AttentionState())
-        private set
+    private var server by mutableStateOf(AttentionState())
+    private var targets by mutableStateOf(emptyList<me.zerot2.talaria.notify.CredentialTarget>())
+    val state: AttentionState get() = if (targets.isEmpty()) server else server.copy(
+        attention = (server.attention ?: Attention()).withCredentials(targets, account, selected, credentialLabel)
+    )
 
-    private var reading: Job? = null
-
-    private var marking = 0
-
-    /** A returning screen must not reuse a read started before a report was opened. */
-    fun refresh(changeSocket: GatewaySocket? = null, restart: Boolean = false) {
-        if (marking > 0) return
-        if (restart) reading?.cancel() else if (reading?.isActive == true) return
-        state = state.copy(refreshing = true)
-        reading = viewModelScope.launch {
-            state = try {
-                AttentionState(readAttention(dash, untitled, changeSocket = changeSocket))
-            } catch (e: Exception) {
-                // A damaged chat store or an answer Hermes does not send is shown as any failed read is.
-                if (!isAttentionFailure(e)) throw e
-                state.copy(refreshing = false, error = e)
+    init {
+        credentials?.let { source ->
+            viewModelScope.launch {
+                source.pending.collect { targets = it.values.toList() }
             }
         }
     }
 
-    val selected get() = dash.session.profile
+    private var reading: Job? = null
+    private val marking = mutableSetOf<AttentionItem>()
+    // Keep successful reads only while Hermes is still returning that exact unread version.
+    private val acknowledged = mutableSetOf<AttentionItem>()
+    private var queued: AttentionItem? = null
+
+    fun opening(item: AttentionItem) {
+        queued = item.takeIf { it.kind == NoteKind.Reply }
+    }
+
+    /** History is visible. A slow refresh must not tie the read to the lifetime of the transcript. */
+    fun opened(id: String, profile: String?, alreadyRead: Boolean = false) {
+        if (!isCurrent()) return
+        val fallback = queued?.takeIf { it.target == id && (it.profile ?: selected) == profile }
+        if (fallback != null) queued = null
+        if (state.attention != null || fallback != null) {
+            readVisible(id, profile, fallback, alreadyRead)
+            return
+        }
+        // A cold start from a system notification has no shelf yet.
+        refresh()
+        viewModelScope.launch {
+            reading?.join()
+            if (isCurrent()) readVisible(id, profile, null, alreadyRead)
+        }
+    }
+
+    private fun readVisible(id: String, profile: String?, fallback: AttentionItem?, alreadyRead: Boolean) {
+        val current = state.attention ?: Attention()
+        if (current.items.any { it.target == id && (it.profile ?: selected) == profile && it.kind == NoteKind.Request }) return
+        val reply = current.replyFor(id, profile, selected) ?: fallback
+        if (reply != null && !alreadyRead) {
+            markRead(listOf(reply))
+            return
+        }
+        if (reply != null) {
+            // The transcript already wrote the mark. Hide the same revision during late refreshes.
+            acknowledged.add(reply)
+            failed = failed - reply
+            server.attention?.let { server = server.copy(attention = it.copy(items = it.items - reply)) }
+        }
+        if (profile != null) sawBot(profile, id)
+    }
+
+    /** A returning screen must not reuse a read started before a report was opened. */
+    fun refresh(changeSocket: GatewaySocket? = null, restart: Boolean = false) {
+        if (marking.isNotEmpty()) return
+        if (restart) reading?.cancel() else if (reading?.isActive == true) return
+        server = server.copy(refreshing = true)
+        reading = viewModelScope.launch {
+            server = try {
+                val result = load(changeSocket)
+                if (!result.partial && acknowledged.isNotEmpty()) acknowledged.retainAll(result.items.toSet())
+                AttentionState(result.copy(items = result.items.filterNot { it in marking || it in acknowledged }))
+            } catch (e: Exception) {
+                // A damaged chat store or an answer Hermes does not send is shown as any failed read is.
+                if (!isAttentionFailure(e)) throw e
+                server.copy(refreshing = false, error = e)
+            }
+        }
+    }
+
     var failed by mutableStateOf<List<AttentionItem>>(emptyList())
         private set
 
     /** Marks [items] read on the server where that can be said; a request is answered in its chat, not here. */
     fun markRead(items: List<AttentionItem>) {
-        val marked = items.filter { it.kind != NoteKind.Request }
+        if (!isCurrent()) return
+        val marked = items.filter { it.kind != NoteKind.Request && it !in acknowledged && marking.add(it) }
         if (marked.isEmpty()) return
-        // Stop an earlier response from reinstating the old badge while writes are in flight.
-        reading?.cancel()
-        val keys = marked.map { it.subject(dash.id, selected) }.toSet()
-        failed = failed.filterNot { it.subject(dash.id, selected) in keys }
-        marking++
-        state.attention?.let { now ->
-            state = state.copy(refreshing = false, attention = now.copy(items = now.items - marked.toSet()))
-        }
+        failed = failed - marked.toSet()
+        // Gone from the list at once; the next read says what the server made of it.
+        server.attention?.let { now -> server = server.copy(attention = now.copy(items = now.items - marked.toSet())) }
         viewModelScope.launch {
-            try {
-                markOnServer(marked)
-            } finally {
-                marking--
-                if (marking == 0) refresh()
-            }
-        }
-    }
-
-    private suspend fun markOnServer(marked: List<AttentionItem>) {
-        val session = dash.session
-        val selected = session.profile
-        for (item in marked) {
-            try {
-                when (item.kind) {
-                    NoteKind.Report -> {
-                        ScheduledInbox(session, dash.socketHttp, item.profile).mark(item.target, true)
-                        ChatNotifications.cancelReports(context, dash.id, item.profile, setOf(item.target))
-                    }
-                    else -> {
-                        val whose = item.profile ?: selected
-                        dash.readChatReply(item.target, whose)
-                        if (item.fixed && item.profile != null && item.at != null) {
-                            // A bot's own chat is unread by what the Bots tab last saw of it.
-                            val marks = MapSerializer(String.serializer(), Double.serializer())
-                            val seen = dash.cache.read(session.dataScope, BOTS_SEEN_KEY, marks).orEmpty()
-                            dash.cache.write(session.dataScope, BOTS_SEEN_KEY, marks, seen + (item.profile to maxOf(item.at, seen[item.profile] ?: 0.0)))
-                        }
-                        ChatNotifications.cancel(context, dash.id, item.target, whose.orEmpty())
-                    }
-                }
-            } catch (error: Exception) {
-                if (!isAttentionFailure(error)) throw error
-                failed = failed + item
-                state.attention?.let { now ->
-                    state = state.copy(attention = now.copy(items = (now.items + item).distinctBy { it.subject(dash.id, selected) }))
+            val failures = mutableListOf<AttentionItem>()
+            for (item in marked) {
+                if (!isCurrent()) break
+                try {
+                    write(item)
+                    if (item.kind == NoteKind.Reply) acknowledged.add(item)
+                } catch (e: Exception) {
+                    if (!isAttentionFailure(e)) throw e
+                    failures += item
                 }
             }
+            // A refresh that started before PATCH completed may still carry the old unread flag.
+            reading?.join()
+            marking.removeAll(marked.toSet())
+            if (!isCurrent()) return@launch
+            failed = (failed + failures).distinct()
+            if (failures.isNotEmpty()) server.attention?.let { now ->
+                val restored = (now.items + failures).distinctBy { Triple(it.profile, it.target, it.kind == NoteKind.Report) }
+                server = server.copy(attention = now.copy(items = restored))
+            }
+            refresh()
         }
     }
 
     /** Forgets the recent notifications of this dashboard that are shown: [notes]. */
-    fun clear(notes: List<Note>) = log.remove(notes.mapTo(HashSet()) { it.subject })
+    fun clear(notes: List<Note>) = forget(notes.mapTo(HashSet()) { it.subject })
 }
 
 /** The notes of [dashboard] that say nothing [attention] does not say already, newest first. */
@@ -215,50 +250,54 @@ private fun NotificationRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val about = kind.label()
-    Row(
-        Modifier.fillMaxWidth().clickable {
-            onOpen()
-        }.padding(horizontal = Spacing.large, vertical = Spacing.small),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(36.dp).background(
-                when {
-                    !waiting -> scheme.surfaceContainerHigh
-                    kind == NoteKind.Request -> scheme.tertiaryContainer
-                    else -> scheme.secondaryContainer
-                },
-                CircleShape,
-            ).semantics { contentDescription = about },
-            contentAlignment = Alignment.Center,
+    ReadGesture(onRead, onOpen) { action ->
+        Row(
+            action.fillMaxWidth().padding(horizontal = Spacing.large, vertical = Spacing.small),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painterResource(kind.icon()), contentDescription = null, modifier = Modifier.size(20.dp),
-                tint = when {
-                    !waiting -> scheme.onSurfaceVariant
-                    kind == NoteKind.Request -> scheme.onTertiaryContainer
-                    else -> scheme.onSecondaryContainer
-                },
-            )
-        }
-        Column(Modifier.weight(1f).padding(start = Spacing.medium)) {
-            Text(
-                title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (waiting) FontWeight.SemiBold else null,
-                color = if (waiting) scheme.onSurface else scheme.onSurfaceVariant,
-            )
-            // A request without words of its own still says what it is.
-            val words = listOf(owner, plainPreview(text).ifBlank { if (kind == NoteKind.Request) about else "" }).filter { it.isNotBlank() }.joinToString(" · ")
-            if (words.isNotEmpty()) {
-                Text(words.replace('\n', ' '), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            Box(
+                Modifier.size(36.dp).background(
+                    when {
+                        !waiting -> scheme.surfaceContainerHigh
+                        kind == NoteKind.Request -> scheme.tertiaryContainer
+                        else -> scheme.secondaryContainer
+                    },
+                    CircleShape,
+                ).semantics { contentDescription = about },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(kind.icon()), contentDescription = null, modifier = Modifier.size(20.dp),
+                    tint = when {
+                        !waiting -> scheme.onSurfaceVariant
+                        kind == NoteKind.Request -> scheme.onTertiaryContainer
+                        else -> scheme.onSecondaryContainer
+                    },
+                )
             }
-        }
-        if (at != null && at > 0) {
-            Text(relativeTime(at / 1000.0), modifier = Modifier.padding(start = Spacing.small), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-        }
-        if (onRead != null) {
-            IconButton(onClick = onRead) { Icon(painterResource(R.drawable.ic_check), stringResource(R.string.notify_action_read)) }
+            Column(Modifier.weight(1f).padding(start = Spacing.medium)) {
+                Text(
+                    title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (waiting) FontWeight.SemiBold else null,
+                    color = if (waiting) scheme.onSurface else scheme.onSurfaceVariant,
+                )
+                // A request without words of its own still says what it is.
+                val words = listOf(owner, text.ifBlank { if (kind == NoteKind.Request) about else "" }).filter { it.isNotBlank() }.joinToString(" · ")
+                if (words.isNotEmpty()) {
+                    Text(words.replace('\n', ' '), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                }
+            }
+            if (at != null && at > 0) {
+                Text(relativeTime(at / 1000.0), modifier = Modifier.padding(start = Spacing.small), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+            }
+            if (waiting && kind == NoteKind.Request) {
+                Text(stringResource(R.string.notifications_review) + " ›", Modifier.padding(start = Spacing.small),
+                    style = MaterialTheme.typography.labelLarge, color = scheme.primary)
+            }
+            if (onRead != null) {
+                IconButton(onClick = onRead) { Icon(painterResource(R.drawable.ic_check), stringResource(R.string.notify_action_read)) }
+            }
         }
     }
 }
@@ -283,6 +322,7 @@ private fun SectionHeading(text: String, action: (@Composable () -> Unit)? = nul
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NotificationsScreen(
+    onPrivate: () -> Unit,
     viewModel: AttentionViewModel,
     dashboard: String,
     notes: List<Note>,
@@ -296,7 +336,15 @@ internal fun NotificationsScreen(
     Scaffold(
         topBar = {
             BackBar(stringResource(R.string.notifications_title), onBack) {
-                if (readable.isNotEmpty()) TextButton(onClick = { viewModel.markRead(readable) }) { Text(stringResource(R.string.notifications_mark_all)) }
+                if (readable.isNotEmpty()) {
+                    // Leave room for the inbox button even with a long translation.
+                    TextButton(onClick = { viewModel.markRead(readable) }, modifier = Modifier.widthIn(max = 156.dp)) {
+                        Text(stringResource(R.string.notifications_mark_all))
+                    }
+                }
+                IconButton(onClick = onPrivate) {
+                    Icon(painterResource(R.drawable.ic_lock_outline), stringResource(R.string.private_inbox), Modifier.size(22.dp))
+                }
             }
         },
     ) { inner ->
@@ -315,17 +363,19 @@ internal fun NotificationsScreen(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                     )
                 }
-                if (waiting.isNotEmpty()) {
-                    item(key = "unread") {
-                        val counts = waiting.groupingBy { it.kind }.eachCount()
-                        SectionHeading(counts.map { (kind, count) -> kind.label() + " " + count }.joinToString(" · "))
-                    }
-                    items(waiting, key = { "w:${it.kind}:${it.profile}:${it.target}" }) { item ->
-                        NotificationRow(
-                            item.kind, item.title, item.text, item.owner, item.at?.let { (it * 1000).toLong() }, waiting = true,
-                            onOpen = { onOpen(item.kind, item.profile, item.target, item.title, false) },
-                            onRead = if (item.kind == NoteKind.Request) null else ({ viewModel.markRead(listOf(item)) }),
-                        )
+                for ((heading, rows) in sections(waiting)) {
+                    item(key = "heading:$heading") { SectionHeading(stringResource(heading) + " " + rows.size) }
+                    items(rows, key = { "w:${it.kind}:${it.profile}:${it.target}" }) { item ->
+                        Box(Modifier.animateItem()) {
+                            NotificationRow(
+                                item.kind, item.title, item.text, item.owner, item.at?.let { (it * 1000).toLong() }, waiting = true,
+                                onOpen = {
+                                    viewModel.opening(item)
+                                    onOpen(item.kind, item.profile, item.target, item.title, false)
+                                },
+                                onRead = if (item.kind == NoteKind.Request) null else ({ viewModel.markRead(listOf(item)) }),
+                            )
+                        }
                     }
                 }
                 if (recent.isNotEmpty()) {
@@ -351,10 +401,10 @@ internal fun NotificationsScreen(
 
 /** The bell at the top of the Chats tab, with how many things wait for the user. */
 @Composable
-internal fun NotificationBell(count: Int, onClick: () -> Unit) {
+internal fun NotificationBell(count: Int, hasRequests: Boolean, onClick: () -> Unit) {
     val label = if (count > 0) LocalResources.current.getQuantityString(R.plurals.notify_summary, count, count) else stringResource(R.string.notifications_title)
     IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = label }) {
-        BadgedBox(badge = { if (count > 0) Badge { Text(if (count > 99) "99+" else count.toString()) } }) {
+        BadgedBox(badge = { if (count > 0) Badge(containerColor = if (hasRequests) MaterialTheme.colorScheme.error else Color(0xFFA34312), contentColor = Color.White) { Text(if (count > 99) "99+" else count.toString()) } }) {
             Icon(painterResource(if (count > 0) R.drawable.ic_bell else R.drawable.ic_bell_outline), contentDescription = null)
         }
     }
@@ -376,20 +426,29 @@ internal fun AttentionShelf(
     onAll: () -> Unit,
 ) {
     if (items.isEmpty()) return
-    Column {
-        SectionHeading(stringResource(R.string.notifications_shelf))
-        OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = Spacing.medium), colors = androidx.compose.material3.CardDefaults.outlinedCardColors(containerColor = Color.Transparent)) {
-            for (item in items.take(SHELF_ROWS)) {
-                NotificationRow(
-                    item.kind, item.title, item.text, item.owner, item.at?.let { (it * 1000).toLong() }, waiting = true,
-                    onOpen = { onOpen(item) }, onRead = if (item.kind == NoteKind.Request) null else ({ onRead(item) }),
-                )
-            }
-            if (total > minOf(items.size, SHELF_ROWS)) {
-                TextButton(onClick = onAll, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.notifications_see_all, total)) }
+    val groups = sections(items)
+    Column(Modifier.animateContentSize()) {
+        for ((heading, rows) in groups) {
+            SectionHeading(stringResource(heading))
+            OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = Spacing.medium), colors = androidx.compose.material3.CardDefaults.outlinedCardColors(containerColor = Color.Transparent)) {
+                for (item in rows.take(SHELF_ROWS)) key(item.kind, item.profile, item.target) {
+                    NotificationRow(
+                        item.kind, item.title, item.text, item.owner, item.at?.let { (it * 1000).toLong() }, waiting = true,
+                        onOpen = { onOpen(item) }, onRead = if (item.kind == NoteKind.Request) null else ({ onRead(item) }),
+                    )
+                }
             }
         }
+        if (total > groups.sumOf { minOf(it.second.size, SHELF_ROWS) }) {
+            TextButton(onClick = onAll, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.notifications_see_all, total)) }
+        }
     }
+}
+
+private fun sections(items: List<AttentionItem>): List<Pair<Int, List<AttentionItem>>> {
+    val (requests, unread) = items.partition { it.kind == NoteKind.Request }
+    return listOf(R.string.notifications_shelf to requests, R.string.notifications_unread to unread)
+        .filter { it.second.isNotEmpty() }
 }
 
 /** [dash]'s [AttentionViewModel], kept with its list screens: the Chats tab and the list of notifications share it. */
@@ -399,10 +458,42 @@ internal fun attentionViewModel(
 ): AttentionViewModel {
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application
     val untitled = stringResource(R.string.chat_untitled)
+    val roster = me.zerot2.talaria.ui.navigation.rosterViewModel(dash)
     val model = androidx.lifecycle.viewmodel.compose.viewModel(
         me.zerot2.talaria.ui.navigation.keptOwner(dash),
         key = "attention:${dash.id}:${dash.session.dataScope}",
-    ) { AttentionViewModel(context, dash, container.notificationLog, untitled) }
+    ) {
+        val session = dash.session
+        val selected = session.profile
+        val scope = session.dataScope
+        AttentionViewModel(
+            selected = selected,
+            credentials = session.credentialRequests,
+            account = session.accountScope,
+            credentialLabel = context.getString(R.string.credentials_pending),
+            isCurrent = { session.dataScope == scope },
+            load = { readAttention(dash, untitled, changeSocket = it) },
+            sawBot = { profile, id -> roster.readOwnChat(profile, id, null) },
+            forget = { container.notificationLog.remove(it) },
+            write = { item ->
+                when (item.kind) {
+                    NoteKind.Report -> {
+                        ScheduledInbox(session, dash.socketHttp, item.profile ?: selected).mark(item.target, true)
+                        ChatNotifications.cancelReports(context, dash.id, item.profile, setOf(item.target))
+                    }
+                    else -> {
+                        val whose = item.profile ?: selected
+                        // A bot's hidden chat is counted from the roster, even when Hermes
+                        // has no unread row for it. Advance that local mark independently.
+                        if (whose != null && item.ownChat) roster.readOwnChat(whose, item.target, item.at, knownOwn = true)
+                        dash.readChatReply(item.target, whose)
+                        if (whose != null && !item.ownChat) roster.readOwnChat(whose, item.target, item.at)
+                        ChatNotifications.cancel(context, dash.id, item.target, whose.orEmpty())
+                    }
+                }
+            },
+        )
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentSocket by rememberUpdatedState(socket)
     // All entrances use the same server count. Refresh promptly on local deliveries,

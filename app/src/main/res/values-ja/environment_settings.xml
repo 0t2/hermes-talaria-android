@@ -28,4 +28,9 @@
     <string name="environment_missing">変数または API のパスが見つかりません。</string>
     <string name="environment_failed">Hermes はリクエストを処理できませんでした。</string>
     <string name="environment_write_uncertain">変更結果を確認できませんでした。再試行する前に一覧を確認してください。</string>
+    <string name="environment_pick">プライベート受信箱から選択</string>
+    <string name="environment_use">この値を使用</string>
+    <string name="environment_single">個別チャットで環境変数を設定してください。</string>
+    <string name="environment_overwrite">%1$s を上書きしますか？</string>
+    <string name="environment_quick">環境変数を追加</string>
 </resources>

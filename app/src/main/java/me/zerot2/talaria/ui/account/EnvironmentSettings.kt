@@ -53,6 +53,7 @@ import me.zerot2.talaria.management.uppercaseEnvironmentName
 import me.zerot2.talaria.management.validEnvironmentValue
 import me.zerot2.talaria.management.validNewEnvironmentName
 import me.zerot2.talaria.net.EnvironmentAccessClosed
+import me.zerot2.talaria.ui.maskedSemantics
 import me.zerot2.talaria.ui.SECURE_DIALOG
 import me.zerot2.talaria.ui.SecureWindow
 import me.zerot2.talaria.ui.components.BackBar
@@ -335,7 +336,7 @@ internal fun EnvironmentSettings(
     }
 }
 
-private fun environmentProblem(error: Exception): Int = when {
+internal fun environmentProblem(error: Exception): Int = when {
     error is EnvironmentAccessClosed -> R.string.environment_switch_summary
     error is EnvironmentRequestFailed && error.status == 429 -> R.string.error_rate_limited
     error is EnvironmentRequestFailed && error.status == 404 -> R.string.environment_missing
@@ -343,7 +344,7 @@ private fun environmentProblem(error: Exception): Int = when {
 }
 
 @Composable
-private fun EnvironmentConfirm(title: String, text: String, action: String, dismiss: () -> Unit, confirm: () -> Unit) {
+internal fun EnvironmentConfirm(title: String, text: String, action: String, dismiss: () -> Unit, confirm: () -> Unit) {
     AlertDialog(onDismissRequest = dismiss, properties = SECURE_DIALOG,
         title = { Text(title) },
         text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
@@ -354,9 +355,36 @@ private fun EnvironmentConfirm(title: String, text: String, action: String, dism
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EnvironmentForm(existing: String?, destination: String, dismiss: () -> Unit, save: (String, String) -> Unit) {
-    var name by remember(existing) { mutableStateOf(existing.orEmpty()) }
+internal fun EnvironmentForm(
+    existing: String?, destination: String, dismiss: () -> Unit,
+    initialName: String = "", requireValue: Boolean = false, busy: Boolean = false,
+    action: Int = R.string.action_save, error: Int? = null,
+    save: (String, String) -> Unit,
+) {
+    var name by remember(existing) { mutableStateOf(existing ?: initialName) }
     val value = remember(existing) { TextFieldState() }
+    val verification = remember(existing) { me.zerot2.talaria.ui.providers.CredentialVerification() }
+    if (action == R.string.secret_submit) {
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+            if (!verification.asking) dismiss()
+        }
+    }
+    // Inbox plaintext never enters the editable node, IME or accessibility tree.
+    var chosen by remember(existing) { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    val dash = me.zerot2.talaria.ui.navigation.LocalWindowDashboard.current
+    val account = dash?.session?.accountScope.orEmpty()
+    if (picking && dash != null && account.isNotEmpty()) {
+        val inbox = remember(dash, account) {
+            me.zerot2.talaria.privateinbox.Inbox(dash.dashboard, { dash.session.accountScope == account })
+        }
+        me.zerot2.talaria.privateinbox.InboxDialog(account, inbox, null, pick = { candidate ->
+            if (dash.session.accountScope == account) {
+                value.edit { replace(0, length, "") }
+                chosen = candidate
+            }
+        }) { picking = false }
+    }
     val invalidName = existing == null && name.isNotEmpty() && !validNewEnvironmentName(name)
     val valueProblem = when {
         !validEnvironmentValue(value.text) -> R.string.environment_value_invalid
@@ -374,24 +402,38 @@ private fun EnvironmentForm(existing: String?, destination: String, dismiss: () 
             ) {
                 Text(destination)
                 if (existing == null) {
-                    OutlinedTextField(name, { name = uppercaseEnvironmentName(it) }, Modifier.fillMaxWidth(),
+                    OutlinedTextField(name, { name = uppercaseEnvironmentName(it) }, Modifier.fillMaxWidth(), enabled = !busy,
                         label = { Text(stringResource(R.string.environment_name)) }, singleLine = true, isError = invalidName,
                         supportingText = { Text(stringResource(R.string.environment_name_help)) },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false))
                 }
-                OutlinedSecureTextField(
-                    state = value,
-                    modifier = Modifier.fillMaxWidth(),
+                if (chosen != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                        Text(stringResource(R.string.private_inbox) + "  ••••••••", Modifier.weight(1f))
+                        TextButton(enabled = !busy, onClick = { chosen = null }) { Text(stringResource(R.string.action_remove)) }
+                    }
+                } else OutlinedSecureTextField(
+                    state = value, enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().maskedSemantics { value.text.length },
                     label = { Text(stringResource(R.string.environment_value)) },
                     textObfuscationMode = TextObfuscationMode.Hidden,
                     isError = valueProblem != null,
                     supportingText = valueProblem?.let { problem -> { Text(stringResource(problem)) } },
                 )
+                if (account.isNotEmpty()) TextButton(enabled = !busy, onClick = { picking = true }) {
+                    Text(stringResource(R.string.environment_pick))
+                }
+                if (busy) LinearProgressIndicator()
+                if (error != null) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
             }
         },
         confirmButton = {
-            TextButton(enabled = (existing != null || validNewEnvironmentName(name)) && valueProblem == null,
-                onClick = { save(name, value.text.toString()) }) { Text(stringResource(R.string.action_save)) }
+            val enabled = !busy && (!requireValue || chosen != null || value.text.isNotEmpty()) &&
+                (existing != null || validNewEnvironmentName(name)) && valueProblem == null
+            val submit = { save(name, chosen ?: value.text.toString()) }
+            if (action == R.string.secret_submit) {
+                me.zerot2.talaria.ui.providers.CredentialSubmit(stringResource(action), enabled, verification, submit)
+            } else TextButton(enabled = enabled, onClick = submit) { Text(stringResource(action)) }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.action_cancel)) } },
     )

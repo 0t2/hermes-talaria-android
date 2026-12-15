@@ -9,7 +9,7 @@ import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.failure
 
 /** A file read from the Hermes host. */
-class RemoteFile(val mime: String, val bytes: ByteArray)
+class RemoteFile(val mime: String, val bytes: ByteArray, val tag: String? = null)
 
 /** Reads files on the Hermes host: attached pictures and files the agent produced. */
 class MediaApi(private val api: DashboardApi, private val profile: () -> String?) {
@@ -19,8 +19,14 @@ class MediaApi(private val api: DashboardApi, private val profile: () -> String?
      *
      * @throws HermesException `Server(404)` when the file is gone, `Server(413)` when it is too large
      */
-    suspend fun read(path: String, sessionId: String? = null): RemoteFile {
-        val reply = api.getLarge("/api/fs/read-data-url", "path" to path, "profile" to profile(), "session_id" to sessionId)
+    suspend fun read(path: String, sessionId: String? = null): RemoteFile =
+        checkNotNull(readIfChanged(path, sessionId, null))
+
+    /** A 304 reuses a decoded preview. The full file and its base64 body are never cached here. */
+    internal suspend fun readIfChanged(path: String, sessionId: String?, tag: String?): RemoteFile? {
+        val reply = api.getLarge("/api/fs/read-data-url", "path" to path, "profile" to profile(),
+            "session_id" to sessionId, ifNoneMatch = tag)
+        if (reply.status == 304 && tag != null) return null
         return withContext(Dispatchers.Default) {
             if (reply.status != 200) throw reply.failure()
             val url = reply.decode<DataUrl>()?.dataUrl ?: throw HermesException.NotHermes()
@@ -31,7 +37,8 @@ class MediaApi(private val api: DashboardApi, private val profile: () -> String?
             } catch (_: IllegalArgumentException) {
                 throw HermesException.NotHermes()
             }
-            RemoteFile(mime = url.substring(5, comma).substringBefore(';'), bytes = bytes)
+            RemoteFile(mime = url.substring(5, comma).substringBefore(';'), bytes = bytes,
+                tag = reply.headers["ETag"]?.takeIf { it.isNotBlank() })
         }
     }
 }

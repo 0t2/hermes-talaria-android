@@ -126,7 +126,7 @@ internal fun ScheduledInboxPanel(
                 verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
                 items(rows, key = { it.sessionId }) { entry ->
                     InboxReport(entry, prefs.expandedReports || entry.sessionId == open, { id -> service.report(id, dashboardHistory) }, busy = busy,
-                        onLoaded = { if (entry.sessionId == open && entry.unread) refresh(entry.sessionId, true) },
+                        onLoaded = { if (entry.sessionId == open && entry.unread && entry.running != true) refresh(entry.sessionId, true) },
                         onJob = openJob,
                         onOpen = { openChat(entry.sessionId, entry.title) },
                         onMark = { refresh(entry.sessionId, entry.unread) })

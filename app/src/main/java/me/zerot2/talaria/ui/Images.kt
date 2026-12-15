@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.provider.OpenableColumns
-import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.core.net.toUri
@@ -29,6 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
@@ -36,88 +37,78 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import me.zerot2.talaria.R
+import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.auth.HermesException
+import me.zerot2.talaria.cache.PictureCache
 import me.zerot2.talaria.chat.MediaApi
 import me.zerot2.talaria.chat.OutgoingFile
 import me.zerot2.talaria.chat.OutgoingImage
 import me.zerot2.talaria.chat.RemoteFile
 
-/** Longest side, in pixels, a picture is shown or sent with. Larger ones are scaled down. */
+/** Upper bound for previews and for a picture prepared for sending. */
 private const val MAX_SIDE = 1568
 
-/** Pictures from the Hermes host, decoded and kept in memory for as long as there is room. */
-class MediaLoader private constructor(
-    private val api: MediaApi,
-    private val sessionId: String?,
-    private val cache: LruCache<ImagePath, Bitmap>,
-) {
-    private data class ImagePath(val sessionId: String?, val path: String)
+/** BitmapFactory rounds a sample down to a power of two. Round the requested reduction up first. */
+internal fun pictureSample(longest: Int, maxSide: Int): Int {
+    require(maxSide > 0)
+    var sample = 1
+    while (longest > maxSide.toLong() * sample && sample < (1 shl 30)) sample *= 2
+    return sample
+}
 
-    constructor(api: MediaApi, sessionId: String? = null) : this(api, sessionId, object : LruCache<ImagePath, Bitmap>(48 * 1024 * 1024) {
-        override fun sizeOf(key: ImagePath, value: Bitmap) = value.byteCount
-    })
-
-    fun forSession(id: String) = if (id == sessionId) this else MediaLoader(api, id, cache)
-
-    fun cached(path: String): ImageBitmap? = cache.get(ImagePath(sessionId, path))?.asImageBitmap()
-
-    /**
-     * A file as it is on the host, not decoded and not kept: for sharing a picture as it was
-     * made, and for pages the agent wrote.
-     *
-     * @throws HermesException
-     */
-    suspend fun file(path: String, chat: String? = null): RemoteFile = api.read(path, chat ?: sessionId)
-
-    /**
-     * A picture for looking at closely: up to [maxSide] pixels on its long side, and not kept
-     * with the ones the chat shows.
-     *
-     * @return null when the file is not a picture the device can decode
-     * @throws HermesException
-     */
-    suspend fun loadLarge(path: String, maxSide: Int = 4096): Bitmap? {
-        val file = api.read(path, sessionId)
-        return withContext(Dispatchers.Default) {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(file.bytes, 0, file.bytes.size, bounds)
-            val options = BitmapFactory.Options().apply {
-                // Round up, so the long side ends at or under maxSide: a 48 MP photo decoded at
-                // full size is too large for a canvas to draw.
-                var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxSide) sample *= 2
-                inSampleSize = sample
-            }
-            BitmapFactory.decodeByteArray(file.bytes, 0, file.bytes.size, options)
-        }
+private fun decodePicture(bytes: ByteArray, side: Int, restored: Boolean = false): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    if (restored && bounds.outMimeType !in setOf("image/jpeg", "image/png")) return null
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = pictureSample(maxOf(bounds.outWidth, bounds.outHeight), side)
     }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}
+
+/** All the windows of a sign-in share its reads. The profile and chat are part of every key. */
+class MediaLoader internal constructor(
+    private val api: MediaApi,
+    private val cache: PictureCache,
+    private val profile: String?,
+    private val sessionId: String? = null,
+) {
+    constructor(dashboard: Dashboard, profile: String?) :
+        this(MediaApi(dashboard.dashboard) { profile }, dashboard.session.pictures, profile)
+
+    private val screen = cache.newScreen()
+
+    fun forSession(id: String) = if (id == sessionId) this else MediaLoader(api, cache, profile, id)
+
+    fun cached(path: String, side: Int = 0): ImageBitmap? =
+        cache.cached(PictureCache.Path(profile, sessionId, path), side)?.asImageBitmap()
+
+    /** Original wire bytes for sharing, saving and previews. Only concurrent reads share the bytes. */
+    suspend fun file(path: String, chat: String? = null): RemoteFile {
+        val key = PictureCache.Path(profile, chat ?: sessionId, path)
+        return cache.file(key, api)
+    }
+
+    /** A sharp copy for the viewer, never held in the preview cache. */
+    suspend fun loadLarge(path: String, maxSide: Int = 4096): Bitmap? =
+        cache.load(PictureCache.Path(profile, sessionId, path), maxSide, api, screen = null) {
+            decodePicture(it, maxSide)
+        }
 
     /** Remembers a picture the app itself just sent to [path], so it is not read back. */
     fun remember(path: String, picture: Bitmap, chat: String? = sessionId) {
-        cache.put(ImagePath(chat, path), picture)
+        cache.remember(PictureCache.Path(profile, chat, path), picture)
     }
 
-    /**
-     * @return null when the file is not a picture the device can decode
-     * @throws HermesException
-     */
-    suspend fun load(path: String): ImageBitmap? {
-        cached(path)?.let { return it }
-        val file = api.read(path, sessionId)
-        val bitmap = withContext(Dispatchers.Default) {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(file.bytes, 0, file.bytes.size, bounds)
-            val options = BitmapFactory.Options().apply {
-                // Powers of two: the largest reduction that keeps the long side at or above the limit.
-                inSampleSize = Integer.highestOneBit(maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / MAX_SIDE))
-            }
-            BitmapFactory.decodeByteArray(file.bytes, 0, file.bytes.size, options)
-        } ?: return null
-        remember(path, bitmap)
-        return bitmap.asImageBitmap()
-    }
+    suspend fun load(path: String, side: Int = MAX_SIDE): ImageBitmap? =
+        cache.load(PictureCache.Path(profile, sessionId, path), side, api, screen) {
+            decodePicture(it, side)
+        }?.asImageBitmap()
 }
 
 /** A picture the user picked, ready to send, with what to show for it meanwhile. */
@@ -127,13 +118,7 @@ class PickedImage(val outgoing: OutgoingImage, val bitmap: Bitmap) {
 
 /** Keeps the wire bytes of a restored JPEG or PNG while decoding only a small preview. */
 internal suspend fun restoredPicture(name: String, bytes: ByteArray): PickedImage? = withContext(Dispatchers.Default) {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (bounds.outMimeType !in setOf("image/jpeg", "image/png")) return@withContext null
-    val options = BitmapFactory.Options().apply {
-        inSampleSize = Integer.highestOneBit(maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / MAX_SIDE))
-    }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.let { PickedImage(OutgoingImage(name, bytes), it) }
+    decodePicture(bytes, MAX_SIDE, restored = true)?.let { PickedImage(OutgoingImage(name, bytes), it) }
 }
 
 /** A file the user picked that is not a picture, read and ready to send. */
@@ -145,13 +130,7 @@ class PickedFile(
     val name: String get() = outgoing.name
 }
 
-/**
- * [name] is too large for a message, and the agent works in Docker with no host folder mounted
- * (`terminal.docker_volumes`), so it cannot be sent to the host for it either.
- */
-class HostUploadNeedsVolume(val name: String, val maxBytes: Int) : Exception()
-
-/** A picked document too large for a message, left where it is until it is sent to the host. */
+/** A picked document for a streaming upload, left where it is until it is sent to the host. */
 class LargeFile(val uri: String, val name: String, val mime: String, /** -1 when the provider does not say */ val size: Long)
 
 /** What became of a document the user picked. */
@@ -206,6 +185,34 @@ class AttachmentPreparer(private val resolver: ContentResolver) {
         }
     }
 
+    /** Metadata only. Batch imports never decode the originals or hold their contents in memory. */
+    internal suspend fun describeDocuments(uris: List<String>): List<LargeFile> = withContext(Dispatchers.IO) {
+        uris.distinct().map { uri ->
+            currentCoroutineContext().ensureActive()
+            try {
+                describeDocument(uri, resolver.getType(uri.toUri()) ?: "application/octet-stream")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: RuntimeException) {
+                LargeFile(uri, "file-${counter.incrementAndGet()}", "application/octet-stream", -1)
+            }
+        }
+    }
+
+    private fun describeDocument(uri: String, mime: String): LargeFile {
+        val address = uri.toUri()
+        var name = address.lastPathSegment?.substringAfterLast('/').orEmpty()
+        var size = -1L
+        resolver.query(address, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { row ->
+            if (row.moveToFirst()) {
+                row.getString(0)?.takeIf { it.isNotBlank() }?.let { name = it }
+                if (!row.isNull(1)) size = row.getLong(1)
+            }
+        }
+        if (name.isEmpty()) name = "file-${counter.incrementAndGet()}"
+        return LargeFile(uri, name, mime, size.coerceAtLeast(-1))
+    }
+
     /** Reads a document of any kind. A picture among them is prepared as one. */
     suspend fun prepareDocument(uri: String, maxBytes: Int = MAX_FILE_BYTES): Picked = withContext(Dispatchers.IO) {
         try {
@@ -217,15 +224,9 @@ class AttachmentPreparer(private val resolver: ContentResolver) {
                     Picked.TooLarge(picture.outgoing.name)
                 } else Picked.Picture(picture)
             }
-            var name = address.lastPathSegment?.substringAfterLast('/').orEmpty()
-            var size = -1L
-            resolver.query(address, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { row ->
-                if (row.moveToFirst()) {
-                    row.getString(0)?.takeIf { it.isNotBlank() }?.let { name = it }
-                    if (!row.isNull(1)) size = row.getLong(1)
-                }
-            }
-            if (name.isEmpty()) name = "file-${counter.incrementAndGet()}"
+            val source = describeDocument(uri, mime)
+            val name = source.name
+            val size = source.size
             if (size > maxBytes) return@withContext Picked.TooLarge(name, LargeFile(uri, name, mime, size))
             // The size a provider reports can be missing or wrong: stop reading at the limit.
             val read = ByteArrayOutputStream()
@@ -289,15 +290,17 @@ internal fun rememberSessionMedia(sessionId: String?, parent: MediaLoader? = Loc
 @Composable
 fun RemoteImage(
     path: String, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Fit,
+    previewSide: Dp = 320.dp,
     onClick: (() -> Unit)? = LocalOpenPicture.current?.let { open -> { open(path) } },
 ) {
     val loader = LocalMediaLoader.current
-    val result by key(loader, path) {
-        produceState<Any?>(initialValue = loader?.cached(path)) {
-            if (value == null) value = try {
-                loader?.load(path) ?: false
+    val side = with(LocalDensity.current) { previewSide.roundToPx().coerceIn(1, MAX_SIDE) }
+    val result by key(loader, path, side) {
+        produceState<Any?>(initialValue = loader?.cached(path, side)) {
+            value = try {
+                loader?.load(path, side) ?: false
             } catch (_: HermesException) {
-                false
+                value ?: false
             }
         }
     }

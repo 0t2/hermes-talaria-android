@@ -180,3 +180,9 @@ fun showsPush(needsAnswer: Boolean, shown: ShownChat?, twiceMillis: Long): Boole
  */
 internal fun isProfileInUse(selected: String?, pushed: String): Boolean =
     if (selected.isNullOrEmpty()) pushed == "default" else pushed == selected
+
+/** The only payload understood outside the Mobile connector envelope, after Web Push decryption. */
+internal fun privateReminder(bytes: ByteArray): String? {
+    if (bytes.size != 41) return null
+    return Regex("""talaria\.inbox\.v1\.([0-9a-f]{24})""").matchEntire(bytes.decodeToString())?.groupValues?.get(1)
+}

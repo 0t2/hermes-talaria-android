@@ -1,5 +1,6 @@
 package me.zerot2.talaria.ui.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +56,12 @@ internal fun SignInDestination(
     // Pushed on top of something: adding a dashboard, with a way back.
     val pushed = navController.previousBackStackEntry != null
     val form = viewModel { SignInViewModel(container.dashboards, into) }
+    // Signing out clears the authenticated stack. Back must choose a dashboard, never reopen a chat.
+    val chooseSaved = !pushed && into != null
+    fun showSaved() {
+        scope.launch { container.dashboards.activate(null) }
+    }
+    BackHandler(enabled = chooseSaved) { showSaved() }
     var editingHeaders by remember { mutableStateOf(false) }
     // A scan or paste that found nothing to connect to says so for a moment, rather than doing nothing at all.
     var missed by remember { mutableStateOf<Int?>(null) }
@@ -88,12 +95,16 @@ internal fun SignInDestination(
     }
     SignInScreen(
         viewModel = form,
-        sessionExpired = into != null && expired,
-        onBack = if (pushed) {
-            { navController.popBackStack() }
-        } else {
-            null
+        sessionExpired = form.reconnecting && expired,
+        onBack = when {
+            pushed -> ({
+                navController.popBackStack()
+                Unit
+            })
+            chooseSaved -> ::showSaved
+            else -> null
         },
+        onAddDashboard = if (into != null) ({ navController.navigate(SignInRoute()) }) else null,
         onScan = if (into == null && scanner.available) {
             {
                 missed = null
@@ -130,12 +141,12 @@ internal fun SignInDestination(
             null
         },
         missed = missed?.let { stringResource(it) },
-        note = if (into == null && form.headers.isNotEmpty()) stringResource(R.string.headers_browser_note) else null,
+        note = if (!form.reconnecting && form.headers.isNotEmpty()) stringResource(R.string.headers_browser_note) else null,
         footer = {
             SignInFooter(
                 headerCount = form.headers.size,
-                onGuide = if (into == null) ({ guide = true }) else null,
-                onHeaders = if (into == null) ({ editingHeaders = true }) else null,
+                onGuide = if (!form.reconnecting) ({ guide = true }) else null,
+                onHeaders = if (!form.reconnecting) ({ editingHeaders = true }) else null,
                 onDashboards = if (!pushed && ready.list.isNotEmpty()) ({ navController.navigate(DashboardsRoute) }) else null,
             )
         },

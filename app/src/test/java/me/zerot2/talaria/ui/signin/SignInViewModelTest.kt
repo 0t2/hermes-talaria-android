@@ -111,12 +111,48 @@ class SignInViewModelTest {
     }
 
     @Test
-    fun aSavedDashboardKeepsItsAddressAndUsername() {
-        val model = SignInViewModel(dashboards, Saved(id = "saved", address = fake.address.value, username = "dev"))
-        assertTrue(model.addressFixed)
+    fun editingASavedEndpointDetachesCredentialsAndRestoringItReusesTheSavedRow() {
+        val saved = Saved(id = "saved", address = "https://home.example/one", username = "dev")
+        val model = SignInViewModel(dashboards, saved)
+        assertTrue(model.reconnecting)
         assertEquals("dev", model.username)
-        onMain { model.changeAddress("https://elsewhere.example") }
-        assertEquals(fake.address.value, model.address)
+        onMain {
+            model.password = "old password"
+            model.changeAddress(saved.address + "/")
+        }
+        assertTrue(model.reconnecting)
+        assertEquals("old password", model.password)
+        onMain { model.changeAddress("https://home.example/two") }
+        assertFalse(model.reconnecting)
+        assertEquals("", model.password)
+        assertFalse(model.canSubmit)
+        onMain {
+            model.password = "new password"
+            model.changeAddress(saved.address)
+        }
+        assertTrue(model.reconnecting)
+        assertEquals("", model.password)
+        assertEquals(saved.address, model.address)
+    }
+
+    @Test
+    fun editingTheAddressUsesANewLoginForBrowserAndPassword() {
+        val model = SignInViewModel(dashboards, Saved(id = "original", address = "https://home.example", username = fake.username))
+        onMain {
+            model.password = "old password"
+            model.changeAddress(fake.address.value)
+            model.browser()
+        }
+        waitUntil("provider lookup finishes") { onMainValue { !model.busy } }
+        assertEquals("", model.password)
+        assertTrue(model.error is HermesException.NoBrowserProvider)
+        onMain {
+            model.password = fake.password
+            model.submit()
+        }
+        waitUntil("new sign-in finishes") { onMainValue { !model.busy } }
+        assertNull(model.error)
+        assertEquals(fake.address.value, dashboards.record("id")?.address)
     }
 
     private fun <T> onMainValue(block: () -> T): T = mainThread.submit(block).get()

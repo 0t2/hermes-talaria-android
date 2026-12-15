@@ -10,15 +10,20 @@ import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.MemoryStore
 import me.zerot2.talaria.auth.Session
 import me.zerot2.talaria.auth.SignInFlow
+import me.zerot2.talaria.chat.MediaApi
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.ServerAddress
 import me.zerot2.talaria.net.newHttpClient
+import me.zerot2.talaria.ops.HostUploads
+import me.zerot2.talaria.ui.LargeFile
+import me.zerot2.talaria.ui.transcript.uploadBatch
 import me.zerot2.talaria.ops.FileCache
 import me.zerot2.talaria.ops.FilesApi
 import me.zerot2.talaria.ops.RenameOutcome
 import me.zerot2.talaria.ops.isLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -46,7 +51,9 @@ class LiveFilesTest {
         val session = Session(auth, MemoryStore(), SignInFlow(auth), Dispatchers.Unconfined)
         session.restore()
         session.signIn(ServerAddress.parse(url), System.getenv("HERMES_DASHBOARD_BASIC_AUTH_USERNAME").orEmpty(), System.getenv("HERMES_DASHBOARD_BASIC_AUTH_PASSWORD").orEmpty())
-        val files = FilesApi(DashboardApi(http, session)) { null }
+        val dashboard = DashboardApi(http, session)
+        val files = FilesApi(dashboard) { null }
+        val media = MediaApi(dashboard) { null }
         val temp = Files.createTempDirectory("talaria-live-files").toFile()
 
         val home = files.defaultFolder()
@@ -90,7 +97,15 @@ class LiveFilesTest {
             val first = cache.fetch(files, "live", "$folder/notes.md")
             assertEquals(text, first.file.readText())
             assertEquals(first.file.lastModified() > 0, cache.fetch(files, "live", "$folder/notes.md").file.exists())
-            files.saveText("$folder/notes.md", "changed\n")
+            // The preview reader uses the data URL route, independently of the disk cache.
+            val path = "$folder/notes.md"
+            val original = media.read(path)
+            assertEquals(text, original.bytes.decodeToString())
+            val tag = requireNotNull(original.tag) { "The data URL route did not return an ETag" }
+            assertNull("unchanged preview", media.readIfChanged(path, null, tag))
+            files.saveText(path, "changed\n")
+            val changed = requireNotNull(media.readIfChanged(path, null, tag))
+            assertEquals("changed\n", changed.bytes.decodeToString())
             assertEquals("changed\n", cache.fetch(files, "live", "$folder/notes.md").file.readText())
 
             // The two listings agree, and the host's one knows sizes.
@@ -130,6 +145,23 @@ class LiveFilesTest {
             println("A folder above the root: ${refusal { files.makeFolder("/talaria-outside") }}")
             println("A secret file: ${refusal { files.createFile("$folder/.env") }}")
             println("Listing above the root: ${refusal { files.list("/") }} / ${refusal { files.details("/") }}")
+
+            // Original files go through the same sequential upload as a large mixed selection.
+            val host = HostUploads(files) { kotlinx.serialization.json.JsonObject(emptyMap()) }
+            val plan = HostUploads.Plan.Ready(folder, folder)
+            val batch = List(12) { index ->
+                val (name, mime) = listOf("photo.jpg" to "image/jpeg", "clip.mp4" to "video/mp4", "doc.txt" to "text/plain")[index % 3]
+                LargeFile("fixture:$index", name, mime, -1)
+            }
+            val paths = mutableSetOf<String>()
+            assertNull(uploadBatch(batch) { index, file ->
+                val payload = "original $index".toByteArray()
+                val uploaded = host.upload(plan, file.name, file.mime, file.size, open = { payload.inputStream() })
+                assertTrue(paths.add(uploaded.agentPath))
+                files.download(uploaded.hostPath, target)
+                assertTrue(payload.contentEquals(target.readBytes()))
+            })
+            assertEquals(batch.size, paths.size)
 
             // Deleting: a folder with something in it does not go without saying so.
             val notEmpty = refusal { files.delete(folder) }

@@ -28,4 +28,9 @@
     <string name="environment_missing">Hermes 找不到這個變數或 API 路徑。</string>
     <string name="environment_failed">Hermes 無法完成這項請求。</string>
     <string name="environment_write_uncertain">無法確認變更結果。請查看最新清單再決定是否重試。</string>
+    <string name="environment_pick">從私人收件匣選取</string>
+    <string name="environment_use">使用這個值</string>
+    <string name="environment_single">請在一對一聊天中設定環境變數。</string>
+    <string name="environment_overwrite">要覆寫 %1$s 嗎？</string>
+    <string name="environment_quick">新增環境變數</string>
 </resources>

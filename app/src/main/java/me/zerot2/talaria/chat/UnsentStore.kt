@@ -13,6 +13,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import me.zerot2.talaria.net.HermesJson
 
+/** Shared draft slot for a new chat without an explicit project. */
+internal const val NEW_CHAT = "new"
+
 /** A file already sent to the Hermes host for the message being written: it is named in the message when sent. */
 @Serializable
 data class UnsentHostFile(val name: String, val hostPath: String, val agentPath: String)

@@ -75,7 +75,8 @@ class AndroidRuntimeTest {
             override fun write(saved: Saved) = Unit
         }
         val session = Session(auth, store, SignInFlow(auth))
-        val media = MediaLoader(MediaApi(DashboardApi(http, session)) { "work" })
+        fun loader(profile: String) = MediaLoader(MediaApi(DashboardApi(http, session)) { profile }, session.pictures, profile)
+        val media = loader("work")
         val path = "pictures/plot.png"
         val first = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
         val second = android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
@@ -84,6 +85,12 @@ class AndroidRuntimeTest {
         assertTrue(media.forSession("first").cached(path)?.asAndroidBitmap() === first)
         assertTrue(media.forSession("second").cached(path)?.asAndroidBitmap() === second)
         assertEquals(null, media.cached(path))
+        assertTrue(loader("work").forSession("first").cached(path)?.asAndroidBitmap() === first)
+        assertEquals(null, loader("home").forSession("first").cached(path))
+        kotlinx.coroutines.runBlocking { session.signOut() }
+        assertEquals(null, media.forSession("first").cached(path))
+        media.remember(path, first, "first")
+        assertEquals(null, media.forSession("first").cached(path))
     }
 
     @Test

@@ -39,13 +39,13 @@
 > Talaria 是非官方客户端，并非由 Nous Research 开发、认可或提供支持。
 
 <p align="center">
-  <img src="images/screenshots/chats.png" width="24%" alt="Chat list with a pinned chat and an unread one">
+  <img src="images/screenshots/chats.png" width="24%" alt="置顶对话和默认 Agent 展开后的其他主题">
   <img src="images/screenshots/chat-dark.png" width="24%" alt="A reply with a table">
   <img src="images/screenshots/whiteboard.png" width="24%" alt="An HTML page the agent made, previewed in the chat">
   <img src="images/screenshots/group-dark.png" width="24%" alt="A group chat with three bots">
 </p>
 <p align="center">
-  <img src="images/screenshots/bots-dark.png" width="24%" alt="The Bots tab">
+  <img src="images/screenshots/bots-dark.png" width="24%" alt="对话标签页中的 Agent 和群聊">
   <img src="images/screenshots/board.png" width="24%" alt="A Kanban board">
   <img src="images/screenshots/icons-dark.png" width="24%" alt="Pictures from the agent as an album">
   <img src="images/screenshots/checkout.png" width="24%" alt="A bug report the agent wrote from a screenshot">
@@ -57,6 +57,8 @@
 
 - 回复以流式呈现，支持 Markdown、思考过程和工具调用。可以停止回复，也能在回复进行中发送消息：排队等待、引导 agent，或让它改向。
 - 审批工具调用（允许一次、这个对话都允许、一律允许或拒绝），回答 agent 的提问，并在它需要时提供 sudo 密码或密钥。
+- 在对话中输入 `/env MY_API_KEY`，打开当前配置文件的 `.env` 表单。只在隐藏内容的输入框里填写值，或从私人收件箱选取。
+- 点击通知页右上角的锁，打开私人收件箱。通过 Mac 上的 [Talaria CLI](https://github.com/0t2/talaria-cli#install) 离线配对，即可在对话之外接收加密文本和文件。
 - 代码块带语法高亮，还支持公式（KaTeX）、Mermaid 图表、任务列表，以及 agent 生成的 HTML 页面，每一项都与网络隔离。
 - 双向收发图片和文件，支持斜杠命令、表情回应、从任意一条回复分支，以及用量查看和上下文压缩。
 - 对话可以搜索，也能置顶、重命名、归档，并按项目分组。最近的对话离线时依然可读。
@@ -125,8 +127,9 @@ through the steps below. Ask me before anything that changes this machine outsid
    - your Hermes version, and whether you run on the host or inside a Docker container;
    - whether the dashboard is running, on which address and port (9119 by default),
      and whether a sign-in is set up for it;
-   - whether the gateway's Webapp is on (`webapp.enabled`) and on which port. The
-     inbox of scheduled reports is served there, not by the dashboard;
+   - whether the gateway's Webapp is on (`webapp.enabled`) and on which port.
+     The reports inbox needs the Webapp on Hermes 0.23.6. On 1.0.0, the dashboard
+     also supports the reports inbox when it offers inbox.list;
    - this machine's addresses: on the local network, on a tailnet (`tailscale status`),
      and behind a reverse proxy with HTTPS if one runs here.
 

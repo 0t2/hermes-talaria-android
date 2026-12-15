@@ -135,8 +135,9 @@ object ChatNotifications {
      */
     fun postRequest(context: Context, dashboard: String, chatId: String, title: String, profile: String?, request: PendingRequest) {
         val offer = offerFor(request, canRequireUnlock = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+        val safeTitle = if (request is me.zerot2.talaria.chat.SecretRequest) context.getString(R.string.credentials_pending) else title
         val text = listOf(context.getString(R.string.notify_needs_answer), offer.body).filter { it.isNotBlank() }.joinToString("\n")
-        val builder = base(context, dashboard, chatId, title, text, profile, room = false, channel = CHANNEL_REQUESTS) ?: return
+        val builder = base(context, dashboard, chatId, safeTitle, text, profile, room = false, channel = CHANNEL_REQUESTS) ?: return
         fun answer(code: Int, mutable: Boolean, choice: String?) = PendingIntent.getForegroundService(
             context, code,
             ReplyWatchService.answerIntent(context, dashboard, chatId, title, profile, request.mark(), choice),
@@ -167,7 +168,7 @@ object ChatNotifications {
             is RequestOffer.OpenOnly -> Unit
         }
         show(context, notificationTag(dashboard, chatId, profile, false), builder)
-        note(context, Note(NoteKind.Request, dashboard, profile.orEmpty(), chatId, false, title, text))
+        note(context, Note(NoteKind.Request, dashboard, profile.orEmpty(), chatId, false, safeTitle, text))
     }
 
     /** Replaces chat [chatId]'s notification with one line: what became of an answer given from it. */
@@ -262,6 +263,13 @@ object ChatNotifications {
             ?.let { ShownChat(asks = it.notification.channelId == CHANNEL_REQUESTS, ageMillis = now - it.postTime) }
     }
 
+    /** Reading a reply must not dismiss a new request for the same chat. */
+    fun cancelReply(context: Context, dashboard: String, chatId: String, profile: String?) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.cancel(notificationTag(dashboard, chatId, profile, false), REPLY_ID)
+        tidy(context)
+    }
+
     fun cancel(context: Context, dashboard: String, chatId: String, profile: String?) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val tag = notificationTag(dashboard, chatId, profile, false)
@@ -351,6 +359,32 @@ object ChatNotifications {
             )
             .setContentIntent(open)
             .setAutoCancel(true)
+    }
+
+    /** A single content-free reminder per dashboard. Never add it to the chat history or summary. */
+    fun privateInbox(context: Context, dashboard: String) {
+        if (!mayNotify(context)) return
+        val tag = "talaria-private-inbox:$dashboard"
+        val open = PendingIntent.getActivity(
+            context, 0,
+            Intent().setComponent(internalChatComponent(context)).addCategory(tag)
+                .putExtra(LaunchExtras.PRIVATE_INBOX, true)
+                .putExtra(LaunchExtras.DASHBOARD, dashboard)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val title = context.getString(R.string.private_inbox)
+        manager.createNotificationChannel(NotificationChannel("private_inbox", title, NotificationManager.IMPORTANCE_DEFAULT))
+        val note = NotificationCompat.Builder(context, "private_inbox")
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(context.getString(R.string.private_message))
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(tag, 0, note)
     }
 
     private fun mayNotify(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

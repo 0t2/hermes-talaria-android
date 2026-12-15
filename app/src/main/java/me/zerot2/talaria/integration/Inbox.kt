@@ -1,6 +1,7 @@
 package me.zerot2.talaria.integration
 
 import java.util.UUID
+import me.zerot2.talaria.ui.LargeFile
 import me.zerot2.talaria.ui.PickedFile
 import me.zerot2.talaria.ui.PickedImage
 
@@ -14,11 +15,17 @@ class Incoming(
     val images: List<PickedImage> = emptyList(),
     val files: List<PickedFile> = emptyList(),
     val confirmSend: Boolean = false,
-)
+    val originals: List<LargeFile> = emptyList(),
+    val batch: Boolean = false,
+    val textFile: PickedFile? = null,
+) {
+    internal fun needsHost(imageSlots: Int, fileSlots: Int): Boolean =
+        originals.isNotEmpty() && (batch || images.size > imageSlots || files.size > fileSlots)
+}
 
 /**
- * Where content from outside waits for the chat it is meant for. Only a token travels in
- * intents and routes: both are saved by Android in a space of about a megabyte, which is no
+ * Where content from outside waits for the chat it is meant for. A token identifies it in
+ * intents and routes (only read grants accompany the token): both are saved by Android in a space of about a megabyte, which is no
  * place for text of unknown length or for files. What waits here is taken once, and is gone
  * with the app's process, as an unsent draft is.
  */

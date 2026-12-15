@@ -16,8 +16,18 @@ import me.zerot2.talaria.net.newHttpClient
 import mockwebserver3.MockResponse
 import org.junit.Assert.*
 import org.junit.Test
+import me.zerot2.talaria.ui.transcript.environmentCommand
 
 class EnvironmentVariablesTest {
+    @Test fun localEnvironmentShortcutNeverEchoesAssignments() {
+        assertEquals("WEBCLAW_API_KEY", environmentCommand(" /ENV webclaw_api_key "))
+        assertEquals("WEBCLAW_API_KEY", uppercaseEnvironmentName("Webclaw API\tKey"))
+        for (text in listOf("/env", "/env KEY=value", "/env KEY value", "/env=value", "/env KEY\nmore")) {
+            assertEquals("", environmentCommand(text))
+        }
+        for (text in listOf("//env", "explain /env", "/environment", "hello")) assertNull(environmentCommand(text))
+    }
+
     @Test fun requiresHttpsExplicitOptInAndTheOriginalProfile() = runBlocking {
         FakeDashboard().use { dashboard ->
             val fixture = login(dashboard)

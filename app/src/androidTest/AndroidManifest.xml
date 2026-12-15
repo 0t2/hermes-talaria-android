@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- A separate UID for the shell-driven share test. Never included in the app. -->
+    <application>
+        <activity android:name="me.zerot2.talaria.ShareFixture" android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <provider android:name="me.zerot2.talaria.ShareFixture$Files"
+            android:authorities="me.zerot2.talaria.debug.test.share"
+            android:grantUriPermissions="true" android:exported="false" />
+    </application>
+</manifest>

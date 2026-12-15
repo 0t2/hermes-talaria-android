@@ -5,6 +5,7 @@ import me.zerot2.talaria.ui.theme.look
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ProvideTextStyle
@@ -105,6 +106,7 @@ import me.zerot2.talaria.chat.ApprovalRequest
 import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.ClarifyRequest
 import me.zerot2.talaria.chat.CommandCatalog
+import me.zerot2.talaria.chat.ContextUsage
 import me.zerot2.talaria.chat.ExportWords
 import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.chat.NoticeItem
@@ -222,8 +224,8 @@ internal fun TranscriptScreen(
             viewModel.setActive(false)
         }
     }
-    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(4)) { uris ->
-        viewModel.addImages(uris.map { it.toString() })
+    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        viewModel.addFiles(uris.map { it.toString() })
     }
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         viewModel.addFiles(uris.map { it.toString() })
@@ -266,22 +268,26 @@ internal fun TranscriptScreen(
     }
     viewModel.hostUploadAsk?.let { asked ->
         var dontAsk by remember(asked) { mutableStateOf(false) }
-        // Every file too large for a message is asked about: it is copied to the host and stays there.
-        val size = asked.file.size.takeIf { it >= 0 }?.let { android.text.format.Formatter.formatShortFileSize(context, it) }
+        val size = asked.total.takeIf { it >= 0 }?.let { android.text.format.Formatter.formatShortFileSize(context, it) }
             ?: stringResource(R.string.host_upload_size_unknown)
-        val limit = android.text.format.Formatter.formatShortFileSize(context, asked.limit.toLong())
         AlertDialog(
             onDismissRequest = { viewModel.answerHostUpload(send = false) },
             title = { Text(stringResource(R.string.host_upload_title)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                    Text(stringResource(R.string.host_upload_body, asked.file.name, size, limit, asked.folder))
-                    Text(stringResource(R.string.host_upload_kept), style = MaterialTheme.typography.bodySmall)
+                    if (asked.batch) {
+                        Text(stringResource(R.string.host_upload_batch, asked.files.size, size, asked.folder))
+                        Text(asked.files.joinToString("\n") { it.name }, style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        val limit = android.text.format.Formatter.formatShortFileSize(context, requireNotNull(asked.limit).toLong())
+                        Text(stringResource(R.string.host_upload_body, asked.files.single().name, size, limit, asked.folder))
+                        Text(stringResource(R.string.host_upload_kept), style = MaterialTheme.typography.bodySmall)
+                    }
                     if (context.isMetered()) {
                         Text(stringResource(R.string.host_upload_metered), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error)
                     }
-                    Row(
+                    if (!asked.batch) Row(
                         Modifier.fillMaxWidth().toggleable(dontAsk, role = Role.Checkbox) { dontAsk = it },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -448,10 +454,12 @@ internal fun TranscriptScreen(
     // With two chats side by side, the one being typed in is the one the keyboard shortcuts mean.
     Box(Modifier.onFocusChanged { if (it.hasFocus) { focused(); onPaneFocused() } }) {
     val openBot = LocalOpenBotDetails.current
+    viewModel.environmentName?.let { initial ->
+        me.zerot2.talaria.ui.account.ChatEnvironment(initial, viewModel.watchProfile) { viewModel.environmentName = null }
+    }
     val botProfile = viewModel.profile ?: LocalChatProfile.current
     TranscriptContent(
         onRetryRead = viewModel::retryRead,
-        holdsQueue = viewModel.holdsQueue,
         serverQueue = viewModel.serverQueue,
         onBotDetails = if (openBot == null || botProfile.isBlank()) null else {
             { openBot(botProfile, if (viewModel.profile != null) viewModel.state.title.ifBlank { botProfile } else botProfile) }
@@ -468,7 +476,7 @@ internal fun TranscriptScreen(
         onDraftChange = viewModel::onDraftChange,
         picked = viewModel.picked,
         files = viewModel.pickedFiles,
-        onPickImages = { pickImages.launchSafely(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly), context) },
+        onPickImages = { pickImages.launchSafely(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo), context) },
         onPickFiles = { pickFiles.launchSafely(arrayOf("*/*"), context) },
         onTakePhoto = if (hasCamera) {
             {
@@ -500,6 +508,7 @@ internal fun TranscriptScreen(
         onRemoveImage = viewModel::removeImage,
         onRemoveFile = viewModel::removeFile,
         onSend = viewModel::send,
+        onEnvironment = { viewModel.environmentName = "" },
         onStop = { viewModel.stop() },
         onConfirmStop = { viewModel.stop(it) },
         onApproval = viewModel::answer,
@@ -536,6 +545,9 @@ internal fun TranscriptScreen(
                 }
             }
         },
+        onCredentials = onAddKey,
+        requestDashboard = (context.applicationContext as? TalariaApplication)?.container?.dashboards?.byId(dashboard),
+        requestProfile = viewModel.watchProfile.ifEmpty { botProfile },
         onSecret = viewModel::answer,
         onSetup = viewModel::answerSetup,
         onLoadOlder = viewModel::loadOlder,
@@ -584,9 +596,9 @@ internal fun TranscriptScreen(
                 viewModel.openModelPicker()
             },
             lastContextUsage = viewModel.state.lastContextUsage,
-            canReadDetails = viewModel.state.link == Link.Ready,
+            canReadDetails = viewModel.canReadUsage,
             onBreakdown = { diagnostics = DiagnosticPage.Context },
-            canCompress = viewModel.state.link == Link.Ready && !viewModel.state.running && viewModel.storedId != null,
+            canCompress = viewModel.canReadUsage && !viewModel.state.running,
             onCompress = viewModel::compress,
             onDismiss = viewModel::closeUsage,
         )
@@ -618,7 +630,6 @@ internal fun TranscriptScreen(
 @Composable
 internal fun TranscriptContent(
     onRetryRead: () -> Unit = {},
-    holdsQueue: Boolean = false,
     serverQueue: Boolean = false,
     /** How large the messages' text is drawn, as a factor on the system's text size. */
     textScale: Float = 1f,
@@ -648,6 +659,7 @@ internal fun TranscriptContent(
     onRemoveImage: (PickedImage) -> Unit,
     onRemoveFile: (PickedFile) -> Unit,
     onSend: (SendMode) -> Unit,
+    onEnvironment: () -> Unit = {},
     onStop: () -> Unit,
     onConfirmStop: (String) -> Unit = {},
     onApproval: (ApprovalRequest, String) -> Unit,
@@ -656,6 +668,9 @@ internal fun TranscriptContent(
     onClarify: (ClarifyRequest, Map<String, String?>, Boolean) -> Unit,
     onLockAnswer: ((ClarifyRequest, String, String?) -> Unit)? = null,
     gatewayNotices: @Composable () -> Unit = {},
+    onCredentials: (() -> Unit)? = null,
+    requestDashboard: me.zerot2.talaria.auth.Dashboard? = null,
+    requestProfile: String = "",
     onSecret: (SecretRequest, String) -> Unit,
     onSetup: (me.zerot2.talaria.chat.SetupRequest, kotlinx.serialization.json.JsonObject) -> Unit = { _, _ -> },
     onLoadOlder: () -> Unit,
@@ -772,22 +787,7 @@ internal fun TranscriptContent(
                         if (chrome?.home == true) chrome.onMenu?.let { MenuButton(it) } else onBack?.let { AppBackButton(it) }
                     },
                     actions = {
-                        // The meter belongs on the bar even on a phone or before the first usage event.
-                        val context = state.usage?.context ?: state.lastContextUsage
-                        val percent = context?.let { (if (it.estimated) "~" else "") + "${it.percent}%" }
-                        if (inlineShortcuts && percent != null) {
-                            BarChip(onClick = onUsage, enabled = true) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(painterResource(R.drawable.ic_chart_bar), stringResource(R.string.usage_action), Modifier.size(18.dp))
-                                    Text(percent, maxLines = 1)
-                                }
-                            }
-                        } else {
-                            // Asking for usage on an empty new chat would create a session.
-                            IconButton(onClick = onUsage, enabled = threadId != null || state.usage != null || context != null) {
-                                Icon(painterResource(R.drawable.ic_chart_bar), stringResource(R.string.usage_action))
-                            }
-                        }
+                        UsageButton(state.usage?.context ?: state.lastContextUsage, inlineShortcuts, onUsage)
                         // The chat's model, and the way to change it. Needs the live connection.
                         if (inlineShortcuts) BarChip(onClick = onModel, enabled = state.link == Link.Ready) {
                             Text(
@@ -825,6 +825,10 @@ internal fun TranscriptContent(
                                 if (onBotDetails != null) DropdownMenuItem(
                                     text = { Text(stringResource(R.string.bot_details)) },
                                     onClick = { more = false; onBotDetails() },
+                                )
+                                if (onCredentials != null) DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.credentials_title)) },
+                                    onClick = { more = false; onCredentials() },
                                 )
                                 if (!inlineShortcuts) {
                                     DropdownMenuItem(text = { Text(state.model.ifEmpty { stringResource(R.string.model_action) }) },
@@ -882,8 +886,7 @@ internal fun TranscriptContent(
                     val queued = state.items.any { it is UserItem && it.tag == me.zerot2.talaria.chat.UserTag.Queued }
                     if (queued || state.waiting.isNotEmpty()) {
                         Text(stringResource(when {
-                            !queued || holdsQueue -> R.string.stop_holds
-                            serverQueue -> R.string.stop_next
+                            !queued || serverQueue -> R.string.stop_next
                             else -> R.string.stop_discards
                         }),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -909,7 +912,8 @@ internal fun TranscriptContent(
                         onSkip = { onClarify(request, emptyMap(), true) },
                         onLock = onLockAnswer?.let { lock -> { q, a -> lock(request, q, a) } })
                     is me.zerot2.talaria.chat.SetupRequest -> OnboardingCard(request) { onSetup(request, it) }
-                    is SecretRequest -> SecretCard(request, onAnswer = { onSecret(request, it) })
+                    is SecretRequest -> SecretCard(request, onAnswer = { onSecret(request, it) },
+                        dashboard = requestDashboard, profile = requestProfile)
                     null -> Unit
                 }
                 if (hostUpload != null) {
@@ -1039,7 +1043,11 @@ internal fun TranscriptContent(
                     }
                 }
                 if (typingCommand && commands != null) {
-                    SlashMenu(commands.matching(draft), onPick = { onDraftChange(it.name + " ") })
+                    val matches = commands.matching(draft).filterNot { it.name.equals("/env", ignoreCase = true) }
+                    val local = if ("/env".startsWith(draft, ignoreCase = true)) {
+                        listOf(me.zerot2.talaria.chat.SlashCommand("/env", stringResource(R.string.environment_quick), "Talaria", false))
+                    } else emptyList()
+                    SlashMenu(local + matches, onPick = { onDraftChange(it.name + " ") })
                 }
                 state.todos?.let { TaskStrip(it) }
                 start?.let { StartInButton(it) }
@@ -1059,6 +1067,7 @@ internal fun TranscriptContent(
                     running = state.running && !state.compressing,
                     paused = state.composerPaused,
                     onSend = onSend,
+                    onEnvironment = onEnvironment,
                     onStop = onStop,
                 )
             }
@@ -1148,6 +1157,26 @@ private fun TranscriptPreview() {
             onSendWaiting = {},
             onBack = {},
         )
+    }
+}
+
+/** Every chat has one Usage button, even before the first context reading. */
+@Composable
+internal fun UsageButton(context: ContextUsage?, inline: Boolean, onClick: () -> Unit) {
+    val percent = context?.let { (if (it.estimated) "~" else "") + "${it.percent}%" }
+    val label = stringResource(R.string.usage_action)
+    val icon = painterResource(R.drawable.ic_chart_bar)
+    if (inline && percent != null) {
+        BarChip(onClick = onClick, enabled = true) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                Icon(icon, label, Modifier.size(20.dp))
+                Text(percent, maxLines = 1)
+            }
+        }
+    } else {
+        IconButton(onClick = onClick, modifier = Modifier.semantics { if (percent != null) stateDescription = percent }) {
+            Icon(icon, label)
+        }
     }
 }
 

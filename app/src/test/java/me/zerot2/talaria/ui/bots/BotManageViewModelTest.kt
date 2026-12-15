@@ -1,15 +1,11 @@
 package me.zerot2.talaria.ui.bots
 
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import me.zerot2.talaria.TestViewModels
 import me.zerot2.talaria.auth.FakeDashboard.Companion.json
 import me.zerot2.talaria.auth.SignedInFixture
 import me.zerot2.talaria.bots.BotAdmin
@@ -31,8 +27,7 @@ class BotManageViewModelTest {
     private val gateway = FakeGateway().also { server.gateway = it }
     private val admin = BotAdmin(fixture.api, fixture.session, newHttpClient())
 
-    // One thread stands in for the main thread, as on a device.
-    private val mainThread = Executors.newSingleThreadExecutor()
+    private val models = TestViewModels()
 
     /** What `ui_meta["hermes-bots"]` holds for alice; Hermes Desktop gave her a colour of its own. */
     @Volatile private var meta = """{"title":"Alice","color":"hsl(30 68% 58%)","custom":true}"""
@@ -42,11 +37,12 @@ class BotManageViewModelTest {
 
     /** Holds the answer to the first roster read until it is counted down. */
     private var firstRead: CountDownLatch? = null
+    private val firstReadStarted = CountDownLatch(1)
     private val reads = AtomicInteger()
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(mainThread.asCoroutineDispatcher())
+        models.setUp()
         server.api["/api/profiles/alice/soul"] = { json(200, """{"content":"Be kind."}""") }
         server.routes["/api/profiles/alice/description"] = { asked ->
             description = (Json.parseToJsonElement(asked.body.utf8()) as JsonObject)["description"].toString().trim('"').trim()
@@ -58,7 +54,10 @@ class BotManageViewModelTest {
                     if (failReads) throw FakeRpcError(5000, "busy")
                     // Made before waiting, as the server would have read it.
                     val answer = """{"profiles":[{"name":"alice","description":"$description","ui_meta_revisions":{"hermes-bots":1},"ui_meta":{"hermes-bots":$meta}}]}"""
-                    if (reads.getAndIncrement() == 0) firstRead?.await(5, TimeUnit.SECONDS)
+                    if (reads.getAndIncrement() == 0) firstRead?.let { release ->
+                        firstReadStarted.countDown()
+                        check(release.await(15, TimeUnit.SECONDS))
+                    }
                     answer
                 }
                 "profiles.configure" -> if (refuse) """{"ok":true,"applied":{"ui_meta":false}}""" else {
@@ -72,9 +71,7 @@ class BotManageViewModelTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
-        mainThread.shutdownNow()
-        server.close()
+        try { models.tearDown() } finally { server.close() }
     }
 
     private fun waitUntil(what: String, condition: () -> Boolean) {
@@ -85,7 +82,7 @@ class BotManageViewModelTest {
         }
     }
 
-    private fun model() = BotManageViewModel(admin, null, "alice", "alice") { null }
+    private fun model() = models.track(BotManageViewModel(admin, null, "alice", "alice") { null })
 
     @Test
     fun theDetailsAreReadFirstAndAFailedReadIsTriedAgain() {
@@ -109,12 +106,16 @@ class BotManageViewModelTest {
     fun aNameSavedWhileTheDetailsAreReadIsKept() {
         firstRead = CountDownLatch(1)
         val model = model()
-        waitUntil("the personality is read") { model.soul != null && !model.busy }
-        assertNull(model.details)
-        model.rename("Alicia")
-        waitUntil("the name is saved") { !model.busy && model.title == "Alicia" }
-        // The read began before the rename, so it still carries the old name.
-        firstRead!!.countDown()
+        try {
+            // Rename also requests profiles.list. Hold the details request before starting it.
+            assertTrue(firstReadStarted.await(5, TimeUnit.SECONDS))
+            waitUntil("the personality is read") { model.soul != null && !model.busy }
+            assertNull(model.details)
+            model.rename("Alicia")
+            waitUntil("the name is saved") { !model.busy && model.title == "Alicia" }
+        } finally {
+            firstRead!!.countDown()
+        }
         waitUntil("the details are read") { model.details == true }
         assertEquals("Alicia", model.title)
         assertEquals("hsl(30 68% 58%)", model.color)

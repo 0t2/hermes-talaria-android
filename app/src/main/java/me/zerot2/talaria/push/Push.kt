@@ -315,8 +315,9 @@ class Push internal constructor(
             return@launch
         }
         val setup = kept().dashboards[instance]?.takeIf { it.enabled } ?: return@launch
-        val preview = openPush(content, setup.pairings.values)
-        if (preview == null) {
+        val recipient = privateReminder(content)
+        val preview = if (recipient == null) openPush(content, setup.pairings.values) else null
+        if (preview == null && recipient == null) {
             Log.i(TAG, "Ignored a push that no pairing opens")
             return@launch
         }
@@ -324,7 +325,19 @@ class Push internal constructor(
         // Looked up by id: the dashboard on screen may be another one.
         val on = dashboards.byId(instance)?.takeIf { it.session.state.value is SessionState.SignedIn } ?: return@launch
         if (dashboards.record(instance)?.notify == false) return@launch
-        when (val route = routePush(preview)) {
+        if (recipient != null) {
+            val account = on.session.accountScope
+            if (account.isEmpty() || setup.pairings.isEmpty()) return@launch
+            val paired = withContext(io) {
+                try { me.zerot2.talaria.privateinbox.InboxKeys(account).load()?.id }
+                catch (_: Exception) { null }
+            }
+            if (recipient == paired && on.session.accountScope == account && state.value?.dashboards?.get(instance)?.enabled == true) {
+                ChatNotifications.privateInbox(app, on.id)
+            }
+            return@launch
+        }
+        when (val route = routePush(checkNotNull(preview))) {
             is PushRoute.Report -> ScheduledReports.pushed(app, on, route.profile, route.sessionId, route.title, route.text)
             is PushRoute.Reply -> reply(on, PushRoute.Reply(route.profile, route.sessionId, route.title, route.text), needsAnswer = false)
             is PushRoute.Request -> reply(on, PushRoute.Reply(route.profile, route.sessionId, route.title, route.text), needsAnswer = true)

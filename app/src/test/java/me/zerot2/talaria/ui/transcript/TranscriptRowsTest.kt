@@ -4,6 +4,7 @@ import me.zerot2.talaria.chat.AgentItem
 import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.ToolItem
 import me.zerot2.talaria.chat.UserItem
+import me.zerot2.talaria.chat.UserTag
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -14,6 +15,34 @@ class TranscriptRowsTest {
     private val terminal = task.copy(key = "t3", name = "terminal")
     private val child = AgentItem("a1", "Look up a file", "completed")
     private val reply = AssistantItem("m4", "Answer", "Second thought", false)
+
+    @Test fun groupingOnlyTheLiveTurnGivesTheSameRowsEvenWithTrailingToolsAndQueuedMessages() {
+        val earlier = listOf(user, reply, task)
+        val current = listOf(user.copy(key = "m6"), thought, terminal, reply.copy(key = "live"), user.copy(key = "q", tag = UserTag.Queued))
+        val items = joined(earlier, current)
+        val start = latestTurnStart(items)
+        assertEquals(earlier.size, start)
+        val grouped = joined(transcriptRows(items.subList(0, start)), transcriptRows(items.subList(start, items.size)))
+        assertEquals(transcriptRows(earlier + current), grouped)
+        assertEquals(0, latestTurnStart(listOf(task, reply)))
+    }
+
+    @Test fun joinedSnapshotsCompareLikeOrdinaryListsAcrossDifferentSplits() {
+        val history = listOf(user, reply)
+        val flat = history + listOf(task, terminal)
+        val combined = joined(history, listOf(task, terminal))
+        val same = listOf(flat, combined, joined(history, listOf(task.copy(), terminal.copy())),
+            joined(flat.take(1), flat.drop(1)), joined(emptyList(), flat), joined(flat, emptyList()))
+        for (a in same) for (b in same) {
+            assertEquals(a, b)
+            assertEquals(a.hashCode(), b.hashCode())
+        }
+        for (start in 0..flat.size) for (end in start..flat.size) {
+            assertEquals(flat.subList(start, end), combined.subList(start, end))
+        }
+        assertNotEquals(combined, joined(history, listOf(terminal, task)))
+        assertThrows(IndexOutOfBoundsException::class.java) { combined[flat.size] }
+    }
 
     @Test fun consecutiveDetailsShareTheReplyRowButOpenSeparately() {
         val lastCommand = terminal.copy(key = "t4")
