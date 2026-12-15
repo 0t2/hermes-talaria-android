@@ -534,7 +534,6 @@
     <string name="send_redirect">Réorienter</string>
     <string name="send_redirect_help">Hermes s’arrête d’écrire et suit cette nouvelle instruction.</string>
     <string name="read_failed">Impossible de marquer comme lu</string>
-    <string name="stop_holds">Arrêter suspend la file.</string>
     <string name="stop_next">Seule cette réponse sera arrêtée. Le message suivant sera envoyé.</string>
     <string name="stop_discards">Arrêter supprime les messages en attente sur le serveur.</string>
     <string name="tag_queued">En attente sur le serveur.</string>
@@ -565,9 +564,9 @@
         <item quantity="other">%d appels d’outil</item>
     </plurals>
     <string name="waiting_label">Envoi en attente de la fin de la réponse.</string>
-    <string name="waiting_held">Non envoyé : vous avez arrêté la réponse.</string>
+    <string name="waiting_held">Pas encore envoyé.</string>
     <string name="action_send_now">Envoyer maintenant</string>
-    <string name="queue_held_notice">En attente sur le serveur : vous avez arrêté la réponse.</string>
+    <string name="queue_held_notice">En attente sur le serveur : la file est en pause.</string>
     <string name="lost_turn_notice">Hermes a redémarré au milieu d’une réponse. Ce que vous envoyez attend que cette réponse soit abandonnée.</string>
     <string name="lost_turn_discard">Abandonner</string>
     <string name="action_remove">Retirer</string>

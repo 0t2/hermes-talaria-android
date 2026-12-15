@@ -534,7 +534,6 @@
     <string name="send_redirect">Redirigir</string>
     <string name="send_redirect_help">Hermes dejará de escribir y seguirá estas instrucciones.</string>
     <string name="read_failed">No se pudo marcar como leído</string>
-    <string name="stop_holds">Al detener se pausa la cola.</string>
     <string name="stop_next">Solo se detiene esta respuesta. El siguiente mensaje se enviará.</string>
     <string name="stop_discards">Al detener se descartan los mensajes en cola del servidor.</string>
     <string name="tag_queued">En cola en el servidor.</string>
@@ -565,9 +564,9 @@
         <item quantity="other">%d llamadas a herramientas</item>
     </plurals>
     <string name="waiting_label">Aún no se ha enviado: esperando a que termine la respuesta.</string>
-    <string name="waiting_held">No se envió: detuviste la respuesta.</string>
+    <string name="waiting_held">Aún no se envió.</string>
     <string name="action_send_now">Enviar ahora</string>
-    <string name="queue_held_notice">En espera en el servidor: detuviste la respuesta.</string>
+    <string name="queue_held_notice">En espera en el servidor: la cola está en pausa.</string>
     <string name="lost_turn_notice">Hermes se reinició en mitad de una respuesta. Lo que envíes espera hasta que se descarte esa respuesta.</string>
     <string name="lost_turn_discard">Descartar</string>
     <string name="action_remove">Quitar</string>

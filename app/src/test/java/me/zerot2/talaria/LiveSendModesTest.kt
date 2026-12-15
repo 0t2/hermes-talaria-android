@@ -113,29 +113,24 @@ class LiveSendModesTest {
             println("After the redirect: ${state.live.items.filterIsInstance<AssistantItem>().last().text.trim().takeLast(60)}")
             println("Stored after the redirect: ${storedTail(4)}")
 
-            // 4. Stop with a queued message. The authority may support holding its queue.
+            // 4. Stop with a queued message: Stop ends only the reply. A server that keeps the queue
+            // itself answers the queued message next; the legacy dashboard drops it (Hermes's own doing).
             slowReply(20, "never-finished")
             val queued = "Reply with exactly: queued-after-stop"
             chat.send(queued, mode = SendMode.Queue)
-            val canHold = chat.canHoldServerQueue
             chat.interrupt()
-            if (canHold) {
-                state = chat.await("the server says its queue is held") { it.idle() && it.live.queueHeld }
-                assertEquals(UserTag.Queued, state.user(queued)!!.tag)
-                delay(8_000)
-                assertTrue("nothing started while the queue was held", chat.state.value.idle())
-                chat.resumeQueue()
-            } else if (!chat.hasServerQueue) {
+            if (chat.hasServerQueue) {
+                var sawHeld = false
+                chat.await("the queued message is answered without being let go by hand") {
+                    if (it.live.queueHeld) sawHeld = true
+                    it.idle() && it.live.items.filterIsInstance<AssistantItem>().lastOrNull()?.text?.contains("queued-after-stop") == true
+                }
+                assertTrue("the queue was never held", !sawHeld && !chat.state.value.live.queueHeld)
+            } else {
                 state = chat.await("the stopped reply is over") { it.idle() }
                 assertEquals(UserTag.Dropped, state.user(queued)!!.tag)
                 delay(8_000)
                 assertTrue("nothing started after the queue was dropped", chat.state.value.idle())
-            }
-            if (chat.hasServerQueue) {
-                chat.await("the queued message is answered") {
-                    it.idle() && !it.live.queueHeld &&
-                        it.live.items.filterIsInstance<AssistantItem>().lastOrNull()?.text?.contains("queued-after-stop") == true
-                }
             }
             println("Stored after Stop with a message waiting: ${storedTail(4)}")
         } finally {

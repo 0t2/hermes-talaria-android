@@ -533,7 +533,6 @@
     <string name="send_redirect">Umlenken</string>
     <string name="send_redirect_help">Hermes hört auf zu schreiben und folgt dieser Anweisung.</string>
     <string name="read_failed">Als gelesen markieren fehlgeschlagen</string>
-    <string name="stop_holds">Beim Stoppen pausiert die Warteschlange.</string>
     <string name="stop_next">Nur diese Antwort stoppen. Die nächste Nachricht wird gesendet.</string>
     <string name="stop_discards">Beim Stoppen werden wartende Nachrichten auf dem Server verworfen.</string>
     <string name="tag_queued">Auf dem Server eingereiht.</string>
@@ -563,9 +562,9 @@
         <item quantity="other">%d Werkzeugaufrufe</item>
     </plurals>
     <string name="waiting_label">Noch nicht gesendet: Wartet auf das Ende der Antwort.</string>
-    <string name="waiting_held">Nicht gesendet: Sie haben die Antwort gestoppt.</string>
+    <string name="waiting_held">Noch nicht gesendet.</string>
     <string name="action_send_now">Jetzt senden</string>
-    <string name="queue_held_notice">Wartet auf dem Server: Sie haben die Antwort gestoppt.</string>
+    <string name="queue_held_notice">Wartet auf dem Server: Die Warteschlange ist angehalten.</string>
     <string name="lost_turn_notice">Hermes wurde mitten in einer Antwort neu gestartet. Neue Nachrichten warten, bis diese Antwort verworfen wird.</string>
     <string name="lost_turn_discard">Verwerfen</string>
     <string name="action_remove">Entfernen</string>

@@ -538,7 +538,6 @@
     <string name="send_redirect">Reindirizza</string>
     <string name="send_redirect_help">Hermes smette di scrivere e segue queste istruzioni.</string>
     <string name="read_failed">Impossibile segnare come letto</string>
-    <string name="stop_holds">Fermando la risposta si sospende la coda.</string>
     <string name="stop_next">Si interrompe solo questa risposta. Il messaggio successivo sarà inviato.</string>
     <string name="stop_discards">Fermando la risposta si eliminano i messaggi in coda sul server.</string>
     <string name="tag_queued">In coda sul server.</string>
@@ -569,9 +568,9 @@
         <item quantity="other">%d chiamate a strumenti</item>
     </plurals>
     <string name="waiting_label">Invio in attesa del termine della risposta.</string>
-    <string name="waiting_held">Messaggio non inviato: hai interrotto la risposta.</string>
+    <string name="waiting_held">Messaggio non ancora inviato.</string>
     <string name="action_send_now">Invia ora</string>
-    <string name="queue_held_notice">In attesa sul server: hai interrotto la risposta.</string>
+    <string name="queue_held_notice">In attesa sul server: la coda è in pausa.</string>
     <string name="lost_turn_notice">Hermes si è riavviato nel mezzo di una risposta. Ciò che invii attende finché quella risposta non viene scartata.</string>
     <string name="lost_turn_discard">Scarta</string>
     <string name="action_remove">Rimuovi</string>

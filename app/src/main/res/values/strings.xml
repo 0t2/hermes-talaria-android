@@ -541,7 +541,6 @@
     <string name="send_redirect">Redirect</string>
     <string name="send_redirect_help">Hermes stops writing and follows this instead.</string>
     <string name="read_failed">Could not mark as read</string>
-    <string name="stop_holds">Stopping pauses the queue.</string>
     <string name="stop_next">Stop this reply only. The next message will still run.</string>
     <string name="stop_discards">Stopping discards messages queued on this server.</string>
     <string name="tag_queued">Queued on the server.</string>
@@ -571,9 +570,9 @@
         <item quantity="other">%d tool calls</item>
     </plurals>
     <string name="waiting_label">Not sent yet: waiting for the reply to end.</string>
-    <string name="waiting_held">Not sent: you stopped the reply.</string>
+    <string name="waiting_held">Not sent yet.</string>
     <string name="action_send_now">Send now</string>
-    <string name="queue_held_notice">Waiting on the server: you stopped the reply.</string>
+    <string name="queue_held_notice">Waiting on the server: the queue is paused.</string>
     <string name="lost_turn_notice">Hermes restarted in the middle of a reply. What you send waits until that reply is discarded.</string>
     <string name="lost_turn_discard">Discard</string>
     <string name="action_remove">Remove</string>

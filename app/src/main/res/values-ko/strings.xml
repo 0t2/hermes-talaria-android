@@ -532,7 +532,6 @@
     <string name="send_redirect">지시 전환</string>
     <string name="send_redirect_help">Hermes가 답변 작성을 멈추고 새 지시를 따릅니다.</string>
     <string name="read_failed">읽음 처리 실패</string>
-    <string name="stop_holds">중지하면 대기열이 일시 정지됩니다.</string>
     <string name="stop_next">현재 응답만 중지하고 다음 메시지는 전송합니다.</string>
     <string name="stop_discards">중지하면 서버 대기 메시지가 삭제됩니다.</string>
     <string name="tag_queued">서버에서 대기 중입니다.</string>
@@ -561,9 +560,9 @@
         <item quantity="other">도구 호출 %d회</item>
     </plurals>
     <string name="waiting_label">아직 보내지 않음: 답변이 끝나기를 기다리고 있습니다.</string>
-    <string name="waiting_held">보내지 않음: 답변을 중지했습니다.</string>
+    <string name="waiting_held">아직 보내지 않았습니다.</string>
     <string name="action_send_now">지금 보내기</string>
-    <string name="queue_held_notice">서버에서 대기 중: 답변을 중지했습니다.</string>
+    <string name="queue_held_notice">서버에서 대기 중: 대기열이 일시 중지되었습니다.</string>
     <string name="lost_turn_notice">답변 도중에 Hermes가 다시 시작되었습니다. 그 답변을 버릴 때까지 보낸 메시지는 대기합니다.</string>
     <string name="lost_turn_discard">버리기</string>
     <string name="action_remove">제거</string>

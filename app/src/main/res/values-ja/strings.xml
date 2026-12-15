@@ -532,7 +532,6 @@
     <string name="send_redirect">指示を切り替え</string>
     <string name="send_redirect_help">Hermes は返信を止めて、こちらの指示に従います。</string>
     <string name="read_failed">既読にできませんでした</string>
-    <string name="stop_holds">停止するとキューは一時停止します。</string>
     <string name="stop_next">現在の返信だけを停止し、次のメッセージを送信します。</string>
     <string name="stop_discards">停止するとサーバーの待機中のメッセージは破棄されます。</string>
     <string name="tag_queued">サーバーで待機中です。</string>
@@ -561,9 +560,9 @@
         <item quantity="other">ツール呼び出し %d 回</item>
     </plurals>
     <string name="waiting_label">未送信：返信の終了を待っています。</string>
-    <string name="waiting_held">未送信：返信を停止しました。</string>
+    <string name="waiting_held">未送信です。</string>
     <string name="action_send_now">今すぐ送信</string>
-    <string name="queue_held_notice">サーバーで待機中：返信を停止しました。</string>
+    <string name="queue_held_notice">サーバーで待機中：キューは一時停止中です。</string>
     <string name="lost_turn_notice">返信の途中で Hermes が再起動しました。その返信を破棄するまで、送信したメッセージは待機します。</string>
     <string name="lost_turn_discard">破棄</string>
     <string name="action_remove">削除</string>

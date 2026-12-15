@@ -78,7 +78,7 @@ python3 -B scripts/test-env.py local --hermes both
 
 ## 0.23.6 與 1.0.0 相容驗證
 
-Hermes 0.23.6 的獨立 dashboard 使用舊式協定，Hermes 1.0.0 的預設 `dashboard.sessions` 由 gateway 執行聊天。Android 依每條 WebSocket 的 `gateway.ready.session_authority` 選擇協定。即使走 gateway，Android 也會等伺服器送出 `queue_held`，才會在停止時要求保留佇列。Hermes 1.0.0 的強制重啟案例會等待伺服器的 turn lease 到期，該步驟最多等七分鐘。
+Hermes 0.23.6 的獨立 dashboard 使用舊式協定，Hermes 1.0.0 的預設 `dashboard.sessions` 由 gateway 執行聊天。Android 依每條 WebSocket 的 `gateway.ready.session_authority` 選擇協定。Android 停止時只結束正在跑的回覆，不送 `hold_queue`；走 gateway 時排隊的訊息接著送出。伺服器回報 `queue_held` 時（別的 client 停止時保留了佇列），Android 照樣顯示並可用 `prompt.resume_queue` 放行。Hermes 1.0.0 的強制重啟案例會等待伺服器的 turn lease 到期，該步驟最多等七分鐘。
 
 跨客戶端案例在 Android 保持聊天開啟時，用第二條 WebSocket 的 `session.resume` 和 `prompt.submit` 送出訊息。大型附件案例預先建立含約 4.1 MiB 文字的歷史訊息，驗證 Android 能從 REST 讀回並顯示正文與附件名稱。
 

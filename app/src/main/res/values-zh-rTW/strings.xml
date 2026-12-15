@@ -552,7 +552,6 @@
     <string name="send_redirect">改向</string>
     <string name="send_redirect_help">Hermes 停止目前寫的內容，改照這則做。</string>
     <string name="read_failed">無法標為已讀</string>
-    <string name="stop_holds">停止本次回覆後，待送訊息會暫停。</string>
     <string name="stop_next">只停止本次回覆，下一則仍會送出。</string>
     <string name="stop_discards">停止會丟棄伺服器上的排隊訊息。</string>
     <string name="tag_queued">已在伺服器排隊。</string>
@@ -581,9 +580,9 @@
         <item quantity="other">%d 次工具呼叫</item>
     </plurals>
     <string name="waiting_label">尚未送出：等這次回覆結束。</string>
-    <string name="waiting_held">未送出：你停止了回覆。</string>
+    <string name="waiting_held">尚未送出。</string>
     <string name="action_send_now">現在送出</string>
-    <string name="queue_held_notice">在伺服器上等待：你停止了回覆。</string>
+    <string name="queue_held_notice">在伺服器上等待：佇列已暫停。</string>
     <string name="lost_turn_notice">Hermes 在回覆途中重新啟動了。捨棄那則回覆之前，你送出的訊息都會等待。</string>
     <string name="lost_turn_discard">捨棄</string>
     <string name="action_remove">移除</string>

@@ -30,10 +30,11 @@ Talaria supports Hermes 0.23.6 and 1.0.0. The server announces which chat protoc
 - **Sending while a reply runs**: the send button asks what the message is for: answer it after this
   reply, hand it to the agent while it works (steer), or have the model drop what it is writing and
   follow it instead (redirect). Pictures and files can only wait. A message that waits is kept in the app
-  until the reply ends, and can be changed or removed until then; stopping the reply holds it back until
-  it is sent by hand. Leaving the chat hands what waits to Hermes's own queue, where it can no longer be
-  changed. Stop discards it on a dashboard that runs the chats itself. On a gateway with queue holding
-  (Hermes 1.0 by default), a line above the message box says what waits, and **Send now** or the next
+  until the reply ends, and can be changed or removed until then; stopping the reply ends only the reply,
+  and what waits goes out next, one at a time. Leaving the chat hands what waits to Hermes's own queue,
+  where it can no longer be changed. Stop discards it on a dashboard that runs the chats itself. On a
+  gateway that runs the chats (Hermes 1.0 by default), Stop leaves the queue to run on; when another
+  client has held it, a line above the message box says what waits, and **Send now** or the next
   message lets it run. An older gateway can continue with the next queued message after Stop. What
   waits in the app is lost if Android ends the app.
 - **A reply lost to a restart**: when Hermes is killed in the middle of a reply, a gateway that runs the

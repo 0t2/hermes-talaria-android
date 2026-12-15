@@ -454,7 +454,6 @@ internal fun TranscriptScreen(
     val botProfile = viewModel.profile ?: LocalChatProfile.current
     TranscriptContent(
         onRetryRead = viewModel::retryRead,
-        holdsQueue = viewModel.holdsQueue,
         serverQueue = viewModel.serverQueue,
         onBotDetails = if (openBot == null || botProfile.isBlank()) null else {
             { openBot(botProfile, if (viewModel.profile != null) viewModel.state.title.ifBlank { botProfile } else botProfile) }
@@ -622,7 +621,6 @@ internal fun TranscriptScreen(
 @Composable
 internal fun TranscriptContent(
     onRetryRead: () -> Unit = {},
-    holdsQueue: Boolean = false,
     serverQueue: Boolean = false,
     /** How large the messages' text is drawn, as a factor on the system's text size. */
     textScale: Float = 1f,
@@ -887,8 +885,7 @@ internal fun TranscriptContent(
                     val queued = state.items.any { it is UserItem && it.tag == me.zerot2.talaria.chat.UserTag.Queued }
                     if (queued || state.waiting.isNotEmpty()) {
                         Text(stringResource(when {
-                            !queued || holdsQueue -> R.string.stop_holds
-                            serverQueue -> R.string.stop_next
+                            !queued || serverQueue -> R.string.stop_next
                             else -> R.string.stop_discards
                         }),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
