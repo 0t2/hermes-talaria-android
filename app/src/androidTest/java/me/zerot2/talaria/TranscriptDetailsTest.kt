@@ -103,6 +103,33 @@ class TranscriptDetailsTest {
         }
     }
 
+    @Test fun secretCardNeedsExplicitActionAndCancelDoesNotDecline() {
+        val answers = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val request = me.zerot2.talaria.chat.SecretRequest("qa", "secret", "TALARIA_TEST_KEY", "Test prompt")
+        withTranscriptDialog({
+            me.zerot2.talaria.ui.transcript.SecretCard(request, { answers.add(it) })
+        }) { activity ->
+            fun press(resource: Int) = tap(bounds(waitFor { it.text?.toString() == activity.getString(resource) }))
+            waitFor { it.text?.toString() == request.subject }
+            assertTrue(current { it.isEditable } == null)
+            press(R.string.web_open)
+            waitFor { it.isPassword && it.isEditable }
+            press(R.string.action_cancel)
+            press(R.string.web_open)
+            assertTrue(answers.isEmpty())
+            val field = waitFor { it.isPassword && it.isEditable }
+            field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "qa-fixture")
+            })
+            val masked = waitFor { it.isPassword && !it.text.isNullOrEmpty() }
+            assertEquals("•".repeat("qa-fixture".length), masked.text.toString())
+            press(R.string.secret_submit)
+            press(R.string.clarify_skip)
+            test.waitForIdleSync()
+            assertEquals(listOf("qa-fixture", ""), answers.toList())
+        }
+    }
+
     @Test fun botNotificationStartsOpenAndCanBeCollapsedAndReopenedWithoutLosingLinks() {
         val heading = test.targetContext.getString(R.string.notice_other)
         val web = "https://example.org/status"
@@ -142,7 +169,7 @@ class TranscriptDetailsTest {
             CompositionLocalProvider(LocalUriHandler provides links, LocalOpenPath provides hostFile::set) {
                 ReplyBody(
                     "[Unsupported link](custom:example)\n\n[Host file](/tmp/result.pdf)\n\n[Documentation]($web)",
-                    key = "links",
+                    key = "links", modifier = Modifier.safeDrawingPadding(),
                 )
             }
         }) {
@@ -186,7 +213,8 @@ class TranscriptDetailsTest {
                 }
             }) { activity ->
                 fun follow(label: String) {
-                    val area = bounds(waitFor { it.text?.toString() == label })
+                    // The transcript is still in the accessibility tree while a dialog is closing.
+                    val area = bounds(waitFor { it.text?.toString() == label && activity.hasWindowFocus() })
                     area.right = minOf(area.right, area.left + 48)
                     tap(area)
                 }
@@ -384,7 +412,12 @@ class TranscriptDetailsTest {
                 SystemClock.sleep(40)
             }
         }
-        withTranscriptDialog({ Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}, listState = list) }) {
+        withTranscriptDialog({
+            // As in the chat screen, keep the jump button above the system navigation bar.
+            Box(Modifier.safeDrawingPadding()) {
+                Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}, listState = list)
+            }
+        }) {
             waitUntil { (position() ?: 0) < -420 && !list.canScrollForward }
             // A small drag inside a tall reply pauses following even with the spinner visible.
             val working = test.targetContext.getString(R.string.transcript_working)

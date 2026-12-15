@@ -39,13 +39,13 @@ No extra server: it signs in to the dashboard you already run.
 > Talaria is an unofficial client. It is not made, endorsed or supported by Nous Research.
 
 <p align="center">
-  <img src="docs/images/screenshots/chats.png" width="24%" alt="Chat list with a pinned chat and an unread one">
+  <img src="docs/images/screenshots/chats.png" width="24%" alt="A pinned chat and more topics under the expanded default agent">
   <img src="docs/images/screenshots/chat-dark.png" width="24%" alt="A reply with a table">
   <img src="docs/images/screenshots/whiteboard.png" width="24%" alt="An HTML page the agent made, previewed in the chat">
   <img src="docs/images/screenshots/group-dark.png" width="24%" alt="A group chat with three bots">
 </p>
 <p align="center">
-  <img src="docs/images/screenshots/bots-dark.png" width="24%" alt="The Bots tab">
+  <img src="docs/images/screenshots/bots-dark.png" width="24%" alt="Agents and a group chat in the Chats tab">
   <img src="docs/images/screenshots/board.png" width="24%" alt="A Kanban board">
   <img src="docs/images/screenshots/icons-dark.png" width="24%" alt="Pictures from the agent as an album">
   <img src="docs/images/screenshots/checkout.png" width="24%" alt="A bug report the agent wrote from a screenshot">
@@ -57,6 +57,8 @@ No extra server: it signs in to the dashboard you already run.
 
 - Replies stream in with Markdown, thinking and tool calls. Stop a reply, or send a message while one runs: queue it, steer the agent, or redirect it.
 - Approve tool calls (once, for the chat, always, or deny), answer the agent's questions, and give it a sudo password or a secret when it asks.
+- Use `/env MY_API_KEY` in chat to open the profile’s `.env` form. Enter the value only in the masked field or pick it from Private inbox.
+- In Notifications, tap the lock at the top right to open Private inbox. Pair offline with [Talaria CLI](https://github.com/0t2/talaria-cli#install) on your Mac to receive encrypted text and files outside chat.
 - Code blocks with syntax colours, formulas (KaTeX), Mermaid diagrams, task lists, and HTML pages the agent makes, each shut off from the network.
 - Pictures and files in both directions, slash commands, reactions, branching from any reply, usage and context compression.
 - Chats are searchable and can be pinned, renamed, archived and grouped by project. The last chats stay readable offline.
@@ -126,8 +128,9 @@ through the steps below. Ask me before anything that changes this machine outsid
    - your Hermes version, and whether you run on the host or inside a Docker container;
    - whether the dashboard is running, on which address and port (9119 by default),
      and whether a sign-in is set up for it;
-   - whether the gateway's Webapp is on (`webapp.enabled`) and on which port. The
-     inbox of scheduled reports is served there, not by the dashboard;
+   - whether the gateway's Webapp is on (`webapp.enabled`) and on which port.
+     The reports inbox needs the Webapp on Hermes 0.23.6. On 1.0.0, the dashboard
+     also supports the reports inbox when it offers inbox.list;
    - this machine's addresses: on the local network, on a tailnet (`tailscale status`),
      and behind a reverse proxy with HTTPS if one runs here.
 

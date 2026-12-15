@@ -76,7 +76,9 @@ internal fun Composer(viewModel: GroupViewModel, state: GroupState, members: Lis
     }
     val appearance = LocalAppearance.current
     val unified = appearance == AppAppearance.Classic
-    val slash = state.canSend && !viewModel.busy && viewModel.draft.trimStart().startsWith("/")
+    val localEnv = me.zerot2.talaria.ui.transcript.environmentCommand(viewModel.draft) != null
+    if (localEnv) Text(stringResource(R.string.environment_single))
+    val slash = !localEnv && state.canSend && !viewModel.busy && viewModel.draft.trimStart().startsWith("/")
     // Without a name in the message, every member answers.
     val hint = stringResource(if (members.isEmpty()) R.string.composer_hint else R.string.group_composer_hint)
     ComposerFrame(unified, modifier = dropTarget) {
@@ -104,7 +106,7 @@ internal fun Composer(viewModel: GroupViewModel, state: GroupState, members: Lis
             unified = unified,
             stop = false,
             onClick = viewModel::send,
-            enabled = state.canSend && !viewModel.busy && !viewModel.importingFiles && (viewModel.draft.isNotBlank() || viewModel.files.isNotEmpty()),
+            enabled = !localEnv && state.canSend && !viewModel.busy && !viewModel.importingFiles && (viewModel.draft.isNotBlank() || viewModel.files.isNotEmpty()),
         )
     }
     if (unified && slash) {

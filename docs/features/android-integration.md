@@ -915,6 +915,45 @@ On a server without `inbox.list` (RPC error -32601, Hermes 0.23.5) the step does
 
 **In the app.** On a server with an inbox, the Scheduled tasks screen has it behind a bell with the unread count; the Scheduled tasks row in Settings carries the same count. The count is the sum over the profiles the step read; the inbox screen lists the other profiles that have unread reports and opens theirs.
 
+## Private inbox
+
+Open Notifications and tap the lock icon at the far right of the toolbar to open Private inbox. A device credential or biometric check gates access.
+Choose **Ask a bot to help set up** or **Pair manually**. The bot picker uses the current
+dashboard’s visible profiles. Selecting one opens an editable new chat on that account and
+profile. A pre-existing draft or attachment blocks insertion. Only the localized request and
+a link to the reviewed Talaria skill at a fixed revision are supplied. The action never submits the draft or installs a skill.
+After pairing, use **Teach another bot** under the info icon. The environment value picker
+keeps its separate pairing and selection flow.
+
+For manual setup, tap the info icon at the top right. Install the required CLI with `make install`
+from the Mac’s `talaria-cli` directory. Pairing and fingerprint confirmation work offline.
+Choose a local device alias, such as `phone` or `tablet`, and use it for `NAME` throughout.
+Run `talaria pair NAME` on the Mac, scan the QR or enter the code, then compare the
+fingerprint and run `talaria confirm NAME FINGERPRINT`. Use `talaria devices` to look up an alias.
+Run `echo Test | talaria send --to NAME`. The first send prompts in Terminal for the same
+dashboard HTTPS origin, username and password. For unattended sends the guide shows an
+optional advance login command for compatible HTTPS origins. The pairing code contains the shared
+secret. Android imports it as a non-exportable AES key under a per-dashboard account alias.
+The dialog blocks screenshots and closes on backgrounding, except during QR scanning or export.
+Only explicit actions copy, export or offer a regular chat draft.
+
+The client lists `Talaria-Inbox-v1` through `GET /api/files`, downloads selected compact JWE
+objects with `GET /api/files/download`, and verifies the authenticated id and expiry before
+trusting the filename. For a one-time item it requires a successful `DELETE /api/files`
+before display. In the key picker, selecting a message checks its type and format without
+showing its title or contents. Going back, selecting a file or choosing invalid text leaves
+the message in place. Only **Use this value** consumes a valid one-time message, and a failed
+deletion keeps the field unchanged. Expiry is local with opportunistic cleanup, with no guarantees about backups
+or concurrent access.
+
+An optional Android wake-up uses the existing UnifiedPush registration. Enable `private_inbox`
+in Talaria Notify and use the separate `talaria push NAME CODE` shown in the paired inbox.
+Use `talaria push NAME off` to stop. Only the CLI calls the authenticated
+`POST /api/plugins/talaria-notify/private-inbox`. The app accepts only a Web Push decrypted
+for this installation containing exactly `talaria.inbox.v1.` and the current 24-hex key id.
+This is an untrusted hint. It never opens a file, marks it read, supplies a title or navigates
+to a sender-chosen chat. Tapping opens the locked inbox on the matching dashboard.
+
 ## Real-time notifications over UnifiedPush
 
 Optional, off by default, per dashboard. Everything above keeps working without it and stays on as the fallback; with it, a scheduled report or a reply is announced when Hermes says so and not when the app next looks.
@@ -954,6 +993,6 @@ Everything that waits for the user in one place, reached from the Chats tab: the
 
 **What was shown** (`notify/NotificationLog.kt`, with `NotificationLogTest`). Each notification the app posts about a chat, a request, a report or a room is kept as a `Note`: at most 200, for 30 days, one per chat, room or report (a later one replaces the earlier, as its notification does). The file is `notifications.bin` in storage that is not backed up, sealed with the Keystore like the saved dashboards. With the app lock on and "hide notification text" set, a note is kept without its words, and turning that setting on strips the words already kept. A dashboard's notes go when it is signed out of or removed. The log belongs to this phone only; it is never the source of what is unread.
 
-**The screen** (`ui/notifications/Notifications.kt`, `NotificationsRoute`). "Unread" is what waits; "Recent on this phone" is the log without what is listed above it. A report opens in the inbox of its profile, a chat or a room opens as its notification would. Opening an unread reply from the list, shelf, agent feed or a private Android reply notification clears its chat’s unread flag for the originating profile. Opening a request leaves it pending. A report is marked by the inbox when opened. The tick marks one read (`inbox.read`, or `PATCH /api/sessions/{id}` with `unread: false`, and the mark the Bots tab keeps for a bot's own chat); "Mark all as read" does that for everything but requests, which are answered in their chat. `AttentionViewModel` is kept with the dashboard's list screens, so the Chats tab and the screen show one reading. The shelf on the Chats tab shows at most three of what the list does not show itself (reports, and other bots' replies): unread chats are already bold there, and chats that wait already have their card.
+**The screen** (`ui/notifications/Notifications.kt`, `NotificationsRoute`). "Unread" is what waits; "Recent on this phone" is the log without what is listed above it. A report opens in the inbox of its profile, a chat or a room opens as its notification would. An unread reply opened from the list, shelf, agent feed or an Android notification is marked read on its original profile once the active chat loads its contents. Opening a request leaves it pending. A report is marked by the inbox when opened. The tick marks one read (`inbox.read`, or `PATCH /api/sessions/{id}` with `unread: false`, and the mark the Bots tab keeps for a bot's own chat); "Mark all as read" does that for everything but requests, which are answered in their chat. `AttentionViewModel` is kept with the dashboard's list screens, so the Chats tab and the screen show one reading. The shelf on the Chats tab shows at most three of what the list does not show itself (reports, and other bots' replies): unread chats are already bold there, and chats that wait already have their card.
 
 **The group** (`ChatNotifications.show`, `summarise`, `tidy`). Every notification about a chat or a report is in one group with a summary of the app's own. Before, Android bundled four or more under a summary that opened the app and, being auto-cancelled, took every notification of the bundle with it when tapped. The app's summary opens the list of notifications and cancels nothing. It is taken away when its last notification goes: after the app cancels one, when one is swiped off (the delete intent), and when the app comes to the screen, since a tapped notification is gone by then. Cancelling a summary cancels its children, so it is never cancelled while one is left.

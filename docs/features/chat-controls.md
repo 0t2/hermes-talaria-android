@@ -118,6 +118,10 @@ A queue the user can edit or cancel needs to live in the app: hold the text loca
 
 Typing `/` as the first character opens a list above the composer, filtered as the user types: command, one-line description, grouped by category, skills last. Picking one fills the composer; Send runs it. Output appears as a "command output" card in the chat (monospace, marked as not part of the conversation). Commands that turn into a prompt simply start a reply.
 
+**Add an environment variable.** Choose **+ → Add environment variable** in a one-to-one chat or enter `/env WEBCLAW_API_KEY`. Talaria handles `/env` locally, including during a reply. Only type the name here. Enter the value in the masked form or choose one line of text from the private inbox. Opening a one-time message consumes it even if you later cancel the form. Android requires HTTPS and asks before enabling environment editing. Saving reads the configured names with `GET /api/env` for the chat profile and asks before replacing a name. `PUT /api/env` writes the value.
+
+**Hermes key requests.** When the gateway asks for a `secret`, Open shows the requested name and a masked field. Cancel closes the form and leaves the request pending. Skip answers with an empty string. Send replies with `{value}` on the original JSON-RPC request ID. Hermes handles storage. Neither action adds a chat message or calls the Dashboard editor.
+
 ### Protocol
 
 **`commands.catalog`** — `tui_gateway/methods_tools.py:433`, builder `tui_gateway/command_discovery.py:206`, contract `tui_gateway/contracts/tools_commands.py:205-249`. Params `{session_id?, profile?}`; works without a session. Result fields that matter:

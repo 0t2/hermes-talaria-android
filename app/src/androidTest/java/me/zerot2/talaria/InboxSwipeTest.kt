@@ -30,7 +30,7 @@ import org.junit.Test
 class InboxSwipeTest {
     private val test = InstrumentationRegistry.getInstrumentation()
 
-    @Test fun openingAReplyMarksItReadButRequestsAndReportsKeepTheirOwnActions() {
+    @Test fun openingWaitsForContentButTheReadButtonStillMarksAReplyImmediately() {
         val activity = test.startActivitySync(Intent(test.targetContext, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         val items = listOf(
@@ -50,7 +50,11 @@ class InboxSwipeTest {
                 tap(clickBounds(item.title))
                 waitFor { "open-${item.target}" in actions }
             }
-            assertEquals(listOf("read-one", "open-one", "open-two", "open-three"), actions.toList())
+            // A row click cannot acknowledge content that the destination may fail to load.
+            assertEquals(listOf("open-one", "open-two", "open-three"), actions.toList())
+            tap(clickBounds(activity.getString(R.string.notify_action_read)))
+            waitFor { actions.size == 4 }
+            assertEquals(listOf("open-one", "open-two", "open-three", "read-one"), actions.toList())
         } finally { test.runOnMainSync { activity.finish() } }
     }
 
@@ -80,10 +84,12 @@ class InboxSwipeTest {
             test.waitForIdleSync()
             assertEquals(initial, requested.toSet())
             touch(down, MotionEvent.ACTION_UP, first.exactCenterX(), end)
-            waitFor { requested.any { it !in initial } }
-            assertTrue(requested.filter { it !in initial }.any { id ->
-                findClickable("Conversation " + id.removePrefix("chat-")) != null
-            })
+            // A preview request can precede the accessibility tree update for the new row.
+            waitFor {
+                requested.any { id ->
+                    id !in initial && findClickable("Conversation " + id.removePrefix("chat-")) != null
+                }
+            }
         } finally { test.runOnMainSync { activity.finish() } }
     }
 
@@ -137,7 +143,7 @@ class InboxSwipeTest {
     private fun findClickable(label: String): AccessibilityNodeInfo? {
         fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
             if (node == null) return null
-            if (node.isVisibleToUser && node.text?.toString() == label) {
+            if (node.isVisibleToUser && (node.text?.toString() == label || node.contentDescription?.toString() == label)) {
                 var target: AccessibilityNodeInfo? = node
                 while (target != null && !target.isClickable) target = target.parent
                 if (target?.isEnabled == true) return target

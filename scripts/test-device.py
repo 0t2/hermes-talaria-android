@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise Talaria's debug APK on a dedicated Android test emulator."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -160,6 +161,53 @@ class DeviceTests(unittest.TestCase):
         scroll_to(TEXT["trusted_domains"])
         scroll_to(TEXT["trusted_domains_hint"])
 
+    def open_private_inbox(self):
+        # The same bell has a count in its accessibility label when there are unread items.
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            bell = next((n for n in tree() if n.get("content-desc") == TEXT["notifications_title"]
+                         or re.fullmatch(r"\d+ notifications?", n.get("content-desc", ""))), None)
+            if bell is not None:
+                tap(bell)
+                break
+        else:
+            self.fail("The notification bell was not available")
+        inbox = node(TEXT["private_inbox"])
+        self.assertEqual(TEXT["private_inbox"], inbox.get("content-desc"))
+        left, top, right, bottom = map(int, re.findall(r"-?\d+", inbox.get("bounds")))
+        _, back_top, _, back_bottom = map(int, re.findall(r"-?\d+", node(TEXT["action_back"]).get("bounds")))
+        width = int(re.findall(r"(\d+)x\d+", shell("wm", "size"))[-1])
+        self.assertGreater(left, width * 3 // 4)
+        self.assertLessEqual(right - left, width // 5)
+        self.assertTrue(back_top <= (top + bottom) // 2 <= back_bottom)
+        self.assertFalse(any(TEXT["private_inbox"] in n.get("text", "") for n in tree()))
+        tap(inbox)
+        node(TEXT["private_unlock"])
+
+    def test_private_inbox_requires_unlock_before_pairing(self):
+        self.open_private_inbox()
+        self.assertFalse(any(n.get("class") == "android.widget.EditText" or
+                             n.get("text") in (TEXT["private_code"], TEXT["private_compare"], TEXT["private_message"], TEXT["private_login"])
+                             for n in tree()))
+        click("action_close")
+        node(TEXT["notifications_title"])
+
+    def test_chat_environment_shortcuts_require_https(self):
+        self.open_fixture()
+        click("action_attach")
+        click("environment_quick")
+        node(TEXT["environment_https"])
+        click("action_close")
+        field = next(n for n in tree() if n.get("class") == "android.widget.EditText")
+        tap(field)
+        shell("input", "keycombination", "113", "29")
+        shell("input", "text", "/env%sTalaria_QA_Name")
+        click("action_send")
+        node(TEXT["environment_https"])
+        click("action_close")
+        node(TEXT["action_attach"])
+        self.assertFalse(any("Talaria_QA_Name" in n.get("text", "") for n in tree()))
+
     def test_environment_editor_requires_https(self):
         click("feed_more")
         tap(scroll_to(TEXT["environment_settings"]))
@@ -183,17 +231,21 @@ class DeviceTests(unittest.TestCase):
             node(TEXT["tab_settings"])
             shell("input", "keyevent", "KEYCODE_BACK")
 
+        def assert_layout(key):
+            # A segmented button exposes its selection as a checked radio button on some APIs.
+            node(TEXT["feed_history"])
+            self.assertTrue(any((n.get("selected") == "true" or n.get("checked") == "true") and
+                                any(child.get("text") == TEXT[key] for child in n.iter("node"))
+                                for n in tree()), key)
+
         # The layout also survives restarting the process.
         choose_home("feed_recent")
-        node(TEXT["feed_recent"])
+        assert_layout("feed_recent")
         shell("am", "force-stop", PACKAGE)
         launch("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", MAIN)
-        node(TEXT["feed_recent"])
-        self.assertTrue(any(n.get("selected") == "true" and
-                            any(child.get("text") == TEXT["feed_recent"] for child in n.iter("node"))
-                            for n in tree()))
+        assert_layout("feed_recent")
         choose_home("feed_agents")
-        node(TEXT["feed_agents"])
+        assert_layout("feed_agents")
 
     def test_agent_topic_can_choose_a_folder_before_sending(self):
         # A row's plus is scoped to that agent, even when another profile is in use.
@@ -345,7 +397,7 @@ class DeviceTests(unittest.TestCase):
     def test_account_and_dashboard(self):
         click("feed_more")
         # The dashboard's card in Settings leads to the account page: who is signed in, where, and the connection.
-        node(TEXT["settings_dashboard_section"], 35)
+        scroll_to(TEXT["settings_dashboard_section"])
         tap(scroll_to(TEXT["connection_ready"], text_contains=True))
         node(TEXT["home_signed_in_as"])
         node("127.0.0.1", text_contains=True)
@@ -360,14 +412,25 @@ class DeviceTests(unittest.TestCase):
 
     def test_long_press_chat_without_opening(self):
         click("feed_history")
-        n = node("QA rendering fixture " + self.fixture_chat[-8:], timeout=35)
+        node(TEXT["action_back"])
+        # The shared rendering fixture can be many pages back after other runs. Use a visible chat.
+        deadline = time.monotonic() + 35
+        while time.monotonic() < deadline:
+            n = next((row for row in tree() if row.get("long-clickable") == "true" and
+                      any(child.get("text") for child in row.iter("node"))), None)
+            if n is not None:
+                break
+        else:
+            self.fail("No chat available for a long press")
+        title = next(child.get("text") for child in n.iter("node") if child.get("text"))
         left, top, right, bottom = map(int, re.findall(r"\d+", n.get("bounds")))
         x, y = (left + right) // 2, (top + bottom) // 2
         shell("input", "swipe", x, y, x, y, 750)
         node(TEXT["chat_copy_id"])
         node([TEXT["notify_action_read"], TEXT["chat_mark_unread"]])
         shell("input", "keyevent", "KEYCODE_BACK")
-        node("QA rendering fixture " + self.fixture_chat[-8:])
+        node(title)
+        self.assertFalse(any(row.get("content-desc") == TEXT["action_send"] for row in tree()))
 
     def test_chat_filters_and_destinations(self):
         tap(scroll_to(TEXT["chat_unread"]))
@@ -677,7 +740,8 @@ class DeviceTests(unittest.TestCase):
         click("action_remove_image")
         self.assertFalse(any(n.get("content-desc") == TEXT["action_remove_image"] for n in tree()))
 
-    def test_z_device_pin_unlocks_the_app(self):
+    @contextmanager
+    def temporary_device_pin(self):
         pin = str(100000 + secrets.randbelow(900000))
         disabled = shell("locksettings", "get-disabled").lower()
         self.assertIn(disabled, ("true", "false"))
@@ -699,6 +763,85 @@ class DeviceTests(unittest.TestCase):
             shell("input", "keyevent", "KEYCODE_ENTER")
 
         try:
+            yield await_prompt, confirm_pin
+        finally:
+            shell("locksettings", "clear", "--old", pin)
+            shell("locksettings", "set-disabled", disabled)
+
+    def test_private_inbox_setup_draft(self):
+        with self.temporary_device_pin() as (_, confirm_pin):
+            self.open_private_inbox()
+            click("lock_unlock")
+            confirm_pin()
+            click("private_assist")
+            node(TEXT["private_choose"])
+            tap(node("default", text_contains=True))
+            draft = node(TEXT["private_request"][:40], text_contains=True)
+            self.assertEqual("android.widget.EditText", draft.get("class"))
+            self.assertRegex(draft.get("text", ""), r"\n\nhttps://raw\.githubusercontent\.com/0t2/talaria-cli/[a-f0-9]{40}/skills/talaria-private-inbox/SKILL\.md$")
+            self.assertNotIn("description:", draft.get("text", ""))
+            self.assertNotIn("talaria1.", draft.get("text", ""))
+
+    def test_private_inbox_guides_mac_pairing(self):
+        with self.temporary_device_pin() as (_, confirm_pin):
+            self.open_private_inbox()
+            click("lock_unlock")
+            confirm_pin()
+            node(TEXT["private_cli"])
+            node(TEXT["private_intro"])
+            self.assertFalse(any(n.get("class") == "android.widget.EditText" for n in tree()))
+            click("private_assist")
+            node(TEXT["private_preview"])
+            click("action_cancel")
+            click("private_manual")
+            self.assertFalse(any(n.get("text") == "talaria pair NAME" for n in tree()))
+            click("private_guide")
+            click("private_missing")
+            node("Talaria CLI · GitHub")
+            scroll_to("make install")
+            tap(scroll_to(TEXT["action_collapse"]))
+            scroll_to(TEXT["private_choose_alias"])
+            scroll_to("talaria pair NAME")
+            scroll_to(TEXT["private_phone"])
+            scroll_to(TEXT["private_keep"])
+            scroll_to(TEXT["private_login"])
+            scroll_to(TEXT["private_login_other"])
+            click("action_close")
+            scroll_to(TEXT["private_pair"])
+            field = next(n for n in tree() if n.get("class") == "android.widget.EditText" and n.get("password") == "true")
+            tap(field)
+            self.assertTrue(any(n.get("password") == "true" and n.get("focused") == "true" for n in tree()))
+            # The public test vector, never a personal pairing code.
+            fixture = (ROOT / "app/src/test/java/me/zerot2/talaria/privateinbox/EnvelopeTest.kt").read_text()
+            code = re.search(r'const val CODE = "([^"]+)"', fixture)[1]
+            # Pace the synthetic key events so the IME can commit each part before the next one.
+            for character in code:
+                shell("input", "text", character)
+            fields = [n for n in tree() if n.get("class") == "android.widget.EditText" and n.get("password") == "true"]
+            self.assertEqual(1, len(fields))
+            self.assertTrue(fields[0].get("text") == "•" * len(code), "Expected the entire pairing code to be masked")
+            self.assertFalse(any(code in n.get("text", "") for n in tree()))
+            if "mInputShown=true" in shell("dumpsys", "input_method"):
+                shell("input", "keyevent", "KEYCODE_BACK")
+            pair = scroll_to(TEXT["private_pair"])
+            self.assertEqual("true", pair.get("enabled"))
+            tap(pair)
+            node(TEXT["private_compare"])
+            node("talaria confirm NAME 630dcd2966c43366")
+            node(TEXT["private_alias"])
+            click("private_teach")
+            node(TEXT["private_choose"])
+            click("action_cancel")
+            node(TEXT["providers_disconnect"])
+            self.assertFalse(any(n.get("text") == TEXT["private_compare"] for n in tree()))
+            click("private_guide")
+            node("talaria confirm NAME 630dcd2966c43366")
+            click("action_close")
+            click("providers_disconnect")
+            click("action_ok")
+
+    def test_z_device_pin_unlocks_the_app(self):
+        with self.temporary_device_pin() as (await_prompt, confirm_pin):
             click("feed_more")
             tap(scroll_to(TEXT["settings_privacy"]))
             tap(scroll_to(TEXT["lock_setting"]))
@@ -717,9 +860,6 @@ class DeviceTests(unittest.TestCase):
             tap(scroll_to(TEXT["settings_privacy"]))
             tap(scroll_to(TEXT["lock_setting"]))
             confirm_pin()
-        finally:
-            shell("locksettings", "clear", "--old", pin)
-            shell("locksettings", "set-disabled", disabled)
 
     def test_widget_tile_and_shortcuts_are_registered(self):
         widgets = shell("dumpsys", "appwidget")

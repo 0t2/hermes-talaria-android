@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -283,6 +284,7 @@ private fun SectionHeading(text: String, action: (@Composable () -> Unit)? = nul
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NotificationsScreen(
+    onPrivate: () -> Unit,
     viewModel: AttentionViewModel,
     dashboard: String,
     notes: List<Note>,
@@ -296,7 +298,15 @@ internal fun NotificationsScreen(
     Scaffold(
         topBar = {
             BackBar(stringResource(R.string.notifications_title), onBack) {
-                if (readable.isNotEmpty()) TextButton(onClick = { viewModel.markRead(readable) }) { Text(stringResource(R.string.notifications_mark_all)) }
+                if (readable.isNotEmpty()) {
+                    // Leave room for the inbox button even with a long translation.
+                    TextButton(onClick = { viewModel.markRead(readable) }, modifier = Modifier.widthIn(max = 156.dp)) {
+                        Text(stringResource(R.string.notifications_mark_all))
+                    }
+                }
+                IconButton(onClick = onPrivate) {
+                    Icon(painterResource(R.drawable.ic_lock_outline), stringResource(R.string.private_inbox), Modifier.size(22.dp))
+                }
             }
         },
     ) { inner ->

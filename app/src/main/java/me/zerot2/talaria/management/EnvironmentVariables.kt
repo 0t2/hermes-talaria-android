@@ -78,7 +78,11 @@ private val LEGACY_MASK = Regex(".{4}\\.\\.\\..{4}")
 
 /** Leave invalid characters visible so a paste cannot silently be written under another name. */
 internal fun uppercaseEnvironmentName(text: String): String = buildString(text.length) {
-    for (char in text) append(if (char in 'a'..'z') char.uppercaseChar() else char)
+    for (char in text.replace("\r\n", "\n")) append(when {
+        char.isWhitespace() -> '_'
+        char in 'a'..'z' -> char.uppercaseChar()
+        else -> char
+    })
 }
 
 internal fun validNewEnvironmentName(text: String): Boolean = text.matches(NEW_KEY)

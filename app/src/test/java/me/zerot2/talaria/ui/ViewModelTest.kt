@@ -101,6 +101,35 @@ class ViewModelTest {
         assertEquals(listOf("0", "100"), dashboard.seen.map { it.url.queryParameter("offset") })
     }
 
+    @Test fun openingAReplyWaitsForItsContentBeforeMarkingItRead() {
+        val started = java.util.concurrent.CountDownLatch(1)
+        val allowContent = java.util.concurrent.CountDownLatch(1)
+        dashboard.gateway = FakeGateway()
+        dashboard.api["/api/sessions/K/messages"] = {
+            started.countDown()
+            check(allowContent.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            FakeDashboard.json(200, """{"session_id":"K","messages":[{"id":3,"role":"assistant","content":"Reply"}]}""")
+        }
+        dashboard.api["/api/sessions/K"] = { FakeDashboard.json(200, """{"id":"K","unread":true}""") }
+        dashboard.api["/api/sessions/K/mutation-snapshot"] = { FakeDashboard.json(200, """{"runtime_revision":4}""") }
+        val folder = java.nio.file.Files.createTempDirectory("talaria-seen").toFile()
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(),
+            "K", "Chat", seen = me.zerot2.talaria.notify.SeenStore(DiskCache(folder)), scope = "me")
+        try {
+            model.setActive(true)
+            assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue(dashboard.seen.none { it.method == "PATCH" })
+            allowContent.countDown()
+            waitUntil("the loaded reply is acknowledged") { model.state.readId == "K" }
+            assertTrue(model.state.items.isNotEmpty())
+            assertEquals(listOf("/api/sessions/K"), dashboard.seen.filter { it.method == "PATCH" }.map { it.path })
+        } finally {
+            allowContent.countDown()
+            model.setActive(false)
+            folder.deleteRecursively()
+        }
+    }
+
     @Test fun aLegacyEditRestoresTheOriginalTextBeforeTheExistingDraft() {
         val gateway = FakeGateway().also { dashboard.gateway = it }
         val turns = """{"session_id":"S1","session_key":"K","running":false,"messages":[

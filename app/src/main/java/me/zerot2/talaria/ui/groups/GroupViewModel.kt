@@ -144,6 +144,7 @@ class GroupViewModel(
 
     fun send() {
         val text = draft.trim()
+        if (me.zerot2.talaria.ui.transcript.environmentCommand(text) != null) return
         val sending = files
         if (importingFiles || busy || (text.isEmpty() && sending.isEmpty()) || !room.canSend) return
         val thread = replyTo?.threadId

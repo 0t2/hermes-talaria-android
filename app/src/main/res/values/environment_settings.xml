@@ -28,4 +28,9 @@
     <string name="environment_missing">Hermes could not find this variable or route.</string>
     <string name="environment_failed">Hermes could not complete the request.</string>
     <string name="environment_write_uncertain">The result could not be confirmed. Check the current list before trying again.</string>
+    <string name="environment_pick">Choose from private inbox</string>
+    <string name="environment_use">Use this value</string>
+    <string name="environment_single">Open a one-to-one chat to set an environment variable.</string>
+    <string name="environment_overwrite">Overwrite %1$s?</string>
+    <string name="environment_quick">Add environment variable</string>
 </resources>

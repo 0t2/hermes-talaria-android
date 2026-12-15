@@ -448,6 +448,9 @@ internal fun TranscriptScreen(
     // With two chats side by side, the one being typed in is the one the keyboard shortcuts mean.
     Box(Modifier.onFocusChanged { if (it.hasFocus) { focused(); onPaneFocused() } }) {
     val openBot = LocalOpenBotDetails.current
+    viewModel.environmentName?.let { initial ->
+        me.zerot2.talaria.ui.account.ChatEnvironment(initial, viewModel.watchProfile) { viewModel.environmentName = null }
+    }
     val botProfile = viewModel.profile ?: LocalChatProfile.current
     TranscriptContent(
         onRetryRead = viewModel::retryRead,
@@ -500,6 +503,7 @@ internal fun TranscriptScreen(
         onRemoveImage = viewModel::removeImage,
         onRemoveFile = viewModel::removeFile,
         onSend = viewModel::send,
+        onEnvironment = { viewModel.environmentName = "" },
         onStop = { viewModel.stop() },
         onConfirmStop = { viewModel.stop(it) },
         onApproval = viewModel::answer,
@@ -648,6 +652,7 @@ internal fun TranscriptContent(
     onRemoveImage: (PickedImage) -> Unit,
     onRemoveFile: (PickedFile) -> Unit,
     onSend: (SendMode) -> Unit,
+    onEnvironment: () -> Unit = {},
     onStop: () -> Unit,
     onConfirmStop: (String) -> Unit = {},
     onApproval: (ApprovalRequest, String) -> Unit,
@@ -1039,7 +1044,11 @@ internal fun TranscriptContent(
                     }
                 }
                 if (typingCommand && commands != null) {
-                    SlashMenu(commands.matching(draft), onPick = { onDraftChange(it.name + " ") })
+                    val matches = commands.matching(draft).filterNot { it.name.equals("/env", ignoreCase = true) }
+                    val local = if ("/env".startsWith(draft, ignoreCase = true)) {
+                        listOf(me.zerot2.talaria.chat.SlashCommand("/env", stringResource(R.string.environment_quick), "Talaria", false))
+                    } else emptyList()
+                    SlashMenu(local + matches, onPick = { onDraftChange(it.name + " ") })
                 }
                 state.todos?.let { TaskStrip(it) }
                 start?.let { StartInButton(it) }
@@ -1059,6 +1068,7 @@ internal fun TranscriptContent(
                     running = state.running && !state.compressing,
                     paused = state.composerPaused,
                     onSend = onSend,
+                    onEnvironment = onEnvironment,
                     onStop = onStop,
                 )
             }

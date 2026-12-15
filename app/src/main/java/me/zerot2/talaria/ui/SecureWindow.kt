@@ -9,6 +9,11 @@ import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.semantics.inputText
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import java.util.WeakHashMap
@@ -64,3 +69,10 @@ val SECURE_DIALOG = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)
 /** The same for a bottom sheet. */
 @OptIn(ExperimentalMaterial3Api::class)
 val SECURE_SHEET = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn)
+
+/** Preserve editing actions and cursor offsets without exposing a password through node text. */
+internal fun Modifier.maskedSemantics(length: () -> Int) = semantics {
+    val mask = AnnotatedString("•".repeat(length()))
+    editableText = mask
+    inputText = mask
+}

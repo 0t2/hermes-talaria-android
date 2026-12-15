@@ -28,4 +28,9 @@
     <string name="environment_missing">O Hermes não encontrou a variável ou a rota da API.</string>
     <string name="environment_failed">O Hermes não concluiu a solicitação.</string>
     <string name="environment_write_uncertain">Não foi possível confirmar o resultado. Confira a lista antes de tentar novamente.</string>
+    <string name="environment_pick">Escolher da caixa de entrada privada</string>
+    <string name="environment_use">Usar este valor</string>
+    <string name="environment_single">Abra uma conversa individual para definir uma variável de ambiente.</string>
+    <string name="environment_overwrite">Substituir %1$s?</string>
+    <string name="environment_quick">Adicionar variável de ambiente</string>
 </resources>

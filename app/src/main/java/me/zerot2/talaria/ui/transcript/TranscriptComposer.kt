@@ -183,6 +183,7 @@ internal fun Composer(
     running: Boolean,
     paused: Boolean = false,
     onSend: (SendMode) -> Unit,
+    onEnvironment: () -> Unit = {},
     onStop: () -> Unit,
 ) {
     // With a keyboard attached, a chat opens ready to be typed in. Without one, focus would raise the on-screen keyboard over the chat.
@@ -257,6 +258,13 @@ internal fun Composer(
                     },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_file), null) },
                 )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.environment_quick)) },
+                    onClick = {
+                        choosing = false
+                        onEnvironment()
+                    },
+                )
             }
         }
         if (unified) {
@@ -294,7 +302,7 @@ internal fun Composer(
                     stop = false,
                     onClick = {
                         when {
-                            !running -> onSend(SendMode.Auto)
+                            !running || environmentCommand(draft) != null -> onSend(SendMode.Auto)
                             // Pictures and files can only wait their turn.
                             hasAttachments -> onSend(SendMode.Queue)
                             // A reply is running: the user says what the message is for.

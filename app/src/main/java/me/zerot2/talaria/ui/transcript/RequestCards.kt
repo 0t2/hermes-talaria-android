@@ -311,6 +311,31 @@ fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Mod
         return
     }
     me.zerot2.talaria.ui.SecureWindow()
+    if (request.kind == "secret") {
+        var open by remember(request.id) { mutableStateOf(false) }
+        val profile = me.zerot2.talaria.ui.components.LocalChatProfile.current
+        RequestSurface(modifier) {
+            Text(stringResource(R.string.secret_title_key), style = MaterialTheme.typography.titleSmall)
+            Text(request.subject, fontFamily = AppStyle.codeFont)
+            if (request.prompt.isNotEmpty()) Text(request.prompt)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                Button(onClick = { open = true }) { Text(stringResource(R.string.web_open)) }
+                TextButton(onClick = { onAnswer("") }) { Text(stringResource(R.string.clarify_skip)) }
+            }
+        }
+        if (open) {
+            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { open = false }
+            me.zerot2.talaria.ui.account.EnvironmentForm(
+                request.subject, listOf(profile, request.prompt, stringResource(R.string.secret_note))
+                    .filter(String::isNotBlank).joinToString("\n"),
+                dismiss = { open = false }, requireValue = true, action = R.string.secret_submit,
+            ) { _, value ->
+                open = false
+                onAnswer(value)
+            }
+        }
+        return
+    }
     var value by remember(request.id) { mutableStateOf("") }
     RequestSurface(modifier) {
         Text(

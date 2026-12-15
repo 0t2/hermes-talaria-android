@@ -23,6 +23,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PushMessagesTest {
+    @Test fun privateRemindersAcceptOnlyTheFixedSignal() {
+        val id = "a".repeat(24)
+        val signal = "talaria.inbox.v1.$id"
+        assertEquals(id, privateReminder(signal.encodeToByteArray()))
+        for (bad in listOf(signal + "x", signal.drop(1), signal.replace(".", ":"), signal.uppercase(), signal + "\n")) {
+            assertNull(privateReminder(bad.encodeToByteArray()))
+        }
+    }
+
     // Made up for the test: a key of 32 bytes and a pairing id, as Hermes answers a pairing with.
     private val key = ByteArray(32) { (it * 7 + 3).toByte() }
     private val pairing = PushPairing(installId = "a1b2c3d4e5f6", previewKey = Base64.getEncoder().encodeToString(key), relayUrl = "http://127.0.0.1:8377/p/default")

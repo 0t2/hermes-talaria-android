@@ -72,6 +72,7 @@ import me.zerot2.talaria.chat.Unsent
 import me.zerot2.talaria.chat.UnsentMessage
 import me.zerot2.talaria.chat.UnsentPaste
 import me.zerot2.talaria.chat.UnsentStore
+import me.zerot2.talaria.chat.NEW_CHAT
 import me.zerot2.talaria.chat.UnsentUnconfirmed
 import me.zerot2.talaria.chat.UnconfirmedSend
 import me.zerot2.talaria.chat.stopsInsideATurn
@@ -295,6 +296,8 @@ class TranscriptViewModel(
             if (waitingChanged) keepUnsent()
         }
 
+    var environmentName by mutableStateOf<String?>(null)
+
     private var typed by mutableStateOf("")
 
     /** Backs [hostFiles]; declared early, as what is written down reads it from the start. */
@@ -478,7 +481,7 @@ class TranscriptViewModel(
         val store = unsent ?: return
         if (!restored) return
         val now = Unsent(
-            draft = typed,
+            draft = if (environmentCommand(typed) == null) typed else "",
             pastes = chosenFiles.mapNotNull(::pasteOf),
             waiting = shown.waiting.map { message ->
                 UnsentMessage(
@@ -1007,7 +1010,7 @@ class TranscriptViewModel(
      */
     fun onDraftChange(text: String) {
         noteInput()
-        val pasted = pastedRun(draft, text)
+        val pasted = if (environmentCommand(text) != null) null else pastedRun(draft, text)
         if (pasted == null || pickedFiles.size >= MAX_FILES) {
             draft = text
             return
@@ -1034,6 +1037,11 @@ class TranscriptViewModel(
     fun send(mode: SendMode = SendMode.Auto) {
         if (state.composerPaused || preparingVideo || importingFiles || state.commandRunning) return
         val typed = draft.trim()
+        environmentCommand(typed)?.let {
+            draft = ""
+            environmentName = it
+            return
+        }
         val sending = picked
         val sendingFiles = pickedFiles
         val onHost = hostFiles
@@ -1861,9 +1869,6 @@ class TranscriptViewModel(
 
     private companion object {
         const val MAX_OUTPUTS = 20
-
-        /** What unsent writing is filed under for a chat that does not exist yet. */
-        const val NEW_CHAT = "new"
 
         /** Commands that act on a terminal session, which this is not; the app has its own ways. */
         val TERMINAL_ONLY = setOf("/new", "/quit", "/exit", "/clear", "/reset")

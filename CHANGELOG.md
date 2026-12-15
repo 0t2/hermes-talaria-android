@@ -8,6 +8,13 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Open Private inbox from the lock icon at the top right of Notifications. The notification list now starts directly below the toolbar.
+- Ask a bot to help set up the private inbox or pair manually. Review the setup draft and its versioned CLI skill link in a new chat before sending. After pairing, open the guide to teach another bot.
+- Tap the info icon in Private inbox for Mac CLI installation, offline pairing and fingerprint confirmation. Sign in on the Mac at first send.
+- Add a profile environment variable from the chat’s + menu or the local `/env NAME` shortcut. Fill the masked field from the private inbox and confirm before overwriting.
+- Open a masked form from a Hermes secret request card, or decline the request without leaving chat.
+- Tap an optional Android push reminder to unlock the private inbox. No message text or title is pushed.
+- Receive encrypted terminal output and files from a paired Mac in the private inbox under Notifications.
 - Open reply files from a preview chip. Switch between formatted Markdown or CSV/TSV tables and source in the file viewer.
 - Trust an HTTPS domain when opening a chat link to skip future prompts for that host and port. Remove it in Settings → Privacy to ask again.
 - Choose a project or folder above the composer when starting a new topic from Agents or Recent chats, just as in chat history.
@@ -54,6 +61,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- Choosing a one-time message for a key leaves it in the private inbox until you use its value. Files and invalid text stay available.
 - Bot Chat notifications show their message and links by default. Tap the heading to collapse or reopen the notification.
 
 - Returning to a streaming reply reuses text seen on this phone and recovers recent chunks. A partial reply is labeled until the full text arrives.
