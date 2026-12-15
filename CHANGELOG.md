@@ -28,7 +28,6 @@ Every change a user would notice is listed here, newest first. The format follow
 - Projects and history and agent management use the app’s standard back button and themed title bar.
 
 - Scrolling up pauses automatic scrolling. Scroll to the bottom or tap the translucent arrow above the composer to follow new replies again.
-- Open chat usage from the top bar on phones as well as wide screens. Voice calls are in the chat’s More menu.
 
 - Questions show separate choices with two-line previews. Expand a choice to read it or select it to see the full text.
 - While a question or approval is pending, the message box keeps your draft and the stop button is disabled. Use More and confirm to stop deliberately.
@@ -40,6 +39,14 @@ Every change a user would notice is listed here, newest first. The format follow
 - Filter loaded chats by activity, unread state or local drafts. Chat search now also opens screens, bot details and settings.
 - Scheduled tasks show the previous outcome, its time and the owning profile alongside the next run.
 - Bot details group identity, models and capabilities. Settings name the affected bot. Search files and links within a chat.
+- Share mixed batches from other apps. Review originals before uploading to the Hermes host, then send the draft when ready.
+
+- Select photos and videos together, or mix media and documents in Files. Selections beyond the chat attachment slots can be uploaded as originals to a host folder with one confirmation.
+
+- Manage website logins for one bot in Providers. Fill a login, code or API key from the private inbox and verify submissions with the device lock when configured.
+- The notification bell distinguishes pending credential requests without including the requested secret or site.
+
+- Separate requests from unread notifications on the Chats tab and in the bell. Swipe a reply or report left or hold it to mark it read.
 
 - Add and remove the bots of a group chat from Members in its details, when the server offers it (Hermes 1.0.0). A room keeps two to six bots, and the change shows in the conversation as a line naming who joined and who left.
 - Rename files, folders and links in place with Hermes 1.0.0: instantly, keeping their date and permissions, and also over SSH. Older servers rename files through the phone as before. A taken name is never overwritten.
@@ -56,12 +63,20 @@ Every change a user would notice is listed here, newest first. The format follow
 ### Changed
 
 - Stop ends only the running reply. Messages waiting in the app or a persistent server queue run next, one at a time. The legacy dashboard discards messages queued there, and the app warns you before stopping. A queue Hermes holds anyway, because another client stopped with a hold, still shows "Send now" above the message box.
+- Follow replies smoothly at the bottom of chats and bot conversations. Scroll up to pause and return to the bottom to resume.
+
+- Tap the chart in the top bar of a chat or Bot Chat to open Usage, even before the first reply. In a Bot Chat, choose **Talk out loud** from the More menu to open Voice.
+- Closing Usage stops the pending refresh. The chat still receives live updates to its counters.
+- Chat previews load pictures at a size suited to the screen. Open a picture to zoom in, or save the original as before.
+- While a reply streams, Talaria groups arriving text and reuses earlier turns and their date labels. It keeps the same chat history before and after a live reply matches a saved message, even when a reaction changes.
+- Closing **Files in this chat** stops reading older pages. Each page is checked for files and links as it arrives.
 - The chat list refreshes without downloading it again when nothing changed, with Hermes 1.0.0.
 - The Bots tab shows a bot's own profile description, the one every client edits, instead of an older copy Hermes Desktop may have kept with the bot's name.
 - The Usage sheet lays every figure out the same way, label on the left and value on the right, with grouped numbers and seconds marked as such, all in your language. Under Tokens in it shows what was read from and written to the cache and the cache hit rate; it also shows the average time per request, the model with its provider, and the rate limits and plan allowance when Hermes reports them. Server field names such as `cache_read_tokens` no longer appear, and the sheet keeps its shape while a reply runs.
 
 ### Fixed
 
+- After signing out, edit the prefilled address, go back to saved dashboards or add a new one directly. Changing the endpoint keeps the previous dashboard separate.
 - Choosing a one-time message for a key leaves it in the private inbox until you use its value. Files and invalid text stay available.
 - Bot Chat notifications show their message and links by default. Tap the heading to collapse or reopen the notification.
 
@@ -73,6 +88,11 @@ Every change a user would notice is listed here, newest first. The format follow
 - Reading earlier lines of a streaming reply keeps them in place. Reconnecting can restore the beginning of a reply from the gateway snapshot or a matching local segment.
 
 - Opening an unread chat reply from the bell, the chat shelf, the agent feed or an Android notification marks it read on its own profile. Pending requests still need an answer.
+- Keep a reply off the Chats shelf after its history loads, even when you return immediately or an older unread list arrives late.
+
+- Opening a chat or bot notification marks the matching reply read after history loads. Report notifications wait for the report to load. Requests still need an answer.
+
+- Reopening a chat refreshes visible pictures that the bot replaced under the same file name. Unchanged pictures reuse their previews when Hermes provides a file tag.
 - A message you send no longer shows twice, once with its time and once without, after its reply or until you leave the chat. The same words sent twice still show twice.
 - A failed reply no longer shows twice after the turn ends, once in the app's words and once as the notice Hermes stores for it.
 - A reply that thinks before it uses a tool no longer lists the same thinking twice in its details after the turn ends.

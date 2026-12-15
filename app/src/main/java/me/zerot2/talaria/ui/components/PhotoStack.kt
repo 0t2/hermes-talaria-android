@@ -76,7 +76,8 @@ internal fun PhotoStack(
                         .rotate(tilt).shadow(2.dp, shape).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
                         .border(.5.dp, MaterialTheme.colorScheme.outlineVariant, shape)
                         .clickable(role = Role.Button) { onOpen(path) }.semantics { contentDescription = label }) {
-                        RemoteImage(path, Modifier.fillMaxSize().clearAndSetSemantics {}, ContentScale.Crop, onClick = null)
+                        RemoteImage(path, Modifier.fillMaxSize().clearAndSetSemantics {}, ContentScale.Crop,
+                            previewSide = 147.dp * scale, onClick = null)
                         if (index == 0) {
                             Text(
                                 pluralStringResource(R.plurals.photo_stack_more, paths.size - 1, paths.size - 1),

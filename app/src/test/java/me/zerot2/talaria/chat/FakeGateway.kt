@@ -2,6 +2,8 @@ package me.zerot2.talaria.chat
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -28,6 +30,7 @@ class FakeGateway {
 
     /** The connections that are open, oldest first. Events go out on the newest. */
     private val open = CopyOnWriteArrayList<WebSocket>()
+    val openConnections get() = open.size
     private val socket: WebSocket? get() = open.lastOrNull()
 
     fun calls(method: String): List<JsonObject> =
@@ -51,6 +54,12 @@ class FakeGateway {
     private var generating: Pair<WebSocket, JsonPrimitive>? = null
     @Volatile var deferOwnedCommands = false
     private val commands = ConcurrentHashMap<String, Pair<WebSocket, JsonPrimitive>>()
+    @Volatile var deferUsage = false
+    private val usageRequests = LinkedBlockingQueue<(String) -> Unit>()
+
+    /** Hold a long-running usage call while the socket still carries events and later calls. */
+    fun awaitUsageRequest(): (String) -> Unit =
+        checkNotNull(usageRequests.poll(5, TimeUnit.SECONDS)) { "No session.usage request arrived" }
 
     fun finishCommand(owner: String) {
         val (viewer, id) = commands.remove(owner)!!
@@ -80,6 +89,10 @@ class FakeGateway {
             received += frame
             val method = (frame["method"] as? JsonPrimitive)?.content ?: return
             val id = frame["id"]
+            if (method == "session.usage" && deferUsage) {
+                usageRequests.add { result -> check(webSocket.send("""{"jsonrpc":"2.0","id":$id,"result":$result}""")) }
+                return
+            }
             val owner = (frame["params"] as? JsonObject)?.string("ask_owner")
             if (method == "pet.generate" && deferPetGeneration) {
                 generating = webSocket to id as JsonPrimitive

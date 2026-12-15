@@ -17,7 +17,6 @@ import me.zerot2.talaria.TalariaApplication
 import me.zerot2.talaria.WindowActivity
 import me.zerot2.talaria.auth.SessionState
 import me.zerot2.talaria.chat.ChatApi
-import me.zerot2.talaria.chat.MediaApi
 import me.zerot2.talaria.chat.SettingsApi
 import me.zerot2.talaria.ops.FilesApi
 import me.zerot2.talaria.ui.LocalMediaLoader
@@ -61,7 +60,7 @@ internal fun ChatWindow(activity: WindowActivity, intent: Intent) {
         return
     }
     val name = target.profile.ifEmpty { null }
-    val media = remember(dash, name) { MediaLoader(MediaApi(dash.dashboard) { name }) }
+    val media = remember(dash, name) { MediaLoader(dash, name) }
     val scope = dash.session.dataScope(target.profile)
     val files = remember(dash, scope) { FileAccess(FilesApi(dash.dashboard) { name }, dash.fileCache, scope) }
     val settings = remember(dash, name) { SettingsApi(dash.dashboard) { name } }

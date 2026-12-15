@@ -13,12 +13,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import me.zerot2.talaria.chat.pendingConnection
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import me.zerot2.talaria.auth.HermesException
@@ -53,7 +51,6 @@ import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.chat.LiveSnapshot
 import me.zerot2.talaria.chat.MessageRow
 import me.zerot2.talaria.integration.Incoming
-import me.zerot2.talaria.chat.artifactsOf
 import me.zerot2.talaria.chat.OutgoingFile
 import me.zerot2.talaria.chat.pastedFileName
 import me.zerot2.talaria.chat.pastedRun
@@ -75,13 +72,11 @@ import me.zerot2.talaria.chat.UnsentStore
 import me.zerot2.talaria.chat.NEW_CHAT
 import me.zerot2.talaria.chat.UnsentUnconfirmed
 import me.zerot2.talaria.chat.UnconfirmedSend
-import me.zerot2.talaria.chat.stopsInsideATurn
 import me.zerot2.talaria.chat.UsageSnapshot
 import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.ui.AttachmentPreparer
 import me.zerot2.talaria.ui.FileTooLarge
-import me.zerot2.talaria.ui.HostUploadNeedsVolume
 import me.zerot2.talaria.ui.LargeFile
 import me.zerot2.talaria.ops.HostUploads
 import me.zerot2.talaria.ui.files.UploadTooLarge
@@ -263,9 +258,6 @@ data class UsageSheetState(
  *
  * @param sessionId the chat's stored id, or null for a chat that does not exist yet
  */
-/** How long a reply being written is left alone between two showings of it: some thirty showings a second. */
-private const val STREAM_PAUSE_MILLIS = 33L
-
 class TranscriptViewModel(
     private val api: ChatApi,
     private val settings: SettingsApi,
@@ -352,25 +344,16 @@ class TranscriptViewModel(
             keepUnsent()
         }
 
-    /** Replaced by the id the server resolves it to (the newest segment of a compressed chat). */
-    private var sessionId = sessionId
-
     /** The id the chat was opened with: what the cache entry is filed under. */
     private val initialId = sessionId
-    private val rows = HashMap<Long, MessageRow>()
-    private var hasOlder = sessionId != null
-    private var stored: List<TranscriptItem> = emptyList()
+    private val history = TranscriptHistory(api, initialId, cache, scope) { connection.storedId }
     private var live = LiveSnapshot()
 
-    /**
-     * One [rebuild] at a time: an older page and a re-read of the newest can come in together, and
-     * the one whose rows were taken first must not be the one that finishes last and is shown.
-     */
-    private val rebuilding = Mutex()
     private var answerGuard: Job? = null
     private var loading: Job? = null
     private var openingHistoryTarget: Job? = null
     private var readingTimeline: Job? = null
+    private var readingArtifacts: Job? = null
     internal var timeline by mutableStateOf<PromptTimelineState?>(null)
         private set
     private val visiblePinTargets = mutableMapOf<String, String>()
@@ -380,17 +363,27 @@ class TranscriptViewModel(
 
     internal val pinAccount = session.accountScope
     internal val pinOrigin get() = initialId
+    private val credentialOwner = Any()
+    private val credentialRequests = session.credentialRequests
+    private val credentialAccount = session.accountScope
+
+    override fun onCleared() {
+        cancelHostUpload()
+        credentialRequests.set(credentialOwner, null)
+        super.onCleared()
+    }
+
     internal val watchProfile: String = pinnedProfile ?: profile ?: session.profile.orEmpty()
 
-    private val connection =
+    private val connection: ChatConnection =
         ChatConnection(
             session, socketHttp, sessionId,
             initialCwd = initialCwd, reload = ::reloadForConnection, profile = { watchProfile.ifEmpty { null } }, reacted = ::reactedElsewhere,
             storeChanged = ::onStoreChanged,
-            newestRow = { rows.keys.maxOrNull() ?: 0 },
+            newestRow = history::newestRow,
             // A send the server never answered is settled by whether the transcript, read again, has it.
-            sentSince = ::sentSince,
-            cutShort = { stopsInsideATurn(rows.values) },
+            sentSince = history::sentSince,
+            cutShort = history::cutShort,
             awaiting = { sent ->
                 unconfirmed = sent?.let { UnsentUnconfirmed(leaving(it), it.prompt, it.submission, it.after, it.chat) }
                 keepUnsent()
@@ -401,17 +394,11 @@ class TranscriptViewModel(
         if (storedId == null) connection.startFolder = folder
     }
 
-    private fun sentSince(row: Long, text: String): Boolean =
-        stored.any { it is UserItem && it.text.trim() == text && (storedRowId(it.key) ?: 0) > row }
-
     internal val dashboardTerminal = me.zerot2.talaria.management.DashboardTerminal(session, socketHttp, watchProfile.ifEmpty { null })
     internal fun bindSurfaces(surfaces: ChatSurfaces?, onReveal: ((String) -> Unit)? = null) {
         connection.windowRequest = surfaces?.let { it::request }
         connection.revealPane = onReveal
     }
-
-    /** Reactions that are newer than the stored rows held, by item key. Laid over the items. */
-    private val reactions = HashMap<String, List<Reaction>>()
 
     /** The stored row behind a live item, where reacting to it has told. */
     private val liveRows = HashMap<String, Long>()
@@ -442,6 +429,13 @@ class TranscriptViewModel(
 
     /** The transcript was read from the server, at least once. */
     private val firstRead = CompletableDeferred<Unit>()
+
+    /** The shelf shares this read. A hidden chat may have no session row to mark. */
+    internal suspend fun awaitHistoryRead(): Boolean {
+        firstRead.await()
+        markingRead?.join()
+        return state.readId != null
+    }
 
     private fun leaving(sent: UnconfirmedSend): UnsentMessage =
         outgoing?.takeIf { it.text == sent.text } ?: UnsentMessage(sent.text, sent.shownAs)
@@ -534,13 +528,13 @@ class TranscriptViewModel(
             firstRead.await()
             // A long turn can have written more than the page that was read.
             var pages = 0
-            while (!sentSince(sent.after, words) && hasOlder && (rows.keys.minOrNull() ?: 0) > sent.after && pages++ < MAX_SETTLING_PAGES) {
-                val before = rows.size
+            while (!history.sentSince(sent.after, words) && history.hasOlder && (history.oldestRow ?: 0) > sent.after && pages++ < MAX_SETTLING_PAGES) {
+                val before = history.size
                 loadOlder()
                 loading?.join()
-                if (state.error != null || rows.size <= before) break
+                if (state.error != null || history.size <= before) break
             }
-            sentSince(sent.after, words)
+            history.sentSince(sent.after, words)
         }
         if (leftover !== sent) return
         leftover = null
@@ -557,6 +551,13 @@ class TranscriptViewModel(
     init {
         viewModelScope.launch {
             connection.state.collect { update ->
+                if (update.live.pending.isNotEmpty() || live.pending.isNotEmpty() ||
+                    credentialRequests.pending.value.containsKey(credentialOwner)) {
+                    val target = storedId?.takeIf {
+                        update.link == Link.Ready && update.live.pending.any { request -> request is SecretRequest }
+                    }?.let { me.zerot2.talaria.notify.CredentialTarget(credentialAccount, watchProfile.ifEmpty { null }, it) }
+                    credentialRequests.set(credentialOwner, target)
+                }
                 val replyEnded = live.running && !update.live.running && update.link == Link.Ready
                 if (replyEnded && state.link == Link.Ready) storeChangePending = true
                 val usageChanged = live.usage != update.live.usage
@@ -603,10 +604,6 @@ class TranscriptViewModel(
                 settleReplyPins()
                 if (replyEnded) markSeen()
                 readPendingStoreChange()
-                // A reply arrives in far more pieces than the eye can follow, and each one lays the
-                // conversation out again. While one is being written, the pieces that come within
-                // this pause are taken together with the next: the flow keeps only the latest.
-                if (update.live.running) delay(STREAM_PAUSE_MILLIS)
                 sendWaiting()
             }
         }
@@ -619,14 +616,7 @@ class TranscriptViewModel(
             }
             viewModelScope.launch {
                 // What this chat looked like last time, until the server answers.
-                val remembered = cache?.read(scope, "chat:$sessionId", ListSerializer(MessageRow.serializer()))
-                if (remembered != null && rows.isEmpty()) {
-                    val items = withContext(Dispatchers.Default) { buildTranscript(remembered) }
-                    if (rows.isEmpty()) {
-                        stored = items
-                        state = state.copy(items = merged(), loaded = true)
-                    }
-                }
+                if (history.restore()) state = state.copy(items = merged(), loaded = true)
             }
         }
         loadOlder()
@@ -645,7 +635,7 @@ class TranscriptViewModel(
     }
 
     /** The chat's stored id once it has one: what a notification about it must name. */
-    val storedId: String? get() = connection.storedId ?: sessionId
+    val storedId: String? get() = connection.storedId ?: history.sessionId
 
     internal fun retryNow() = connection.retryNow()
 
@@ -704,11 +694,12 @@ class TranscriptViewModel(
 
     internal fun retryRead() = markSeen(force = true)
 
-    private fun markSeen(force: Boolean = false) {
+    private fun markSeen(force: Boolean = false, historyLoaded: Boolean = firstRead.isCompleted) {
         val id = storedId ?: return
         val store = seen ?: return
-        if (!active || !firstRead.isCompleted || state.items.isEmpty()) return
-        val cursor = id to (rows.keys.maxOrNull() ?: return)
+        if (!active || !historyLoaded || state.items.isEmpty()) return
+        val newest = history.newestRow().takeIf { it != 0L } ?: return
+        val cursor = id to newest
         if (markingRead?.isActive == true || !force && (cursor == lastRead || state.readFailed)) return
         markingRead = viewModelScope.launch {
             try {
@@ -723,7 +714,7 @@ class TranscriptViewModel(
             }
         }
         markingRead?.invokeOnCompletion { error ->
-            if (error == null && cursor == lastRead && cursor.second != rows.keys.maxOrNull()) markSeen()
+            if (error == null && cursor == lastRead && cursor.second != history.newestRow()) markSeen()
         }
     }
 
@@ -731,36 +722,16 @@ class TranscriptViewModel(
     fun loadOlder() = loadOlder(whileWanted = null)
 
     private fun loadOlder(whileWanted: (() -> Boolean)?) {
-        if (sessionId == null) return
-        if (loading?.isActive == true || !hasOlder) return
+        if (history.sessionId == null || loading?.isActive == true || !history.hasOlder) return
         state = state.copy(loadingOlder = state.loaded, error = null)
         loading = viewModelScope.launch {
-            val initialPage = rows.isEmpty()
-            var pages = 0
-            var error: HermesException? = null
-            try {
-                do {
-                    val id = sessionId ?: break
-                    // The rows held are always the newest ones, so their count is where older ones start.
-                    val previous = rows.size
-                    val page = api.messages(id, offset = previous)
-                    if (page.sessionId.isNotEmpty()) sessionId = page.sessionId
-                    // Pages can overlap when messages arrive between reads; the row id settles it.
-                    page.messages.forEach { rows[it.id] = it }
-                    hasOlder = page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE
-                    pages++
-                    if (rows.size <= previous) break
-                } while (hasOlder && pages < MAX_WHOLE_PAGES && whileWanted?.invoke() == true)
-            } catch (e: HermesException) {
-                error = e
-            }
-            if (pages > 0) {
-                rebuild(rememberPage = initialPage)
-                firstRead.complete(Unit)
+            val read = history.readOlder(MAX_WHOLE_PAGES, whileWanted)
+            if (read.updated) {
                 state = state.copy(items = merged(), loaded = true)
-                markSeen()
+                markSeen(historyLoaded = true)
+                firstRead.complete(Unit)
             }
-            state = state.copy(error = error, loadingOlder = false)
+            state = state.copy(error = read.error, loadingOlder = false)
             connectWhenLoaded()
         }
     }
@@ -787,9 +758,16 @@ class TranscriptViewModel(
         if (uris.isEmpty()) return null
         fileImports++
         val job = viewModelScope.launch {
+            if (uris.size > minOf(MAX_IMAGES - picked.size, MAX_FILES - pickedFiles.size)) {
+                val sources = preparer.describeDocuments(uris)
+                if (sources.needsBatch(MAX_IMAGES - picked.size, MAX_FILES - pickedFiles.size)) {
+                    offerHostUpload(sources, null)
+                    return@launch
+                }
+            }
             val limit = attachmentLimit()
             val large = mutableListOf<LargeFile>()
-            for (uri in uris.take(MAX_FILES + MAX_IMAGES)) {
+            for (uri in uris.distinct()) {
                 when (val result = preparer.prepareDocument(uri, limit)) {
                     is Picked.Picture -> if (picked.size < MAX_IMAGES) picked = picked + result.image
                         else state = state.copy(actionError = AttachmentSlotsFull())
@@ -807,15 +785,14 @@ class TranscriptViewModel(
     }
 
     private var fileImports by mutableIntStateOf(0)
-    internal val importingFiles: Boolean get() = fileImports > 0 || hostUpload != null
+    internal val importingFiles: Boolean get() = fileImports > 0 || hostUpload != null || hostUploadAsk != null
 
-    /** Asked before a file too large for a message is sent to the host: where it goes and how large it is. */
-    internal class HostUploadAsk(val file: LargeFile, val limit: Int, val plan: HostUploads.Plan.Ready) {
-        /** The folder as the user knows it, on the host. */
+    internal class HostUploadAsk(val files: List<LargeFile>, val limit: Int?, val plan: HostUploads.Plan.Ready, val shared: Boolean) {
         val folder: String get() = plan.hostFolder
+        val batch = files.size > 1 || limit == null
+        val total = if (files.any { it.size < 0 }) -1L else files.sumOf { it.size }
     }
 
-    /** A file being sent to the host. [size] is -1 when unknown. */
     internal class HostUploadProgress(val name: String, val sent: Long, val size: Long)
 
     internal var hostUploadAsk by mutableStateOf<HostUploadAsk?>(null)
@@ -835,83 +812,69 @@ class TranscriptViewModel(
     private val hostUploads by lazy { api.hostUploads() }
     private val uploadAccount = session.accountScope
 
-    /** Files too large for a message: each goes to the host, after the user agrees unless they chose not to be asked. */
-    private suspend fun offerHostUpload(large: List<LargeFile>, limit: Int) {
+    /** A null limit means the selection exceeds the inline slots, regardless of file sizes. */
+    private suspend fun offerHostUpload(large: List<LargeFile>, limit: Int?, shared: Boolean = false) {
         val preparer = attachments ?: return
+        if (large.isEmpty()) return
+        if (large.all { it.size > me.zerot2.talaria.ops.MAX_UPLOAD_BYTES }) {
+            state = state.copy(actionError = UploadTooLarge(large.first().name))
+            return
+        }
         val plan = try {
             hostUploads.plan(preferences?.hostUploadFolder(uploadAccount))
-        } catch (_: HermesException) {
-            HostUploads.Plan.Unsupported
+        } catch (e: HermesException) {
+            state = state.copy(actionError = e)
+            return
         }
-        val folder = when (plan) {
-            is HostUploads.Plan.Ready -> plan
-            // In Docker the agent sees only what is mounted: say what would make it work.
-            HostUploads.Plan.NeedsVolume -> {
-                state = state.copy(actionError = HostUploadNeedsVolume(large.first().name, limit))
-                return
-            }
-            // The agent could not read it there: what is left is to say the file is too large.
-            HostUploads.Plan.Unsupported -> {
-                state = state.copy(actionError = FileTooLarge(large.first().name, limit))
-                return
-            }
+        if (plan !is HostUploads.Plan.Ready) {
+            state = state.copy(actionError = HostUnavailable(plan == HostUploads.Plan.NeedsVolume))
+            return
         }
-        for (file in large) {
-            if (file.size > me.zerot2.talaria.ops.MAX_UPLOAD_BYTES) {
-                state = state.copy(actionError = UploadTooLarge(file.name))
-                continue
-            }
-            preparer.hold(file.uri)
-            hostUploadQueue.addLast(HostUploadAsk(file, limit, folder))
-        }
+        // Shares use activity-scoped read grants. Never persist or revoke a previous picker grant.
+        if (!shared) large.forEach { preparer.hold(it.uri) }
+        hostUploadQueue.addLast(HostUploadAsk(large, limit, plan, shared))
         nextHostUpload()
     }
 
-    /** Whether the next file waits for a yes: when the user asked to be asked, and always on a metered connection. */
     private fun asksBeforeUpload(): Boolean = preferences?.askBeforeHostUpload != false || metered()
 
     private fun nextHostUpload() {
         if (hostUploadAsk != null || hostUploadJob?.isActive == true) return
         val next = hostUploadQueue.removeFirstOrNull() ?: return
-        if (asksBeforeUpload()) hostUploadAsk = next else startHostUpload(next)
+        // Batch selections include originals and metadata even for pictures. Always ask first.
+        if (next.batch || asksBeforeUpload()) hostUploadAsk = next else startHostUpload(next)
     }
 
-    /**
-     * The user's answer to "send this file to the host?".
-     *
-     * @param dontAskAgain the next files go without asking, except on a metered connection
-     */
+    private fun release(asked: HostUploadAsk) {
+        if (!asked.shared) asked.files.forEach { attachments?.release(it.uri) }
+    }
+
     internal fun answerHostUpload(send: Boolean, dontAskAgain: Boolean = false) {
         val asked = hostUploadAsk ?: return
         hostUploadAsk = null
-        if (send && dontAskAgain) preferences?.chooseAskBeforeHostUpload(false)
-        if (send) {
-            startHostUpload(asked)
-        } else {
-            attachments?.release(asked.file.uri)
+        if (send && !asked.batch && dontAskAgain) preferences?.chooseAskBeforeHostUpload(false)
+        if (send) startHostUpload(asked) else {
+            release(asked)
             nextHostUpload()
         }
     }
 
     private fun startHostUpload(asked: HostUploadAsk) {
         val preparer = attachments ?: return
-        val file = asked.file
         state = state.copy(actionError = null)
-        hostUpload = HostUploadProgress(file.name, 0, file.size)
         hostUploadJob = viewModelScope.launch {
             try {
-                val sent = hostUploads.upload(asked.plan, file.name, file.mime, file.size, open = { preparer.open(file.uri) }) { bytes ->
-                    hostUpload = HostUploadProgress(file.name, bytes, file.size)
+                val failed = uploadBatch(asked.files) { index, file ->
+                    val label = if (asked.batch) "${index + 1}/${asked.files.size}  ${file.name}" else file.name
+                    hostUpload = HostUploadProgress(label, 0, file.size)
+                    val sent = hostUploads.upload(asked.plan, file.name, file.mime, file.size, open = { preparer.open(file.uri) }) { bytes ->
+                        hostUpload = HostUploadProgress(label, bytes, file.size)
+                    }
+                    hostFiles = hostFiles + sent
                 }
-                hostFiles = hostFiles + sent
-            } catch (_: me.zerot2.talaria.net.TransferSizeExceeded) {
-                state = state.copy(actionError = UploadTooLarge(file.name))
-            } catch (e: HermesException.Server) {
-                state = state.copy(actionError = if (e.status == 413) UploadTooLarge(file.name) else e)
-            } catch (e: HermesException) {
-                state = state.copy(actionError = e)
+                if (failed != null) state = state.copy(actionError = failed)
             } finally {
-                preparer.release(file.uri)
+                release(asked)
                 hostUpload = null
                 hostUploadJob = null
                 nextHostUpload()
@@ -933,8 +896,9 @@ class TranscriptViewModel(
 
     /** Stops the file being sent to the host, and drops those still waiting. The host keeps nothing of it. */
     internal fun cancelHostUpload() {
-        val preparer = attachments
-        for (waiting in hostUploadQueue) preparer?.release(waiting.file.uri)
+        hostUploadAsk?.let(::release)
+        hostUploadAsk = null
+        hostUploadQueue.forEach(::release)
         hostUploadQueue.clear()
         hostUploadJob?.cancel()
     }
@@ -997,6 +961,19 @@ class TranscriptViewModel(
             // After what was left unsent here is back in the field, so that it is added to and not replaced.
             restoring.join()
             if (incoming.text.isNotEmpty()) draft = if (draft.isBlank()) incoming.text else "${draft.trimEnd()}\n${incoming.text}"
+            if (incoming.needsHost(MAX_IMAGES - picked.size, MAX_FILES - pickedFiles.size)) {
+                incoming.textFile?.let {
+                    if (pickedFiles.size < MAX_FILES) pickedFiles = pickedFiles + it
+                    else draft = listOf(draft, it.outgoing.bytes.decodeToString()).filter { s -> s.isNotEmpty() }.joinToString("\n")
+                }
+                fileImports++
+                try {
+                    offerHostUpload(incoming.originals, null, shared = true)
+                } finally {
+                    fileImports--
+                }
+                return@launch
+            }
             picked = (picked + incoming.images).take(MAX_IMAGES)
             pickedFiles = (pickedFiles + incoming.files).take(MAX_FILES)
             if (incoming.confirmSend && incoming.text.isNotBlank() && draft == incoming.text) state = state.copy(confirmSend = incoming.text)
@@ -1445,10 +1422,13 @@ class TranscriptViewModel(
 
     fun answer(request: SecretRequest, value: String) = act { connection.answer(request, value) }
 
+    /** Reading usage on an empty draft would create a server session just to look at its counters. */
+    internal val canReadUsage get() = state.link == Link.Ready && storedId != null
+
     /** Opens the usage sheet and reads the numbers afresh: the live counters, and the stored record for the cost. */
     fun openUsage() {
         refreshingUsage?.cancel()
-        val connected = state.link == Link.Ready
+        val connected = canReadUsage
         state = state.copy(usageSheet = UsageSheetState(loading = connected))
         if (!connected) return
         refreshingUsage = viewModelScope.launch {
@@ -1482,6 +1462,8 @@ class TranscriptViewModel(
     }
 
     fun closeUsage() {
+        refreshingUsage?.cancel()
+        refreshingUsage = null
         state = state.copy(usageSheet = null)
     }
 
@@ -1511,16 +1493,15 @@ class TranscriptViewModel(
         val item = state.items.firstOrNull { it.key == itemKey } as? AssistantItem ?: return
         if (!state.canReact(item)) return
         val rowId = storedRowId(itemKey) ?: liveRows[itemKey]
-        val before = reactions[itemKey]
-        reactions[itemKey] = picked(item.reactions, emoji)
+        val before = history.setReactions(itemKey, picked(item.reactions, emoji))
         state = state.copy(items = merged())
         act(onFailure = {
-            if (before == null) reactions.remove(itemKey) else reactions[itemKey] = before
+            history.setReactions(itemKey, before)
             state = state.copy(items = merged())
         }) {
             val result = connection.react(rowId, if (rowId == null) "assistant" else null, emoji)
             if (rowId == null) result.rowId?.let { liveRows[itemKey] = it }
-            reactions[itemKey] = result.reactions
+            history.setReactions(itemKey, result.reactions)
             state = state.copy(items = merged())
         }
     }
@@ -1528,12 +1509,12 @@ class TranscriptViewModel(
     /** A message's reactions changed from elsewhere: another device, or the agent itself. */
     private fun reactedElsewhere(rowId: Long, role: String?, list: List<Reaction>) {
         val key = when {
-            rowId in rows -> "m$rowId"
+            rowId in history -> "m$rowId"
             else -> liveRows.entries.firstOrNull { it.value == rowId }?.key
                 // A message with no stored row here yet: the newest live one of that kind.
                 ?: live.items.lastOrNull { if (role == "user") it is UserItem else it is AssistantItem }?.key
         } ?: return
-        reactions[key] = list
+        history.setReactions(key, list)
         state = state.copy(items = merged())
     }
 
@@ -1619,30 +1600,23 @@ class TranscriptViewModel(
 
     /** Opens "Files in this chat": reads the chat's stored messages and lists what they hold besides talk. */
     fun openArtifacts() {
+        readingArtifacts?.cancel()
         val id = storedId
         state = state.copy(artifacts = ArtifactsState(loading = id != null))
         if (id == null) return
-        viewModelScope.launch {
+        readingArtifacts = viewModelScope.launch {
             val listed = try {
-                val all = HashMap<Long, MessageRow>()
-                var pages = 0
-                do {
-                    val page = api.messages(id, offset = all.size)
-                    val known = all.size
-                    page.messages.forEach { all[it.id] = it }
-                    pages++
-                } while (page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE && all.size > known && pages < MAX_ARTIFACT_PAGES)
-                val items = withContext(Dispatchers.Default) { artifactsOf(all.values.toList()) }
-                ArtifactsState(items, loading = false, partial = pages >= MAX_ARTIFACT_PAGES)
+                history.artifacts(id)
             } catch (e: HermesException) {
                 ArtifactsState(loading = false, error = e)
             }
-            // Unless the sheet was closed meanwhile.
-            if (state.artifacts != null) state = state.copy(artifacts = listed)
+            // A closed sheet may already have been opened again, with a new read of its own.
+            if (isActive) state = state.copy(artifacts = listed)
         }
     }
 
     fun closeArtifacts() {
+        readingArtifacts?.cancel()
         state = state.copy(artifacts = null)
     }
 
@@ -1652,17 +1626,17 @@ class TranscriptViewModel(
      */
     private suspend fun readWhole(wanted: () -> Boolean = { true }): Boolean {
         loading?.join()
-        if (!hasOlder || sessionId == null) return true
+        if (!history.hasOlder || history.sessionId == null) return true
         if (!wanted()) return false
         loadOlder(whileWanted = wanted)
         loading?.join()
-        return !hasOlder && state.error == null
+        return !history.hasOlder && state.error == null
     }
 
     /** Opens find in chat, and starts reading the rest of the chat so that all of it is looked through. */
     fun openFind(query: String = "") {
         if (state.find != null) return
-        state = state.copy(find = FindState(query = query, reading = hasOlder && sessionId != null, focusField = query.isEmpty()))
+        state = state.copy(find = FindState(query = query, reading = history.hasOlder && history.sessionId != null, focusField = query.isEmpty()))
         viewModelScope.launch {
             val whole = readWhole { state.find != null }
             state.find?.let { state = state.copy(find = it.copy(reading = false, partial = !whole)) }
@@ -1699,10 +1673,11 @@ class TranscriptViewModel(
     }
 
     /** Whether the stored message [rowId] is among those the screen holds. */
-    fun holds(rowId: Long): Boolean = rowId in rows
+    fun holds(rowId: Long): Boolean = rowId in history
 
     /** Closes the sheet and scrolls to the message [rowId]. */
     fun reveal(rowId: Long) {
+        readingArtifacts?.cancel()
         state = state.copy(artifacts = null, reveal = rowId)
     }
 
@@ -1732,7 +1707,7 @@ class TranscriptViewModel(
         settleReplyPins()
     }
 
-    private fun settleReplyPins(allowRead: Boolean = true, visible: List<TranscriptItem> = stored) {
+    private fun settleReplyPins(allowRead: Boolean = true, visible: List<TranscriptItem> = history.items) {
         if (waitingReplyPins.isEmpty()) return
         val replies = connection.state.value.live.items.filterIsInstance<AssistantItem>().associateBy { it.key }
         val again = mutableListOf<WaitingReplyPin>()
@@ -1787,11 +1762,11 @@ class TranscriptViewModel(
                     it.key == visiblePinTargets[key] || (storedRowId(key) != null && it.storedRow == row)
                 }?.key
             }
-            while (target() == null && hasOlder && (rows.keys.minOrNull() ?: Long.MAX_VALUE) > row && pages++ < MAX_WHOLE_PAGES) {
-                val before = rows.size
+            while (target() == null && history.hasOlder && (history.oldestRow ?: Long.MAX_VALUE) > row && pages++ < MAX_WHOLE_PAGES) {
+                val before = history.size
                 loadOlder()
                 loading?.join()
-                if (state.error != null || rows.size <= before) break
+                if (state.error != null || history.size <= before) break
             }
             val found = target()
             state = if (found != null) state.copy(readingTarget = false, historyTarget = found)
@@ -1876,8 +1851,6 @@ class TranscriptViewModel(
 
         /** Commands that act on a terminal session, which this is not; the app has its own ways. */
         val TERMINAL_ONLY = setOf("/new", "/quit", "/exit", "/clear", "/reset")
-        /** How far back "Files in this chat" reads: this many pages of messages. */
-        const val MAX_ARTIFACT_PAGES = 40
         /** How far back find and export read: this many pages, some 24,000 messages. */
         const val MAX_WHOLE_PAGES = 200
 
@@ -1957,59 +1930,16 @@ class TranscriptViewModel(
      */
     private suspend fun reloadNewest(storedId: String): Boolean =
         try {
-            val page = api.messages(storedId, offset = 0)
-            sessionId = page.sessionId.ifEmpty { storedId }
-            if (rows.isNotEmpty() && page.messages.none { it.id in rows }) rows.clear()
-            // A row that the page's range should hold and does not was withdrawn: the server writes
-            // a waiting message when it accepts it and again, as a new row, when its turn comes.
-            page.messages.minOfOrNull { it.id }?.let { oldest ->
-                val kept = page.messages.mapTo(HashSet()) { it.id }
-                rows.keys.removeAll { it >= oldest && it !in kept }
-            }
-            val startedEmpty = rows.isEmpty()
-            page.messages.forEach { rows[it.id] = it }
-            // The rows just read carry their own reactions. (Live items keep theirs: their keys are never used twice.)
-            val read = page.messages.mapTo(HashSet()) { it.id }
-            reactions.keys.removeAll { key -> storedRowId(key) in read }
-            if (startedEmpty) hasOlder = page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE
-            rebuild()
-            firstRead.complete(Unit)
+            history.reloadNewest(storedId)
             settleReplyPins(allowRead = false)
             state = state.copy(items = merged(), loaded = true, error = null)
-            markSeen()
+            markSeen(historyLoaded = true)
+            firstRead.complete(Unit)
             true
         } catch (_: HermesException) {
             false
         }
 
-    private suspend fun rebuild(rememberPage: Boolean = true) = rebuilding.withLock {
-        val snapshot = rows.values.toList()
-        stored = withContext(Dispatchers.Default) { buildTranscript(snapshot) }
-        // Remember the newest page for the next time the chat is opened.
-        if (rememberPage && cache != null) remember(snapshot.sortedBy { it.id }.takeLast(ChatApi.MESSAGE_PAGE_SIZE))
-    }
-
-    /** Files [newest], the chat's last page, under every id the chat may be opened with. */
-    private suspend fun remember(newest: List<MessageRow>) {
-        for (id in setOfNotNull(initialId, connection.storedId)) {
-            cache?.write(scope, "chat:$id", ListSerializer(MessageRow.serializer()), newest)
-        }
-    }
-
     /** What is shown: stored and live items, with the reactions that are newer than either. */
-    private fun merged(): List<TranscriptItem> {
-        val items = laidOver()
-        if (reactions.isEmpty()) return items
-        return items.map { item ->
-            val newer = reactions[item.key] ?: return@map item
-            when (item) {
-                is AssistantItem -> item.copy(reactions = newer)
-                is UserItem -> item.copy(reactions = newer)
-                else -> item
-            }
-        }
-    }
-
-    /** Stored items, with the live ones laid over them: see [layOver]. */
-    private fun laidOver(): List<TranscriptItem> = layOver(stored, live)
+    private fun merged(): List<TranscriptItem> = history.merged(live)
 }

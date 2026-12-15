@@ -363,6 +363,12 @@ internal fun EnvironmentForm(
 ) {
     var name by remember(existing) { mutableStateOf(existing ?: initialName) }
     val value = remember(existing) { TextFieldState() }
+    val verification = remember(existing) { me.zerot2.talaria.ui.providers.CredentialVerification() }
+    if (action == R.string.secret_submit) {
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+            if (!verification.asking) dismiss()
+        }
+    }
     // Inbox plaintext never enters the editable node, IME or accessibility tree.
     var chosen by remember(existing) { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
@@ -422,9 +428,12 @@ internal fun EnvironmentForm(
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && (!requireValue || chosen != null || value.text.isNotEmpty()) &&
-                (existing != null || validNewEnvironmentName(name)) && valueProblem == null,
-                onClick = { save(name, chosen ?: value.text.toString()) }) { Text(stringResource(action)) }
+            val enabled = !busy && (!requireValue || chosen != null || value.text.isNotEmpty()) &&
+                (existing != null || validNewEnvironmentName(name)) && valueProblem == null
+            val submit = { save(name, chosen ?: value.text.toString()) }
+            if (action == R.string.secret_submit) {
+                me.zerot2.talaria.ui.providers.CredentialSubmit(stringResource(action), enabled, verification, submit)
+            } else TextButton(enabled = enabled, onClick = submit) { Text(stringResource(action)) }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.action_cancel)) } },
     )

@@ -284,7 +284,14 @@ known, a filter field over the current folder, and a row for the parent path.
   as a chip with the server icon; the message, when sent, ends with each such file's path in
   backticks, for the agent to read there. Taking the chip off deletes the copy on the host. A taken
   name gets `name (1).ext`.
-  - **Asking**: a dialog names the file, its size, the folder and a metered connection. "Don't ask
+  - **Mixed batches**: Photos and videos accepts both media types. Files accepts any combination
+    of documents and media. If a selection exceeds the remaining four picture or four file slots,
+    the whole selection goes through the host route. The phone reads metadata first and asks once,
+    even when single-file prompts are disabled. Originals retain metadata, including any location
+    data provided by the picker. The 100 MiB limit applies to each file. The app streams one at a
+    time, keeps successful paths in the draft, reports failures and lets the user cancel the rest.
+    It never sends the draft automatically.
+  - **Asking for a single large file**: a dialog names the file, its size, the folder and a metered connection. "Don't ask
     again" (also a switch under Settings → Profile) skips it, except on a metered connection.
   - **Where**: `talaria-uploads` in the host's start folder, or a folder chosen under Settings →
     Profile, kept per dashboard and user (`Session.accountScope`). The same page opens the folder in
@@ -293,8 +300,8 @@ known, a filter field over the current folder, and a row for the parent path.
     folder in `terminal.docker_volumes` (`host:container[:mode]`, parsed as Hermes parses it, named
     and read-only mounts left out, `/workspace` preferred): the file is written under the host side
     and named to the agent by the container side; a chosen folder must lie inside such a mount.
-    Without one the app says to mount one. Over SSH and other remote backends the file is refused
-    as too large, as before. Shares from other apps are not covered.
+    Without one the app says to mount one. Over SSH and other remote backends the app explains
+    that the agent cannot read the host folder. For shares from other apps see [Share target](android-integration.md#1-share-target).
 
 ### 6.4 Rename, move, copy
 
@@ -404,11 +411,13 @@ Built from, per stored row (`GET /api/sessions/{id}/messages`, 03):
 
 - One path is one artifact, shown at its newest mention. The row keeps the message's row id, which
   is the transcript key (`m<id>`), so "Show in chat" scrolls there.
-- Rows are read in pages of 500 with `order=latest&include_compacted=true&inline_images=false`
-  until a short page, at most 10 pages. Past that the sheet says older messages were not read.
+- Rows are read in pages of 120 with `order=latest&include_compacted=true&inline_images=false`
+  until a short page, at most 40 pages. Past that the sheet says older messages were not read.
+  Closing or reopening the sheet cancels the previous read.
 - `exists` and `size`: `HEAD /api/fs/download` per row as it scrolls into view, with the chat's
   `session_id`. `404` dims the row.
-- The list is a pure function `artifactsOf(rows): List<Artifact>` next to `buildTranscript`.
+- `ArtifactPages` runs `artifactsOf` on each page and keeps only row ids and the newest mention
+  of each target. The next page may overlap the last when new messages arrive.
 - The app's `MEDIA:` rule is stricter than the server's: it wants the tag alone on a line with an
   absolute `/` path. The server also accepts `~/`, Windows drives, quotes and `**MEDIA:...**`
   (`gateway/platforms/base.py:1189-1197`). Widen `splitMedia` to match while here.

@@ -11,6 +11,8 @@ import me.zerot2.talaria.chat.TranscriptItem
 import me.zerot2.talaria.chat.UserItem
 import me.zerot2.talaria.chat.UserTag
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class LiveLayoutTest {
@@ -23,7 +25,7 @@ class LiveLayoutTest {
     private fun tool(key: String, result: String? = "ok") = ToolItem(key, "terminal", "", "sleep 1", "", result)
 
     private fun layout(stored: List<TranscriptItem>, live: List<TranscriptItem>, traces: Map<String, StoredTrace>) =
-        layOver(stored, LiveSnapshot(items = live, traces = traces))
+        layOver(StoredHistory(stored), LiveSnapshot(items = live, traces = traces))
 
     private val earlier = listOf(user("m2", "Original", 10.0), reply("m3", "Original reply", 11.0))
 
@@ -43,6 +45,69 @@ class LiveLayoutTest {
         assertEquals(listOf(Reaction("👍")), (shown[5] as AssistantItem).reactions)
         // A tool call keeps the stored result when the live one has none.
         assertEquals("ok", (shown[4] as ToolItem).result)
+    }
+
+    @Test fun extraCardsFollowTheirOwnReceiptEvenWhenStoredPositionsRunBackwards() {
+        val history = StoredHistory(earlier + listOf(user("m4", "Question"), reply("m5", "Answer")))
+        fun card(key: String) = NoticeItem(key, "notice", key)
+        val live = listOf(card("a"), card("b"), reply("last", "New", storedRow = 5),
+            card("c"), reply("first", "Old", storedRow = 3), card("d"), card("e"))
+        val shown = layOver(history, LiveSnapshot(items = live))
+        assertEquals(listOf("m2", "c", "m3", "m4", "a", "b", "m5", "d", "e"), shown.map { it.key })
+        assertEquals(listOf("Old", "New"), shown.filterIsInstance<AssistantItem>().map { it.text })
+        assertEquals(listOf("d", "m5", "b"), shown.subList(5, 8).asReversed().map { it.key })
+        val copied = shown.toList()
+        for (end in 0..shown.size) {
+            val prefix = shown.subList(0, end)
+            assertEquals(copied.take(end), prefix)
+            assertEquals(prefix, copied.take(end))
+            assertEquals(copied.take(end).hashCode(), prefix.hashCode())
+            assertThrows(IndexOutOfBoundsException::class.java) { prefix[end] }
+        }
+    }
+
+    @Test fun equalListsMayComeFromDifferentReceiptsOrDifferentHistoryReads() {
+        val history = StoredHistory(earlier)
+        fun shown(item: TranscriptItem, base: StoredHistory = history) =
+            layOver(base, LiveSnapshot(items = listOf(item)))
+        val question = user("m2", "Original")
+        val reply = reply("m3", "Original reply")
+        val same = listOf(earlier, shown(question), shown(question.copy()), shown(reply), shown(reply, StoredHistory(earlier.toList())))
+        for (a in same) for (b in same) {
+            assertEquals(a, b)
+            assertEquals(a.hashCode(), b.hashCode())
+        }
+        val edited = shown(question.copy(text = "Changed"))
+        assertNotEquals(shown(question), edited)
+        assertNotEquals(edited.subList(0, 1), shown(question).subList(0, 1))
+        assertEquals(earlier, shown(question))
+    }
+
+    @Test fun reactionOverridesUseTheVisibleKeyAndDoNotChangeAnEarlierSnapshot() {
+        val old = listOf(Reaction("👍"))
+        val fresh = listOf(Reaction("❤️"))
+        val history = StoredHistory(listOf(user("m2", "Question"), reply("m3", "Partial").copy(reactions = old)))
+        val saved = reply("live", "Complete", storedRow = 3)
+        val next = reply("next", "New")
+        val live = LiveSnapshot(items = listOf(saved, next))
+        val reactions = mutableMapOf("m2" to fresh, "m3" to emptyList(), "live" to old, "next" to fresh)
+        val shown = layOver(history, live, reactions)
+        reactions.clear()
+        assertEquals(listOf(user("m2", "Question").copy(reactions = fresh), saved.copy(key = "m3"),
+            next.copy(reactions = fresh)), shown)
+        assertEquals(old, (layOver(history, live, reactions)[1] as AssistantItem).reactions)
+        assertEquals(fresh, (layOver(history, LiveSnapshot(), mapOf("m3" to fresh))[1] as AssistantItem).reactions)
+    }
+
+    @Test fun reactionsDoNotRestoreAHiddenReplayRowOrRequireAStoredMessage() {
+        val asked = user("m2", "Question")
+        val history = StoredHistory(listOf(asked, reply("m3", "Partial")))
+        val answer = reply("live", "New")
+        val replay = LiveSnapshot(items = listOf(answer), coversOpenTurn = true, openPrompt = asked.text)
+        val reactions = mapOf("m3" to listOf(Reaction("👍")), "live" to listOf(Reaction("❤️")))
+        val expected = answer.copy(reactions = reactions.getValue("live"))
+        assertEquals(listOf(asked, expected), layOver(history, replay, reactions))
+        assertEquals(listOf(expected), layOver(StoredHistory(emptyList()), replay, reactions))
     }
 
     @Test fun aReplyNotStoredYetStaysAtTheEnd() {
@@ -242,9 +307,22 @@ class LiveLayoutTest {
         assertEquals(listOf("m2", "m3", "m4", "live0", "live1"), layout(stored, live, emptyMap()).map { it.key })
     }
 
+    @Test fun replayHidesToolAndReceiptMatchesOnlyUntilTheOpenTurnEnds() {
+        val prompt = user("m4", "Check", 20.0)
+        val history = StoredHistory(earlier + listOf(prompt, tool("tc1"), reply("m6", "Partial", 21.0)))
+        val answer = reply("live1", "Done", storedRow = 6)
+        val replay = LiveSnapshot(items = listOf(tool("tc1", result = null), answer),
+            coversOpenTurn = true, openPrompt = prompt.text)
+        assertEquals(earlier + prompt + replay.items, layOver(history, replay))
+
+        val settled = layOver(history, replay.copy(coversOpenTurn = false))
+        assertEquals(earlier + listOf(prompt, tool("tc1"), answer.copy(key = "m6", time = 21.0)), settled)
+        assertEquals("Partial", (layOver(history, LiveSnapshot()).last() as AssistantItem).text)
+    }
+
     @Test fun aReplyInProgressIsShownFromTheLiveSideAfterTheMessageItAnswers() {
         val stored = earlier + listOf(user("m4", "Hello there", 20.0), reply("m5", "Look", 21.0))
-        val shown = layOver(stored, LiveSnapshot(items = listOf(reply("live0", "Looking.")), coversOpenTurn = true, openPrompt = "Hello there"))
+        val shown = layOver(StoredHistory(stored), LiveSnapshot(items = listOf(reply("live0", "Looking.")), coversOpenTurn = true, openPrompt = "Hello there"))
         assertEquals(listOf("m2", "m3", "m4", "live0"), shown.map { it.key })
     }
 }

@@ -135,8 +135,9 @@ object ChatNotifications {
      */
     fun postRequest(context: Context, dashboard: String, chatId: String, title: String, profile: String?, request: PendingRequest) {
         val offer = offerFor(request, canRequireUnlock = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+        val safeTitle = if (request is me.zerot2.talaria.chat.SecretRequest) context.getString(R.string.credentials_pending) else title
         val text = listOf(context.getString(R.string.notify_needs_answer), offer.body).filter { it.isNotBlank() }.joinToString("\n")
-        val builder = base(context, dashboard, chatId, title, text, profile, room = false, channel = CHANNEL_REQUESTS) ?: return
+        val builder = base(context, dashboard, chatId, safeTitle, text, profile, room = false, channel = CHANNEL_REQUESTS) ?: return
         fun answer(code: Int, mutable: Boolean, choice: String?) = PendingIntent.getForegroundService(
             context, code,
             ReplyWatchService.answerIntent(context, dashboard, chatId, title, profile, request.mark(), choice),
@@ -167,7 +168,7 @@ object ChatNotifications {
             is RequestOffer.OpenOnly -> Unit
         }
         show(context, notificationTag(dashboard, chatId, profile, false), builder)
-        note(context, Note(NoteKind.Request, dashboard, profile.orEmpty(), chatId, false, title, text))
+        note(context, Note(NoteKind.Request, dashboard, profile.orEmpty(), chatId, false, safeTitle, text))
     }
 
     /** Replaces chat [chatId]'s notification with one line: what became of an answer given from it. */
@@ -260,6 +261,13 @@ object ChatNotifications {
         val now = System.currentTimeMillis()
         return context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.tag == tag }
             ?.let { ShownChat(asks = it.notification.channelId == CHANNEL_REQUESTS, ageMillis = now - it.postTime) }
+    }
+
+    /** Reading a reply must not dismiss a new request for the same chat. */
+    fun cancelReply(context: Context, dashboard: String, chatId: String, profile: String?) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.cancel(notificationTag(dashboard, chatId, profile, false), REPLY_ID)
+        tidy(context)
     }
 
     fun cancel(context: Context, dashboard: String, chatId: String, profile: String?) {

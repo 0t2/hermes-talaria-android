@@ -138,9 +138,10 @@ Steps inside `ShareActivity`:
 
 1. Not signed in: say so, offer "Open Talaria", drop the share.
 2. Read the intent: `EXTRA_TEXT`, `EXTRA_SUBJECT`, `EXTRA_STREAM` (one `Uri` or a list), and `clipData`.
-3. Prepare attachments **now**, with `AttachmentPreparer.prepareDocument`, while this activity holds
-   the read grant. The grant ends when the activity finishes, so the bytes are read first and the
-   URIs are never passed on.
+3. Deduplicate streams and ClipData. Accept external content URIs with a read grant, exclude the
+   app's own providers and clean display names. Prepare small previews inline. Read only metadata
+   for batches. A fresh ClipData carries read-only grants to the private main activity alias. No
+   nested intents, write permissions or persistent grants are forwarded.
 4. Show the picker: `RecentChats.read` at once, then `ChatApi.sessions(0)` when reachable.
    `ChatListViewModel` can be reused as it is (it already caches, refreshes and searches).
 5. On a pick: `inbox.put(...)`, start `MainActivity` with `FLAG_ACTIVITY_NEW_TASK or
@@ -154,7 +155,7 @@ Content rules:
 | Text over 20,000 characters | A `shared.txt` file attachment, so the composer stays usable |
 | Pictures | Picture attachments, scaled as picked ones are; at most 4 |
 | Other files | File attachments; at most 4, 10 MB each (`MAX_FILE_BYTES`) |
-| More than fits, or too large | The first ones are kept; the screen says how many were left out and why |
+| More than fits, or larger than the inline file budget | Review the original files as one batch in the chat. Only after confirmation, stream them to the host (up to 100 MiB each) and add the paths to the draft. This also covers a draft with too few free attachment slots. |
 
 **Direct share.** Sharing shortcuts, API 29 and later (Android 9 gets the plain target only; the
 `androidx.sharetarget` back-port is not worth a dependency). They are the same shortcut objects as
@@ -954,6 +955,38 @@ for this installation containing exactly `talaria.inbox.v1.` and the current 24-
 This is an untrusted hint. It never opens a file, marks it read, supplies a title or navigates
 to a sender-chosen chat. Tapping opens the locked inbox on the matching dashboard.
 
+## Bot credentials and login requests
+
+The chat overflow menu opens **Keys and website logins** for that chat’s profile. In Providers
+the website login row opens a secure dialog. The list reads only login metadata from
+`vault.list`. A new entry through `vault.add` has an HTTPS origin and a login secret containing
+the identifier, identifier type and password. Use an international number starting with + for
+phone identifiers. Removal uses `vault.remove` with the returned id and the same profile.
+Model keys use the existing provider settings and `PUT /api/env`. Sharing a key with other
+profiles is a separate choice, off when the dialog opens. A key selected from the private
+inbox can be saved only to the current profile. Remove that selection to enter a shared key.
+
+During a conversation Hermes can request `secret`, `vault.save_login`, `vault.unlock_prompt`
+or `vault.code`. The answer uses the request id on the original gateway connection.
+The interactive login payload has only identifier and password. Declining sends an empty
+value. A login for an invalid or non-HTTPS origin can only be declined. Never put credentials
+in the prompt text. Saving a login authorizes the host vault to retain it. Whether a site can
+complete login depends on the agent’s browser, vault backend and the site’s own challenges.
+
+After you choose **Use this value**, the form shows a fixed mask. The selected value stays
+out of the editable field, keyboard, accessibility tree, clipboard and chat draft. You still
+need to submit the form. At this point a one-time message has been consumed, even if you
+cancel the form. Selecting a file or invalid text leaves it in the inbox.
+
+On a phone with a screen lock, submitting a Hermes credential request, saving a provider
+key or changing a website login opens the system verification prompt. Cancelling it sends
+nothing. Pairing and opening the private inbox always require a screen lock.
+
+The bell overlays credential requests from live transcripts on the dashboard’s waiting
+sessions. Only routing information is collected. Closing a transcript, losing its connection
+or settling the request clears that local indication. Background alerts use the existing
+reply watcher and open the chat. They cannot submit a credential from a notification.
+
 ## Real-time notifications over UnifiedPush
 
 Optional, off by default, per dashboard. Everything above keeps working without it and stays on as the fallback; with it, a scheduled report or a reply is announced when Hermes says so and not when the app next looks.
@@ -989,10 +1022,10 @@ What the page says when something is missing, by `PushHost` and `PushProblem`: t
 
 Everything that waits for the user in one place, reached from the Chats tab: the bell on Agents, Recent chats and Projects and history, a "Waiting for you" shelf in the chat list, and the summary of the app's notifications. The bells and the notification list share a count, refreshed when the screen opens, when local alerts or report counts change, and every 30 seconds while visible.
 
-**What waits** (`notify/Attention.kt`; `attention` is a pure function with `AttentionTest`). `readAttention` asks the server each time, with routes the app already used: `GET /api/sessions` for the chats of the profile in use and, with `profile`, of every other bot shown (`unread`; at most twelve bots, asked together), `session.active_list` and `approval.pending` for those where the agent waits, `profiles.list` for the bots, and `inbox.list` for the profile in use and every bot shown (`ScheduledReports.read`, at most twelve). Requests come first, then unread reports, then unread replies, each newest first. A bot's own chat goes by the server's `unread` when the bot's list of chats holds it; when it does not, or the list could not be read, it counts as unread the way the Bots tab says it (`bots-seen` in the cache): the roster carries no unread flag. Whether another bot's chat waits for the user is asked with `session.active_list` and `approval.pending` carrying that bot's `profile`, over a socket per bot, three at a time; a gateway that does not serve the bot answers `profile_mismatch` and the chat is then listed by `unread` alone. Another bot's chats are listed, not watched: the background check still reads only the profile in use, so no notification is posted for them. Group chats have no unread state on the server, so a room appears only among the recent notifications. A dashboard without `inbox.list` lists no reports as unread; its report notifications still land among the recent ones. A part that cannot be read leaves the others, and the screen says so.
+**What waits** (`notify/Attention.kt`; `attention` is a pure function with `AttentionTest`). `readAttention` asks the server each time, with routes the app already used: `GET /api/sessions` for the chats of the profile in use and, with `profile`, of every other bot shown (`unread`; at most twelve bots, asked together), `session.active_list` and `approval.pending` for those where the agent waits, `profiles.list` for the bots, and `inbox.list` for the profile in use and every bot shown (`ScheduledReports.read`, at most twelve). Requests come first, then unread reports, then replies, newest first within each group. A bot's own chat goes by the server's `unread` when the bot's list of chats holds it; when it does not, or the list could not be read, it counts as unread the way the Bots tab says it (`bots-seen` in the cache): the roster carries no unread flag. Whether another bot's chat waits for the user is asked with `session.active_list` and `approval.pending` carrying that bot's `profile`, over a socket per bot, three at a time; a gateway that does not serve the bot answers `profile_mismatch` and the chat is then listed by `unread` alone. Another bot's chats are listed, not watched: the background check still reads only the profile in use, so no notification is posted for them. Group chats have no unread state on the server, so a room appears only among the recent notifications. A dashboard without `inbox.list` lists no reports as unread; its report notifications still land among the recent ones. A part that cannot be read leaves the others, and the screen says so.
 
 **What was shown** (`notify/NotificationLog.kt`, with `NotificationLogTest`). Each notification the app posts about a chat, a request, a report or a room is kept as a `Note`: at most 200, for 30 days, one per chat, room or report (a later one replaces the earlier, as its notification does). The file is `notifications.bin` in storage that is not backed up, sealed with the Keystore like the saved dashboards. With the app lock on and "hide notification text" set, a note is kept without its words, and turning that setting on strips the words already kept. A dashboard's notes go when it is signed out of or removed. The log belongs to this phone only; it is never the source of what is unread.
 
-**The screen** (`ui/notifications/Notifications.kt`, `NotificationsRoute`). "Unread" is what waits; "Recent on this phone" is the log without what is listed above it. A report opens in the inbox of its profile, a chat or a room opens as its notification would. An unread reply opened from the list, shelf, agent feed or an Android notification is marked read on its original profile once the active chat loads its contents. Opening a request leaves it pending. A report is marked by the inbox when opened. The tick marks one read (`inbox.read`, or `PATCH /api/sessions/{id}` with `unread: false`, and the mark the Bots tab keeps for a bot's own chat); "Mark all as read" does that for everything but requests, which are answered in their chat. `AttentionViewModel` is kept with the dashboard's list screens, so the Chats tab and the screen show one reading. The shelf on the Chats tab shows at most three of what the list does not show itself (reports, and other bots' replies): unread chats are already bold there, and chats that wait already have their card.
+**The screen** (`ui/notifications/Notifications.kt`, `NotificationsRoute`). The lock icon in the top bar opens the private inbox. Each unread category shows its count. Swipe or hold a readable row to mark it read, or use the checkmark. A failed update can be retried. "Recent on this phone" is the log without what is listed above it. A report opens in the inbox of its profile, a chat or a room opens as its notification would. An unread reply opened from the list, shelf, agent feed or an Android notification is marked read on its original profile once the active chat loads its contents. Opening a request leaves it pending. A report is marked by the inbox when opened. The tick marks one read (`inbox.read`, or `PATCH /api/sessions/{id}` with `unread: false`, and the mark the Bots tab keeps for a bot's own chat); "Mark all as read" does that for everything but requests, which are answered in their chat. `AttentionViewModel` is kept with the dashboard's list screens, so the Chats tab and the screen show one reading. The shelf on the Chats tab shows at most three of what the list does not show itself (reports, and other bots' replies): unread chats are already bold there, and chats that wait already have their card.
 
 **The group** (`ChatNotifications.show`, `summarise`, `tidy`). Every notification about a chat or a report is in one group with a summary of the app's own. Before, Android bundled four or more under a summary that opened the app and, being auto-cancelled, took every notification of the bundle with it when tapped. The app's summary opens the list of notifications and cancels nothing. It is taken away when its last notification goes: after the app cancels one, when one is swiped off (the delete intent), and when the app comes to the screen, since a tapped notification is gone by then. Cancelling a summary cancels its children, so it is never cancelled while one is left.

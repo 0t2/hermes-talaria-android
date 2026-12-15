@@ -88,7 +88,7 @@ class ProjectChipsTest {
                 TalariaTheme {
                     val id = open.value
                     if (id == null) {
-                        val actions = FeedActions(dash, grouped.value, { grouped.value = it }, count.value,
+                        val actions = FeedActions(dash, grouped.value, { grouped.value = it }, count.value, false,
                             { open.value = "older" }, {}, {}, {}, {}, { _, _ -> })
                         androidx.compose.material3.Surface(Modifier.statusBarsPadding()) {
                             FeedHeader(actions, BotsState(), null, {}, {}, {}, {})

@@ -305,15 +305,16 @@ fun ClarifyCard(request: ClarifyRequest, onAnswer: (Map<String, String?>) -> Uni
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Modifier = Modifier) {
+fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Modifier = Modifier,
+               dashboard: me.zerot2.talaria.auth.Dashboard? = null, profile: String = "") {
     if (request.kind.startsWith("vault.")) {
-        VaultCard(request, onAnswer)
+        VaultCard(request, dashboard, profile, onAnswer)
         return
     }
     me.zerot2.talaria.ui.SecureWindow()
     if (request.kind == "secret") {
-        var open by remember(request.id) { mutableStateOf(false) }
-        val profile = me.zerot2.talaria.ui.components.LocalChatProfile.current
+        var open by remember(request, dashboard, profile) { mutableStateOf(false) }
+        val owner = profile.ifBlank { me.zerot2.talaria.ui.components.LocalChatProfile.current }
         RequestSurface(modifier) {
             Text(stringResource(R.string.secret_title_key), style = MaterialTheme.typography.titleSmall)
             Text(request.subject, fontFamily = AppStyle.codeFont)
@@ -324,9 +325,8 @@ fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Mod
             }
         }
         if (open) {
-            androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { open = false }
             me.zerot2.talaria.ui.account.EnvironmentForm(
-                request.subject, listOf(profile, request.prompt, stringResource(R.string.secret_note))
+                request.subject, listOf(owner, request.prompt, stringResource(R.string.secret_note))
                     .filter(String::isNotBlank).joinToString("\n"),
                 dismiss = { open = false }, requireValue = true, action = R.string.secret_submit,
             ) { _, value ->
@@ -336,8 +336,11 @@ fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Mod
         }
         return
     }
-    var value by remember(request.id) { mutableStateOf("") }
+    var value by remember(request, dashboard, profile) { mutableStateOf("") }
+    val verification = remember(request, dashboard, profile) { me.zerot2.talaria.ui.providers.CredentialVerification() }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (!verification.asking) value = "" }
     RequestSurface(modifier) {
+        if (profile.isNotBlank()) Text(profile, style = MaterialTheme.typography.labelLarge)
         Text(
             text = stringResource(if (request.kind == "sudo") R.string.secret_title_sudo else R.string.secret_title_key),
             style = MaterialTheme.typography.titleSmall,
@@ -361,8 +364,11 @@ fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Mod
         )
         Text(stringResource(R.string.secret_note), style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-            Button(onClick = { onAnswer(value) }, enabled = value.isNotEmpty()) {
-                Text(stringResource(R.string.secret_submit))
+            androidx.compose.runtime.key(request.id) {
+                me.zerot2.talaria.ui.providers.CredentialSubmit(stringResource(R.string.secret_submit), value.isNotEmpty(), verification) {
+                    onAnswer(value)
+                    value = ""
+                }
             }
             // An empty value is how the request is declined.
             TextButton(onClick = { onAnswer("") }) { Text(stringResource(R.string.clarify_skip)) }

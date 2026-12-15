@@ -19,21 +19,21 @@ import me.zerot2.talaria.auth.Saved
 import me.zerot2.talaria.net.AddressException
 import me.zerot2.talaria.net.ServerAddress
 
-/**
- * @param into the saved dashboard being signed in to again; null to add one. Its address is not
- *   for changing here: another address is another dashboard.
- */
-class SignInViewModel(private val dashboards: Dashboards, private val into: Saved? = null) : ViewModel() {
-    /** The address is the saved dashboard's own. */
-    val addressFixed: Boolean get() = into != null && into.address.isNotBlank()
+/** A saved dashboard prefills the form. Another endpoint signs in independently. */
+class SignInViewModel(private val dashboards: Dashboards, private val saved: Saved? = null) : ViewModel() {
+    private val savedAddress = saved?.address?.let(ServerAddress::parseOrNull)
+    internal val reconnecting: Boolean
+        get() = savedAddress != null && ServerAddress.parseOrNull(address) == savedAddress
+
+    private val into: Saved? get() = saved?.takeIf { reconnecting }
 
     /** The extra headers typed for a dashboard being added; a saved one keeps its own. */
     var headers by mutableStateOf<List<ExtraHeader>>(emptyList())
         private set
 
-    var address by mutableStateOf(into?.address.orEmpty())
+    var address by mutableStateOf(saved?.address.orEmpty())
         private set
-    var username by mutableStateOf("")
+    var username by mutableStateOf(saved?.username.orEmpty())
     var password by mutableStateOf("")
 
     var busy by mutableStateOf(false)
@@ -43,17 +43,15 @@ class SignInViewModel(private val dashboards: Dashboards, private val into: Save
     var error by mutableStateOf<Throwable?>(null)
         private set
 
-    init {
-        if (into != null) {
-            username = into.username
-        }
-    }
-
     fun changeAddress(next: String) {
-        if (addressFixed || busy || address == next) return
+        if (busy || address == next) return
         val old = ServerAddress.parseOrNull(address)
+        val target = ServerAddress.parseOrNull(next)
         address = next
-        if (old != null && ServerAddress.parseOrNull(next)?.sameOrigin(old) != true) {
+        error = null
+        // Never carry credentials between saved and new forms, including a different proxy path.
+        if (old == null || target?.sameOrigin(old) != true ||
+            (savedAddress != null && (old == savedAddress) != (target == savedAddress))) {
             headers = emptyList()
             password = ""
         }
@@ -66,7 +64,7 @@ class SignInViewModel(private val dashboards: Dashboards, private val into: Save
 
     /** Fills the form from a connect link the user has confirmed. Sends nothing. */
     fun fill(link: ConnectLink) {
-        if (addressFixed || busy) return
+        if (reconnecting || busy) return
         changeAddress(link.url)
         username = link.username.orEmpty()
         password = link.password.orEmpty()

@@ -107,8 +107,8 @@ class GatewaySocket private constructor() {
     }
 
     /** Answers a server request. No reply comes back. */
-    fun respond(id: JsonPrimitive, result: JsonObject) {
-        socket.send(buildJsonObject {
+    fun respond(id: JsonPrimitive, result: JsonObject): Boolean {
+        return socket.send(buildJsonObject {
             put("jsonrpc", "2.0")
             put("id", id)
             put("result", result)

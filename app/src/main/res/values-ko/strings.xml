@@ -293,7 +293,7 @@
     <string name="error_chat_busy">이 채팅은 답변을 작성 중입니다. 완료된 후 다시 시도하세요.</string>
     <string name="action_remove_image">사진 제거</string>
     <string name="action_attach">첨부</string>
-    <string name="attach_pictures">사진</string>
+    <string name="attach_pictures">사진 및 동영상</string>
     <string name="attach_files">파일</string>
     <string name="action_remove_file">파일 제거</string>
     <string name="error_file_too_large">%1$s 파일은 %2$d MiB를 초과하여 보낼 수 없습니다.</string>
@@ -692,8 +692,9 @@
     <string name="link_send_title">이 메시지를 보낼까요?</string>
     <string name="shortcut_signed_out">이 채팅을 열려면 Talaria에 로그인하세요.</string>
     <string name="shortcut_add_bot">홈 화면에 추가</string>
+    <string name="share_originals">원본 %1$d개를 채팅에서 확인한 후 업로드합니다.</string>
     <plurals name="share_left_out">
-        <item quantity="other">항목 %d개를 제외했습니다. 메시지에는 사진 4장과 파일 4개까지 첨부할 수 있으며 개당 10MB 이하여야 합니다.</item>
+        <item quantity="other">공유 항목 %d개를 읽을 수 없습니다.</item>
     </plurals>
     <string name="share_unreadable">공유된 내용을 읽을 수 없거나 크기가 너무 커서 보낼 수 없습니다.</string>
     <string name="account_titles_outside">앱 밖에 채팅 제목 표시</string>
@@ -898,7 +899,8 @@
     <string name="host_upload_confirm">업로드</string>
     <string name="host_upload_progress">“%1$s”을(를) 호스트에 업로드하는 중: %2$s</string>
     <string name="host_upload_size_unknown">크기 알 수 없음</string>
-    <string name="host_upload_needs_volume">%1$s은(는) %2$d MiB보다 큽니다. 이 bot은 Docker에서 실행됩니다. terminal.docker_volumes에 호스트 폴더를 마운트하면 Talaria가 큰 파일을 그곳에 업로드할 수 있습니다.</string>
+    <string name="host_upload_batch">원본 %1$d개(%2$s)를 메타데이터와 함께 %3$s에 업로드할까요? 파일당 최대 100 MiB입니다. 파일은 호스트에 남고 경로는 초안에 추가됩니다.</string>
+    <string name="host_upload_failed">%1$d개를 업로드하지 못했습니다(%2$s).</string>
     <string name="host_upload_dont_ask">다시 묻지 않기(데이터 요금 연결에서는 계속 물어봄)</string>
     <string name="host_upload_chip">Hermes 호스트에 있음</string>
     <string name="host_upload_folder">큰 파일 업로드 위치</string>
@@ -1422,6 +1424,8 @@
     <string name="notifications_empty">기다리는 항목이 없습니다.</string>
     <string name="notifications_partial">일부를 지금 읽을 수 없습니다.</string>
     <string name="notifications_see_all">%1$d개 모두 보기</string>
+    <string name="notifications_unread">읽지 않은 알림</string>
+    <string name="notifications_review">확인</string>
     <string name="notifications_shelf">확인 대기</string>
     <string name="notifications_clear_recent">최근 알림 지우기</string>
     <plurals name="notify_summary">
@@ -1466,8 +1470,6 @@
     <string name="turn_failure_no_provider">이 프로필에는 모델 제공업체가 설정되어 있지 않습니다. 제공업체에서 추가하세요.</string>
     <string name="turn_failure_rate_limit">모델 제공업체가 요청을 제한하고 있습니다. 잠시 후 다시 시도하세요.</string>
     <string name="turn_failure_rate_limit_until">모델 제공업체가 요청을 제한하고 있습니다. %1$s 이후에 다시 시도하세요.</string>
-    <string name="private_inbox">개인 수신함</string>
-    <string name="private_code">페어링 코드</string>
     <string name="private_intro">Mac에서 암호화한 파일과 명령 결과를 채팅 밖에서 받으세요.</string>
     <string name="private_assist">봇에게 설정 도움 요청</string>
     <string name="private_manual">수동 페어링</string>
@@ -1483,15 +1485,27 @@
     <string name="private_password">다음 명령으로 미리 로그인할 수도 있습니다.</string>
     <string name="private_missing">터미널에 “command not found”가 표시되나요?</string>
     <string name="private_install">터미널에서 talaria-cli 소스 폴더로 이동하여 아래 명령을 실행하세요. PATH에 ~/.local/bin이 포함되어 있는지 확인하세요.</string>
-    <string name="private_hint">1. Mac에서 오프라인 페어링</string>
     <string name="private_choose_alias">NAME을 phone 또는 tablet 등 원하는 별칭으로 바꾸세요. 영문자, 숫자, _ 또는 -로 1~32자를 입력하세요.</string>
     <string name="private_phone">2. 안내를 닫고 QR 코드를 스캔하거나 코드를 입력하세요</string>
     <string name="private_keep">코드를 비밀로 유지하고 채팅에 보내지 마세요.</string>
     <string name="private_scan">Mac의 QR 코드 스캔</string>
     <string name="private_pair">코드로 페어링</string>
-    <string name="private_compare">Mac과 지문 16자리를 비교하세요. 일치할 때만 터미널에서 실행하세요.</string>
     <string name="private_alias">NAME을 페어링할 때 사용한 별칭으로 바꾸세요. Mac에서 talaria devices를 실행하면 확인할 수 있습니다.</string>
     <string name="private_push_hint">선택 사항 · 새 메시지 알림 사용</string>
+    <string name="credentials_title">키 및 사이트 로그인</string>
+    <string name="credentials_save">Hermes에 로그인 정보 저장</string>
+    <string name="credentials_user">이메일, 사용자 이름 또는 전화번호</string>
+    <string name="credentials_password">비밀번호</string>
+    <string name="credentials_site">웹사이트(HTTPS)</string>
+    <string name="credentials_pending">인증 정보 필요</string>
+    <string name="credentials_failed">사이트 확인 또는 보관함 업데이트에 실패했습니다. Hermes를 확인하세요.</string>
+    <string name="credentials_remove">Hermes에서 로그인 정보를 삭제할까요?</string>
+    <string name="credentials_hint">이 봇의 Hermes 프로필에 저장합니다. 제출 전에 사이트를 확인하세요.</string>
+    <string name="credentials_empty">저장된 로그인 없음</string>
+    <string name="private_inbox">개인 수신함</string>
+    <string name="private_code">페어링 코드</string>
+    <string name="private_hint">1. Mac에서 오프라인 페어링</string>
+    <string name="private_compare">Mac과 지문 16자리를 비교하세요. 일치할 때만 터미널에서 실행하세요.</string>
     <string name="private_message">암호화된 메시지</string>
     <string name="private_empty">개인 메시지 없음</string>
     <string name="private_error">수신함을 열거나 메시지를 확인할 수 없습니다.</string>

@@ -9,6 +9,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AttentionTest {
+    @Test fun openingAChatMatchesOnlyItsProfileAndNeverARequestOrReport() {
+        val shared = SessionRow("same", title = "Unread", unread = true)
+        val items = attention(emptyList(), listOf(shared), setOf("same"),
+            listOf(bot("alice", "other", 1.0), bot("bob", "other", 2.0)), emptyMap(), "main",
+            otherChats = mapOf("alice" to listOf(shared), "bob" to listOf(shared)))
+        val waiting = Attention(items + AttentionItem(NoteKind.Report, null, "run", "Report"))
+        assertEquals(3, items.size)
+        assertEquals(null, waiting.replyFor("same", "main", "main"))
+        assertEquals(null, waiting.replyFor("run", "main", "main"))
+        assertEquals("alice", waiting.replyFor("same", "alice", "main")?.profile)
+        assertEquals("bob", waiting.replyFor("same", "bob", "main")?.profile)
+    }
+
     private fun report(id: String, at: Double, unread: Boolean = true, running: Boolean? = false) =
         InboxEntry(sessionId = id, jobId = "job", title = "Brief $id", preview = "All quiet.", deliveredAt = at, running = running, unread = unread)
 
@@ -88,7 +101,7 @@ class AttentionTest {
         val quiet = attention(emptyList(), emptyList(), emptySet(), bots, seen, selected = null, otherChats = others)
         // Bob's chats could not be read: his own chat goes by what this phone saw.
         assertEquals(listOf("b-chat", "a-side"), quiet.map { it.target })
-        assertEquals(listOf("b-chat"), quiet.filter { it.fixed }.map { it.target })
+        assertEquals(listOf("b-chat"), quiet.filter { it.ownChat }.map { it.target })
         // A chat of hers where the agent waits is a request, unread or not; a hidden bot's is not listed.
         val items = attention(emptyList(), emptyList(), emptySet(), bots, seen, selected = null, otherChats = others,
             otherWaiting = mapOf("alice" to setOf("a-read"), "dave" to setOf("d-side")))

@@ -34,6 +34,14 @@ class VersionRunsTest(unittest.TestCase):
         return {row["hermes_version"]: row for row in
                 [json.loads(path.read_text()) for path in self.dev.glob("test-results/*/summary.json")]}
 
+    def test_chat_failure_summary_only_exposes_a_known_step_and_source_location(self):
+        output = ["Chat step: sudo\nSensitive reply\nChat step: secret-decline\nChat step: private-value"]
+        issue = SimpleNamespace(text="Assertion failed: private-value\n" + "\tat library.run(Library.kt:10)\n" * 12
+                                + "\tat me.zerot2.talaria.LiveChatTest$case$1.invokeSuspend(LiveChatTest.kt:318)")
+        self.assertEqual(test_suite.chat_failure_details(output, [issue]),
+                         {"last_step": "secret-decline", "location": "LiveChatTest.kt:318"})
+        self.assertEqual(test_suite.chat_failure_details(["Chat step: private-value"], [SimpleNamespace(text=None)]), {})
+
     def test_live_runs_both_and_keeps_going_after_one_setup_fails(self):
         both_started = threading.Barrier(2, timeout=5)
 

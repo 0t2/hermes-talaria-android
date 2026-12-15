@@ -184,10 +184,12 @@ class ChatListActions(
  * @param items of those, what this list does not show itself: reports, and other bots' replies
  */
 internal class HomeAttention(
+    val hasRequests: Boolean,
     val count: Int,
     val items: List<AttentionItem>,
     val onOpen: (AttentionItem) -> Unit,
     val onRead: (AttentionItem) -> Unit,
+    val onOpening: (AttentionItem) -> Unit,
     val onAll: () -> Unit,
 )
 
@@ -305,6 +307,7 @@ internal fun ChatListScreen(
         bots = bots,
         attention = attention,
         onOpenChat = { chat ->
+            if (attention != null && chat.unread) attention.onOpening(AttentionItem(me.zerot2.talaria.notify.NoteKind.Reply, null, chat.id, chat.title.orEmpty()))
             onOpen(chat.id, chatTitle(chat, untitled))
         },
     )
@@ -586,7 +589,7 @@ private fun HomeActions(
 ) {
     Box(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            attention?.let { NotificationBell(it.count, it.onAll) }
+            attention?.let { NotificationBell(it.count, it.hasRequests, it.onAll) }
             IconButton(onClick = onSearch) {
                 Icon(painterResource(R.drawable.ic_search), stringResource(R.string.action_search))
             }

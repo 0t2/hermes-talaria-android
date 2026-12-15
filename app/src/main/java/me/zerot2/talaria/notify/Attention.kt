@@ -44,8 +44,10 @@ data class AttentionItem(
     val text: String = "",
     val owner: String = "",
     val at: Double? = null,
-    /** Only the bot's fixed chat advances its own last-seen stamp. */
-    val fixed: Boolean = false,
+    // Two replies can have the same timestamp and preview.
+    val messageCount: Int = 0,
+    val ownChat: Boolean = false,
+    val credential: Boolean = false,
 ) {
     fun subject(dashboard: String, selected: String? = null): String =
         noteSubject(dashboard, kind == NoteKind.Report, false, target, if (kind == NoteKind.Report) profile else profile ?: selected)
@@ -54,12 +56,15 @@ data class AttentionItem(
 /**
  * What waits for the user on one dashboard.
  *
- * @param items requests first, then reports, then replies; within each, newest first
+ * @param items requests first, then unread items; within each, newest first
  * @param partial a part could not be read just now, so [items] may lack something
  */
 data class Attention(val items: List<AttentionItem> = emptyList(), val partial: Boolean = false) {
+    fun replyFor(id: String, owner: String?, selected: String?): AttentionItem? =
+        items.firstOrNull { it.kind == NoteKind.Reply && it.target == id && (it.profile ?: selected) == owner }
+
     /** What the Chats tab does not already show in its own list: the rest is there in bold, or in its card of waiting chats. */
-    fun beyondChatList(): List<AttentionItem> = items.filter { it.kind == NoteKind.Report || it.profile != null }
+    fun beyondChatList(): List<AttentionItem> = items.filter { it.credential || it.kind == NoteKind.Report || it.profile != null }
 }
 
 private val ORDER = listOf(NoteKind.Request, NoteKind.Report, NoteKind.Reply, NoteKind.Room)
@@ -94,7 +99,7 @@ internal fun attention(
         val title = chat.title?.takeIf { it.isNotBlank() } ?: chat.preview.take(60).ifBlank { untitled }
         val at = chat.lastActive ?: chat.startedAt
         if (chat.id in waiting) items += AttentionItem(NoteKind.Request, null, chat.id, title, at = at)
-        else if (chat.unread) items += AttentionItem(NoteKind.Reply, null, chat.id, title, chat.preview, at = at)
+        else if (chat.unread) items += AttentionItem(NoteKind.Reply, null, chat.id, title, chat.preview, at = at, messageCount = chat.messageCount)
     }
     for ((profile, owner, entries) in inboxes) {
         for (entry in entries) {
@@ -110,7 +115,10 @@ internal fun attention(
             val title = chat.title?.takeIf { it.isNotBlank() } ?: chat.preview.take(60).ifBlank { untitled }
             val at = chat.lastActive ?: chat.startedAt
             if (chat.id in asks) items += AttentionItem(NoteKind.Request, bot.profile, chat.id, title, owner = bot.title, at = at)
-            else if (chat.unread) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, title, chat.preview, bot.title, at, fixed = bot.chat?.id == chat.id)
+            else if (chat.unread) items += AttentionItem(
+                NoteKind.Reply, bot.profile, chat.id, title, chat.preview, bot.title, at,
+                messageCount = chat.messageCount, ownChat = bot.chat?.id == chat.id,
+            )
         }
     }
     for (bot in bots) {
@@ -120,7 +128,7 @@ internal fun attention(
         if (otherChats[bot.profile].orEmpty().any { it.id == chat.id }) continue
         // As the Bots tab decides it: a bot never seen here counts as seen.
         val last = botsSeen[bot.profile] ?: continue
-        if (chat.lastActive > last) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, bot.title, chat.preview, bot.title, chat.lastActive, fixed = true)
+        if (chat.lastActive > last) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, bot.title, chat.preview, bot.title, chat.lastActive, chat.messageCount, ownChat = true)
     }
     return items.distinctBy { it.subject("", selected) }
         .sortedWith(compareBy<AttentionItem> { ORDER.indexOf(it.kind) }.thenByDescending { it.at ?: 0.0 })

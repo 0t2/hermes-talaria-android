@@ -57,7 +57,12 @@ fun errorText(error: Throwable): String = when (error) {
         }
     is me.zerot2.talaria.ui.transcript.RecordingUnreadable -> stringResource(R.string.attach_video_failed)
     is me.zerot2.talaria.ui.transcript.RecordingSlotsFull -> stringResource(R.string.attach_video_slots)
-    is me.zerot2.talaria.ui.HostUploadNeedsVolume -> stringResource(R.string.host_upload_needs_volume, error.name, error.maxBytes / (1024 * 1024))
+    is me.zerot2.talaria.ui.transcript.HostUnavailable -> stringResource(
+        if (error.needsMount) R.string.host_upload_folder_needs_volume else R.string.host_upload_folder_unsupported,
+    )
+    is me.zerot2.talaria.ui.transcript.BatchFailures -> stringResource(
+        R.string.host_upload_failed, error.names.size, error.names.joinToString(limit = 3),
+    )
     is FileTooLarge -> stringResource(R.string.error_file_too_large, error.name, error.maxBytes / (1024 * 1024))
     is me.zerot2.talaria.ui.transcript.AttachmentSlotsFull -> stringResource(R.string.attach_slots_full)
     is me.zerot2.talaria.ui.transcript.AttachmentUnreadable -> stringResource(R.string.share_unreadable)

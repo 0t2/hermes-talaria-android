@@ -24,6 +24,7 @@ internal fun parseLaunch(context: Context, intent: Intent): Launch? {
         LaunchExtras.PRIVATE_INBOX to intent.getBooleanExtra(LaunchExtras.PRIVATE_INBOX, false).toString(),
         LaunchExtras.REPLY to intent.getBooleanExtra(LaunchExtras.REPLY, false).toString(),
         LaunchExtras.ROOM to intent.getBooleanExtra(LaunchExtras.ROOM, false).toString(),
+        LaunchExtras.PRIVATE_INBOX to intent.getBooleanExtra(LaunchExtras.PRIVATE_INBOX, false).toString(),
         LaunchExtras.NOTIFICATIONS to intent.getBooleanExtra(LaunchExtras.NOTIFICATIONS, false).toString(),
     )
     return parseLaunch(intent.action, intent.dataString, extras)

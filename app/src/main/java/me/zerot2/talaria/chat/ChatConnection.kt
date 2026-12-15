@@ -7,6 +7,9 @@ import me.zerot2.talaria.management.additionalChatOperations
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -153,6 +156,7 @@ class ChatConnection(
         return ReplyPrefixes.Key(noticeProfile, storedId ?: return null, runtimeId ?: return null, epoch)
     }
 
+    private var publishingText: Job? = null
     private val noticeStore = session.gatewayNotices
     private val noticeProfile = profile()?.ifEmpty { null } ?: "default"
     internal val notices = noticeStore.observe(noticeProfile)
@@ -931,7 +935,7 @@ class ChatConnection(
     fun answer(request: SecretRequest, value: String) {
         if (request !in live.snapshot().pending) return
         val socket = socket ?: return
-        socket.respond(JsonPrimitive(request.id), buildJsonObject { put("value", value) })
+        if (!socket.respond(JsonPrimitive(request.id), buildJsonObject { put("value", value) })) return
         live.removeRequest(request.id)
         publish()
     }
@@ -1678,7 +1682,7 @@ class ChatConnection(
         }
     }
 
-    private suspend fun handle(socket: GatewaySocket, frame: Inbound) {
+    private suspend fun CoroutineScope.handle(socket: GatewaySocket, frame: Inbound) {
         when (frame) {
             is Inbound.Event -> {
                 if (frame.type == "sessions.changed") {
@@ -1751,7 +1755,15 @@ class ChatConnection(
                 }
                 val turnEnded = live.apply(frame)
                 live.storedId?.let { storedId = it }
-                publish()
+                // Every event advances replay and segment offsets immediately. Only the immutable
+                // picture for the UI waits, and a tool, question or turn boundary publishes it now.
+                if (frame.type == "message.delta" || frame.type == "reasoning.delta" || frame.type == "thinking.delta") {
+                    if (publishingText?.isActive != true) publishingText = launch {
+                        delay(33)
+                        publishingText = null
+                        publish()
+                    }
+                } else publish()
                 if (turnEnded && reloadAtTurnEnd) {
                     val covered = live.keys()
                     val stored = storedId
@@ -1790,6 +1802,8 @@ class ChatConnection(
     }
 
     private fun publish(link: Link = this.link) {
+        publishingText?.cancel()
+        publishingText = null
         this.link = link
         _state.value = LiveState(link, live.snapshot())
     }

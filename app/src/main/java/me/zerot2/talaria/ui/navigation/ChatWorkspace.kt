@@ -423,6 +423,7 @@ internal fun ChatWorkspace(
                     val waiting = me.zerot2.talaria.ui.notifications.attentionViewModel(container, dash) { chats.changeSocket }
                     val waitingNow = waiting.state.attention
                     val openWaiting = { item: me.zerot2.talaria.notify.AttentionItem ->
+                        waiting.opening(item)
                         if (item.kind != me.zerot2.talaria.notify.NoteKind.Report && item.profile == null) onOpenChat(item.target, item.title)
                         else navController.navigate(me.zerot2.talaria.ui.notifications.attentionRoute(item.kind, item.profile, item.target, item.title, false))
                     }
@@ -436,10 +437,12 @@ internal fun ChatWorkspace(
                             archive = { chats.setQuery(null); chats.showArchived(true) },
                         ),
                         attention = me.zerot2.talaria.ui.chats.HomeAttention(
+                            hasRequests = waitingNow?.items?.any { it.kind == me.zerot2.talaria.notify.NoteKind.Request } == true,
                             count = waitingNow?.items?.size ?: 0,
                             items = waitingNow?.beyondChatList().orEmpty(),
                             onOpen = openWaiting,
                             onRead = { waiting.markRead(listOf(it)) },
+                            onOpening = waiting::opening,
                             onAll = { navController.navigate(me.zerot2.talaria.ui.NotificationsRoute()) { launchSingleTop = true } },
                         ),
                         onOpenMatch = { id, title, query ->

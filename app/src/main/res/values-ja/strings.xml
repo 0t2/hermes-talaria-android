@@ -293,7 +293,7 @@
     <string name="error_chat_busy">このチャットは返信を生成中です。完了してからもう一度お試しください。</string>
     <string name="action_remove_image">画像を削除</string>
     <string name="action_attach">添付</string>
-    <string name="attach_pictures">画像</string>
+    <string name="attach_pictures">写真と動画</string>
     <string name="attach_files">ファイル</string>
     <string name="action_remove_file">ファイルを削除</string>
     <string name="error_file_too_large">%1$s は %2$d MiB を超えているため送信できません。</string>
@@ -692,8 +692,9 @@
     <string name="link_send_title">このメッセージを送信しますか？</string>
     <string name="shortcut_signed_out">このチャットを開くには Talaria にログインしてください。</string>
     <string name="shortcut_add_bot">ホーム画面に追加</string>
+    <string name="share_originals">元のファイル %1$d 件をチャットで確認してからアップロードします。</string>
     <plurals name="share_left_out">
-        <item quantity="other">%d 件を除外しました。送信できるのは画像 4 枚とファイル 4 個までで、各 10 MB 以下です。</item>
+        <item quantity="other">共有された %d 件を読み取れませんでした。</item>
     </plurals>
     <string name="share_unreadable">共有された内容を読み取れないか、サイズが大きすぎて送信できません。</string>
     <string name="account_titles_outside">アプリ外にチャットのタイトルを表示</string>
@@ -898,7 +899,8 @@
     <string name="host_upload_confirm">アップロード</string>
     <string name="host_upload_progress">「%1$s」をホストにアップロード中：%2$s</string>
     <string name="host_upload_size_unknown">サイズ不明</string>
-    <string name="host_upload_needs_volume">%1$s は %2$d MiB を超えています。この bot は Docker で動いています。terminal.docker_volumes にホストのフォルダをマウントすると、Talaria が大きなファイルをそこへアップロードできます。</string>
+    <string name="host_upload_batch">元のファイル %1$d 件（%2$s）をメタデータとともに %3$s に送信しますか？各 100 MiB まで。ファイルはホストに残り、パスが下書きに追加されます。</string>
+    <string name="host_upload_failed">%1$d 件をアップロードできませんでした（%2$s）。</string>
     <string name="host_upload_dont_ask">今後は確認しない（従量制の接続では確認します）</string>
     <string name="host_upload_chip">Hermes ホスト上</string>
     <string name="host_upload_folder">大きなファイルのアップロード先</string>
@@ -1422,6 +1424,8 @@
     <string name="notifications_empty">対応が必要なものはありません。</string>
     <string name="notifications_partial">一部を読み込めませんでした。</string>
     <string name="notifications_see_all">%1$d 件すべて表示</string>
+    <string name="notifications_unread">未読の通知</string>
+    <string name="notifications_review">確認</string>
     <string name="notifications_shelf">対応待ち</string>
     <string name="notifications_clear_recent">最近の通知を消去</string>
     <plurals name="notify_summary">
@@ -1466,8 +1470,6 @@
     <string name="turn_failure_no_provider">このプロファイルにはモデルプロバイダが設定されていません。「プロバイダ」で追加してください。</string>
     <string name="turn_failure_rate_limit">モデルプロバイダがリクエストを制限しています。少し待ってから、もう一度お試しください。</string>
     <string name="turn_failure_rate_limit_until">モデルプロバイダがリクエストを制限しています。%1$s 以降にもう一度お試しください。</string>
-    <string name="private_inbox">個人用受信箱</string>
-    <string name="private_code">ペアリングコード</string>
     <string name="private_intro">Mac から暗号化されたファイルやコマンドの結果をチャットの外で受け取れます。</string>
     <string name="private_assist">ボットに設定を依頼</string>
     <string name="private_manual">手動でペアリング</string>
@@ -1483,15 +1485,27 @@
     <string name="private_password">次のコマンドで事前にログインすることもできます。</string>
     <string name="private_missing">「command not found」と表示される場合</string>
     <string name="private_install">ターミナルで talaria-cli のソースフォルダに移動し、下のコマンドを実行します。PATH に ~/.local/bin が含まれることを確認してください。</string>
-    <string name="private_hint">1. Mac でオフラインでペアリング</string>
     <string name="private_choose_alias">NAME を phone や tablet など好きな別名に置き換えます。半角英数字、_、- が 1～32 文字使えます。</string>
     <string name="private_phone">2. この説明を閉じ、QR コードをスキャンするかコードを入力</string>
     <string name="private_keep">コードは秘密にし、チャットには送信しないでください。</string>
     <string name="private_scan">Mac の QR コードを読み取る</string>
     <string name="private_pair">コードでペアリング</string>
-    <string name="private_compare">Mac と 16 桁の指紋を照合し、一致する場合のみターミナルで実行してください。</string>
     <string name="private_alias">NAME にはペアリング時と同じ別名を指定します。Mac で talaria devices を実行すると確認できます。</string>
     <string name="private_push_hint">任意 · 新着メッセージの通知を有効にする</string>
+    <string name="credentials_title">キーとサイトのログイン</string>
+    <string name="credentials_save">ログイン情報を Hermes に保存</string>
+    <string name="credentials_user">メール、ユーザー名、電話番号</string>
+    <string name="credentials_password">パスワード</string>
+    <string name="credentials_site">サイト（HTTPS）</string>
+    <string name="credentials_pending">認証情報が必要です</string>
+    <string name="credentials_failed">サイトの確認または保管庫の更新に失敗しました。Hermes を確認してください。</string>
+    <string name="credentials_remove">Hermes からこのログイン情報を削除しますか？</string>
+    <string name="credentials_hint">このボットの Hermes プロファイルに保存します。送信前にサイトを確認してください。</string>
+    <string name="credentials_empty">保存したログイン情報はありません</string>
+    <string name="private_inbox">個人用受信箱</string>
+    <string name="private_code">ペアリングコード</string>
+    <string name="private_hint">1. Mac でオフラインでペアリング</string>
+    <string name="private_compare">Mac と 16 桁の指紋を照合し、一致する場合のみターミナルで実行してください。</string>
     <string name="private_message">暗号化メッセージ</string>
     <string name="private_empty">メッセージはありません</string>
     <string name="private_error">受信箱を開けないか、検証できません。</string>

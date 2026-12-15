@@ -34,6 +34,10 @@ python3 -B scripts/test-env.py up
 
 ## 重跑與定位失敗
 
+每個 PR 和推送到 `main` 的變更都會由 [GitHub Actions](../.github/workflows/test.yml) 先檢查翻譯及測試腳本，再用 JDK 21、單一 Gradle worker 執行 `./gradlew -Pcoverage :app:createDebugUnitTestCoverageReport`。這個任務會跑 JVM 單元測試並產生 JaCoCo 報告（`app/build/reports/coverage/test/debug/index.html`），CI 摘要列出行與分支覆蓋率。一般開發未指定 `-Pcoverage` 時不收集覆蓋率。這一輪包含[串流歷史的讀取次數檢查](streaming-layout.md)，不設定耗時門檻，也不啟動模擬器或 Hermes。兩版的實際連線驗證仍在本機執行。
+
+`python3 -B scripts/check-strings.py` 檢查各語系的字串與複數資源。缺漏會失敗，疑似未用只提示。若 `LiveChatTest` 失敗，先看測試摘要的 `last_step` 與 `location`（有 Kotlin 堆疊時才有）。單看要求密鑰的情境未完成，無法判斷是哪一步失敗。
+
 程式碼變更分兩個層級驗證。
 
 - **開發中**：跑 JVM 單元測試（`./gradlew :app:testDebugUnitTest`），再用 `python3 -B scripts/test-env.py live --hermes both` 跑兩版整合測試，約需 12 分鐘。修改範圍較小時，可以用 `--live-class` 只跑相關類別。

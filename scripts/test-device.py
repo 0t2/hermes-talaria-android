@@ -388,11 +388,27 @@ class DeviceTests(unittest.TestCase):
             deadline = time.monotonic() + 18
             while sum(n.get("content-desc") == TEXT["action_send"] or n.get("text") == TEXT["action_send"] for n in tree()) < 2:
                 self.assertLess(time.monotonic(), deadline, "Two chats side by side")
+            actions = [n.get("content-desc") for n in tree()]
+            self.assertEqual(2, actions.count(TEXT["usage_action"]))
+            self.assertNotIn(TEXT["minimal_call"], actions)
             # Back closes the second chat and leaves the first.
             shell("input", "keyevent", "KEYCODE_BACK")
             node(TEXT["action_send"])
         finally:
             shell("wm", "size", "reset")
+
+    def test_website_login_editor_opens_without_saving(self):
+        self.open_fixture()
+        node(TEXT["web_diagram"])
+        click("action_more")
+        click("credentials_title")
+        tap(node(TEXT["credentials_title"], text_contains=True))
+        click("credentials_save")
+        node(TEXT["credentials_site"])
+        node(TEXT["credentials_user"])
+        node(TEXT["credentials_password"])
+        node(TEXT["environment_pick"])
+        click("action_close")
 
     def test_account_and_dashboard(self):
         click("feed_more")
@@ -440,6 +456,45 @@ class DeviceTests(unittest.TestCase):
         shell("input", "text", "cron")
         click("cron_title")
         node(TEXT["action_back"])
+
+    def test_signed_out_address_and_dashboard_navigation(self):
+        def check_blank_form():
+            node(TEXT["field_password"])
+            fields = [n for n in tree() if n.get("class") == "android.widget.EditText"]
+            self.assertEqual(3, len(fields))
+            self.assertTrue(all(not field.get("text") for field in fields))
+
+        click("feed_more")
+        scroll_to(TEXT["settings_dashboard_section"])
+        tap(scroll_to(TEXT["connection_ready"], text_contains=True))
+        tap(scroll_to(TEXT["action_sign_out"]))
+        node(QA_URL)
+        node(TEXT["dashboards_add"])
+        tap(node(QA_URL))
+        shell("input", "keyevent", "KEYCODE_MOVE_END")
+        shell("input", "text", "1")
+        node(QA_URL + "1")
+        click("dashboards_add")
+        check_blank_form()
+        click("action_back")
+        node(QA_URL + "1")
+        click("action_back")
+        node(TEXT["dashboards_title"])
+        tap(node(QA_URL, text_contains=True))
+        node(QA_URL)
+        shell("input", "keyevent", "KEYCODE_BACK")
+        node(TEXT["dashboards_title"])
+        click("dashboards_add")
+        check_blank_form()
+        click("action_back")
+        tap(node(QA_URL, text_contains=True))
+        node(QA_URL)
+        # Restore the QA session for subsequent tests, with the original saved address.
+        fields = [n for n in tree() if n.get("class") == "android.widget.EditText"]
+        self.assertEqual(3, len(fields))
+        tap(fields[-1])
+        adb("shell", input="input text " + os.environ[PASSWORD] + "\ninput keyevent 66\n")
+        node(TEXT["feed_agents"], 35)
 
     def test_archived_chats(self):
         click("feed_history")
@@ -656,8 +711,36 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["share_title"])
         # A shared text starts a chat at once, where new chats start; the chat can change it before sending.
         click("chat_new")
-        node("Talaria QA share")
+        node("Talaria QA share", text_contains=True)
         node(TEXT["action_send"])
+
+    def test_mixed_share_needs_confirmation_and_keeps_all_originals(self):
+        def share():
+            launch("-n", PACKAGE + ".test/me.zerot2.talaria.ShareFixture")
+            node(TEXT["share_originals"].replace("%1$d", "12"))
+            click("chat_new")
+            node(TEXT["host_upload_title"])
+            node("-11.txt", text_contains=True)
+
+        share()
+        click("action_cancel")
+        node("Mixed share fixture", text_contains=True)
+        self.assertFalse(any(n.get("content-desc") == TEXT["host_upload_chip"] for n in tree()))
+        share()
+        click("host_upload_confirm")
+        # Remove each chip after observing it. This also deletes the synthetic files from the QA host.
+        for index in range(12):
+            suffix = (".jpg", ".mp4", ".txt")[index % 3]
+            chip = node(f"-{index}{suffix}", timeout=35, text_contains=True)
+            self.assertTrue(chip.get("text", "").startswith("qa-share-"))
+            tap(chip)
+        # Cancelling the first upload preserved its draft. Sharing again appends to that draft.
+        field = node("Mixed share fixture\nMixed share fixture", text_contains=True)
+        node(TEXT["action_send"])
+        tap(field)
+        shell("input", "keycombination", "113", "29")
+        shell("input", "keyevent", "KEYCODE_DEL")
+        self.assertFalse(any(n.get("content-desc") == TEXT["host_upload_chip"] for n in tree()))
 
     def test_cancel_picture_and_file_pickers_returns_to_chat(self):
         self.open_fixture()
@@ -669,6 +752,8 @@ class DeviceTests(unittest.TestCase):
         ]:
             with self.subTest(action=action):
                 click("action_attach")
+                node(TEXT["attach_pictures"])
+                node(TEXT["attach_files"])
                 click(action)
                 deadline = time.monotonic() + 18
                 while not any(n.get("package") in packages for n in tree()):

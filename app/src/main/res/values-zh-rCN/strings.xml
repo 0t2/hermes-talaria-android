@@ -296,7 +296,7 @@
     <string name="error_chat_busy">这个对话正在回复中，请等它结束后再试。</string>
     <string name="action_remove_image">移除图片</string>
     <string name="action_attach">附加</string>
-    <string name="attach_pictures">图片</string>
+    <string name="attach_pictures">照片和视频</string>
     <string name="attach_files">文件</string>
     <string name="action_remove_file">移除文件</string>
     <string name="error_file_too_large">%1$s 超过 %2$d MiB，无法发送。</string>
@@ -695,8 +695,9 @@
     <string name="link_send_title">要发送这条消息吗？</string>
     <string name="shortcut_signed_out">请登录 Talaria 才能打开这个对话。</string>
     <string name="shortcut_add_bot">加到主屏幕</string>
+    <string name="share_originals">共 %1$d 个原始文件，进入对话确认后才会上传。</string>
     <plurals name="share_left_out">
-        <item quantity="other">有 %d 个项目没有带入：一条消息最多带 4 张图片与 4 个文件，每个最多 10 MB。</item>
+        <item quantity="other">有 %d 个分享项目无法读取。</item>
     </plurals>
     <string name="share_unreadable">分享的内容无法读取，或太大而无法发送。</string>
     <string name="account_titles_outside">应用外显示对话标题</string>
@@ -901,7 +902,8 @@
     <string name="host_upload_confirm">上传</string>
     <string name="host_upload_progress">正在上传“%1$s”到主机：%2$s</string>
     <string name="host_upload_size_unknown">大小未知</string>
-    <string name="host_upload_needs_volume">%1$s 超过 %2$d MiB。这个 bot 在 Docker 里运行：在 terminal.docker_volumes 挂载一个主机文件夹后，Talaria 就能把大文件上传到那里。</string>
+    <string name="host_upload_batch">要将 %1$d 个原始文件（%2$s）及元数据上传到 %3$s 吗？每个文件上限 100 MiB。文件会保留在主机上，路径会添加到草稿。</string>
+    <string name="host_upload_failed">有 %1$d 个项目未上传（%2$s）。</string>
     <string name="host_upload_dont_ask">以后不要再问（按流量计费的网络仍会询问）</string>
     <string name="host_upload_chip">在 Hermes 主机上</string>
     <string name="host_upload_folder">大文件上传位置</string>
@@ -1427,6 +1429,8 @@
     <string name="notifications_empty">没有等你处理的事。</string>
     <string name="notifications_partial">有一部分暂时读不到。</string>
     <string name="notifications_see_all">查看全部 %1$d 条</string>
+    <string name="notifications_unread">未读通知</string>
+    <string name="notifications_review">处理</string>
     <string name="notifications_shelf">待处理</string>
     <string name="notifications_clear_recent">清除最近的通知</string>
     <plurals name="notify_summary">
@@ -1471,8 +1475,6 @@
     <string name="turn_failure_no_provider">这个配置文件还没有设置模型提供商。请到“模型提供商”添加。</string>
     <string name="turn_failure_rate_limit">模型提供商正在限制请求。请稍后再试。</string>
     <string name="turn_failure_rate_limit_until">模型提供商正在限制请求。请在 %1$s 之后再试。</string>
-    <string name="private_inbox">私人收件箱</string>
-    <string name="private_code">配对码</string>
     <string name="private_intro">接收来自 Mac 的加密文件和命令结果，内容不会进入对话。</string>
     <string name="private_assist">请 Bot 协助设置</string>
     <string name="private_manual">手动配对</string>
@@ -1488,15 +1490,27 @@
     <string name="private_password">也可用以下命令提前登录。</string>
     <string name="private_missing">终端显示“command not found”？</string>
     <string name="private_install">在终端中切换到 talaria-cli 源码目录，运行下方命令，并确认 PATH 包含 ~/.local/bin。</string>
-    <string name="private_hint">1. 在 Mac 上离线配对</string>
     <string name="private_choose_alias">把 NAME 换成你取的别名，例如 phone 或 tablet。可用 1–32 个英文字母、数字、下划线或连字符。</string>
     <string name="private_phone">2. 关闭说明，扫描二维码或输入配对码</string>
     <string name="private_keep">请保密配对码，切勿粘贴到聊天中。</string>
     <string name="private_scan">扫描 Mac 上的二维码</string>
     <string name="private_pair">用配对码配对</string>
-    <string name="private_compare">核对 Mac 上的 16 位指纹。完全相同才在 Mac 终端运行下方命令。</string>
     <string name="private_alias">将 NAME 换成配对时的别名，大小写须一致。可在 Mac 上运行 talaria devices 查询。</string>
     <string name="private_push_hint">可选 · 在 Mac 上运行以开启新消息提醒</string>
+    <string name="credentials_title">密钥与网站登录</string>
+    <string name="credentials_save">将登录信息保存到 Hermes</string>
+    <string name="credentials_user">电子邮件、用户名或电话</string>
+    <string name="credentials_password">密码</string>
+    <string name="credentials_site">网站（HTTPS）</string>
+    <string name="credentials_pending">等待提供凭据</string>
+    <string name="credentials_failed">无法验证网站或更新保险库。请检查 Hermes 后重试。</string>
+    <string name="credentials_remove">从 Hermes 移除此登录信息？</string>
+    <string name="credentials_hint">登录信息将保存在此 Bot 的 Hermes 配置文件中。提交前请核对网站。</string>
+    <string name="credentials_empty">没有保存的网站登录信息</string>
+    <string name="private_inbox">私人收件箱</string>
+    <string name="private_code">配对码</string>
+    <string name="private_hint">1. 在 Mac 上离线配对</string>
+    <string name="private_compare">核对 Mac 上的 16 位指纹。完全相同才在 Mac 终端运行下方命令。</string>
     <string name="private_message">加密消息</string>
     <string name="private_empty">没有私人消息</string>
     <string name="private_error">无法打开收件箱或验证消息。</string>

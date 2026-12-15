@@ -109,8 +109,9 @@ class DashboardApi(private val http: OkHttpClient, private val session: Session)
         send("GET", route, query, body = null, maxBodyBytes = maxBodyBytes)
 
     /** [get] for a route that answers with a whole file inside its JSON (up to 16 MiB before encoding). */
-    suspend fun getLarge(route: String, vararg query: Pair<String, String?>): Reply =
-        send("GET", route, query, body = null, maxBodyBytes = 24L * 1024 * 1024)
+    suspend fun getLarge(route: String, vararg query: Pair<String, String?>, ifNoneMatch: String? = null): Reply =
+        send("GET", route, query, body = null, maxBodyBytes = 24L * 1024 * 1024,
+            headers = ifNoneMatch?.let { listOf("If-None-Match" to it) }.orEmpty())
 
     /** [get] for a route that may take minutes to answer: a search of the skills hub, a scan, a long poll. */
     suspend fun getSlow(route: String, vararg query: Pair<String, String?>): Reply =

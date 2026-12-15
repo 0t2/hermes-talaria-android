@@ -164,11 +164,25 @@ class BotsViewModel(
         }
     }
 
+    /** A side conversation must never advance the mark of the bot's own chat. */
+    fun readOwnChat(profile: String, id: String, at: Double?, knownOwn: Boolean = false) {
+        // The shelf may have a newer roster than the inactive Bots tab, or be opened before it loads.
+        if (knownOwn && at != null) {
+            recordSeen(profile, at)
+            return
+        }
+        val bot = state.bots.firstOrNull { it.profile == profile && it.chat?.id == id } ?: return
+        if (at == null || (bot.chat?.lastActive ?: return) <= at) markSeen(bot)
+    }
+
     /** The user has seen [bot]'s chat as it is now. */
     fun markSeen(bot: Bot) {
-        val last = bot.chat?.lastActive ?: return
-        if ((state.seen[bot.profile] ?: -1.0) >= last) return
-        state = state.copy(seen = state.seen + (bot.profile to last))
+        recordSeen(bot.profile, bot.chat?.lastActive ?: return)
+    }
+
+    private fun recordSeen(profile: String, last: Double) {
+        if ((state.seen[profile] ?: -1.0) >= last) return
+        state = state.copy(seen = state.seen + (profile to last))
         saveSeen()
     }
 
@@ -327,7 +341,6 @@ class BotsViewModel(
         viewModelScope.launch {
             try {
                 val id = botChats.open(bot.profile, bot.chat?.id)
-                markSeen(bot)
                 state = state.copy(opening = null)
                 onOpen(id)
             } catch (e: CancellationException) {
@@ -404,7 +417,8 @@ class BotsViewModel(
             // Hidden bots too, each with its `hidden`: rooms read their names and colours from here.
             cache?.write(scope, CACHE_KEY, ListSerializer(Bot.serializer()), bots)
         }
-        if (seenChanged) cache?.write(scope, SEEN_KEY, MapSerializer(String.serializer(), Double.serializer()), seen)
+        // A notification may have been opened while the roster was being saved.
+        if (seenChanged) cache?.write(scope, SEEN_KEY, MapSerializer(String.serializer(), Double.serializer()), state.seen)
         readActivity(socket)
         if (includeRooms) readGroups(socket)
         val decode = decodeAvatar ?: return

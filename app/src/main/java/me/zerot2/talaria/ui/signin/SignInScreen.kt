@@ -91,8 +91,9 @@ import me.zerot2.talaria.ui.theme.TalariaTheme
 fun SignInScreen(
     viewModel: SignInViewModel,
     sessionExpired: Boolean,
-    /** Set when this screen was opened from another: adding a dashboard. */
+    /** Back to the previous screen or the saved dashboard list. */
     onBack: (() -> Unit)? = null,
+    onAddDashboard: (() -> Unit)? = null,
     /** Reads a code with the camera; null where there is no scanning, or no new dashboard to add. */
     onScan: (() -> Unit)? = null,
     /** Fills the form from a link on the clipboard; null when no new dashboard is being added. */
@@ -120,7 +121,7 @@ fun SignInScreen(
     SignInContent(
         address = viewModel.address,
         onAddressChange = viewModel::changeAddress,
-        addressFixed = viewModel.addressFixed,
+        onAddDashboard = onAddDashboard,
         onBack = onBack,
         onScan = onScan,
         onPaste = onPaste,
@@ -183,7 +184,7 @@ internal fun SignInContent(
     onCancelBrowser: () -> Unit,
     message: String?,
     notice: String?,
-    addressFixed: Boolean = false,
+    onAddDashboard: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     onScan: (() -> Unit)? = null,
     onPaste: (() -> Unit)? = null,
@@ -199,10 +200,16 @@ internal fun SignInContent(
 
     Scaffold(
         topBar = {
-            // Only the way back, when there is one: the app's mark heads the form instead.
             AppTopBar(
                 title = {},
                 navigationIcon = { if (onBack != null) AppBackButton(onBack) },
+                actions = {
+                    if (onAddDashboard != null) {
+                        TextButton(onClick = onAddDashboard, enabled = !busy) {
+                            Text(stringResource(R.string.dashboards_add))
+                        }
+                    }
+                },
             )
         },
     ) { innerPadding ->
@@ -246,8 +253,6 @@ internal fun SignInContent(
                             },
                             modifier = Modifier.fillMaxWidth().focusRequester(addressFocus),
                             enabled = !busy,
-                            // A saved dashboard is signed in to where it is; another address is another dashboard.
-                            readOnly = addressFixed,
                             singleLine = true,
                             leadingIcon = { FieldIcon(R.drawable.ic_server_outline) },
                             label = { Text(stringResource(R.string.field_address)) },

@@ -1,5 +1,6 @@
 package me.zerot2.talaria.ui
 
+import androidx.lifecycle.viewModelScope
 import me.zerot2.talaria.chat.UnsentUnconfirmed
 import me.zerot2.talaria.chat.UnsentStore
 import me.zerot2.talaria.chat.UnsentMessage
@@ -15,8 +16,10 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import me.zerot2.talaria.auth.FakeDashboard
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.SignedInFixture
@@ -609,6 +612,79 @@ class ViewModelTest {
     }
 
     @Test
+    fun filesInChatStopsWhenAFullPageRepeatsWithoutNewRows() {
+        val path = "/api/sessions/K/messages"
+        dashboard.api[path] = { FakeDashboard.json(200, """{"session_id":"K","messages":[]}""") }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "A chat")
+        waitUntil("the transcript loaded") { chat.state.loaded }
+        val rows = (1..ChatApi.MESSAGE_PAGE_SIZE).joinToString(",") {
+            """{"id":$it,"role":"assistant","content":"https://example.com/report"}"""
+        }
+        val offsets = java.util.concurrent.CopyOnWriteArrayList<String>()
+        dashboard.api[path] = { url ->
+            offsets += url.queryParameter("offset").orEmpty()
+            FakeDashboard.json(200, """{"messages":[$rows]}""")
+        }
+        onMain { chat.openArtifacts() }
+        waitUntil("the repeated page ended the read") { chat.state.artifacts?.loading == false }
+        assertEquals(listOf("0", ChatApi.MESSAGE_PAGE_SIZE.toString()), offsets)
+        assertEquals(ChatApi.MESSAGE_PAGE_SIZE.toLong(), chat.state.artifacts?.items?.single()?.rowId)
+    }
+
+    @Test
+    fun reopeningFilesInChatCancelsTheFirstRead() {
+        val path = "/api/sessions/K/messages"
+        dashboard.api[path] = { FakeDashboard.json(200, """{"session_id":"K","messages":[]}""") }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "A chat")
+        waitUntil("the transcript loaded") { chat.state.loaded }
+        val loading = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        dashboard.api[path] = {
+            if (calls.incrementAndGet() == 1) {
+                loading.countDown()
+                check(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                val old = (1..ChatApi.MESSAGE_PAGE_SIZE).joinToString(",") {
+                    """{"id":$it,"role":"assistant","content":"https://example.com/old"}"""
+                }
+                FakeDashboard.json(200, """{"messages":[$old]}""")
+            } else FakeDashboard.json(200, """{"messages":[{"id":1,"role":"assistant","content":"https://example.com/new"}]}""")
+        }
+        onMain { chat.openArtifacts() }
+        try {
+            assertTrue(loading.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            onMain {
+                chat.closeArtifacts()
+                assertNull(chat.state.artifacts)
+                chat.openArtifacts()
+            }
+        } finally { release.countDown() }
+        waitUntil("the reopened sheet loaded") { chat.state.artifacts?.loading == false }
+        assertEquals("https://example.com/new", chat.state.artifacts?.items?.single()?.target)
+        assertEquals(2, calls.get())
+    }
+
+    @Test
+    fun openingUsageBeforeTheFirstMessageDoesNotCreateAChat() {
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        val chat = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), null, "")
+        runBlocking(Dispatchers.Main) { chat.setActive(true) }
+        try {
+            waitUntil("the draft is connected") { chat.state.link == Link.Ready }
+            runBlocking(Dispatchers.Main) {
+                chat.openUsage()
+                assertEquals(false, chat.state.usageSheet?.loading)
+                assertEquals(false, chat.canReadUsage)
+                assertNull(chat.storedId)
+            }
+            assertTrue(gateway.calls("session.create").isEmpty())
+            assertTrue(gateway.calls("session.usage").isEmpty())
+        } finally {
+            runBlocking(Dispatchers.Main) { chat.setActive(false) }
+        }
+    }
+
+    @Test
     fun aColdResumeKeepsTheLastContextUntilHermesReportsNewNumbers() {
         val cache = DiskCache(java.nio.file.Files.createTempDirectory("talaria-cache").toFile())
         val gateway = FakeGateway().also { dashboard.gateway = it }
@@ -844,11 +920,26 @@ class ViewModelTest {
         gateway.event("sessions.changed", "")
         waitUntil("the new bot appears") { bots.state.bots.any { it.profile == "carol" } }
 
+        // A side conversation or a stale read cannot clear the bot's newer reply.
+        roster = """{"profiles":[{"name":"alice","canonical_session":{"id":"a2","last_active":200,"message_count":3}},{"name":"bob"},{"name":"carol"}]}"""
+        gateway.event("sessions.changed", "")
+        waitUntil("the next reply arrives") { bots.state.bots.first { it.profile == "alice" }.chat?.id == "a2" }
+        bots.readOwnChat("alice", "side", 300.0)
+        bots.readOwnChat("alice", "a2", 150.0)
+        assertEquals(100.0, bots.state.seen["alice"])
+
         // Opening goes by the chat's name, on a connection of its own.
         var opened: String? = null
         bots.open(bots.state.bots.first { it.profile == "alice" }) { opened = it }
         waitUntil("the chat is resolved") { opened != null }
         assertEquals("a2", opened)
+        assertEquals("resolution is not a successful history read", 100.0, bots.state.seen["alice"])
+        bots.readOwnChat("alice", "a2", 200.0)
+        assertEquals(200.0, bots.state.seen["alice"])
+        // The shelf can be the first screen to see a bot or its next reply.
+        bots.readOwnChat("writer", "w1", 250.0, knownOwn = true)
+        bots.readOwnChat("writer", "w1", 180.0, knownOwn = true)
+        assertEquals(250.0, bots.state.seen["writer"])
         assertNull(bots.state.opening)
         bots.setActive(false)
         Thread.sleep(200) // the cache is written off the main thread
@@ -966,7 +1057,10 @@ class ViewModelTest {
         // The next time, before any read, the hidden bot waits under Hidden with its name and colour.
         dashboard.gateway = null
         val again = model()
-        waitUntil("the cache is read") { again.state.loaded }
+        // The inactive model loads seen marks after showing the roster. Finish both reads before
+        // tearDown resets Main, or the last read can resume in the next test.
+        runBlocking { withTimeout(5_000) { again.viewModelScope.coroutineContext.job.children.forEach { it.join() } } }
+        assertTrue(again.state.loaded)
         assertEquals(listOf("alice"), again.state.bots.map { it.profile })
         val hidden = again.state.hiddenBots.single()
         assertEquals("Ghost", hidden.title)

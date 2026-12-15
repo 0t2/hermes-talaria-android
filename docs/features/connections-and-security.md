@@ -41,7 +41,7 @@ Facts the design depends on.
 ### What the user sees
 
 - **Dashboards screen**, opened from the account page (the card at the top of the Settings tab) and from the menu of the chat list's search field. One row per saved dashboard: name, address, signed-in user, and a state (`Connected`, `Needs sign-in`, `Unreachable`). The one in use is marked.
-- **Tap a row**: switch to it. The app goes to that dashboard's chat list. A row that needs sign-in opens the sign-in form with the address fixed and the username filled in.
+- **Tap a row**: switch to it. The app goes to that dashboard's chat list. A row that needs sign-in opens the sign-in form with the address and username filled in. Editing the endpoint starts a separate sign-in without the previous password or proxy headers. Back returns to saved dashboards, and Add dashboard opens a blank form.
 - **Row menu**: Rename, Sign out, Remove.
   - *Sign out* drops the tokens and the cache but keeps the row (name, address, username, extra headers), so signing in again is one password away.
   - *Remove* signs out and deletes the row and everything kept for it. It asks first.
