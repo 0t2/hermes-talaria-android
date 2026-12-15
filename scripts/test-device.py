@@ -580,6 +580,9 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(1, sum(n.get("text") == marker for n in visible))
         self.assertFalse(any(n.get("content-desc") == TEXT["chat_back_to_bottom"] for n in visible))
         click("action_back")
+        # A phone deep link returns to the agent feed, where this topic may be collapsed.
+        # Check the exact title in History, just as a user looking up the topic would.
+        click("feed_history")
         node("QA cross-client " + chat[-8:], timeout=35)
 
     def test_preview_chat_documents_without_downloading(self):

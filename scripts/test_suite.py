@@ -124,6 +124,14 @@ def emulator_turn(serial, version):
         turn.release()
 
 
+def clear_qa_app(adb):
+    """Never carry a previous device suite's app lock or sign-in into instrumentation."""
+    expected = {"emulator-5554": "Talaria_Test_API_36", "emulator-5556": "Talaria_Test_API_28"}.get(adb[-1])
+    if not expected or expected not in subprocess.check_output(adb + ["emu", "avd", "name"], text=True).splitlines():
+        raise RuntimeError("Refusing to clear app data outside a dedicated test AVD")
+    subprocess.run(adb + ["shell", "pm", "clear", "me.zerot2.talaria.debug"], check=True, stdout=subprocess.DEVNULL)
+
+
 def run_suite(root, report, device, qa, login, dialect, selected=None, include_live=True, runtime_only=False,
               legacy_ui=False, legacy_device=None, live_only=False, live_first=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith("TALARIA_LIVE_")}
@@ -287,6 +295,8 @@ def run_suite(root, report, device, qa, login, dialect, selected=None, include_l
                     lane("install-app" + suffix, adb + ["install", "-r", str(apk)], env)
                     lane("install-tests" + suffix, adb + ["install", "-r", str(test_apk)], env)
                     if summary["install-app" + suffix]["ok"] and summary["install-tests" + suffix]["ok"]:
+                        if not runtime_only:
+                            clear_qa_app(adb)
                         lane("instrumentation" + suffix, adb + ["shell", "am", "instrument", "-w", "-r",
                              "me.zerot2.talaria.debug.test/androidx.test.runner.AndroidJUnitRunner"], env)
                     if not runtime_only or source_fallback:

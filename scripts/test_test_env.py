@@ -19,6 +19,17 @@ test_env = importlib.import_module("test-env")
 
 
 class VersionRunsTest(unittest.TestCase):
+    def test_clear_only_the_debug_app_on_the_expected_test_avd(self):
+        with patch.object(subprocess, "check_output", return_value="Talaria_Test_API_36\r\nOK\r\n"), \
+                patch.object(subprocess, "run") as run:
+            for serial in ("phone", "emulator-5556"):
+                with self.assertRaises(RuntimeError):
+                    test_suite.clear_qa_app(["adb", "-s", serial])
+            run.assert_not_called()
+            test_suite.clear_qa_app(["adb", "-s", "emulator-5554"])
+            run.assert_called_once_with(["adb", "-s", "emulator-5554", "shell", "pm", "clear",
+                                         "me.zerot2.talaria.debug"], check=True, stdout=subprocess.DEVNULL)
+
     def setUp(self):
         resources = contextlib.ExitStack()
         self.addCleanup(resources.close)
@@ -166,9 +177,11 @@ class VersionRunsTest(unittest.TestCase):
             stop = mocks.enter_context(patch.object(test_env.Qa, "stop", autospec=True))
             mocks.enter_context(patch.dict(os.environ, ANDROID_HOME=str(self.root)))
             mocks.enter_context(patch.object(test_suite, "staged_project", staged_project))
+            clear = mocks.enter_context(patch.object(test_suite, "clear_qa_app"))
             mocks.enter_context(patch.object(test_suite.subprocess, "run", side_effect=run))
             self.assertEqual(test_env.run_suites(options, self.versions), 0)
 
+        self.assertCountEqual([c.args[0][-1] for c in clear.call_args_list], ["emulator-5554", "emulator-5556"] * 2)
         first, second = self.versions
         build = ["unit", "build", "build", "build"]
         for qa in self.versions:
