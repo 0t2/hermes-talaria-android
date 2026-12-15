@@ -136,7 +136,7 @@ class ChatConnection(
     private val reacted: (rowId: Long, role: String?, reactions: List<Reaction>) -> Unit = { _, _, _ -> },
     reloadOnAttach: Boolean = false,
     private val retryDelaysMillis: List<Long> = listOf(1_000, 2_000, 5_000, 10_000, 30_000),
-    private val initialCwd: String? = null,
+    initialCwd: String? = null,
     private val newestRow: () -> Long = { 0 },
     private val sentSince: (row: Long, text: String) -> Boolean = { _, _ -> false },
     private val cutShort: () -> Boolean = { false },
@@ -148,6 +148,11 @@ class ChatConnection(
     internal var revealPane: ((String) -> Unit)? = null
     private val chatFiles by lazy { ChatApi(DashboardApi(http, session), profile) }
     private val live = LiveTranscript()
+    private val prefixes = session.replyPrefixes
+    private fun prefixKey(epoch: String): ReplyPrefixes.Key? {
+        return ReplyPrefixes.Key(noticeProfile, storedId ?: return null, runtimeId ?: return null, epoch)
+    }
+
     private val noticeStore = session.gatewayNotices
     private val noticeProfile = profile()?.ifEmpty { null } ?: "default"
     internal val notices = noticeStore.observe(noticeProfile)
@@ -171,6 +176,9 @@ class ChatConnection(
     var storedId: String? = storedId
         private set
 
+    /** A new topic can change folders without replacing the connection or losing its draft. */
+    @Volatile internal var startFolder: String? = initialCwd
+
     private var lastSessionInfo: JsonObject? = null
     private var socket: GatewaySocket? = null
 
@@ -192,6 +200,8 @@ class ChatConnection(
     /** The highest event number applied for [runtimeId]; anything at or below it was seen already. */
     private var lastSeq = 0L
     private var replayEpoch = ""
+    private data class ReplayPoint(val session: String, val epoch: String, val seq: Long)
+    private var disconnectedAt: ReplayPoint? = null
     private var recoveryDue = false
 
     /** The stored transcript is behind what the server has: re-read it when the turn ends. */
@@ -330,6 +340,10 @@ class ChatConnection(
             } finally {
                 lastSessionInfo = null
                 socket = null
+                prefixKey(replayEpoch)?.let { key ->
+                    live.departedPrefix(lastSeq)?.let { prefixes.save(key, it) }
+                }
+                if (lastSeq > 0) runtimeId?.let { disconnectedAt = ReplayPoint(it, replayEpoch, lastSeq) }
                 runtimeId = null
                 generation = 0
                 lastSeq = 0
@@ -969,14 +983,26 @@ class ChatConnection(
         live.setTodos((snapshot["todo_state"] as? JsonObject)?.let(::parseTodos))
         reloadAtTurnEnd = running || !reloaded
         val epoch = snapshot.string("replay_epoch") ?: socket.hello.replayEpoch
+        val saved = prefixKey(epoch)?.let(prefixes::take)?.takeIf { running && reloaded }
+        saved?.let(live::offerPrefix)
+        val previousSeq = if (replayEpoch == epoch && lastSeq > 0) lastSeq else
+            disconnectedAt?.takeIf { it.session == runtimeId && it.epoch == epoch }?.seq
+                ?: saved?.seq?.takeIf { it > 0 }
+        disconnectedAt = null
         if (replayEpoch != epoch) lastSeq = 0
         replayEpoch = epoch
         if (recovering) lastSeq = (snapshot["last_sequence"] as? JsonPrimitive)?.longOrNull ?: 0
         val inflight = snapshot["inflight"] as? JsonObject
         if (snapshotOnly) {
             runtimeId?.let { noticeStore.releaseSession(noticeProfile, epoch, it, lastSeq) }
-            inflight?.string("assistant")?.takeIf { running && it.isNotEmpty() }?.let {
-                live.apply(Inbound.Event("message.delta", runtimeId.orEmpty(), buildJsonObject { put("text", it) }))
+            if (running) {
+                val text = inflight?.string("assistant")
+                if (!text.isNullOrEmpty()) live.restoreText(text)
+                else if (lastSeq > 128) {
+                    // The full journal was evicted. Try one recent window up to the
+                    // resume watermark. The socket owns all later frames.
+                    recoverRecentText(readReplay(socket, epoch, lastSeq - 128, textThrough = lastSeq).orEmpty())
+                }
             }
         } else if (!running) {
             // An idle session can have withdrawn its last notice while this viewer was away.
@@ -986,12 +1012,25 @@ class ChatConnection(
                 return attach(socket, snapshotOnly = true)
             }
         } else if (reloaded) {
+            // The journal may have evicted the start of a long turn but still hold
+            // every frame since this viewer disconnected. Only reuse a matching cursor.
             val events = readReplay(socket, epoch, 0)
+                ?: previousSeq?.let { readReplay(socket, epoch, it) }?.takeIf { tail ->
+                    tail.any { it.type == "message.delta" &&
+                        live.previousText(it.payload.string("turn_id"), it.payload.int("segment")) != null }
+                }
             if (events == null) {
                 recoveryDue = true
                 return attach(socket, snapshotOnly = true)
             }
-            replay(stored, inflight?.string("assistant"), events)
+            val soFar = inflight?.string("assistant")
+            if (!replay(stored, soFar, events) && !soFar.isNullOrEmpty() &&
+                (events.none { it.type == "message.delta" } || "last_sequence" in snapshot)) {
+                // Even an empty or evicted replay can have a complete in-flight snapshot.
+                // Frames after this watermark extend it, not a second, tail-only bubble.
+                live.restoreText(soFar)
+                lastSeq = maxOf(lastSeq, (snapshot["last_sequence"] as? JsonPrimitive)?.longOrNull ?: 0)
+            }
             if (live.snapshot().coversOpenTurn) {
                 // The stored transcript is cut where the open reply begins; a message that waits
                 // behind that reply is stored after the cut and is shown from here instead.
@@ -1021,7 +1060,37 @@ class ChatConnection(
         settleUnconfirmed(snapshot, reloaded)
     }
 
-    private suspend fun readReplay(socket: GatewaySocket, epoch: String, after: Long): List<Inbound.Event>? {
+    /** Never replay an earlier turn's prompts, tools or completed text from a partial journal. */
+    private fun recoverRecentText(events: List<Inbound.Event>) {
+        val boundary = events.indexOfLast {
+            when (it.type) {
+                "message.start", "message.interim", "message.complete", "error", "tool.start" -> true
+                else -> false
+            }
+        }
+        val deltas = events.drop(boundary + 1).filter { it.type == "message.delta" }
+        val last = deltas.lastOrNull()?.payload ?: return
+        val turn = last.string("turn_id") ?: return
+        val segment = last.int("segment") ?: return
+        val piece = deltas.takeLastWhile {
+            it.payload.string("turn_id") == turn && it.payload.int("segment") == segment &&
+                it.payload.int("offset") != null
+        }
+        if (piece.isEmpty()) return
+        if (piece.first().payload.int("offset") == 0 || live.previousText(turn, segment) != null) {
+            piece.forEach(live::apply)
+        } else {
+            // Confirm a disjoint tail against the next live delta before showing it.
+            live.offerTail(piece)
+        }
+    }
+
+    private suspend fun readReplay(
+        socket: GatewaySocket,
+        epoch: String,
+        after: Long,
+        textThrough: Long? = null,
+    ): List<Inbound.Event>? {
         val kept = try {
             socket.chatCall(
                 "session.events.since",
@@ -1035,6 +1104,8 @@ class ChatConnection(
             return emptyList()
         }
         if (kept.bool("snapshot_required") == true) return null
+        val journalEpoch = kept.string("epoch")
+        if (!journalEpoch.isNullOrEmpty() && epoch.isNotEmpty() && journalEpoch != epoch) return null
         return (kept["events"] as? JsonArray).orEmpty().mapNotNull { element ->
             val event = element as? JsonObject ?: return@mapNotNull null
             val frame = Inbound.Event(
@@ -1045,6 +1116,9 @@ class ChatConnection(
                 replayEpoch = event.string("replay_epoch"),
             )
             if (frame.sessionId.isNotEmpty() && frame.sessionId != runtimeId) return@mapNotNull null
+            if (!frame.replayEpoch.isNullOrEmpty() && epoch.isNotEmpty() && frame.replayEpoch != epoch) return@mapNotNull null
+            // A text-only recovery must not resurrect notifications or touch their cursor.
+            if (textThrough != null) return@mapNotNull frame.takeIf { it.seq != null && it.seq <= textThrough }
             if (noticeStore.apply(noticeProfile, epoch, frame)) null else frame
         }
     }
@@ -1060,10 +1134,13 @@ class ChatConnection(
      *
      * @param soFar the reply's whole text up to the moment of attaching (`inflight.assistant`)
      */
-    private suspend fun replay(stored: String, soFar: String?, events: List<Inbound.Event>) {
+    private suspend fun replay(stored: String, soFar: String?, events: List<Inbound.Event>): Boolean {
         // Earlier replies are in the stored transcript already; only the one in progress is wanted.
         val start = events.indexOfLast { it.type == "message.start" }
-        val turn = if (start >= 0) events.subList(start, events.size) else openText(events, soFar) ?: return
+        val turn = if (start >= 0) events.subList(start, events.size) else openText(events, soFar) ?: run {
+            if (soFar.isNullOrEmpty()) recoverRecentText(events)
+            return false
+        }
         turn.forEach(live::apply)
         // What arrives from now on with a number up to this one was just applied.
         lastSeq = maxOf(lastSeq, events.last().seq ?: 0)
@@ -1078,6 +1155,7 @@ class ChatConnection(
         } else if (start >= 0) {
             live.coversOpenTurn()
         }
+        return true
     }
 
     /**
@@ -1093,6 +1171,9 @@ class ChatConnection(
         val offset = events[first].payload.int("offset") ?: return null
         val tail = events.subList(first, events.size)
         if (offset == 0) return tail
+        // appendText can join overlapping or adjacent chunks to the disconnected bubble.
+        val previous = live.previousText(piece.first, piece.second)
+        if (previous != null && offset <= previous.length) return tail
         // [soFar] ends somewhere inside the kept chunks: where it does tells where this text starts in it.
         val text = soFar ?: return null
         val keptText = tail.filter { it.piece() == piece }.joinToString("") { it.payload.string("text").orEmpty() }
@@ -1134,6 +1215,7 @@ class ChatConnection(
     private suspend fun create(socket: GatewaySocket) {
         // A retry of this call must not create a second chat.
         val key = UUID.randomUUID().toString()
+        val cwd = startFolder
         suspend fun create(source: String?) = socket.chatCall(
             "session.create",
             buildJsonObject {
@@ -1146,7 +1228,7 @@ class ChatConnection(
                     source?.let { put("source", it) }
                 }
                 profile()?.let { put("profile", it) }
-                initialCwd?.let {
+                cwd?.let {
                     put("cwd", it)
                     put("cwd_explicit", true)
                 }
@@ -1160,6 +1242,7 @@ class ChatConnection(
             create(null)
         }
         adopt(created)
+        replayEpoch = created.string("replay_epoch") ?: socket.hello.replayEpoch
         created.string("stored_session_id")?.takeIf { it.isNotEmpty() }?.let { storedId = it }
     }
 

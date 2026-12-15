@@ -1,5 +1,12 @@
 package me.zerot2.talaria.ui.navigation
 
+import androidx.compose.ui.platform.LocalContext
+import me.zerot2.talaria.ui.chats.chatTitle
+import me.zerot2.talaria.ui.CombinedChatsRoute
+import me.zerot2.talaria.ui.bots.FeedActions
+import me.zerot2.talaria.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material3.Text
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -83,12 +90,18 @@ internal fun rosterViewModel(dash: Dashboard, includeRooms: Boolean = true): Bot
 internal fun NavGraphBuilder.botDestinations(
     navController: NavHostController,
     container: AppContainer,
-    openTab: (HomeTab) -> Unit,
 ) {
     composable<BotsRoute> {
-        HomeFrame(HomeTab.Bots, openTab) { DashboardContent(container) { dash ->
-            BotsWorkspace(navController, container, dash)
-        } }
+        DashboardContent(container) { dash ->
+            val manage = { bot: me.zerot2.talaria.bots.Bot? ->
+                navController.navigate(BotManageRoute(bot?.profile, bot?.title.orEmpty()))
+            }
+            BotsScreen(
+                viewModel = rosterViewModel(dash, includeRooms = false),
+                onBack = { navController.popBackStack() },
+                onOpen = { bot, _ -> manage(bot) }, onOpenRoom = {}, onNewRoom = {}, onManage = manage,
+            )
+        }
     }
     botManagementDestination(navController, container)
     composable<GroupRoute> { entry ->
@@ -182,14 +195,14 @@ private data class BotsPane(
 ) : java.io.Serializable
 
 /**
- * The Bots tab. On a window wide enough for two panes, a bot's chat or a group chat opens beside the
- * list, and with none open the pane beside it starts a new group chat; on a narrower one, each is a
+ * On a window wide enough for two panes, an agent, topic or group opens beside the
+ * list. On a narrower one, each is a
  * screen of its own. A long press opens a second chat, a bot's or a room's, beside the first: the list
  * stays where there is room for three panes, and steps aside where there is not.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-private fun BotsWorkspace(navController: NavHostController, container: AppContainer, dash: Dashboard) {
+internal fun BotsWorkspace(navController: NavHostController, container: AppContainer, dash: Dashboard, history: (Boolean) -> Unit) {
     val model = rosterViewModel(dash)
     val groups = model.state.groups
     val window = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
@@ -198,8 +211,10 @@ private fun BotsWorkspace(navController: NavHostController, container: AppContai
     var second by rememberSaveable(dash.id) { mutableStateOf<BotsPane?>(null) }
     // A new room form of its own each time one is made, so the next starts empty.
     var formId by rememberSaveable(dash.id) { mutableStateOf(UUID.randomUUID().toString()) }
+    var creatingRoom by rememberSaveable(dash.id) { mutableStateOf(false) }
     fun BotsPane.key() = if (kind == "bot") botChatKey(dash, id, profile, fresh) else "room:$id"
     fun show(pane: BotsPane?) {
+        creatingRoom = false
         first = pane
         if (pane != null && pane.key() == second?.key()) second = null
     }
@@ -208,19 +223,48 @@ private fun BotsWorkspace(navController: NavHostController, container: AppContai
         if (pane.key() == first?.key()) return
         second = pane
     }
+    val context = LocalContext.current
+    val fixedLabel = stringResource(R.string.feed_fixed)
     val list = @Composable {
+        val waiting = me.zerot2.talaria.ui.notifications.attentionViewModel(container, dash)
         BotsScreen(
+            feed = FeedActions(
+                dash, container.preferences.botsHome, container.preferences::chooseBotsHome,
+                notificationCount = waiting.state.attention?.items?.size ?: 0,
+                notifications = { navController.navigate(me.zerot2.talaria.ui.NotificationsRoute) { launchSingleTop = true } },
+                history = { history(false) },
+                searchHistory = { words -> navController.navigate(CombinedChatsRoute(dash.id, dash.session.accountScope, words = words)) },
+                allHosts = { navController.navigate(CombinedChatsRoute()) },
+                project = { history(true) },
+                more = { bot -> navController.navigate(CombinedChatsRoute(dash.id, dash.session.accountScope, bot.profile)) },
+                move = { profile, id -> navController.navigate(me.zerot2.talaria.ui.MoveChatRoute(profile, id)) },
+                changed = { waiting.refresh(restart = true) },
+                deleted = { profile, id ->
+                    if (first?.profile == profile && first?.id == id) first = null
+                    if (second?.profile == profile && second?.id == id) second = null
+                },
+                open = { bot, row ->
+                    val fresh = if (row == null) UUID.randomUUID().toString() else null
+                    val title = row?.let { chatTitle(it, bot.title) } ?: bot.title
+                    if (wide) show(BotsPane("bot", row?.id, title, bot.profile, fresh))
+                    else navController.navigate(TranscriptRoute(row?.id, title, bot.profile, fresh = fresh))
+                },
+            ),
             viewModel = model,
             onOpen = { bot, sessionId ->
-                if (wide) show(BotsPane("bot", sessionId, bot.title, bot.profile))
-                else navController.navigate(TranscriptRoute(sessionId, bot.title, bot.profile))
+                context.getSharedPreferences("chat-layout", 0).edit().putBoolean("hint-dismissed", true).apply()
+                val title = bot.title + " · " + fixedLabel
+                if (wide) show(BotsPane("bot", sessionId, title, bot.profile))
+                else navController.navigate(TranscriptRoute(sessionId, title, bot.profile))
             },
             onOpenRoom = { room -> if (wide) show(BotsPane("room", room.id, room.name)) else navController.navigate(GroupRoute(room.id, room.name)) },
-            onNewRoom = { if (wide) show(null) else navController.navigate(NewGroupRoute) },
+            onNewRoom = { if (wide) { show(null); creatingRoom = true } else navController.navigate(NewGroupRoute) },
             onManage = { bot -> navController.navigate(BotManageRoute(bot?.profile, bot?.title.orEmpty())) },
             selectedRooms = if (wide) listOfNotNull(first, second).filter { it.kind == "room" }.mapNotNull { it.id }.toSet() else emptySet(),
-            selectedBots = if (wide) listOfNotNull(first, second).filter { it.kind == "bot" }.map { it.profile }.toSet() else emptySet(),
-            onOpenBeside = if (wide) ({ bot, sessionId -> showBeside(BotsPane("bot", sessionId, bot.title, bot.profile)) }) else null,
+            selectedBots = if (wide) model.state.bots.filter { bot -> bot.chat != null && listOfNotNull(first, second).any { it.profile == bot.profile && it.id == bot.chat.id } }.map { it.profile }.toSet() else emptySet(),
+            onOpenBeside = if (wide) ({ bot, sessionId ->
+                showBeside(BotsPane("bot", sessionId, bot.title, bot.profile))
+            }) else null,
             onOpenRoomBeside = if (wide) ({ room -> showBeside(BotsPane("room", room.id, room.name)) }) else null,
         )
     }
@@ -228,12 +272,8 @@ private fun BotsWorkspace(navController: NavHostController, container: AppContai
         list()
         return
     }
-    // Where no room can be made, the pane starts with the latest chat, once: what the user then closes stays closed.
-    val noForm = groups.capabilities != null && !(groups.supported && groups.canCreate)
-    var latestShown by rememberSaveable(dash.id) { mutableStateOf(false) }
-    // Back closes the second chat first, then shows the pane's starting point again. Without a form to go back
-    // to, back leaves the tab as it would on a phone.
-    BackHandler(enabled = second != null || (first != null && !noForm)) {
+    // Show a group form only on request. Returning to the feed never starts a group.
+    BackHandler(enabled = second != null || first != null || creatingRoom) {
         if (second != null) second = null else show(null)
     }
     val stores = viewModel { PaneStores() }
@@ -297,30 +337,21 @@ private fun BotsWorkspace(navController: NavHostController, container: AppContai
                 val open = first
                 when {
                     open != null -> OpenPane(open, onClose = { show(null) }, onReplace = { show(it) })
-                    groups.supported && groups.canCreate -> key(formId) {
+                    creatingRoom && groups.supported && groups.canCreate -> key(formId) {
                         NewGroupScreen(
                             viewModel = viewModel(key = "new-room:${dash.id}:$formId") { NewGroupViewModel(dash.session, dash.socketHttp) },
                             onCreated = { room ->
                                 formId = UUID.randomUUID().toString()
                                 show(BotsPane("room", room.id, room.name))
                             },
-                            onBack = null,
+                            onBack = { show(null) },
                         )
                     }
-                    // Not known yet whether a room can be made: nothing, rather than a guess that the form then replaces.
-                    groups.capabilities == null -> Unit
-                    // No room can be made: the most recent chat, a room's or a bot's, rather than an empty pane.
-                    !latestShown -> {
-                        val room = groups.rooms.firstOrNull()
-                        val bot = model.state.bots.firstOrNull { it.chat != null }
-                        LaunchedEffect(room?.id, bot?.profile) {
-                            if (room != null || bot != null) latestShown = true
-                            when {
-                                room != null -> show(BotsPane("room", room.id, room.name))
-                                bot != null -> model.open(bot) { chat -> show(BotsPane("bot", chat, bot.title, bot.profile)) }
-                            }
-                        }
-                    }
+                    else -> Text(
+                        stringResource(R.string.feed_hint),
+                        modifier = Modifier.align(Alignment.Center),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             if (beside != null) {

@@ -8,6 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.ui.res.painterResource
+import me.zerot2.talaria.ui.reasoningLabel
+import me.zerot2.talaria.ui.speedLabel
 import androidx.compose.ui.text.style.TextAlign
 import me.zerot2.talaria.chat.RateWindow
 import androidx.compose.foundation.layout.Column
@@ -61,6 +66,10 @@ import me.zerot2.talaria.ui.errorText
 fun UsageSheet(
     state: UsageSheetState,
     usage: UsageSnapshot?,
+    model: String,
+    reasoning: String,
+    speed: String,
+    onModel: () -> Unit,
     lastContextUsage: ContextUsage?,
     canReadDetails: Boolean,
     canCompress: Boolean,
@@ -79,6 +88,7 @@ fun UsageSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(stringResource(R.string.usage_title), style = MaterialTheme.typography.titleLarge)
+            ModelSummary(usage, model, reasoning, speed, canReadDetails, onModel)
             val currentContext = usage?.context
             val context = currentContext ?: lastContextUsage
             if (context != null) {
@@ -150,11 +160,47 @@ fun UsageSheet(
     }
 }
 
-/**
- * The live session's counters, in three groups: tokens (with what the prompt cache did under the
- * input), speed, and the model with the limits of its provider. Only figures the server reported
- * are shown; anything else it sends is left out.
- */
+/** Session settings are separate from measured throughput and latency. */
+@Composable
+private fun ModelSummary(
+    usage: UsageSnapshot?, model: String, reasoning: String, speed: String, enabled: Boolean, onModel: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    Surface(
+        onClick = onModel, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerHigh,
+    ) {
+        Column(Modifier.padding(Spacing.medium), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    val name = usage?.model ?: model
+                    val fallback = usage?.fallback == true
+                    val label = stringResource(if (fallback) R.string.usage_model_fallback else R.string.usage_model)
+                    val provider = usage?.provider?.takeIf { it.isNotBlank() }
+                    Text(
+                        if (provider == null) label else stringResource(R.string.usage_model_provider, label, provider),
+                        style = type.labelMedium, color = if (fallback) colors.tertiary else colors.onSurfaceVariant,
+                    )
+                    Text(name.ifBlank { stringResource(R.string.model_title_chat) }, style = type.titleMedium)
+                }
+                if (enabled) Icon(painterResource(R.drawable.ic_chevron_end), stringResource(R.string.model_title_chat),
+                    modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.reasoning_title), style = type.labelMedium, color = colors.onSurfaceVariant)
+                    Text(reasoningLabel(reasoning), style = type.titleSmall)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.speed_title), style = type.labelMedium, color = colors.onSurfaceVariant)
+                    Text(speedLabel(speed), style = type.titleSmall)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun UsageFacts(usage: UsageSnapshot) {
     val number = NumberFormat.getIntegerInstance()
@@ -180,15 +226,8 @@ private fun UsageFacts(usage: UsageSnapshot) {
         }
     }
 
-    val model = usage.model
-    if (model != null || usage.rateLimits.isNotEmpty() || usage.plan != null) {
+    if (usage.rateLimits.isNotEmpty() || usage.plan != null) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        model?.let {
-            Fact(
-                label = stringResource(if (usage.fallback) R.string.usage_model_fallback else R.string.usage_model),
-                value = usage.provider?.let { provider -> stringResource(R.string.usage_model_provider, model, provider) } ?: model,
-            )
-        }
         val now = System.currentTimeMillis()
         for (limit in usage.rateLimits) {
             val label = when (limit.window) {

@@ -14,6 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CopyOnWriteArrayList
 import me.zerot2.talaria.chat.SessionRow
+import me.zerot2.talaria.notify.AttentionItem
+import me.zerot2.talaria.notify.NoteKind
+import me.zerot2.talaria.ui.notifications.AttentionShelf
 import me.zerot2.talaria.ui.chats.ChatListActions
 import me.zerot2.talaria.ui.chats.ChatListContent
 import me.zerot2.talaria.ui.chats.ChatListState
@@ -26,6 +29,30 @@ import org.junit.Test
 
 class InboxSwipeTest {
     private val test = InstrumentationRegistry.getInstrumentation()
+
+    @Test fun openingAReplyMarksItReadButRequestsAndReportsKeepTheirOwnActions() {
+        val activity = test.startActivitySync(Intent(test.targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val items = listOf(
+            AttentionItem(NoteKind.Reply, "alice", "one", "First reply"),
+            AttentionItem(NoteKind.Request, null, "two", "Pending request"),
+            AttentionItem(NoteKind.Report, "alice", "three", "New report"),
+        )
+        val actions = CopyOnWriteArrayList<String>()
+        try {
+            test.runOnMainSync { activity.setContent { TalariaTheme {
+                Column(Modifier.safeDrawingPadding()) {
+                    AttentionShelf(items, items.size, onOpen = { actions += "open-${it.target}" },
+                        onRead = { actions += "read-${it.target}" }, onAll = {})
+                }
+            } } }
+            for (item in items) {
+                tap(clickBounds(item.title))
+                waitFor { "open-${item.target}" in actions }
+            }
+            assertEquals(listOf("read-one", "open-one", "open-two", "open-three"), actions.toList())
+        } finally { test.runOnMainSync { activity.finish() } }
+    }
 
     @Test fun previewsResumeForNewRowsAfterAVerticalDrag() {
         val activity = test.startActivitySync(Intent(test.targetContext, MainActivity::class.java)

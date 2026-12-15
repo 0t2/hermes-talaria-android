@@ -105,6 +105,7 @@ fun reasoningLabel(level: String): String = stringResource(
 @Composable
 fun speedLabel(speed: String): String = stringResource(
     when (speed) {
+        "" -> R.string.reasoning_default
         "fast" -> R.string.speed_fast
         "ultrafast" -> R.string.speed_ultrafast
         "auto" -> R.string.speed_auto

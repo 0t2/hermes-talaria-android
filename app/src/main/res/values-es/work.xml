@@ -1,0 +1,25 @@
+<resources>
+    <string name="work_drafts">Borradores</string>
+    <string name="work_idle">Inactivos</string>
+    <string name="work_go">Ir a</string>
+    <string name="work_identity">Identidad e instrucciones</string>
+    <string name="work_thinking">Modelos y razonamiento</string>
+    <string name="work_abilities">Funciones de este bot</string>
+    <string name="work_scope">Este bot</string>
+    <string name="work_find">Buscar archivos y enlaces</string>
+    <string name="work_last">Última ejecución</string>
+    <string name="work_success">Correcta</string>
+    <string name="work_cancelled">Cancelada</string>
+    <string name="work_queued">Envío en cola</string>
+    <string name="work_filter">Filtrar chats</string>
+    <string name="feed_agents">Agentes</string>
+    <string name="feed_recent">Recientes</string>
+    <string name="feed_fixed">Chat fijo</string>
+    <string name="feed_hint">Toca un agente para retomar su chat fijo.</string>
+    <string name="feed_topics">Otros chats</string>
+    <string name="feed_routines">Rutinas</string>
+    <string name="feed_more">Más</string>
+    <string name="feed_history">Proyectos e historial</string>
+    <string name="feed_manage">Gestionar agentes</string>
+    <string name="feed_all_hosts">Todos los hosts</string>
+</resources>

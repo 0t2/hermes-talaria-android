@@ -18,18 +18,29 @@ import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.ChatApi
 import me.zerot2.talaria.chat.ChatConnection
 import me.zerot2.talaria.chat.Link
+import me.zerot2.talaria.chat.MessageRow
 import me.zerot2.talaria.chat.UserItem
 import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.gateway.GatewaySocket
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.ServerAddress
 import me.zerot2.talaria.net.newHttpClient
+import me.zerot2.talaria.ops.FilesApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+
+// The Bot Chat survives test runs. Once the latest page fills, a new row displaces an old one.
+internal fun assertNewBotTurn(before: List<MessageRow>, after: List<MessageRow>, prompt: String, expected: String) {
+    val previous = before.mapTo(hashSetOf()) { it.id }
+    val added = buildTranscript(after.filterNot { it.id in previous })
+    assertEquals("new stored prompt", prompt, added.filterIsInstance<UserItem>().lastOrNull()?.text)
+    val reply = added.lastOrNull() as? AssistantItem
+    assertTrue("new stored bot reply", reply != null && !reply.failed && expected in reply.text)
+}
 
 /**
  * Bots against a real Hermes dashboard: the roster, finding or creating a bot's own chat, and a
@@ -78,21 +89,22 @@ class LiveBotsTest {
         assertEquals("the chat belongs to the bot's profile and is not found without naming it", null, ChatApi(dashboard) { null }.row(id))
 
         // A conversation in it, through the app's own connection code with the bot's profile.
-        val before = chats.messages(id, 0).messages.size
+        val before = chats.messages(id, 0).messages
         val reloads = ArrayList<String>()
         val chat = ChatConnection(session, socketHttp, storedId = id, reload = { reloads += it; true }, profile = { profile })
         val running = launch { chat.run() }
         withTimeout(30_000) { chat.state.first { it.link == Link.Ready } }
-        chat.send("Reply with exactly: bot-pong")
+        val prompt = "Reply with exactly: bot-pong"
+        chat.send(prompt)
         val state = withTimeout(120_000) { chat.state.first { it.link == Link.Ready && !it.live.running && it.live.items.lastOrNull() is AssistantItem } }
         println("Reply from $profile: ${(state.live.items.last() as AssistantItem).text.take(60)}; chat model ${state.live.provider}/${state.live.model}")
         assertTrue((state.live.items.last() as AssistantItem).text.contains("bot-pong"))
         assertEquals("the chat keeps its stored id", id, chat.storedId)
         running.cancelAndJoin()
 
-        val stored = buildTranscript(chats.messages(id, 0).messages)
-        assertTrue(chats.messages(id, 0).messages.size > before)
-        assertEquals("Reply with exactly: bot-pong", stored.filterIsInstance<UserItem>().last().text)
+        val afterRows = chats.messages(id, 0).messages
+        println("Latest page sizes: ${before.size} -> ${afterRows.size}")
+        assertNewBotTurn(before, afterRows, prompt, "bot-pong")
 
         // The roster now shows that chat for the bot, with what was last said.
         bots = roster()
@@ -102,6 +114,27 @@ class LiveBotsTest {
         assertEquals(id, after.chat!!.id)
         assertTrue(after.chat!!.messageCount >= 2)
         assertFalse(after.hidden)
+
+        // The same agent's plus opens a separate topic, with a folder chosen after connecting.
+        val files = FilesApi(dashboard) { profile }
+        val folder = files.defaultFolder()
+        assertTrue(folder.isNotBlank())
+        files.list(folder)
+        val topic = ChatConnection(session, socketHttp, storedId = null, reload = { true }, profile = { profile })
+        val watching = launch { topic.run() }
+        try {
+            withTimeout(30_000) { topic.state.first { it.link == Link.Ready } }
+            topic.startFolder = folder
+            topic.send("Reply with exactly: topic-pong")
+            withTimeout(120_000) { topic.state.first { !it.live.running && it.live.items.lastOrNull() is AssistantItem } }
+            val newId = requireNotNull(topic.storedId)
+            assertTrue(newId != id)
+            assertNotNull("the topic belongs to the chosen agent", chats.row(newId))
+            assertEquals(null, ChatApi(dashboard) { null }.row(newId))
+        } finally {
+            watching.cancelAndJoin()
+            topic.storedId?.takeIf { it != id }?.let { chats.delete(it) }
+        }
         assertTrue("the server was told", session.signOut())
     }
 }

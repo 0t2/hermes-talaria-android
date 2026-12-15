@@ -1,5 +1,6 @@
 package me.zerot2.talaria.ui.chats
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -159,7 +160,7 @@ class ChatListActions(
     val onShowArchived: (Boolean) -> Unit = {},
     val onShowPlatforms: (Boolean) -> Unit = {},
     val onSource: (String?) -> Unit = {},
-    val onFilterActivity: (ChatActivity?) -> Unit = {},
+    val onFilterActivity: (ChatFilter?) -> Unit = {},
     val previewOf: (SessionRow) -> VisibleChatPreview? = { null },
     val loadPreview: suspend (SessionRow) -> Unit = {},
     /** What the chat said last is still being read: its row shows a placeholder line. */
@@ -169,7 +170,8 @@ class ChatListActions(
     val onPin: (SessionRow, Boolean) -> Unit = { _, _ -> },
     val onArchive: (SessionRow, Boolean) -> Unit = { _, _ -> },
     val onDelete: (SessionRow) -> Unit = {},
-    val onMove: (SessionRow) -> Unit = {},
+    val onMove: ((SessionRow) -> Unit)? = null,
+    val onUnread: ((SessionRow, Boolean) -> Unit)? = null,
     val onDismissError: () -> Unit = {},
     val onNewWindow: ((SessionRow) -> Unit)? = null,
     val onOpenBeside: ((SessionRow) -> Unit)? = null,
@@ -221,6 +223,9 @@ internal fun ChatListScreen(
     bots: BotChoices? = null,
     /** The bell, and the shelf of what waits beyond this list; null leaves both out. */
     attention: HomeAttention? = null,
+    onBackToFeed: (() -> Unit)? = null,
+    destinations: List<SearchDestination> = emptyList(),
+    draftIds: suspend (List<SessionRow>) -> Set<String> = { emptySet() },
 ) {
     LaunchedEffect(searchAsked) {
         if (searchAsked) {
@@ -270,6 +275,7 @@ internal fun ChatListScreen(
                 onQuery = viewModel::setQuery,
                 onRename = viewModel::rename,
                 onPin = viewModel::setPinned,
+                onUnread = viewModel::setUnread,
                 onArchive = { chat, archived ->
                     viewModel.setArchived(chat, archived)
                     if (archived) chatGone(chat.id)
@@ -293,10 +299,12 @@ internal fun ChatListScreen(
         onCombinedChats = onCombinedChats,
         onPinnedReplies = onPinnedReplies,
         ownList = viewModel.listState,
+        onBackToFeed = onBackToFeed,
+        destinations = destinations,
+        draftIds = draftIds,
         bots = bots,
         attention = attention,
         onOpenChat = { chat ->
-            viewModel.opened(chat)
             onOpen(chat.id, chatTitle(chat, untitled))
         },
     )
@@ -333,11 +341,12 @@ internal fun ChatListContent(
     /** The bots to switch between, by the portrait at the top right; null with only one. */
     bots: BotChoices? = null,
     attention: HomeAttention? = null,
+    onBackToFeed: (() -> Unit)? = null,
+    destinations: List<SearchDestination> = emptyList(),
+    draftIds: suspend (List<SessionRow>) -> Set<String> = { emptySet() },
     onOpenChat: (SessionRow) -> Unit,
 ) {
     var selected by remember { mutableStateOf<SessionRow?>(null) }
-    var renaming by remember { mutableStateOf<SessionRow?>(null) }
-    var deleting by remember { mutableStateOf<SessionRow?>(null) }
     val searching = state.query != null
     val appearance = LocalAppearance.current
     // Away from the user's own chats: at the archived ones, or at those of the messaging platforms.
@@ -352,7 +361,7 @@ internal fun ChatListContent(
             val known = state.chats.associateBy { it.id }
             val rows = filter.chats?.map { known[it.id] ?: it }?.filter { !it.archived }
                 ?.sortedWith(compareByDescending<SessionRow> { it.pinned }.thenByDescending { it.lastActive ?: it.startedAt })
-            state.copy(chats = rows.orEmpty(), loaded = rows != null, loadingMore = false)
+            state.copy(chats = rows.orEmpty(), loaded = rows != null, loadingMore = false, hasMore = false)
         }
     }
     // Another project starts at the top of its chats; coming back to the tab keeps the place.
@@ -396,18 +405,18 @@ internal fun ChatListContent(
                             }
                         },
                     )
-                } else {
-                    // No bar of its own: search and the menu sit on the list's first heading and scroll with it, as on the Bots tab.
+                } else if (onBackToFeed != null) {
+                    me.zerot2.talaria.ui.components.BackBar(stringResource(R.string.feed_history), onBackToFeed)
                 }
             }
         },
     ) { innerPadding ->
         if (searching) {
-            SearchResults(state, actions.onOpenMatch, actions.onSearchEarlier, Modifier.padding(innerPadding))
+            SearchResults(state, actions.onOpenMatch, actions.onSearchEarlier, destinations, Modifier.padding(innerPadding))
         } else {
             val direction = LocalLayoutDirection.current
             // On the chats themselves the list runs under the status bar; under a bar (archive, platforms) it does not.
-            val top = if (aside) 0.dp else innerPadding.calculateTopPadding()
+            val top = if (aside || onBackToFeed != null) 0.dp else innerPadding.calculateTopPadding()
             val home: (@Composable () -> Unit)? = if (aside) null else {
                 {
                     HomeActions(
@@ -431,6 +440,7 @@ internal fun ChatListContent(
             val chips: (@Composable () -> Unit)? = filter?.let { { ProjectChips(it, home) } }
             Chats(listed, actions, selectedId, onOpenChat, onLongPress = { selected = it }, topInset = top, ownList = ownList,
                 header = chips,
+                draftIds = draftIds,
                 attention = attention.takeUnless { aside },
                 emptyText = if (chosen != null) R.string.project_chats_empty else null,
                 modifier = Modifier.padding(
@@ -442,43 +452,79 @@ internal fun ChatListContent(
     }
 
     selected?.let { chat ->
-        AppBottomSheet(onDismissRequest = { selected = null }) {
-            val untitled = stringResource(R.string.chat_untitled)
-            Text(
-                text = chatTitle(chat, untitled),
-                modifier = Modifier.padding(horizontal = Spacing.extraLarge, vertical = Spacing.small),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            @Composable
-            fun action(label: Int, run: () -> Unit) = AppListItem(
-                modifier = Modifier
-                    .clickable {
-                        selected = null
-                        run()
+        ChatActionMenu(chat, actions, selectedId, state.archived) { selected = null }
+    }
+    state.actionError?.let { error ->
+        AlertDialog(
+            onDismissRequest = actions.onDismissError,
+            text = { Text(errorText(error)) },
+            confirmButton = { TextButton(onClick = actions.onDismissError) { Text(stringResource(R.string.action_ok)) } },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ChatActionMenu(
+    chat: SessionRow, actions: ChatListActions, selectedId: String? = null,
+    archived: Boolean = false, manageAgent: (() -> Unit)? = null, dismiss: () -> Unit,
+) {
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    if (!renaming && !deleting) {
+        AppBottomSheet(onDismissRequest = dismiss) {
+            androidx.compose.foundation.layout.Column(
+                Modifier.verticalScroll(rememberScrollState()),
+            ) {
+                val untitled = stringResource(R.string.chat_untitled)
+                Text(
+                    text = chatTitle(chat, untitled),
+                    modifier = Modifier.padding(horizontal = Spacing.extraLarge, vertical = Spacing.small),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                @Composable
+                fun action(label: Int, run: () -> Unit) = AppListItem(
+                    modifier = Modifier
+                        .clickable {
+                            run()
+                            if (!renaming && !deleting) dismiss()
+                        }
+                        .padding(horizontal = Spacing.small),
+                    headlineContent = { Text(stringResource(label)) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+                // Not the chat that is open already: one chat is not shown twice.
+                actions.onOpenBeside?.takeIf { chat.id != selectedId }?.let { open -> action(R.string.chat_open_beside) { open(chat) } }
+                actions.onNewWindow?.let { open -> action(R.string.chat_new_window) { open(chat) } }
+                action(if (chat.pinned) R.string.chat_unpin else R.string.chat_pin) { actions.onPin(chat, !chat.pinned) }
+                actions.onUnread?.let { mark ->
+                    action(if (chat.unread) R.string.notify_action_read else R.string.chat_mark_unread) { mark(chat, !chat.unread) }
+                }
+                action(R.string.chat_copy_id) {
+                    context.getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Talaria", chat.id))
+                }
+                if (manageAgent != null) {
+                    action(R.string.bot_manage, manageAgent)
+                } else {
+                    actions.onMove?.let { move -> action(R.string.chat_move_project) { move(chat) } }
+                    action(R.string.chat_rename) { renaming = true }
+                    action(if (archived) R.string.chat_unarchive else R.string.chat_archive) {
+                        actions.onArchive(chat, !archived)
                     }
-                    .padding(horizontal = Spacing.small),
-                headlineContent = { Text(stringResource(label)) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            )
-            // Not the chat that is open already: one chat is not shown twice.
-            actions.onOpenBeside?.takeIf { chat.id != selectedId }?.let { open -> action(R.string.chat_open_beside) { open(chat) } }
-            actions.onNewWindow?.let { open -> action(R.string.chat_new_window) { open(chat) } }
-            action(if (chat.pinned) R.string.chat_unpin else R.string.chat_pin) { actions.onPin(chat, !chat.pinned) }
-            action(R.string.chat_move_project) { actions.onMove(chat) }
-            action(R.string.chat_rename) { renaming = chat }
-            action(if (state.archived) R.string.chat_unarchive else R.string.chat_archive) {
-                actions.onArchive(chat, !state.archived)
+                    action(R.string.chat_delete) { deleting = true }
+                }
             }
-            action(R.string.chat_delete) { deleting = chat }
         }
     }
 
-    renaming?.let { chat ->
+    if (renaming) {
         var title by remember(chat.id) { mutableStateOf(chat.title.orEmpty()) }
         AlertDialog(
-            onDismissRequest = { renaming = null },
+            onDismissRequest = { dismiss() },
             title = { Text(stringResource(R.string.chat_rename)) },
             text = {
                 OutlinedTextField(
@@ -491,38 +537,30 @@ internal fun ChatListContent(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        renaming = null
+                        dismiss()
                         actions.onRename(chat, title)
                     },
                     enabled = title.isNotBlank(),
                 ) { Text(stringResource(R.string.action_save)) }
             },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = { TextButton(onClick = { dismiss() }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 
-    deleting?.let { chat ->
+    if (deleting) {
         AlertDialog(
-            onDismissRequest = { deleting = null },
+            onDismissRequest = { dismiss() },
             title = { Text(stringResource(R.string.chat_delete_title)) },
             text = { Text(stringResource(R.string.chat_delete_body, chatTitle(chat, stringResource(R.string.chat_untitled)))) },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        deleting = null
+                        dismiss()
                         actions.onDelete(chat)
                     },
                 ) { Text(stringResource(R.string.chat_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } },
-        )
-    }
-
-    state.actionError?.let { error ->
-        AlertDialog(
-            onDismissRequest = actions.onDismissError,
-            text = { Text(errorText(error)) },
-            confirmButton = { TextButton(onClick = actions.onDismissError) { Text(stringResource(R.string.action_ok)) } },
+            dismissButton = { TextButton(onClick = { dismiss() }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -637,10 +675,19 @@ private fun SearchResults(
     state: ChatListState,
     onOpen: (String, String, String) -> Unit,
     onSearchEarlier: ((String) -> Unit)?,
+    destinations: List<SearchDestination>,
     modifier: Modifier = Modifier,
 ) {
     val untitled = stringResource(R.string.chat_untitled)
+    val matches = destinations.filter { it.matches(state.query.orEmpty()) }
     LazyColumn(modifier.fillMaxSize()) {
+        items(matches) { target ->
+            AppListItem(
+                modifier = Modifier.clickable(onClick = target.open),
+                overlineContent = { Text(target.group) },
+                headlineContent = { Text(target.label) },
+            )
+        }
         if (!state.searching && state.hits.size >= ChatApi.MAX_SESSION_SEARCH_LIMIT && onSearchEarlier != null) item(key = "search-earlier") {
             TextButton(onClick = { onSearchEarlier(state.query.orEmpty().trim()) }, modifier = Modifier.padding(horizontal = Spacing.medium)) {
                 Text(stringResource(R.string.combined_history_search))
@@ -650,6 +697,7 @@ private fun SearchResults(
             state.searching -> item {
                 Box(Modifier.fillMaxWidth().padding(Spacing.roomy), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
+            state.hits.isEmpty() && matches.isNotEmpty() -> Unit
             state.hits.isEmpty() -> item {
                 Text(
                     text = stringResource(if (state.query.orEmpty().trim().length < 2) R.string.search_prompt else R.string.search_empty),
@@ -708,6 +756,7 @@ private fun Chats(
     homeActions: (@Composable () -> Unit)? = null,
     /** Drawn above everything else in the list: the project chips. */
     header: (@Composable () -> Unit)? = null,
+    draftIds: suspend (List<SessionRow>) -> Set<String>,
     /** What waits for the user beyond this list, drawn as a shelf under what waits in it. */
     attention: HomeAttention? = null,
     /** What an empty list says instead of the usual words. */
@@ -739,18 +788,22 @@ private fun Chats(
         },
     ) {
         CompositionLocalProvider(LocalIndication provides indication) {
-        val filter = state.activityFilter.takeIf { state.activityAvailable }
-        val rows = remember(state.chats, filter, state.activity) {
-            if (filter == null) state.chats else state.chats.filter { state.activity[it.id] == filter }
-        }
         val aside = state.archived || state.platforms
-        // Worked out when the list changes, never while it scrolls.
-        val waiting = remember(state.chats, state.activity, state.connections, aside, state.activityAvailable) {
-            if (aside) emptyList()
-            else state.chats.filter {
-                it.id in state.connections || state.activityAvailable &&
-                    (state.activity[it.id] == ChatActivity.NeedsApproval || state.activity[it.id] == ChatActivity.Waiting)
+        val filter = state.activityFilter
+        val draftFilter = filter == ChatFilter.Drafts
+        var drafts by remember(state.chats, draftFilter, draftIds) { mutableStateOf(emptySet<String>()) }
+        val lifecycle = LocalLifecycleOwner.current
+        LaunchedEffect(lifecycle, state.chats, draftFilter, draftIds) {
+            if (draftFilter) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                drafts = draftIds(state.chats)
             }
+        }
+        val rows = remember(state, drafts) {
+            if (filter == null) state.chats else state.chats.filter { state.matches(it, drafts) }
+        }
+        // Filter the attention cards too. They must not leak into an unrelated status.
+        val waiting = remember(rows, state.activity, state.connections, aside, state.activityAvailable) {
+            if (aside) emptyList() else rows.filter { state.needsYou(it.id) }
         }
         val sections = remember(rows, waiting, aside) {
             val ids = waiting.mapTo(HashSet()) { it.id }
@@ -782,7 +835,9 @@ private fun Chats(
                 last >= listState.layoutInfo.totalItemsCount - 10
             }
         }
-        LaunchedEffect(nearEnd, state.chats.size) { if (nearEnd && state.chats.isNotEmpty()) actions.onLoadMore() }
+        LaunchedEffect(nearEnd, state.chats.size, filter) {
+            if (nearEnd && state.chats.isNotEmpty() && filter == null) actions.onLoadMore()
+        }
 
         // Always a scrollable list, so pull-to-refresh also works on the empty and error states.
         LazyColumn(
@@ -791,11 +846,33 @@ private fun Chats(
             contentPadding = PaddingValues(top = topInset, bottom = Spacing.large),
         ) {
             if (header != null) item(key = "projects", contentType = "projects") { header() }
+            if (!aside && (state.chats.isNotEmpty() || filter != null)) item(key = "chat-filters") {
+                val label = stringResource(R.string.work_filter)
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+                    contentPadding = PaddingValues(horizontal = Spacing.large),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+                ) {
+                    items(ChatFilter.entries, key = { it.name }) { option ->
+                        FilterChip(
+                            selected = option == filter,
+                            enabled = option == filter || state.activityAvailable ||
+                                option == ChatFilter.Unread || option == ChatFilter.Drafts ||
+                                (option == ChatFilter.NeedsYou && state.connections.isNotEmpty()),
+                            onClick = { actions.onFilterActivity(option.takeUnless { it == filter }) },
+                            label = { Text(stringResource(option.label)) },
+                        )
+                    }
+                }
+            }
+            if (filter != null && state.hasMore && rows.isEmpty() && !state.loadingMore) item(key = "more-filter") {
+                TextButton(onClick = actions.onLoadMore) { Text(stringResource(R.string.combined_search_more)) }
+            }
             // What waits on the user: one card across the list, or several side by side in a row that scrolls sideways.
             if (waiting.isNotEmpty()) item(key = "needs-you", contentType = "needs-you") {
                 NeedsYou(waiting, state, actions, onOpenChat, trailing = homeActions)
             }
-            if (attention != null && attention.items.isNotEmpty()) item(key = "attention", contentType = "attention") {
+            if (filter == null && attention != null && attention.items.isNotEmpty()) item(key = "attention", contentType = "attention") {
                 AttentionShelf(attention.items, attention.count, attention.onOpen, attention.onRead, attention.onAll)
             }
             // With no heading to sit on (loading, empty, an error), search and the menu get a row of their own.
@@ -811,7 +888,7 @@ private fun Chats(
                 rows.isEmpty() -> item {
                     EmptyState(
                         text = state.error?.let { errorText(it) }
-                            ?: stringResource(emptyText ?: if (filter != null) R.string.chat_activity_empty else if (state.archived) R.string.chats_archived_empty else if (state.platforms) R.string.chats_platforms_empty else R.string.chats_empty),
+                            ?: stringResource(if (filter != null) R.string.chat_activity_empty else emptyText ?: if (state.archived) R.string.chats_archived_empty else if (state.platforms) R.string.chats_platforms_empty else R.string.chats_empty),
                         modifier = Modifier.fillParentMaxWidth().fillParentMaxHeight(),
                         icon = R.drawable.ic_chat,
                         action = if (state.error != null) {
@@ -865,6 +942,9 @@ private fun Chats(
                             }
                         }
                     }
+                    }
+                    if (filter != null && state.hasMore && !state.loadingMore) item(key = "more-filter") {
+                        TextButton(onClick = actions.onLoadMore) { Text(stringResource(R.string.combined_search_more)) }
                     }
                     if (state.loadingMore) {
                         item(key = "more") {

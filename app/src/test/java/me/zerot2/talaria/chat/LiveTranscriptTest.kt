@@ -28,6 +28,17 @@ class LiveTranscriptTest {
         assertTrue(items.isEmpty())
     }
 
+    @Test fun liveBotNotificationsCanUseTextWithoutRevealingOtherPrompts() {
+        val notice = """{"turn_id":"A","display_kind":"internal_notification","text":"**Update**"}"""
+        event("message.start", notice)
+        event("message.start", notice)
+        event("message.start", """{"turn_id":"B","display_kind":"internal_notification","display_text":"Visible","text":"private"}""")
+        event("message.start", """{"turn_id":"C","display_kind":"internal_notification","notification_category":"diagnostic","text":"private"}""")
+        event("message.start", """{"turn_id":"D","display_kind":"hidden","text":"private"}""")
+        event("message.start", """{"turn_id":"E","display_kind":"auto_continue","text":"private"}""")
+        assertEquals(listOf("**Update**", "Visible"), items.map { (it as NoticeItem).detail })
+    }
+
     @Test fun progressAndNoticesKeepTheirWireMeaning() {
         for ((type, payload, status) in listOf(
             Triple("browser.progress", """{"message":"Loading","level":"info"}""", "info · Loading"),
@@ -211,16 +222,65 @@ class LiveTranscriptTest {
         assertEquals(1, items.size)
     }
 
+    @Test fun savedPrefixesAreScopedBoundedAndShortLived() {
+        var now = 0L
+        val cache = ReplyPrefixes { now }
+        val key = ReplyPrefixes.Key("profile", "stored", "runtime", "epoch")
+        val entry = ReplyPrefixes.Entry("T", 0, "words", 12)
+        cache.save(key, entry)
+        assertEquals(null, cache.take(key.copy(profile = "other")))
+        assertEquals(null, cache.take(key.copy(epoch = "other")))
+        assertEquals(null, cache.take(key.copy(runtime = "other")))
+        assertEquals(entry, cache.take(key))
+        assertEquals(null, cache.take(key))
+        cache.save(key, entry)
+        now += 600_000_000_000L
+        assertEquals(null, cache.take(key))
+        cache.save(key, entry)
+        repeat(8) { cache.save(key.copy(stored = "$it"), entry) }
+        assertEquals(null, cache.take(key))
+    }
+
+    @Test fun aGapAfterCachedTextIsExplicitAndCannotBecomeANewPrefix() {
+        live.offerPrefix(ReplyPrefixes.Entry("T", 0, "Start", 12))
+        event("message.delta", """{"text":"end","turn_id":"T","segment":0,"offset":10}""")
+        val reply = items.single() as AssistantItem
+        assertTrue(reply.text.startsWith("Start") && reply.text.endsWith("end"))
+        assertTrue(reply.incomplete)
+        assertEquals(null, live.departedPrefix(13))
+        event("message.interim", """{"text":"Start and end","turn_id":"T","segment":0,"already_streamed":true}""")
+        assertEquals(reply.copy(text = "Start and end", incomplete = false), items.single())
+    }
+
+    @Test fun aDisconnectedPrefixNeverLeaksIntoAnotherTurnOrSegment() {
+        event("message.delta", """{"text":"old","turn_id":"T","segment":0,"offset":0}""")
+        live.connectionLost()
+        live.reset(true, emptyList(), clearItems = true)
+        event("message.delta", """{"text":"new","turn_id":"U","segment":0,"offset":3}""")
+        assertEquals("new", (items.single() as AssistantItem).text)
+        assertTrue((items.single() as AssistantItem).incomplete)
+    }
+
+    @Test fun aResumeAfterAToolUsesTheOffsetOfTheCurrentSegment() {
+        live.reset(true, emptyList(), clearItems = true)
+        live.restoreText("Checking.\n\nAnswer")
+        event("message.delta", """{"text":" continues","turn_id":"T","segment":1,"offset":6}""")
+        assertEquals("Answer continues", (items.single() as AssistantItem).text)
+    }
+
     @Test
     fun aReplyJoinedPartWayShowsThatItsStartIsMissing() {
         live.reset(running = true, requests = emptyList(), clearItems = true)
         event("message.delta", """{"text":"world","turn_id":"T","segment":2,"offset":6}""")
-        assertEquals("…world", (items.single() as AssistantItem).text)
+        assertEquals("world", (items.single() as AssistantItem).text)
+        assertTrue((items.single() as AssistantItem).incomplete)
         event("message.delta", """{"text":"!","turn_id":"T","segment":2,"offset":11}""")
-        assertEquals("…world!", (items.single() as AssistantItem).text)
+        assertEquals("world!", (items.single() as AssistantItem).text)
+        assertTrue((items.single() as AssistantItem).incomplete)
         // The final text replaces the partial one.
         assertTrue(event("message.complete", """{"text":"Hello world!","status":"complete"}"""))
         assertEquals("Hello world!", (items.single() as AssistantItem).text)
+        assertFalse((items.single() as AssistantItem).incomplete)
     }
 
     @Test

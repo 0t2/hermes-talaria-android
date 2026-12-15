@@ -1,0 +1,25 @@
+<resources>
+    <string name="work_drafts">下書き</string>
+    <string name="work_idle">待機中</string>
+    <string name="work_go">移動</string>
+    <string name="work_identity">基本情報と指示</string>
+    <string name="work_thinking">モデルと推論</string>
+    <string name="work_abilities">このボットが使える機能</string>
+    <string name="work_scope">このボット</string>
+    <string name="work_find">ファイルとリンクを検索</string>
+    <string name="work_last">前回の実行</string>
+    <string name="work_success">成功</string>
+    <string name="work_cancelled">キャンセル済み</string>
+    <string name="work_queued">配信待ち</string>
+    <string name="work_filter">チャットを絞り込む</string>
+    <string name="feed_agents">エージェント</string>
+    <string name="feed_recent">最近</string>
+    <string name="feed_fixed">固定チャット</string>
+    <string name="feed_hint">名前やアイコンをタップして固定チャットを続けます。</string>
+    <string name="feed_topics">他のチャット</string>
+    <string name="feed_routines">自動化</string>
+    <string name="feed_more">その他</string>
+    <string name="feed_history">プロジェクトと履歴</string>
+    <string name="feed_manage">エージェントを管理</string>
+    <string name="feed_all_hosts">すべてのホスト</string>
+</resources>

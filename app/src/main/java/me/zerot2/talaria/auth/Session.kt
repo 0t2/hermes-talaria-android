@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import me.zerot2.talaria.chat.GatewayNotices
+import me.zerot2.talaria.chat.ReplyPrefixes
 import me.zerot2.talaria.net.AddressException
 import me.zerot2.talaria.net.ServerAddress
 
@@ -46,6 +47,8 @@ class Session(
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {
     internal var disconnects = me.zerot2.talaria.gateway.DisconnectHistory()
+        private set
+    internal var replyPrefixes = ReplyPrefixes()
         private set
     internal var gatewayNotices = GatewayNotices()
         private set
@@ -302,6 +305,8 @@ class Session(
     private suspend fun persist(next: Saved, address: ServerAddress?) {
         if (next.tokens == null || saved.address != next.address || saved.username != next.username) {
             disconnects = me.zerot2.talaria.gateway.DisconnectHistory()
+            replyPrefixes.clear()
+            replyPrefixes = ReplyPrefixes()
             gatewayNotices.clear()
             gatewayNotices = GatewayNotices()
         }

@@ -23,7 +23,6 @@ import kotlinx.coroutines.launch
 import me.zerot2.talaria.TalariaApplication
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.chat.ApprovalRequest
-import me.zerot2.talaria.chat.ChatApi
 import me.zerot2.talaria.chat.PendingRequest
 import me.zerot2.talaria.integration.shortcutId
 import me.zerot2.talaria.integration.LaunchExtras
@@ -102,7 +101,7 @@ object ChatNotifications {
         val boundProfile = if (room) "" else actionProfile ?: owner?.session?.profile.orEmpty()
         val tag = notificationTag(dashboard, chatId, boundProfile, room)
         val builder = base(context, dashboard, chatId, title, text, boundProfile, room,
-            if (needsAnswer) CHANNEL_REQUESTS else CHANNEL_REPLIES) ?: return
+            if (needsAnswer) CHANNEL_REQUESTS else CHANNEL_REPLIES, reply = !room && !needsAnswer) ?: return
         // With the app lock on, a notification opens the app, and so the lock: it has no button that acts past it.
         if (!room && !locks(context)) {
             val reply = ReplyWatchService.replyIntent(context, dashboard, chatId, title, boundProfile)
@@ -238,17 +237,15 @@ object ChatNotifications {
     // Under the dashboard's own prefix, so that [cancelAll] takes these away too.
     internal fun reportTag(dashboard: String, profile: String?, sessionId: String): String =
         Uri.Builder().scheme("talaria-notification").authority("conversation").appendPath(dashboard)
-            .appendPath("report").appendPath(profile.orEmpty()).appendPath(sessionId).build().toString()
+            .appendPath("report").appendPath(profile.orEmpty().takeUnless { it == "default" }.orEmpty()).appendPath(sessionId).build().toString()
 
     /** Takes away the notifications about the reports [sessionIds]: they were opened or marked read, here or on another client. */
-    fun cancelReports(context: Context, dashboard: String, sessionIds: Set<String>) {
+    fun cancelReports(context: Context, dashboard: String, profile: String?, sessionIds: Set<String>) {
         if (sessionIds.isEmpty()) return
         val manager = context.getSystemService(NotificationManager::class.java)
-        val prefix = Uri.Builder().scheme("talaria-notification").authority("conversation").appendPath(dashboard)
-            .appendPath("report").build().toString() + "/"
+        val tags = sessionIds.mapTo(HashSet()) { reportTag(dashboard, profile, it) }
         for (shown in manager.activeNotifications) {
-            // Whose inbox it is may be named either way (the dashboard's own profile, or by name): the run's id says which report.
-            if (shown.tag?.startsWith(prefix) == true && shown.tag.substringAfterLast('/') in sessionIds) manager.cancel(shown.tag, shown.id)
+            if (shown.tag in tags) manager.cancel(shown.tag, shown.id)
         }
         tidy(context)
     }
@@ -305,7 +302,7 @@ object ChatNotifications {
 
     /** What every notification about a chat has; null when the app may not notify. */
     private fun base(context: Context, dashboard: String, chatId: String, title: String, text: String, profile: String?, room: Boolean,
-        channel: String = CHANNEL_REPLIES): NotificationCompat.Builder? {
+        channel: String = CHANNEL_REPLIES, reply: Boolean = false): NotificationCompat.Builder? {
         if (!mayNotify(context)) return null
         val open = PendingIntent.getActivity(
             context, 0,
@@ -315,6 +312,7 @@ object ChatNotifications {
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_PROFILE, profile)
                 .putExtra(EXTRA_ROOM, room)
+                .putExtra(LaunchExtras.REPLY, reply)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -481,8 +479,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 withTimeoutOrNull(10_000) { container.dashboards.state.first { it !is DashboardsState.Loading } }
                 if (ChatNotifications.locks(context)) return@launch
                 val on = container.dashboards.byId(id) ?: return@launch
-                ChatApi(on.dashboard) { (profile ?: on.session.profile)?.ifEmpty { null } }.markRead(chatId)
-                on.seen.sawChat(if (profile != null) on.session.dataScope(profile) else on.session.dataScope, chatId)
+                on.readChatReply(chatId, profile ?: on.session.profile)
             } catch (_: HermesException) {
                 // Not reachable: the chat stays unread, which is where it was.
             } finally {

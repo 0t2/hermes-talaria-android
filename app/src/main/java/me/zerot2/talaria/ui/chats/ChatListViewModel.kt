@@ -48,6 +48,7 @@ data class ChatListState(
     /** The user pulled to refresh. */
     val refreshing: Boolean = false,
     val loadingMore: Boolean = false,
+    val hasMore: Boolean = false,
     /** The last read failed. [chats] still holds what was read before. */
     val error: Throwable? = null,
     /** Showing the archived chats instead of the current ones. */
@@ -66,7 +67,7 @@ data class ChatListState(
     /** While [platforms]: only chats from this platform are shown; null shows those of all. */
     val source: String? = null,
     val activityAvailable: Boolean = false,
-    val activityFilter: ChatActivity? = null,
+    val activityFilter: ChatFilter? = null,
     val activity: Map<String, ChatActivity> = emptyMap(),
     /** Chats that asked for a connection the user left unanswered, as their chat recorded it. */
     val connections: Map<String, PendingConnection> = emptyMap(),
@@ -131,7 +132,7 @@ internal class ChatListViewModel(
         }
     }
 
-    fun filterActivity(filter: ChatActivity?) {
+    fun filterActivity(filter: ChatFilter?) {
         state = state.copy(activityFilter = filter)
     }
 
@@ -290,7 +291,7 @@ internal class ChatListViewModel(
                 // The user is looking at these: the background check need not announce them.
                 seen?.sawList(scope, recents)
             }
-            state.copy(chats = chats, error = null, sources = sourcesWith(chats, platforms, source), activity = activityById(chats))
+            state.copy(chats = chats, hasMore = nextOffset < total, error = null, sources = sourcesWith(chats, platforms, source), activity = activityById(chats))
         } catch (e: HermesException) {
             state.copy(error = e)
         } catch (e: ChatStoreUnavailable) {
@@ -312,7 +313,7 @@ internal class ChatListViewModel(
                     total = it.total
                 }.sessions
                 val chats = arrange(state.chats + page)
-                state.copy(chats = chats, error = null, sources = sourcesWith(page, platforms, source), activity = activityById(chats))
+                state.copy(chats = chats, hasMore = nextOffset < total, error = null, sources = sourcesWith(page, platforms, source), activity = activityById(chats))
             } catch (e: HermesException) {
                 state.copy(error = e)
             } catch (e: ChatStoreUnavailable) {
@@ -395,22 +396,13 @@ internal class ChatListViewModel(
 
     fun rename(chat: SessionRow, title: String) = change { api.rename(chat.id, title.trim()) }
 
+    fun setUnread(chat: SessionRow, unread: Boolean) = change { api.setUnread(chat.id, unread) }
+
     fun setPinned(chat: SessionRow, pinned: Boolean) = change { api.setPinned(chat.id, pinned) }
 
     fun setArchived(chat: SessionRow, archived: Boolean) = change { api.setArchived(chat.id, archived) }
 
     fun delete(chat: SessionRow) = change { api.delete(chat.id) }
-
-    /** Opening an unread chat marks it read. A failure only leaves the mark in place. */
-    fun opened(chat: SessionRow) {
-        if (!chat.unread) return
-        viewModelScope.launch {
-            try {
-                api.markRead(chat.id)
-            } catch (_: HermesException) {
-            }
-        }
-    }
 
     fun dismissActionError() {
         state = state.copy(actionError = null)

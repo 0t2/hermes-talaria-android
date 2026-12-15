@@ -1,0 +1,25 @@
+<resources>
+    <string name="work_drafts">Drafts</string>
+    <string name="work_idle">Idle</string>
+    <string name="work_go">Go to</string>
+    <string name="work_identity">Identity and instructions</string>
+    <string name="work_thinking">Models and reasoning</string>
+    <string name="work_abilities">What this bot can use</string>
+    <string name="work_scope">This bot</string>
+    <string name="work_find">Search files and links</string>
+    <string name="work_last">Last run</string>
+    <string name="work_success">Succeeded</string>
+    <string name="work_cancelled">Cancelled</string>
+    <string name="work_queued">Delivery queued</string>
+    <string name="work_filter">Filter chats</string>
+    <string name="feed_agents">Agents</string>
+    <string name="feed_recent">Recent</string>
+    <string name="feed_fixed">Bot Chat</string>
+    <string name="feed_hint">Tap an agent to continue its Bot Chat.</string>
+    <string name="feed_topics">Other chats</string>
+    <string name="feed_routines">Routines</string>
+    <string name="feed_more">More</string>
+    <string name="feed_history">Projects and history</string>
+    <string name="feed_manage">Manage agents</string>
+    <string name="feed_all_hosts">All hosts</string>
+</resources>

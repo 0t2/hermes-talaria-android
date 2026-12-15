@@ -23,7 +23,8 @@ class GatewayOwnershipUiTest {
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         val notice = GatewayNotice("credits", "Low balance", "Usage details", null)
-        val question = ClarifyRequest("request", listOf(ClarifyQuestion("q0", "Choose a color", listOf("Blue"), false)), owner = "command")
+        val long = "Blue or green with a long description. ".repeat(8) + "(Recommended)"
+        val question = ClarifyRequest("request", listOf(ClarifyQuestion("q0", "Choose a color", listOf(long), false)), owner = "command")
         val answer = CompletableDeferred<Map<String, String?>>()
         fun find(node: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? {
             if (node == null) return null
@@ -58,9 +59,15 @@ class GatewayOwnershipUiTest {
                 tap(context.getString(R.string.gateway_notice_dismiss))
                 while (find(test.uiAutomation.rootInActiveWindow, notice.text) != null) delay(50)
                 awaitLabel(context.getString(R.string.gateway_plugin_question))
-                tap("Blue")
+                awaitLabel(context.getString(R.string.prompt_recommended))
+                tap(context.getString(R.string.prompt_expand))
+                awaitLabel(context.getString(R.string.prompt_collapse))
+                assertFalse(answer.isCompleted)
+                tap(context.getString(R.string.prompt_collapse))
+                tap(context.getString(R.string.prompt_recommended))
+                awaitLabel(context.getString(R.string.prompt_collapse))
                 tap(context.getString(R.string.clarify_submit))
-                assertEquals(mapOf("q0" to "Blue"), answer.await())
+                assertEquals(mapOf("q0" to long), answer.await())
             } }
         } finally { test.runOnMainSync { activity.finish() } }
     }

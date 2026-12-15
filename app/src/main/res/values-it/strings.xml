@@ -92,6 +92,7 @@
     <string name="transcript_thinking">Sto pensando</string>
     <string name="transcript_delegation">Attività delegate</string>
     <string name="transcript_terminal">Terminale</string>
+    <string name="transcript_incomplete">Risposta parziale · Il testo completo sarà sincronizzato alla fine</string>
     <string name="transcript_failed">La risposta non è riuscita o è stata rifiutata.</string>
     <string name="transcript_attachment">Allegato: %1$s</string>
     <string name="transcript_tool">Strumento</string>
@@ -102,6 +103,7 @@
     <string name="notice_personality_switch">Personalità cambiata</string>
     <string name="notice_auto_continue">Ripresa automatica</string>
     <string name="notice_background_done">Attività in background completata</string>
+    <string name="notice_no_body">Questa notifica non contiene messaggi.</string>
     <string name="notice_other">Notifica</string>
     <string name="chat_new">Nuova chat</string>
     <string name="composer_hint">Messaggio</string>
@@ -137,6 +139,14 @@
     <string name="connector_state_failed">Non riuscito</string>
     <string name="connector_state_expired">Scaduto</string>
     <string name="connector_state_pending">In attesa</string>
+    <string name="prompt_waiting">In attesa della tua risposta</string>
+    <string name="prompt_single">Scelta singola</string>
+    <string name="prompt_multi">Scelta multipla</string>
+    <string name="prompt_recommended">Consigliato</string>
+    <string name="prompt_other">Altra risposta</string>
+    <string name="prompt_stop_confirm">Interrompere questa risposta?</string>
+    <string name="prompt_expand">Mostra tutto</string>
+    <string name="prompt_collapse">Mostra meno</string>
     <string name="clarify_answer">La tua risposta</string>
     <string name="clarify_other_answer">Oppure scrivi un’altra risposta</string>
     <string name="clarify_submit">Invia risposta</string>
@@ -272,6 +282,8 @@
     <string name="chats_archived_empty">Nessuna chat archiviata.</string>
     <string name="chat_pin">Fissa</string>
     <string name="chat_unpin">Rimuovi dalle fissate</string>
+    <string name="chat_mark_unread">Segna come non letto</string>
+    <string name="chat_copy_id">Copia ID</string>
     <string name="chat_rename">Rinomina</string>
     <string name="chat_title_label">Titolo</string>
     <string name="chat_archive">Archivia</string>
@@ -412,6 +424,9 @@
     <string name="group_load_earlier">Carica messaggi precedenti</string>
     <string name="group_scheduled">In programma: %1$s</string>
     <string name="group_continues">Prosegue: %1$s</string>
+    <string name="link_trust">Considera sempre attendibile %1$s</string>
+    <string name="trusted_domains">Domini attendibili</string>
+    <string name="trusted_domains_hint">Su questo dispositivo i link della chat a questi siti HTTPS si aprono senza conferma.</string>
     <string name="group_link_title">Aprire questo link?</string>
     <string name="group_link_open">Apri</string>
     <string name="group_notice_created">Chat di gruppo creata</string>
@@ -473,6 +488,7 @@
     </plurals>
     <string name="action_quote">Cita</string>
     <string name="action_select_text">Seleziona testo</string>
+    <string name="chat_back_to_bottom">Torna in fondo</string>
     <string name="usage_action">Utilizzo</string>
     <string name="usage_title">Utilizzo</string>
     <string name="usage_context">Contesto: %1$s token su %2$s (%3$d%%)</string>
@@ -521,7 +537,11 @@
     <string name="send_steer_help">Hermes legge il messaggio mentre lavora, senza interrompersi.</string>
     <string name="send_redirect">Reindirizza</string>
     <string name="send_redirect_help">Hermes smette di scrivere e segue queste istruzioni.</string>
-    <string name="tag_queued">In attesa sul server fino al termine della risposta. Se interrompi la risposta, il messaggio verrà scartato.</string>
+    <string name="read_failed">Impossibile segnare come letto</string>
+    <string name="stop_holds">Fermando la risposta si sospende la coda.</string>
+    <string name="stop_next">Si interrompe solo questa risposta. Il messaggio successivo sarà inviato.</string>
+    <string name="stop_discards">Fermando la risposta si eliminano i messaggi in coda sul server.</string>
+    <string name="tag_queued">In coda sul server.</string>
     <string name="tag_steered">Istruzioni ricevute</string>
     <string name="tag_redirected">Attività reindirizzata</string>
     <string name="tag_dropped">Senza risposta: il messaggio è stato scartato quando hai interrotto la risposta.</string>
@@ -627,6 +647,8 @@
     <string name="files_open_with">Apri con…</string>
     <string name="files_no_app">Nessuna app sul dispositivo può aprire questo tipo di file.</string>
     <string name="files_saved_to_device">Salvataggio completato.</string>
+    <string name="files_empty_document">Questo file è vuoto.</string>
+    <string name="files_preview">Anteprima</string>
     <string name="files_show_source">Mostra sorgente</string>
     <string name="files_show_rendered">Mostra testo formattato</string>
     <string name="files_not_on_server">Assente sul server.</string>
@@ -1107,13 +1129,13 @@
     <string name="bot_remove_avatar">Rimuovi immagine</string>
     <string name="bot_description">Descrizione</string>
     <string name="bot_description_empty">Indica a cosa serve questo bot</string>
-    <string name="bot_description_about">Compare sotto il nome del bot nella scheda Bot finché non ha una chat. Hermes la usa anche per scegliere quale bot prende un’attività della bacheca.</string>
+    <string name="bot_description_about">Compare sotto il nome del bot nella lista degli agenti finché non ha una chat. Hermes la usa anche per scegliere quale bot prende un’attività della bacheca.</string>
     <string name="bot_color">Colore</string>
     <string name="bot_color_auto">Automatico</string>
     <string name="bot_color_custom">Scelto</string>
     <string name="bot_color_about">Compare dietro l’iniziale del bot quando non ha un’immagine, in questa app e in Talaria web. Hermes Desktop lo usa per il volto del bot nell’aspetto classico; l’aspetto più recente lo arrotonda a uno dei suoi otto colori.</string>
     <string name="bot_color_option">Colore %1$d</string>
-    <string name="bot_hide_title">Nascondi nella scheda Bot</string>
+    <string name="bot_hide_title">Nascondi nella lista degli agenti</string>
     <string name="bot_hide_about">Passa in Nascosti, in fondo all’elenco, e Talaria smette di controllare le sue nuove risposte e i suoi report. Continua a funzionare e resta nelle sue chat di gruppo.</string>
     <string name="bot_details_read_failed">Impossibile caricare. Tocca per riprovare.</string>
     <string name="bot_setting_not_saved">Impossibile salvare la modifica: qualcos’altro stava modificando questo bot nello stesso momento. Riprova.</string>
@@ -1237,7 +1259,7 @@
     <string name="minimal_start">Inizia a chattare</string>
     <string name="interface_full">Completa</string>
     <string name="interface_minimal">Minima</string>
-    <string name="interface_full_help">Chat, bot e bacheche in schede in basso.</string>
+    <string name="interface_full_help">Chat, file, routine, bacheche e altro</string>
     <string name="home_opens_on">Si apre su</string>
     <string name="board_tab_help_minimal">Mostrato nel menu laterale.</string>
     <string name="account_background_checks_help">Controlla risposte e risultati delle attività ogni 15 minuti circa.</string>

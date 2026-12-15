@@ -232,7 +232,7 @@ internal fun Disclosure(label: String, stateKey: String, content: @Composable ()
 }
 
 @Composable
-private fun Chevron(expanded: Boolean) {
+internal fun Chevron(expanded: Boolean) {
     Icon(
         painter = painterResource(R.drawable.ic_expand),
         contentDescription = stringResource(if (expanded) R.string.action_collapse else R.string.action_expand),

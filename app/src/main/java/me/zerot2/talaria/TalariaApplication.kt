@@ -138,6 +138,15 @@ class Preferences(context: Context) {
     private val stored = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
     private val application = context.applicationContext
 
+    /** Exact HTTPS hosts (including non-default ports), never a full chat link. */
+    internal var trustedDomains by mutableStateOf(stored.getStringSet("trusted_domains", emptySet()).orEmpty().toSet())
+        private set
+
+    internal fun trustDomain(host: String, trusted: Boolean) {
+        trustedDomains = if (trusted) trustedDomains + host else trustedDomains - host
+        stored.edit { putStringSet("trusted_domains", trustedDomains) }
+    }
+
     internal var welcomeFinished by mutableStateOf(stored.getBoolean(WELCOME_FINISHED, false))
         private set
 
@@ -147,8 +156,8 @@ class Preferences(context: Context) {
         welcomeFinished = true
     }
 
-    /** In the full interface, the app opens on the bots instead of the chats. */
-    var botsHome by mutableStateOf(stored.getBoolean("bots_home", false))
+    /** The last chat layout, reusing the earlier choice of opening tab. */
+    var botsHome by mutableStateOf(stored.getBoolean("bots_home", true))
         private set
 
     fun chooseBotsHome(enabled: Boolean) {

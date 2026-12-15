@@ -44,6 +44,8 @@ class CronJobRowTest {
             check(R.string.cron_state_scheduled, R.string.cron_last_failed, true)
             test.runOnMainSync { job.value = recurring.copy(enabled = false, state = "completed", lastStatus = "delivery_failed") }
             check(R.string.cron_state_completed, R.string.cron_delivery_failed, false)
+            test.runOnMainSync { job.value = recurring.copy(lastStatus = "ok") }
+            check(R.string.cron_state_scheduled, R.string.work_success, true)
         } finally { test.runOnMainSync { activity.finish() } }
     }
 }

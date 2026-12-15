@@ -150,6 +150,21 @@ internal fun SettingsPageScreen(
                         SettingsPage.Privacy -> {
                             LockRows(preferences, actions.onLockChanged)
                             TitlesOutsideRow(preferences, actions.onTitlesOutside)
+                            AppListItem(
+                                modifier = Modifier.settingSearchTarget(R.string.trusted_domains),
+                                headlineContent = { Text(stringResource(R.string.trusted_domains)) },
+                                supportingContent = { Text(stringResource(R.string.trusted_domains_hint)) },
+                            )
+                            for (host in preferences.trustedDomains.sorted()) {
+                                AppListItem(
+                                    headlineContent = { Text(host) },
+                                    trailingContent = {
+                                        TextButton(onClick = { preferences.trustDomain(host, false) }) {
+                                            Text(stringResource(R.string.action_remove))
+                                        }
+                                    },
+                                )
+                            }
                         }
                         SettingsPage.Appearance, SettingsPage.NightAppearance -> Unit
                         SettingsPage.Display -> Unit

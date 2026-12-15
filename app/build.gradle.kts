@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.android.application)
@@ -13,6 +14,18 @@ val releaseKey: Properties? = rootProject.file("keystore.properties").takeIf { i
     file.inputStream().use<java.io.InputStream, Unit> { props.load(it) }
     props
 }
+
+// Include uncommitted changes. Only hash source inputs, never local signing configuration.
+val sourceId = MessageDigest.getInstance("SHA-256").apply {
+    val inputs = fileTree("src") {
+        include("main/**", "debug/**")
+        exclude("**/._*", "**/.DS_Store")
+    }.files + buildFile + rootProject.file("gradle/libs.versions.toml")
+    for (input in inputs.sortedBy { it.relativeTo(projectDir).invariantSeparatorsPath }) {
+        update(input.relativeTo(projectDir).invariantSeparatorsPath.toByteArray())
+        update(input.readBytes())
+    }
+}.digest().take(5).joinToString("") { "%02x".format(it) }
 
 android {
     namespace = "me.zerot2.talaria"
@@ -54,6 +67,7 @@ android {
 
     buildTypes {
         debug {
+            versionNameSuffix = "-debug.$sourceId"
             applicationIdSuffix = ".debug"
         }
         release {
@@ -67,6 +81,7 @@ android {
         // debuggable build with unoptimised Compose is far from.
         create("fast") {
             initWith(getByName("release"))
+            versionNameSuffix = "-fast.$sourceId"
             applicationIdSuffix = ".debug"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"

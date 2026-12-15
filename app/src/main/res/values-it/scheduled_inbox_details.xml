@@ -8,4 +8,5 @@
     <string name="reports_inbox">Rapporti ricevuti</string>
     <string name="reports_inbox_count">Rapporti ricevuti, da leggere: %1$d</string>
     <string name="reports_inbox_other">%1$s · da leggere: %2$d</string>
+    <string name="report_missing">Questo rapporto non compare nelle ultime 200 esecuzioni.</string>
 </resources>

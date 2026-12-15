@@ -27,7 +27,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.RadioButton
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -149,6 +155,49 @@ fun ApprovalCard(request: ApprovalRequest, onAnswer: (String) -> Unit, modifier:
     }
 }
 
+// Only a trailing recommendation marker is presentation. Always send the original choice.
+private val recommendation = Regex("""\s*[（(](?:recommended|推薦|推荐|推奨|추천|empfohlen|recommandé|recomendado|consigliato)[)）]\s*$""", RegexOption.IGNORE_CASE)
+
+internal fun choiceLabel(choice: String) = choice.replace(recommendation, "").ifBlank { choice }
+
+@Composable
+private fun AnswerChoice(choice: String, multi: Boolean, selected: Boolean, onSelect: () -> Unit) {
+    val label = remember(choice) { choiceLabel(choice) }
+    var expanded by remember(choice, selected) { mutableStateOf(selected) }
+    var long by remember(choice) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val select = if (multi) Modifier.toggleable(selected, role = Role.Checkbox) { onSelect() }
+        else Modifier.selectable(selected, role = Role.RadioButton, onClick = onSelect)
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = if (selected) colors.primaryContainer else colors.surface,
+        contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) colors.primary else colors.outlineVariant),
+    ) {
+        Row(Modifier.fillMaxWidth().then(select).heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+            if (multi) Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.padding(top = 2.dp))
+            else RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(top = 2.dp))
+            Column(Modifier.weight(1f)) {
+                if (label != choice) {
+                    Surface(shape = MaterialTheme.shapes.small, color = colors.primary, contentColor = colors.onPrimary) {
+                        Text(stringResource(R.string.prompt_recommended), style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
+                }
+                Text(label, style = MaterialTheme.typography.bodyMedium,
+                    maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { long = it.hasVisualOverflow || it.lineCount > 2 })
+                if (long) {
+                    TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        Text(stringResource(if (expanded) R.string.prompt_collapse else R.string.prompt_expand))
+                    }
+                }
+            }
+        }
+    }
+}
+
 private data class QuestionDraft(
     val saved: String?, val wasLocked: Boolean, val picked: Set<String>, val typed: String,
 ) {
@@ -163,7 +212,6 @@ private data class QuestionDraft(
 }
 
 /** The agent asks one or more questions, each with suggested answers, free text, or both. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ClarifyCard(request: ClarifyRequest, onAnswer: (Map<String, String?>) -> Unit, modifier: Modifier = Modifier,
     onLock: ((String, String?) -> Unit)? = null,
@@ -183,52 +231,50 @@ fun ClarifyCard(request: ClarifyRequest, onAnswer: (Map<String, String?>) -> Uni
     }
     RequestSurface(modifier) {
         Column(
-            modifier = Modifier
-                .heightIn(max = 320.dp)
+            modifier = Modifier.weight(1f, fill = false).heightIn(max = 420.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(Spacing.small),
         ) {
             if (request.owner != null) Text(stringResource(R.string.gateway_plugin_question), style = MaterialTheme.typography.labelMedium)
-            for (question in request.questions) {
+            for (question in request.questions) key(request.id, question.qid) {
                 Text(question.question, style = MaterialTheme.typography.titleSmall)
                 val state = draft(question)
                 if (state.wasLocked) Text(stringResource(if (state.saved == null) R.string.batch_skipped else R.string.batch_saved))
                 val options = question.choices + state.picked.filterNot { it in question.choices }
+                var other by remember { mutableStateOf(false) }
                 if (options.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                        for (choice in options) {
-                            val selected = choice in state.picked
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    val picked = when {
-                                        selected -> state.picked - choice
-                                        question.multiSelect -> state.picked + choice
-                                        else -> setOf(choice)
-                                    }
-                                    edits[question.qid] = state.copy(picked = picked, typed = if (question.multiSelect) state.typed else "")
-                                },
-                                label = { Text(choice) },
-                            )
+                    Text(stringResource(if (question.multiSelect) R.string.prompt_multi else R.string.prompt_single),
+                        style = MaterialTheme.typography.labelMedium)
+                    for (choice in options.distinct()) {
+                        val selected = choice in state.picked
+                        AnswerChoice(choice, question.multiSelect, selected) {
+                            val picked = when {
+                                selected -> state.picked - choice
+                                question.multiSelect -> state.picked + choice
+                                else -> setOf(choice)
+                            }
+                            if (!question.multiSelect) other = false
+                            edits[question.qid] = state.copy(picked = picked, typed = if (question.multiSelect) state.typed else "")
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = state.typed,
-                    onValueChange = {
-                        edits[question.qid] = state.copy(typed = it,
-                            picked = if (!question.multiSelect && it.isNotBlank()) emptySet() else state.picked)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = {
-                        Text(
-                            stringResource(
-                                if (question.choices.isEmpty()) R.string.clarify_answer else R.string.clarify_other_answer,
-                            ),
-                        )
-                    },
-                    maxLines = 3,
-                )
+                if (options.isNotEmpty() && !other && state.typed.isEmpty()) {
+                    TextButton(onClick = { other = true }) {
+                        Icon(painterResource(R.drawable.ic_add), null)
+                        Text(stringResource(R.string.prompt_other))
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = state.typed,
+                        onValueChange = {
+                            edits[question.qid] = state.copy(typed = it,
+                                picked = if (!question.multiSelect && it.isNotBlank()) emptySet() else state.picked)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(stringResource(if (options.isEmpty()) R.string.clarify_answer else R.string.clarify_other_answer)) },
+                        maxLines = 3,
+                    )
+                }
                 if (onLock != null && request.generation == null && request.questions.size > 1) {
                     val value = state.answer(question.multiSelect)
                     TextButton(onClick = { onLock(question.qid, value) }, enabled = !state.wasLocked ||
@@ -238,13 +284,14 @@ fun ClarifyCard(request: ClarifyRequest, onAnswer: (Map<String, String?>) -> Uni
                 }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
             val answers = request.questions.mapNotNull { question ->
                 val state = draft(question)
                 val answer = state.answer(question.multiSelect)
                 if (edits[question.qid] == state && (!state.wasLocked || answer != state.saved)) question.qid to answer else null
             }.toMap()
-            Button(onClick = { onAnswer(answers) }, enabled = answers.isNotEmpty() || request.answers.isNotEmpty()) {
+            Button(onClick = { onAnswer(answers) }, modifier = Modifier.weight(1f),
+                enabled = answers.values.any { it != null } || request.answers.isNotEmpty()) {
                 Text(stringResource(R.string.clarify_submit))
             }
             TextButton(onClick = onSkip) { Text(stringResource(R.string.clarify_skip)) }
@@ -299,7 +346,7 @@ fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Mod
 }
 
 @Composable
-internal fun RequestSurface(modifier: Modifier, content: @Composable () -> Unit) {
+internal fun RequestSurface(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.tertiaryContainer,

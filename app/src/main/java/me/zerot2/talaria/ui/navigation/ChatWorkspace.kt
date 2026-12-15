@@ -1,6 +1,7 @@
 package me.zerot2.talaria.ui.navigation
 
 import androidx.compose.runtime.produceState
+import me.zerot2.talaria.ui.chats.draftsIn
 import me.zerot2.talaria.auth.HermesException
 import android.widget.Toast
 import me.zerot2.talaria.ui.components.LocalChatProfileTitles
@@ -72,9 +73,6 @@ import androidx.lifecycle.SavedStateHandle
 import me.zerot2.talaria.ui.WorkspaceRoute
 import me.zerot2.talaria.ui.transcript.LocalNewChatStart
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.map
 import me.zerot2.talaria.AppContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -113,6 +111,7 @@ internal fun ChatWorkspace(
     profile: String,
     /** Where a screen opened from here leaves its answer: the folder picked for a new chat's "Start in". */
     results: SavedStateHandle,
+    onBackToFeed: () -> Unit,
     dashboardName: String?,
     twoPanes: Boolean,
     searchAsked: Boolean,
@@ -341,7 +340,7 @@ internal fun ChatWorkspace(
             }
             // A new chat of the bot in use: until its first message, where it starts can be changed.
             val start = if (pane.sessionId == null && pane.owner == profile) {
-                newChatStart(dash, profile, projects, pane.cwd, pane.key, onStart = { startPaneIn(pane, it) }) {
+                newChatStart(dash, profile, projects, pane.cwd, pane.key, onStart = { if (it != pane.cwd) startPaneIn(pane, it) }) {
                     pickingFor = if (pane.key == draft.key) DRAFT else pane.key
                     navController.navigate(WorkspaceRoute(profile.ifEmpty { null }, pane.cwd, pick = true))
                 }
@@ -421,22 +420,21 @@ internal fun ChatWorkspace(
                         )
                     }
                     val onMove = { id: String -> navController.navigate(MoveChatRoute(profile.ifEmpty { null }, id)) }
-                    val waiting = me.zerot2.talaria.ui.notifications.attentionViewModel(container, dash)
-                    androidx.lifecycle.compose.LifecycleStartEffect(waiting) {
-                        waiting.refresh(chats.changeSocket)
-                        onStopOrDispose { }
-                    }
-                    // A report that arrives while the list is on screen: the checks count it, and the shelf follows.
-                    LaunchedEffect(waiting, dash) {
-                        dash.reports.unread.map { all -> all?.sumOf { it.count } }.distinctUntilChanged().drop(1).collect { waiting.refresh(chats.changeSocket) }
-                    }
+                    val waiting = me.zerot2.talaria.ui.notifications.attentionViewModel(container, dash) { chats.changeSocket }
                     val waitingNow = waiting.state.attention
                     val openWaiting = { item: me.zerot2.talaria.notify.AttentionItem ->
                         if (item.kind != me.zerot2.talaria.notify.NoteKind.Report && item.profile == null) onOpenChat(item.target, item.title)
                         else navController.navigate(me.zerot2.talaria.ui.notifications.attentionRoute(item.kind, item.profile, item.target, item.title, false))
                     }
                     ChatListScreen(
+                        onBackToFeed = onBackToFeed,
                         viewModel = chats,
+                        draftIds = { rows -> dash.unsent.draftsIn(dash.session.dataScope(profile), rows) },
+                        destinations = if (chats.state.query == null) emptyList() else chatDestinations(
+                            navController, container.preferences, profile.ifEmpty { null }, botNames, titles,
+                            newChat = { chats.setQuery(null); onNewChat(projects.newChatFolder) },
+                            archive = { chats.setQuery(null); chats.showArchived(true) },
+                        ),
                         attention = me.zerot2.talaria.ui.chats.HomeAttention(
                             count = waitingNow?.items?.size ?: 0,
                             items = waitingNow?.beyondChatList().orEmpty(),

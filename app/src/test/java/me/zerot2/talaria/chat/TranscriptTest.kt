@@ -70,6 +70,22 @@ class TranscriptTest {
         assertEquals(AssistantItem("m2", "ok", "thought", failed = false), items[2])
     }
 
+    @Test fun botNoticesKeepTheirBodyWithoutExposingHiddenOrReplacedText() {
+        val items = buildTranscript(rows("""[
+            {"id":1,"role":"user","display_kind":"internal_notification","content":"**Status** [Details](https://example.org)","timestamp":123.0},
+            {"id":2,"role":"user","display_kind":"internal_notification","content":"private","display_content":"Public"},
+            {"id":3,"role":"user","display_kind":"internal_notification","content":"private","display_metadata":{"display_text":"Projected"}},
+            {"id":4,"role":"user","display_kind":"internal_notification","content":"private","display_content":""},
+            {"id":5,"role":"user","display_kind":"internal_notification","content":"private","display_metadata":{"notification_category":"diagnostic"}},
+            {"id":6,"role":"user","display_kind":"hidden","content":"private"},
+            {"id":7,"role":"user","display_kind":"process_complete","content":[{"type":"text","text":"Job finished"}]},
+            {"id":8,"role":"user","display_kind":"async_delegation_complete","content":"Result"}
+        ]"""))
+        assertEquals(listOf("**Status** [Details](https://example.org)", "Public", "Projected", "", "Job finished", "Result"),
+            items.map { (it as NoticeItem).detail })
+        assertEquals(123.0, (items.first() as NoticeItem).time, 0.0)
+    }
+
     @Test
     fun switchesAndWakeUpsAreNoticesNotUserMessages() {
         val items = buildTranscript(

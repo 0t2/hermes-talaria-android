@@ -68,15 +68,17 @@ import androidx.compose.ui.unit.dp
 import me.zerot2.talaria.R
 import me.zerot2.talaria.ui.AccountRoute
 import me.zerot2.talaria.ui.BoardRoute
-import me.zerot2.talaria.ui.BotsRoute
+import me.zerot2.talaria.ui.FilesHomeRoute
+import me.zerot2.talaria.ui.RoutinesHomeRoute
 import me.zerot2.talaria.ui.ChatsRoute
 
 /** The top-level screens of a signed-in dashboard, in the order they are shown. */
 internal enum class HomeTab(@StringRes val label: Int, @DrawableRes val icon: Int, val route: Any, @StringRes val shortLabel: Int = label) {
     Chats(R.string.tab_chats, R.drawable.ic_chat, ChatsRoute, R.string.nav_short_chats),
-    Bots(R.string.bots_title, R.drawable.ic_bot, BotsRoute),
+    Files(R.string.files_title, R.drawable.ic_folder, FilesHomeRoute),
+    Routines(R.string.feed_routines, R.drawable.ic_schedule, RoutinesHomeRoute),
     Board(R.string.board_title, R.drawable.ic_board, BoardRoute),
-    Settings(R.string.tab_settings, R.drawable.ic_settings, AccountRoute, R.string.nav_short_settings),
+    Settings(R.string.feed_more, R.drawable.ic_more, AccountRoute),
 }
 
 @Composable
@@ -105,10 +107,10 @@ private fun HomeTabLabel(tab: HomeTab, labelStyle: TextStyle = LocalTextStyle.cu
     }
 }
 
-/** The bottom bar's height without the system's navigation area: room for an icon in its pill, and no label. */
-private val TabBarHeight = 56.dp
+/** The bottom bar reserves a second line for its text labels. */
+private val TabBarHeight = 68.dp
 
-/** One tab of the bottom bar: its icon, in a pill while it is the tab shown. Its name is what is read out. */
+/** The active tab has a pill behind its icon. Keep the full name for screen readers. */
 @Composable
 private fun TabButton(tab: HomeTab, selected: Boolean, pill: Color, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     val name = stringResource(tab.label)
@@ -123,8 +125,12 @@ private fun TabButton(tab: HomeTab, selected: Boolean, pill: Color, tint: Color,
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(width = 64.dp, height = 40.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(tab.icon), contentDescription = null, tint = tint)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(width = 56.dp, height = 32.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(painterResource(tab.icon), contentDescription = null, tint = tint)
+            }
+            Text(stringResource(tab.shortLabel), style = MaterialTheme.typography.labelSmall, color = tint,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -207,7 +213,6 @@ internal fun HomeFrame(current: HomeTab, onSelect: (HomeTab) -> Unit, bare: Bool
                 }
                 Box(Modifier.weight(1f).consumeWindowInsets(taken)) { CompositionLocalProvider(LocalTabReselect provides reselect, LocalRailHeader provides railHeader, content = content) }
                 AnimatedVisibility(!rail && !bare) {
-                    // Icons alone, as each is plain enough to know by sight; the name is read out and shown on a long press.
                     val dock = RoundedCornerShape(28.dp)
                     Surface(
                         modifier = if (classic) {

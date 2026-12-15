@@ -45,6 +45,23 @@ class AttentionTest {
     }
 
     @Test
+    fun onlyDefaultAliasesTheUnnamedOwner() {
+        val pages = listOf(null, "default", "alice").map { Triple(it, "", listOf(report("same", 1.0))) }
+        val items = attention(pages, emptyList(), emptySet(), emptyList(), emptyMap(), selected = "alice")
+        assertEquals(listOf(null, "alice"), items.map { it.profile })
+    }
+
+    @Test
+    fun identicalIdsBelongToDifferentOwners() {
+        val row = SessionRow("same", unread = true)
+        val items = attention(emptyList(), listOf(row), emptySet(), listOf(bot("alice", "same", 1.0)),
+            emptyMap(), selected = "bob", otherChats = mapOf("alice" to listOf(row)))
+        assertEquals(2, items.size)
+        assertEquals(setOf("alice", "bob").map { Note(NoteKind.Reply, "d", it, "same").subject }.toSet(),
+            items.map { it.subject("d", "bob") }.toSet())
+    }
+
+    @Test
     fun theChatsTabShelfLeavesOutWhatItsOwnListShows() {
         val chats = listOf(SessionRow("unread", title = "Chat", lastActive = 1.0, unread = true), SessionRow("asks", title = "Asks", lastActive = 2.0))
         val inboxes = listOf(Triple<String?, String, List<InboxEntry>>(null, "", listOf(report("r-1", 3.0))))
@@ -71,6 +88,7 @@ class AttentionTest {
         val quiet = attention(emptyList(), emptyList(), emptySet(), bots, seen, selected = null, otherChats = others)
         // Bob's chats could not be read: his own chat goes by what this phone saw.
         assertEquals(listOf("b-chat", "a-side"), quiet.map { it.target })
+        assertEquals(listOf("b-chat"), quiet.filter { it.fixed }.map { it.target })
         // A chat of hers where the agent waits is a request, unread or not; a hidden bot's is not listed.
         val items = attention(emptyList(), emptyList(), emptySet(), bots, seen, selected = null, otherChats = others,
             otherWaiting = mapOf("alice" to setOf("a-read"), "dave" to setOf("d-side")))

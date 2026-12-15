@@ -131,8 +131,7 @@ fun BotManageScreen(viewModel: BotManageViewModel, onProfilePage: (BotPage) -> U
             ConfigIssues(viewModel.configIssues)
             val model = viewModel.defaultModel
             val soul = viewModel.soul
-            // The same groups, in the same order, as the Settings tab shows for the profile in use.
-            SettingsGroup(stringResource(R.string.profile_title)) {
+            SettingsGroup(stringResource(R.string.work_identity), caption = stringResource(R.string.work_scope) + " · " + profile) {
                 SettingsRow(
                     title = stringResource(R.string.bot_personality),
                     summary = when {
@@ -176,7 +175,7 @@ fun BotManageScreen(viewModel: BotManageViewModel, onProfilePage: (BotPage) -> U
                 )
                 SettingsRow(stringResource(R.string.about_profile_title), summary = stringResource(R.string.about_profile_row)) { onProfilePage(BotPage.About) }
             }
-            SettingsGroup(stringResource(R.string.settings_models)) {
+            SettingsGroup(stringResource(R.string.work_thinking)) {
                 ModelRows(
                     defaultModel = when {
                         model == null -> stringResource(R.string.bot_setting_loading)
@@ -189,7 +188,7 @@ fun BotManageScreen(viewModel: BotManageViewModel, onProfilePage: (BotPage) -> U
                     onHelperModels = { onProfilePage(BotPage.HelperModels) },
                 )
             }
-            SettingsGroup(stringResource(R.string.settings_tools)) {
+            SettingsGroup(stringResource(R.string.work_abilities)) {
                 SettingsRow(stringResource(R.string.caps_title), summary = stringResource(R.string.caps_about)) { onProfilePage(BotPage.Capabilities) }
                 SettingsRow(stringResource(R.string.native_display), summary = stringResource(R.string.manage_about_display)) { onProfilePage(BotPage.Display) }
             }

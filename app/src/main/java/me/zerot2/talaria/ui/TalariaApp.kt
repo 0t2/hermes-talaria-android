@@ -1,5 +1,8 @@
 package me.zerot2.talaria.ui
 
+import me.zerot2.talaria.ui.navigation.chatListProjects
+import me.zerot2.talaria.ui.navigation.BotsWorkspace
+import androidx.activity.compose.BackHandler
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.fillMaxSize
@@ -103,13 +106,12 @@ fun TalariaApp(launch: Launch? = null, windowContent: (@Composable () -> Unit)? 
     val chosen = container.preferences.minimal to container.preferences.botsHome
     var applied by remember { mutableStateOf(chosen) }
     LaunchedEffect(chosen, backAtTop) { if (backAtTop) applied = chosen }
-    val (minimal, botsHome) = applied
+    val minimal = applied.first
 
     // Where the app stands: in a dashboard, at its sign-in form, or at the list to pick from.
     fun homeWhen(): Any = when {
         signedIn -> when {
             minimal -> MinimalRoute
-            botsHome -> BotsRoute
             else -> ChatsRoute
         }
         active == null && ready.list.isNotEmpty() -> DashboardsRoute
@@ -293,18 +295,30 @@ fun TalariaApp(launch: Launch? = null, windowContent: (@Composable () -> Unit)? 
             dashboardsDestination(navController, container, ready)
             composable<ChatsRoute> { entry ->
                 HomeFrame(HomeTab.Chats, ::openTab) { ChatDashboardContent(container, profileInUse) { dash ->
-                    ChatWorkspace(
-                        navController, container, dash, profileInUse,
-                        results = entry.savedStateHandle,
-                        dashboardName = ready.records[dash.id]?.name?.takeIf { ready.list.size > 1 },
-                        twoPanes = twoPanes,
-                        searchAsked = searchAsked,
-                        onSearchOpened = { searchAsked = false },
-                        paneAsked = paneAsked,
-                        onPaneOpened = { opened -> if (paneAsked == opened) paneAsked = null },
-                        onOpenChat = { id, title -> openChat(id, title) },
-                        onNewChat = { folder -> startChat(folder) },
-                    )
+                    var history by rememberSaveable(dash.id, dash.session.accountScope) { mutableStateOf(false) }
+                    LaunchedEffect(searchAsked, paneAsked) { if (searchAsked || paneAsked != null) history = true }
+                    if (!history && !searchAsked && paneAsked == null) {
+                        val projects = chatListProjects(dash, profileInUse.ifEmpty { null })
+                        BotsWorkspace(navController, container, dash) { create ->
+                            if (create) projects.openSheet()
+                            history = true
+                        }
+                    } else {
+                        BackHandler { history = false }
+                        ChatWorkspace(
+                            navController, container, dash, profileInUse,
+                            results = entry.savedStateHandle,
+                            onBackToFeed = { history = false },
+                            dashboardName = ready.records[dash.id]?.name?.takeIf { ready.list.size > 1 },
+                            twoPanes = twoPanes,
+                            searchAsked = searchAsked,
+                            onSearchOpened = { searchAsked = false },
+                            paneAsked = paneAsked,
+                            onPaneOpened = { opened -> if (paneAsked == opened) paneAsked = null },
+                            onOpenChat = { id, title -> openChat(id, title) },
+                            onNewChat = { folder -> startChat(folder) },
+                        )
+                    }
                 } }
             }
             transcriptDestination(navController, container, profileInUse) { id, title -> openChat(id, title) }
@@ -312,7 +326,7 @@ fun TalariaApp(launch: Launch? = null, windowContent: (@Composable () -> Unit)? 
                 navController.popBackStack()
                 openChat(null, "", route.incoming, UUID.randomUUID().toString(), inPlace = route.inPlace, cwd = cwd)
             }
-            botDestinations(navController, container, ::openTab)
+            botDestinations(navController, container)
             voiceDestination(navController, container)
             minimalDestination(navController, container, profileInUse, ::openTab)
             profileDestinations(navController, container)
@@ -401,7 +415,7 @@ fun TalariaApp(launch: Launch? = null, windowContent: (@Composable () -> Unit)? 
         onLaunched()
         when (route) {
             null -> {}
-            BotsRoute -> openTab(HomeTab.Bots)
+            BotsRoute -> openTab(HomeTab.Chats)
             else -> navController.navigate(route) { launchSingleTop = true }
         }
     }

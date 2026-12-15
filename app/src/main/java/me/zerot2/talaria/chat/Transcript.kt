@@ -156,6 +156,8 @@ data class AssistantItem(
     val storedRow: Long? = null,
     /** Committed rows within this turn that may contain a distinct interim segment. */
     val turnRows: Set<Long> = emptySet(),
+    /** Some deltas were unavailable on attach. Cleared by authoritative interim or final text. */
+    val incomplete: Boolean = false,
 ) : TranscriptItem
 
 data class ToolItem(
@@ -188,10 +190,8 @@ data class NoticeItem(
     val failure: TurnFailure? = null,
 ) : TranscriptItem
 
-private val NOTICE_KINDS = setOf(
-    "model_switch", "personality_switch", "auto_continue",
-    "async_delegation_complete", "process_complete", "internal_notification",
-)
+internal val BACKGROUND_NOTICES = setOf("async_delegation_complete", "process_complete", "internal_notification")
+private val NOTICE_KINDS = BACKGROUND_NOTICES + setOf("model_switch", "personality_switch", "auto_continue")
 private val FAILED_KINDS = setOf("failed_turn", "content_refused")
 private val FAILED_FINISH_REASONS = setOf("error", "agent_error", "content_filter")
 
@@ -216,7 +216,12 @@ fun buildTranscript(rows: Collection<MessageRow>): List<TranscriptItem> {
     for (row in rows.sortedBy { it.id }) {
         val kind = row.displayKind
         if (kind == "hidden") continue
-        val text = (row.displayContent ?: row.content.asText()).trim()
+        val background = kind in BACKGROUND_NOTICES && row.role == "user"
+        if (background && row.displayMetadata?.string("notification_category") == "diagnostic") continue
+        // A Bot Chat notification often has only content. Keep the public projection
+        // authoritative, including an explicitly empty projection.
+        val display = row.displayContent ?: if (background) row.displayMetadata?.string("display_text") else null
+        val text = (display ?: row.content.asText()).trim()
 
         if (row.role in setOf("user", "system") && ScheduledReport.parse(text) != null) {
             items += NoticeItem(uniqueKey("m${row.id}", row.id), "cron_report", text, time = row.timestamp)
@@ -232,7 +237,8 @@ fun buildTranscript(rows: Collection<MessageRow>): List<TranscriptItem> {
         when (row.role) {
             "user" ->
                 if (kind in NOTICE_KINDS) {
-                    items += NoticeItem(uniqueKey("m${row.id}", row.id), kind!!, row.displayContent.orEmpty().trim())
+                    val detail = if (background) text else row.displayContent.orEmpty().trim()
+                    items += NoticeItem(uniqueKey("m${row.id}", row.id), kind!!, detail, time = if (background) row.timestamp else 0.0)
                 } else {
                     val (body, attachments, images, paths) = splitAttachments(text)
                     if (body.isNotEmpty() || attachments.isNotEmpty()) {

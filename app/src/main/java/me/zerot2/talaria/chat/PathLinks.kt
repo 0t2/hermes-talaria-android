@@ -104,12 +104,23 @@ private val HOST = Regex("""[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}""")
 private val SAFE = Regex("""[\w.@+~ /()\[\]-]+|file:///.*""")
 private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
 
-/** File types common enough that a name ending in one is a file. */
-private val FILE_TYPES = setOf(
-    "md", "markdown", "txt", "log", "csv", "tsv", "json", "jsonl", "yaml", "yml", "toml", "xml", "ini", "cfg", "conf", "env", "lock",
+internal val MARKDOWN_TYPES = setOf("md", "markdown", "mdx", "mdown", "mkd", "mkdn")
+private val TEXT_TYPES = MARKDOWN_TYPES + setOf(
+    "txt", "log", "csv", "tsv", "json", "jsonl", "yaml", "yml", "toml", "xml", "ini", "cfg", "conf", "env", "lock",
     "py", "ipynb", "js", "mjs", "cjs", "ts", "tsx", "jsx", "kt", "kts", "java", "swift", "go", "rs", "rb", "php", "c", "h", "cc", "cpp", "hpp", "cs",
     "sh", "bash", "zsh", "fish", "ps1", "sql", "r", "lua", "pl", "dart", "scala", "html", "htm", "css", "scss", "vue", "svelte", "gradle",
-    "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "rtf", "tex", "epub",
+    "graphql", "patch", "diff", "tex",
+)
+private val TEXT_NAMES = setOf("readme", "makefile", "dockerfile", "license", "changelog", ".gitignore")
+
+internal fun isTextPath(path: String): Boolean {
+    val name = path.substringAfterLast('/').lowercase()
+    return name.substringAfterLast('.', "") in TEXT_TYPES || name in TEXT_NAMES
+}
+
+/** File types common enough that a name ending in one is a file. */
+private val FILE_TYPES = TEXT_TYPES + setOf(
+    "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "rtf", "epub",
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "ico", "heic", "mp3", "wav", "flac", "ogg", "opus", "m4a", "mp4", "mov", "mkv", "webm", "avi",
-    "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "db", "sqlite", "bin", "apk", "jar", "wasm", "patch", "diff",
+    "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "db", "sqlite", "bin", "apk", "jar", "wasm",
 )

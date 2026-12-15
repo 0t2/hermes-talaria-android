@@ -21,6 +21,7 @@ import me.zerot2.talaria.chat.ChatConnection
 import me.zerot2.talaria.chat.ClarifyRequest
 import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.chat.MediaApi
+import me.zerot2.talaria.chat.MessageRow
 import me.zerot2.talaria.chat.OutgoingFile
 import me.zerot2.talaria.chat.OutgoingImage
 import me.zerot2.talaria.chat.SecretRequest
@@ -42,6 +43,40 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
+// The model can open the QA skill before it reaches the requested terminal command.
+// Decline its key, keeping the same deadline for the actual approval. Never approve a
+// different command just because it happens to be first in the queue.
+internal fun testApproval(state: LiveState, command: String, decline: (SecretRequest) -> Unit): ApprovalRequest? {
+    for (request in state.live.pending.filterIsInstance<SecretRequest>()) {
+        assertTrue("unexpected secret request", request.kind == "secret" && request.subject == "TALARIA_TEST_KEY")
+        decline(request)
+    }
+    val approval = state.live.pending.filterIsInstance<ApprovalRequest>().ifEmpty { return null }.single()
+    assertEquals("command", approval.kind)
+    assertEquals("approval is for the requested command", command, approval.subject.trim())
+    assertTrue("approval arrived during the turn", state.live.running)
+    assertTrue("once" in approval.choices && "deny" in approval.choices)
+    return approval
+}
+
+// If the turn ended before resume, the read on attach already contains the answer.
+// If still running, the client must read it again when the turn ends.
+internal fun reconnectedReply(
+    rows: List<MessageRow>, prompt: String, streamed: String, runningOnAttach: Boolean, reads: Int,
+): String {
+    assertTrue("missing transcript read after reconnect", reads >= if (runningOnAttach) 2 else 1)
+    val items = buildTranscript(rows)
+    assertEquals("the intended turn was stored", prompt, items.filterIsInstance<UserItem>().last().text)
+    val last = rows.last()
+    assertTrue("the reply finished", last.role == "assistant" && last.toolCalls.isNullOrEmpty() &&
+        last.finishReason in listOf(null, "stop", "end_turn"))
+    val answer = items.last() as? AssistantItem ?: throw AssertionError("missing final answer")
+    assertFalse("the reply failed", answer.failed)
+    assertTrue("the stored answer includes the start seen before disconnect", answer.text.startsWith(streamed.trim().take(30)))
+    assertTrue("the stored answer is complete", answer.text.split(Regex("\\s+")).size > 150)
+    return answer.text
+}
+
 /**
  * Real conversations with a real Hermes dashboard, normally the test container of
  * docs/dev-environment.md with `approvals.mode: manual`. Skipped unless TALARIA_LIVE_URL is set
@@ -56,8 +91,18 @@ class LiveChatTest {
         try {
             withTimeout(seconds * 1000) { state.first(condition) }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            throw AssertionError("Timed out waiting until $what. State: ${state.value}", e)
+            val current = state.value
+            val pending = current.live.pending.map { it::class.simpleName }
+            throw AssertionError("Timed out waiting until $what. Link=${current.link::class.simpleName}, running=${current.live.running}, pending=$pending", e)
         }
+
+    private suspend fun ChatConnection.requestApproval(command: String, instruction: String): ApprovalRequest {
+        send(instruction)
+        val waiting = await("approval for $command") { snapshot ->
+            testApproval(snapshot, command) { answer(it, "") } != null
+        }
+        return waiting.live.pending.filterIsInstance<ApprovalRequest>().single()
+    }
 
     private fun LiveState.idle() = link == Link.Ready && !live.running
 
@@ -85,8 +130,9 @@ class LiveChatTest {
     private fun caughtUpText(state: LiveState): String? {
         if (!state.live.coversOpenTurn) return null
         assertEquals("echo talaria-reconnect", state.live.items.filterIsInstance<ToolItem>().single().summary)
-        val text = (state.live.items.last() as AssistantItem).text
-        assertFalse("the text has its beginning", text.startsWith("…"))
+        val reply = state.live.items.last() as AssistantItem
+        val text = reply.text
+        assertFalse("the text has its beginning", reply.incomplete)
         assertTrue(text.length > 40)
         return text
     }
@@ -116,6 +162,35 @@ class LiveChatTest {
         assertEquals(question, storedFile.text)
         assertEquals(listOf(fileName), storedFile.attachments)
         return state
+    }
+
+    private suspend fun checkLongReconnect(chat: ChatConnection, chats: ChatApi, stored: String, socketHttp: okhttp3.OkHttpClient) {
+        // Reconnect late in a long reply: a fast model has by then streamed more events than the
+        // server keeps, so the text being written is completed from the server's snapshot instead.
+        chat.send("Use your terminal tool to run exactly: echo talaria-long  Then, without more tools, write a 900-word essay about bridges.")
+        val longStart = chat.await("most of the long essay has streamed", seconds = 180) { s ->
+            s.live.items.any { it is ToolItem && !it.running } && (s.live.items.last() as? AssistantItem)?.text.orEmpty().length > 3500
+        }
+        socketHttp.dispatcher.cancelAll()
+        chat.await("the drop is noticed") { it.link is Link.Offline }
+        var state = chat.await("attached again") { it.link == Link.Ready }
+        val prefix = (longStart.live.items.last() as AssistantItem).text.take(80)
+        if (state.live.running && state.live.items.lastOrNull() !is AssistantItem) {
+            state = chat.await("resumed text or completed reply") {
+                !it.live.running || it.live.items.lastOrNull() is AssistantItem
+            }
+        }
+        val lateJoinComplete = state.live.coversOpenTurn
+        val lateJoin = state.live.items.lastOrNull() as? AssistantItem
+        if (state.live.running) {
+            assertNotNull("the text being written is shown", lateJoin)
+            assertTrue("the resumed reply still includes the opening lines", lateJoin!!.text.contains(prefix))
+            assertTrue(lateJoin.text.length > 3500)
+        }
+        chat.await("the long reply is over and the transcript re-read", seconds = 180) { it.idle() && it.live.items.isEmpty() }
+        val bridgeEssay = buildTranscript(chats.messages(stored, offset = 0).messages).filterIsInstance<AssistantItem>().last().text
+        assertTrue("the stored text retains the beginning seen before the drop", bridgeEssay.startsWith(prefix.trim()))
+        if (lateJoinComplete && lateJoin != null) assertTrue("what was shown is the beginning of what was stored", bridgeEssay.startsWith(lateJoin.text.trim().take(30)))
     }
 
     @Test
@@ -229,28 +304,24 @@ class LiveChatTest {
         state = attachedTextFileRoundTrip(chat, chats, stored, picture)
 
         // A flagged command asks for approval; denying it lets the turn finish.
-        chat.send("Use your terminal tool to run exactly: rm -rf /tmp/talaria-approval-test  Then tell me in one sentence what happened.")
-        state = chat.await("an approval is asked") { it.live.pending.any { p -> p is ApprovalRequest } }
-        var approval = state.live.pending.first() as ApprovalRequest
-        println("Approval: kind=${approval.kind} subject=${approval.subject} description=${approval.description} choices=${approval.choices}")
-        assertTrue(approval.subject.contains("talaria-approval-test"))
-        assertTrue("once" in approval.choices && "deny" in approval.choices)
-        assertTrue(state.live.running)
-        chat.answer(approval, "deny")
+        val firstCommand = "rm -rf /tmp/talaria-approval-test"
+        val firstApproval = chat.requestApproval(firstCommand,
+            "Use your terminal tool to run exactly: $firstCommand  Then tell me in one sentence what happened.")
+        chat.answer(firstApproval, "deny")
         state = chat.await("the denied turn is complete") { it.idle() && it.live.pending.isEmpty() }
         val denied = state.live.items.filterIsInstance<ToolItem>().last()
         println("Denied tool result: ${denied.result?.replace("\n", " ")?.take(160)}")
         assertFalse(denied.running)
 
         // Approving once runs it.
-        chat.send("Thanks. Now use your terminal tool to run exactly: rm -rf /tmp/talaria-approval-test-2  I will approve this one.")
-        state = chat.await("the second approval is asked") { it.live.pending.any { p -> p is ApprovalRequest } }
-        approval = state.live.pending.first() as ApprovalRequest
-        chat.answer(approval, "once")
+        val secondCommand = "rm -rf /tmp/talaria-approval-test-2"
+        val secondApproval = chat.requestApproval(secondCommand,
+            "Thanks. Now use your terminal tool to run exactly: $secondCommand  I will approve this one.")
+        chat.answer(secondApproval, "once")
         state = chat.await("the approved turn is complete") { it.idle() && it.live.pending.isEmpty() }
         val allowed = state.live.items.filterIsInstance<ToolItem>().last()
         println("Allowed tool result: ${allowed.result?.replace("\n", " ")?.take(160)}")
-        assertTrue(allowed.result!!, "exit_code" in allowed.result!!)
+        assertTrue("the approved command returned an exit code", "exit_code" in allowed.result.orEmpty())
 
         // A question from the agent is answered and the answer reaches the model.
         chat.send("Use your clarify tool to ask me one question: which colour I prefer, with the choices red and blue. Then reply with only the colour I chose.")
@@ -352,48 +423,32 @@ class LiveChatTest {
 
         // The connection drops in the middle of a reply. The reply goes on at the server; the
         // new connection catches up with it from its beginning and follows it to the end.
-        chat.send("Use your terminal tool to run exactly: echo talaria-reconnect  Then, without more tools, write a 400-word essay about rivers.")
-        chat.await("the essay after the tool call has started") { s ->
-            s.live.items.any { it is ToolItem && !it.running } && (s.live.items.last() as? AssistantItem)?.text.orEmpty().length > 40
+        val riverPrompt = "Use your terminal tool to run exactly: echo talaria-reconnect  Then, without more tools, write a 400-word essay about rivers."
+        chat.send(riverPrompt)
+        val beforeDrop = chat.await("the essay after the tool call has started") { s ->
+            val items = s.live.items
+            items.indexOfLast { it is ToolItem && !it.running } > items.indexOfLast { it is UserItem } &&
+                (items.lastOrNull() as? AssistantItem)?.text.orEmpty().length > 40
         }
+        val streamed = (beforeDrop.live.items.last() as AssistantItem).text
         socketHttp.dispatcher.cancelAll()
         chat.await("the drop is noticed") { it.link is Link.Offline }
         state = chat.await("attached again") { it.link == Link.Ready }
         assertReloadedCurrentChat(chat, reloads)
         println("Re-attached: running=${state.live.running} coversOpenTurn=${state.live.coversOpenTurn} items=${state.live.items.map { it::class.simpleName }}")
-        assertTrue("the reply should still be running", state.live.running)
-        // A gateway that cannot replay this turn still has the partial stored rows and the final read.
-        val caughtUp = caughtUpText(state)
-        state = chat.await("the reply is over and the transcript re-read") { it.idle() && it.live.items.isEmpty() }
-        assertTrue("the end of the reply was read", reloads.size >= 2)
+        val runningOnAttach = state.live.running
+        val caughtUp = if (runningOnAttach) caughtUpText(state) else null
+        chat.await("the reply is over and the transcript re-read") { it.idle() && it.live.items.isEmpty() }
         assertReloadedCurrentChat(chat, reloads)
-        val riverEssay = buildTranscript(chats.messages(stored, offset = 0).messages).filterIsInstance<AssistantItem>().last().text
+        val riverEssay = reconnectedReply(
+            chats.messages(chat.storedId!!, offset = 0).messages, riverPrompt, streamed, runningOnAttach, reloads.size,
+        )
         println("Reply finished after the reconnect: ${riverEssay.split(Regex("\\s+")).size} words stored")
         println("Caught up with: '${caughtUp?.trim()?.take(50)}' / stored: '${riverEssay.take(50)}'")
         if (caughtUp != null) assertTrue("what was caught up with is the beginning of what was stored", riverEssay.startsWith(caughtUp.trim().take(30)))
-        assertTrue(riverEssay.split(Regex("\\s+")).size > 150)
         reloads.clear()
 
-        // The same, late in a long reply: a fast model has by then streamed more events than the
-        // server keeps, so the text being written is completed from the server's snapshot instead.
-        chat.send("Use your terminal tool to run exactly: echo talaria-long  Then, without more tools, write a 900-word essay about bridges.")
-        chat.await("most of the long essay has streamed", seconds = 180) { s ->
-            s.live.items.any { it is ToolItem && !it.running } && (s.live.items.last() as? AssistantItem)?.text.orEmpty().length > 3500
-        }
-        socketHttp.dispatcher.cancelAll()
-        chat.await("the drop is noticed") { it.link is Link.Offline }
-        state = chat.await("attached again") { it.link == Link.Ready }
-        val lateJoinComplete = state.live.coversOpenTurn
-        val lateJoin = state.live.items.lastOrNull() as? AssistantItem
-        println("Re-attached late: running=${state.live.running} coversOpenTurn=${state.live.coversOpenTurn} items=${state.live.items.map { it::class.simpleName }} text=${lateJoin?.text?.length} chars, starts '${lateJoin?.text?.trim()?.take(40)}'")
-        if (state.live.running && lateJoinComplete) {
-            assertNotNull("the text being written is shown", lateJoin)
-            assertFalse("the text has its beginning", lateJoin!!.text.startsWith("…"))
-            assertTrue(lateJoin.text.length > 3500)
-        }
-        state = chat.await("the long reply is over and the transcript re-read", seconds = 180) { it.idle() && it.live.items.isEmpty() }
-        val bridgeEssay = buildTranscript(chats.messages(stored, offset = 0).messages).filterIsInstance<AssistantItem>().last().text
-        if (lateJoinComplete && lateJoin != null) assertTrue("what was shown is the beginning of what was stored", bridgeEssay.startsWith(lateJoin.text.trim().take(30)))
+        checkLongReconnect(chat, chats, stored, socketHttp)
         reloads.clear()
 
         // Compressing: the chat keeps its messages for the reader; the stored transcript is read again.
@@ -428,7 +483,10 @@ class LiveChatTest {
         assertEquals("Talaria live test", row.title)
         assertTrue(row.pinned)
         assertTrue("search finds it by its title", chats.search("Talaria live").any { it.sessionId == stored })
+        chats.setUnread(stored, true)
+        assertTrue(chats.sessions(0).sessions.first { it.id == stored }.unread)
         chats.markRead(stored)
+        assertFalse(chats.sessions(0).sessions.first { it.id == stored }.unread)
         chats.setPinned(stored, false)
         chats.setArchived(stored, true)
         assertTrue(chats.sessions(0).sessions.none { it.id == stored })

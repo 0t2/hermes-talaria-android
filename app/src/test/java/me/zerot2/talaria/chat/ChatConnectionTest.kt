@@ -595,6 +595,27 @@ class ChatConnectionTest {
         assertTrue(reloads.isEmpty())
     }
 
+    @Test fun newTopicUsesTheLastChoiceOnTheSameConnectionIncludingDefaultFolder() {
+        for (folder in listOf("/projects/New topic", null)) {
+            gateway.handler = { method, _ -> when (method) {
+                "session.create" -> """{"session_id":"S1","stored_session_id":"K"}"""
+                "prompt.submit" -> """{"status":"started"}"""
+                else -> "{}"
+            } }
+            val chat = ChatConnection(fixture.session, newHttpClient(), null, reload = { true },
+                profile = { "writer" }, initialCwd = "/old")
+            connected(chat) {
+                chat.await("ready") { it.link == Link.Ready }
+                chat.startFolder = folder
+                chat.send("hello")
+                val create = gateway.calls("session.create").last()
+                assertEquals("writer", create.string("profile"))
+                assertEquals(folder, create.string("cwd"))
+                assertEquals(folder != null, "cwd_explicit" in create)
+            }
+        }
+    }
+
     @Test fun firstMessageUsesTheExplicitWorkspaceOnBothGateways() {
         for (authority in listOf(false, true)) {
             gateway.readyPayload = """{"session_authority":$authority}"""
@@ -983,16 +1004,128 @@ class ChatConnectionTest {
             assertTrue("what was seen live gave way to the re-read transcript", state.live.items.isEmpty())
             assertTrue("the turn is still running on the server", state.live.running)
 
-            // The rest of the reply arrives with its start missing; when the turn ends the
-            // transcript is read once more and replaces the partial text.
+            // With no replay or snapshot, only the next matching turn and segment can
+            // confirm that the disconnected prefix belongs here.
             gateway.event("message.delta", "S2", """{"text":"ly","turn_id":"T","segment":0,"offset":10}""")
             state = chat.await("the tail is shown") { it.live.items.isNotEmpty() }
-            assertEquals("…ly", (state.live.items.single() as AssistantItem).text)
+            assertEquals("Half a reply", (state.live.items.single() as AssistantItem).text)
             gateway.event("message.complete", "S2", """{"text":"","status":"complete"}""")
             state = chat.await("the turn is over and re-read") { !it.live.running && it.live.items.isEmpty() }
             assertEquals(listOf("K", "K"), reloads)
         }
         assertEquals("a ticket per connection", 2, fixture.dashboard.count("/api/auth/ws-ticket"))
+    }
+
+    @Test fun aNewViewerContinuesTheSameSegmentAfterLeavingTheChat() {
+        gateway.readyPayload = """{"session_authority":true,"replay_epoch":"E"}"""
+        gateway.handler = { method, params -> when (method) {
+            "session.create" -> """{"session_id":"K","stored_session_id":"K","authority_epoch":1}"""
+            "prompt.submit" -> """{"status":"started","execution_generation":1}"""
+            "session.resume" -> """{"session_id":"K","running":true,"replay_epoch":"E"}"""
+            "session.events.since" -> if (params["last_seen"].toString() == "101") {
+                """{"events":[{"type":"message.delta","session_id":"K","seq":102,"payload":{"text":"🌱 continues","turn_id":"T","segment":2,"offset":5}}]}"""
+            } else """{"snapshot_required":true}"""
+            else -> "{}"
+        } }
+        val first = connection(null)
+        connected(first) {
+            first.await("ready") { it.link == Link.Ready }
+            first.send("hello")
+            gateway.event("message.delta", "K", """{"text":"Start🌱","turn_id":"T","segment":2,"offset":0}""", seq = 101)
+            first.await("prefix") { it.live.items.lastOrNull() is AssistantItem }
+        }
+        val second = connection("K")
+        connected(second) {
+            val state = second.await("restored") { it.link == Link.Ready }
+            val reply = state.live.items.single() as AssistantItem
+            assertEquals("Start🌱 continues", reply.text)
+            assertFalse(reply.incomplete)
+            gateway.event("message.delta", "K", """{"text":"!","turn_id":"T","segment":2,"offset":17}""", seq = 103)
+            second.await("single bubble") { it.live.items.single() == reply.copy(text = "Start🌱 continues!") }
+        }
+    }
+
+    @Test fun aNewDeviceFetchesRecentTextAndWaitsForAMatchingLiveSegment() {
+        gateway.readyPayload = """{"session_authority":true}"""
+        gateway.handler = { method, params -> when (method) {
+            "session.resume" -> """{"session_id":"K","running":true,"replay_epoch":"E","last_sequence":500}"""
+            "session.events.since" -> if (params["last_seen"].toString() == "372") {
+                """{"events":[
+                    {"type":"message.delta","session_id":"K","seq":499,"payload":{"text":"world","turn_id":"T","segment":0,"offset":6}},
+                    {"type":"message.delta","session_id":"K","seq":501,"payload":{"text":"ignored","turn_id":"T","segment":0,"offset":11}}
+                ]}"""
+            } else """{"snapshot_required":true}"""
+            else -> "{}"
+        } }
+        val chat = connection("K")
+        connected(chat) {
+            assertTrue(chat.await("ready") { it.link == Link.Ready }.live.items.isEmpty())
+            gateway.event("message.delta", "K", """{"text":"!","turn_id":"T","segment":0,"offset":11}""", seq = 501)
+            val reply = chat.await("partial") { it.live.items.isNotEmpty() }.live.items.single() as AssistantItem
+            assertEquals("world!", reply.text)
+            assertTrue(reply.incomplete)
+            gateway.event("message.complete", "K", """{"text":"Hello world!","status":"complete"}""", seq = 502)
+            chat.await("stored transcript takes over") { !it.live.running && it.live.items.isEmpty() }
+            assertEquals(listOf("K", "K"), reloads)
+        }
+    }
+
+    @Test fun anEvictedTurnStartCanStillReplayFromTheDisconnectedCursor() {
+        gateway.readyPayload = """{"session_authority":true}"""
+        gateway.handler = { method, params -> when (method) {
+            "session.resume" -> """{"session_id":"K","running":${gateway.connections.get() > 1},"replay_epoch":"E"}"""
+            "session.events.since" -> if (params["last_seen"].toString() == "101") {
+                """{"events":[{"type":"message.delta","session_id":"K","seq":102,"payload":{"text":"🌱 continues","turn_id":"T","segment":2,"offset":5}}]}"""
+            } else """{"snapshot_required":true}"""
+            else -> "{}"
+        } }
+        val chat = connection("K")
+        connected(chat) {
+            chat.await("first attach") { it.link == Link.Ready }
+            gateway.event("message.delta", "K", """{"text":"Start🌱","turn_id":"T","segment":2,"offset":0}""", seq = 101)
+            val original = chat.await("prefix") { it.live.items.isNotEmpty() }.live.items.single() as AssistantItem
+            gateway.drop()
+            chat.await("disconnected") { it.link is Link.Offline }
+            val resumed = chat.await("resumed") { it.link == Link.Ready }
+            assertEquals(original.copy(text = "Start🌱 continues"), resumed.live.items.single())
+            gateway.event("message.delta", "K", """{"text":"!","turn_id":"T","segment":2,"offset":17}""", seq = 103)
+            chat.await("live again") { (it.live.items.single() as AssistantItem).text == "Start🌱 continues!" }
+        }
+    }
+
+    @Test
+    fun aRunningSnapshotWithoutReplayContinuesInOneBubble() {
+        gateway.readyPayload = """{"session_authority":true}"""
+        gateway.handler = { method, _ -> when (method) {
+            "session.resume" -> """{"session_id":"K","running":true,"last_sequence":70,"inflight":{"assistant":"開頭🌱第一段"}}"""
+            "session.events.since" -> """{"snapshot_required":true}"""
+            else -> "{}"
+        } }
+        val chat = connection("K")
+        connected(chat) {
+            val first = chat.await("snapshot") { it.link == Link.Ready }.live.items.single() as AssistantItem
+            assertEquals("開頭🌱第一段", first.text)
+            gateway.event("message.delta", "K", """{"text":"duplicate","turn_id":"T","segment":0,"offset":7}""", seq = 70)
+            gateway.event("message.delta", "K", """{"text":"段接續","turn_id":"T","segment":0,"offset":6}""", seq = 71)
+            val state = chat.await("continued") { it.live.items.filterIsInstance<AssistantItem>().any { row -> row.text.endsWith("接續") } }
+            assertEquals(first.copy(text = "開頭🌱第一段接續"), state.live.items.single())
+        }
+    }
+
+    @Test
+    fun anEmptyReplayDoesNotDiscardTheInflightAnswer() {
+        gateway.handler = { method, _ -> when (method) {
+            "session.resume" -> """{"session_id":"S1","running":true,"inflight":{"assistant":"Opening"}}"""
+            "session.events.since" -> """{"events":[]}"""
+            else -> "{}"
+        } }
+        val chat = connection("K")
+        connected(chat) {
+            chat.await("snapshot") { it.link == Link.Ready }
+            gateway.event("message.delta", "S1", """{"text":" words","turn_id":"T","segment":0,"offset":7}""")
+            val state = chat.await("continued") { it.live.items.filterIsInstance<AssistantItem>().any { row -> row.text.endsWith("words") } }
+            assertEquals("Opening words", (state.live.items.single() as AssistantItem).text)
+        }
     }
 
     @Test
@@ -1129,7 +1262,9 @@ class ChatConnectionTest {
             assertTrue(state.live.items.isEmpty())
             assertFalse(state.live.coversOpenTurn)
             gateway.event("message.delta", "S1", """{"text":" end","turn_id":"T","segment":0,"offset":904}""", seq = 701)
-            assertEquals("… end", (chat.await("the tail is shown") { it.live.items.isNotEmpty() }.live.items.single() as AssistantItem).text)
+            val tail = chat.await("the tail is shown") { it.live.items.isNotEmpty() }.live.items.single() as AssistantItem
+            assertEquals(" end", tail.text)
+            assertTrue(tail.incomplete)
         }
     }
 

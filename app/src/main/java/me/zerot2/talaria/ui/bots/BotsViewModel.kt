@@ -324,10 +324,10 @@ class BotsViewModel(
     fun open(bot: Bot, onOpen: (sessionId: String) -> Unit) {
         if (state.opening != null) return // one at a time: two creations for one bot must not race
         state = state.copy(opening = bot.profile, openError = null)
-        markSeen(bot)
         viewModelScope.launch {
             try {
                 val id = botChats.open(bot.profile, bot.chat?.id)
+                markSeen(bot)
                 state = state.copy(opening = null)
                 onOpen(id)
             } catch (e: CancellationException) {

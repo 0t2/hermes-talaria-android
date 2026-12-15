@@ -89,6 +89,7 @@
     <string name="transcript_thinking">思考中</string>
     <string name="transcript_delegation">委任したタスク</string>
     <string name="transcript_terminal">ターミナル</string>
+    <string name="transcript_incomplete">一部のみ表示中です。返信が完了すると全文が同期されます</string>
     <string name="transcript_failed">返信に失敗したか、拒否されました。</string>
     <string name="transcript_attachment">添付ファイル：%1$s</string>
     <string name="transcript_tool">ツール</string>
@@ -99,6 +100,7 @@
     <string name="notice_personality_switch">パーソナリティを変更しました</string>
     <string name="notice_auto_continue">自動で続行しました</string>
     <string name="notice_background_done">バックグラウンドタスクが完了しました</string>
+    <string name="notice_no_body">この通知に本文はありません。</string>
     <string name="notice_other">通知</string>
     <string name="chat_new">新しいチャット</string>
     <string name="composer_hint">メッセージ</string>
@@ -133,6 +135,14 @@
     <string name="connector_state_failed">失敗</string>
     <string name="connector_state_expired">期限切れ</string>
     <string name="connector_state_pending">待機中</string>
+    <string name="prompt_waiting">回答を待っています</string>
+    <string name="prompt_single">単一選択</string>
+    <string name="prompt_multi">複数選択可</string>
+    <string name="prompt_recommended">推奨</string>
+    <string name="prompt_other">別の回答を入力</string>
+    <string name="prompt_stop_confirm">この応答を停止しますか？</string>
+    <string name="prompt_expand">全文を表示</string>
+    <string name="prompt_collapse">折りたたむ</string>
     <string name="clarify_answer">回答</string>
     <string name="clarify_other_answer">または別の回答を入力</string>
     <string name="clarify_submit">回答を送信</string>
@@ -268,6 +278,8 @@
     <string name="chats_archived_empty">アーカイブ済みのチャットはありません。</string>
     <string name="chat_pin">固定</string>
     <string name="chat_unpin">固定を解除</string>
+    <string name="chat_mark_unread">未読にする</string>
+    <string name="chat_copy_id">ID をコピー</string>
     <string name="chat_rename">名前を変更</string>
     <string name="chat_title_label">タイトル</string>
     <string name="chat_archive">アーカイブ</string>
@@ -408,6 +420,9 @@
     <string name="group_load_earlier">以前のメッセージを読み込む</string>
     <string name="group_scheduled">予定：%1$s</string>
     <string name="group_continues">続き：%1$s</string>
+    <string name="link_trust">%1$s を信頼し、次回から確認しない</string>
+    <string name="trusted_domains">信頼するドメイン</string>
+    <string name="trusted_domains_hint">この端末では、チャット内の以下の HTTPS サイトへのリンクを確認なしで開きます。</string>
     <string name="group_link_title">このリンクを開きますか？</string>
     <string name="group_link_open">開く</string>
     <string name="group_notice_created">グループチャットを作成しました</string>
@@ -467,6 +482,7 @@
     </plurals>
     <string name="action_quote">引用</string>
     <string name="action_select_text">テキストを選択</string>
+    <string name="chat_back_to_bottom">一番下に戻る</string>
     <string name="usage_action">使用量</string>
     <string name="usage_title">使用量</string>
     <string name="usage_context">コンテキスト：%1$s / %2$s トークン（%3$d%%）</string>
@@ -515,7 +531,11 @@
     <string name="send_steer_help">Hermes は処理を止めずにこの指示を読みます。</string>
     <string name="send_redirect">指示を切り替え</string>
     <string name="send_redirect_help">Hermes は返信を止めて、こちらの指示に従います。</string>
-    <string name="tag_queued">返信が終わるまでサーバーで待機しています。返信を停止すると破棄されます。</string>
+    <string name="read_failed">既読にできませんでした</string>
+    <string name="stop_holds">停止するとキューは一時停止します。</string>
+    <string name="stop_next">現在の返信だけを停止し、次のメッセージを送信します。</string>
+    <string name="stop_discards">停止するとサーバーの待機中のメッセージは破棄されます。</string>
+    <string name="tag_queued">サーバーで待機中です。</string>
     <string name="tag_steered">追加の指示を送信しました</string>
     <string name="tag_redirected">指示を切り替えました</string>
     <string name="tag_dropped">返信を停止した際に破棄されたため、回答はありません。</string>
@@ -615,6 +635,8 @@
     <string name="files_open_with">他のアプリで開く…</string>
     <string name="files_no_app">この種類のファイルを開けるアプリがありません。</string>
     <string name="files_saved_to_device">保存しました。</string>
+    <string name="files_empty_document">このファイルは空です。</string>
+    <string name="files_preview">プレビュー</string>
     <string name="files_show_source">ソースを表示</string>
     <string name="files_show_rendered">整形して表示</string>
     <string name="files_not_on_server">サーバー上にありません。</string>
@@ -1079,13 +1101,13 @@
     <string name="bot_remove_avatar">画像を削除</string>
     <string name="bot_description">説明</string>
     <string name="bot_description_empty">このボットの役割を入力</string>
-    <string name="bot_description_about">チャットがまだないボットでは、ボットタブの名前の下に表示されます。Hermes はボードのタスクをどのボットに任せるかを決めるときにも使います。</string>
+    <string name="bot_description_about">チャットがまだないボットでは、エージェント一覧の名前の下に表示されます。Hermes はボードのタスクをどのボットに任せるかを決めるときにも使います。</string>
     <string name="bot_color">色</string>
     <string name="bot_color_auto">自動</string>
     <string name="bot_color_custom">選択済み</string>
     <string name="bot_color_about">画像のないボットでは、このアプリと Talaria Web で頭文字の背景に表示されます。Hermes Desktop ではクラシック表示でボットの顔の色になり、新しい表示では独自の 8 色のうち近い色に丸められます。</string>
     <string name="bot_color_option">色 %1$d</string>
-    <string name="bot_hide_title">ボットタブで非表示</string>
+    <string name="bot_hide_title">エージェント一覧で非表示</string>
     <string name="bot_hide_about">一覧の最後の「非表示」に移り、Talaria は新しい返信やレポートを確認しなくなります。ボットは引き続き動作し、グループチャットにも残ります。</string>
     <string name="bot_details_read_failed">読み込めませんでした。タップして再試行してください。</string>
     <string name="bot_setting_not_saved">変更を保存できませんでした。同時に別の操作がこのボットを変更し続けていました。もう一度お試しください。</string>
@@ -1209,7 +1231,7 @@
     <string name="minimal_start">チャットを始める</string>
     <string name="interface_full">フル</string>
     <string name="interface_minimal">ミニマル</string>
-    <string name="interface_full_help">チャット、ボット、ボードを下部のタブに表示します。</string>
+    <string name="interface_full_help">チャット、ファイル、自動化、ボード、その他</string>
     <string name="home_opens_on">起動時に表示</string>
     <string name="board_tab_help_minimal">サイドメニューに表示されます。</string>
     <string name="account_background_checks_help">約15分ごとに返信とタスクの結果を確認します。</string>
