@@ -99,10 +99,6 @@ class FakeGateway {
                 event("pet.generate.progress", "", """{"token":"first-token","count":1}""")
                 return
             }
-            if (method == "pet.cancel" && generating?.first === webSocket) {
-                webSocket.send("""{"jsonrpc":"2.0","id":${generating!!.second},"result":{"stopped":true}}""")
-                generating = null
-            }
             if (method == "slash.exec" && deferOwnedCommands && owner != null) {
                 commands[owner] = webSocket to id as JsonPrimitive
                 return
@@ -111,9 +107,15 @@ class FakeGateway {
                 """{"jsonrpc":"2.0","id":$id,"result":${handler(method, frame["params"] as? JsonObject ?: JsonObject(emptyMap()))}}"""
             } catch (e: FakeRpcError) {
                 val data = if (e.data == null) "" else ""","data":${e.data}"""
-                """{"jsonrpc":"2.0","id":$id,"error":{"code":${e.code},"message":"${e.message}"$data}}"""
+                webSocket.send("""{"jsonrpc":"2.0","id":$id,"error":{"code":${e.code},"message":"${e.message}"$data}}""")
+                return
             }
             webSocket.send(reply)
+            // Acknowledge cancel first. Finishing generate lets the client close this socket.
+            if (method == "pet.cancel" && generating?.first === webSocket) {
+                webSocket.send("""{"jsonrpc":"2.0","id":${generating!!.second},"result":{"stopped":true}}""")
+                generating = null
+            }
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
