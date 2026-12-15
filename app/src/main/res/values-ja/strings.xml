@@ -134,6 +134,7 @@
     <string name="connector_state_skipped">スキップ</string>
     <string name="connector_state_failed">失敗</string>
     <string name="connector_state_expired">期限切れ</string>
+    <string name="connector_missing_sign_in">安全なログインリンクがありません。このリクエストをスキップし、もう一度認証を依頼してください。</string>
     <string name="connector_state_pending">待機中</string>
     <string name="prompt_waiting">回答を待っています</string>
     <string name="prompt_single">単一選択</string>

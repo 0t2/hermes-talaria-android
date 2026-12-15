@@ -134,6 +134,7 @@
     <string name="connector_state_skipped">Omitido</string>
     <string name="connector_state_failed">Error</string>
     <string name="connector_state_expired">Caducado</string>
+    <string name="connector_missing_sign_in">No hay un enlace seguro para iniciar sesión. Omite esta solicitud y pide otra.</string>
     <string name="connector_state_pending">En espera</string>
     <string name="prompt_waiting">Esperando tu respuesta</string>
     <string name="prompt_single">Elige una opción</string>

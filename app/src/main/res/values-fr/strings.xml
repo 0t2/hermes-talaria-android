@@ -134,6 +134,7 @@
     <string name="connector_state_skipped">Ignoré</string>
     <string name="connector_state_failed">Échec</string>
     <string name="connector_state_expired">Expiré</string>
+    <string name="connector_missing_sign_in">Aucun lien de connexion sécurisé disponible. Ignorez cette demande et demandez-en une nouvelle.</string>
     <string name="connector_state_pending">En attente</string>
     <string name="prompt_waiting">En attente de votre réponse</string>
     <string name="prompt_single">Un seul choix</string>

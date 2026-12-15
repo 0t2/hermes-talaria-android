@@ -137,6 +137,7 @@
     <string name="connector_state_skipped">已跳过</string>
     <string name="connector_state_failed">失败</string>
     <string name="connector_state_expired">已过期</string>
+    <string name="connector_missing_sign_in">没有可用的安全登录链接。请跳过本次请求，再让助手重新发起授权。</string>
     <string name="connector_state_pending">等待中</string>
     <string name="prompt_waiting">等待你的回答</string>
     <string name="prompt_single">单选</string>

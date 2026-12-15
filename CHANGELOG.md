@@ -76,6 +76,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- Open the sign-in page for MCP authorization requests in chat. Return to Talaria to check the original request, or skip it. The card displays the sign-in site without the private link parameters.
 - After signing out, edit the prefilled address, go back to saved dashboards or add a new one directly. Changing the endpoint keeps the previous dashboard separate.
 - Choosing a one-time message for a key leaves it in the private inbox until you use its value. Files and invalid text stay available.
 - Bot Chat notifications show their message and links by default. Tap the heading to collapse or reopen the notification.

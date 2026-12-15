@@ -1387,6 +1387,7 @@ class TranscriptViewModel(
         }
     }
     internal val sessionControls = connection.sessionControls
+    internal suspend fun refreshConnector(card: kotlinx.serialization.json.JsonObject) = connection.refreshConnector(card)
     internal suspend fun answerConnector(card: kotlinx.serialization.json.JsonObject, target: String?, approve: Boolean, inputs: Map<String, String>) =
         connection.answerConnector(card, target, approve, inputs)
     internal fun clarificationChoices() = connection.clarificationChoices()

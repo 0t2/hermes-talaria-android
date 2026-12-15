@@ -408,6 +408,68 @@ class ChatConnectionTest {
         }
     }
 
+    @Test fun connectorBrowserLinksRequireHttpsAndNoEmbeddedCredentials() {
+        val url = "https://login.example.invalid/signin?state=a%2Fb&redirect_uri=https%3A%2F%2Fexample.invalid"
+        assertEquals(url, me.zerot2.talaria.ui.transcript.connectorLoginUrl(url).toString())
+        for (invalid in listOf(null, "", "http://example.invalid", "javascript:alert(1)", "intent://example.invalid",
+            "https://user:password@example.invalid", "https://@example.invalid", "https://example.invalid\\bad",
+            "https://example.invalid/start\u0000", "https://bad host")) {
+            assertNull(me.zerot2.talaria.ui.transcript.connectorLoginUrl(invalid))
+        }
+    }
+
+    @Test fun browserSignInRefreshesOnlyTheAttachedOperationWithoutApprovingIt() {
+        val card = """{"op_id":"login","seq":1,"targets":[{"name":"qa","action":"authorize","state":"initiated","connect_url":"https://login.invalid/start?state=demo"}]}"""
+        var finished = false
+        gateway.handler = { method, _ -> when (method) {
+            "session.resume" -> """{"session_id":"S1","session_key":"K","running":false,"pending_connection":$card}"""
+            "connectors.operation.status" -> if (finished) """{"op_id":"login","seq":2,"settled":true}""" else card
+            else -> "{}"
+        } }
+        val chat = connection("K")
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            val request = requireNotNull(chat.connectorCard.value)
+            chat.refreshConnector(request)
+            assertEquals(request, chat.connectorCard.value)
+            for (method in listOf("connectors.operation.wake", "connectors.operation.status")) {
+                val call = gateway.calls(method).single()
+                assertEquals("login", call.string("op_id"))
+                assertEquals("S1", (call["owner"] as JsonObject).string("session_id"))
+                assertFalse(call.toString().contains("state=demo"))
+            }
+            finished = true
+            chat.refreshConnector(request)
+            assertNull(chat.connectorCard.value)
+            chat.refreshConnector(request)
+            assertEquals(2, gateway.calls("connectors.operation.wake").size)
+            assertTrue(gateway.calls("connection.respond").isEmpty())
+        }
+    }
+
+    @Test fun skippingAnExpiredConnectorDismissesOnlyAnUnknownOperation() {
+        var reason = "UNKNOWN_TARGET"
+        gateway.handler = { method, _ -> when (method) {
+            "session.resume" -> """{"session_id":"S1","session_key":"K","running":false,"pending_connection":{
+                "op_id":"expired","seq":1,"targets":[{"name":"qa","action":"authorize"}]}}"""
+            "connection.respond" -> throw FakeRpcError(4004, "missing", """{"reason":"$reason"}""")
+            else -> "{}"
+        } }
+        val chat = connection("K")
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            val request = requireNotNull(chat.connectorCard.value)
+            try {
+                chat.answerConnector(request, "qa", false, emptyMap())
+                fail("A missing target is not a closed operation")
+            } catch (_: RpcException) { }
+            assertEquals(request, chat.connectorCard.value)
+            reason = "UNKNOWN_OPERATION"
+            chat.answerConnector(request, "qa", false, emptyMap())
+            assertNull(chat.connectorCard.value)
+        }
+    }
+
     @Test fun reclaimedRuntimeRebindsToStoredHistoryAndOwnsTheNextRequest() {
         val resumes = java.util.concurrent.atomic.AtomicInteger()
         gateway.handler = { method, _ -> if (method == "session.resume")

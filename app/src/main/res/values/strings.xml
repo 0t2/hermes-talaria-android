@@ -142,6 +142,7 @@
     <string name="connector_state_skipped">Skipped</string>
     <string name="connector_state_failed">Failed</string>
     <string name="connector_state_expired">Expired</string>
+    <string name="connector_missing_sign_in">No secure sign-in link is available. Skip this request and ask for a new one.</string>
     <string name="connector_state_pending">Waiting</string>
     <string name="prompt_waiting">Waiting for your answer</string>
     <string name="prompt_single">Choose one</string>

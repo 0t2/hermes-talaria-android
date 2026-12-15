@@ -134,6 +134,7 @@
     <string name="connector_state_skipped">건너뜀</string>
     <string name="connector_state_failed">실패</string>
     <string name="connector_state_expired">만료됨</string>
+    <string name="connector_missing_sign_in">안전한 로그인 링크가 없습니다. 이 요청을 건너뛰고 새 요청을 보내 달라고 하세요.</string>
     <string name="connector_state_pending">대기 중</string>
     <string name="prompt_waiting">답변을 기다리는 중</string>
     <string name="prompt_single">하나 선택</string>

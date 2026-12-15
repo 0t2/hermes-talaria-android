@@ -138,6 +138,7 @@
     <string name="connector_state_skipped">Saltato</string>
     <string name="connector_state_failed">Non riuscito</string>
     <string name="connector_state_expired">Scaduto</string>
+    <string name="connector_missing_sign_in">Nessun link di accesso sicuro disponibile. Salta questa richiesta e chiedine una nuova.</string>
     <string name="connector_state_pending">In attesa</string>
     <string name="prompt_waiting">In attesa della tua risposta</string>
     <string name="prompt_single">Scelta singola</string>

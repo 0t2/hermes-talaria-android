@@ -134,6 +134,7 @@
     <string name="connector_state_skipped">Übersprungen</string>
     <string name="connector_state_failed">Fehlgeschlagen</string>
     <string name="connector_state_expired">Abgelaufen</string>
+    <string name="connector_missing_sign_in">Kein sicherer Anmeldelink verfügbar. Überspringe diese Anfrage und bitte um eine neue.</string>
     <string name="connector_state_pending">Wartet</string>
     <string name="prompt_waiting">Warte auf deine Antwort</string>
     <string name="prompt_single">Einzelauswahl</string>

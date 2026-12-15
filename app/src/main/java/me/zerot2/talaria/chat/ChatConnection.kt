@@ -657,6 +657,32 @@ class ChatConnection(
         connector.value = next.takeUnless { it.bool("settled") == true }
     }
 
+    // UNKNOWN_TARGET also uses 4004 and must leave the other targets on screen.
+    private fun RpcException.isClosedConnector() =
+        code == 4004 && (data as? JsonObject)?.string("reason") == "UNKNOWN_OPERATION"
+
+    /** The browser can return before the provider finalizes sign-in. Only Hermes settles the card. */
+    internal suspend fun refreshConnector(card: JsonObject) {
+        val op = card.string("op_id") ?: return
+        val current = socket ?: return
+        val id = runtimeId ?: return
+        fun stillOpen() = socket === current && runtimeId == id && connector.value?.string("op_id") == op
+        if (!stillOpen()) return
+        val params = buildJsonObject {
+            putJsonObject("owner") { put("type", "session"); put("session_id", id) }
+            put("op_id", op)
+        }
+        try {
+            current.chatCall("connectors.operation.wake", params)
+            if (!stillOpen()) return
+            val snapshot = current.chatCall("connectors.operation.status", params)
+            if (stillOpen() && snapshot.string("op_id") == op) updateConnector(snapshot)
+        } catch (e: RpcException) {
+            if (!e.isClosedConnector()) throw e
+            if (stillOpen()) connector.value = null
+        }
+    }
+
     internal suspend fun answerConnector(card: JsonObject, target: String?, approve: Boolean, inputs: Map<String, String>) {
         require(card == connector.value)
         val current = socket ?: throw HermesException.Unreachable(IOException("Not connected"))
@@ -666,21 +692,27 @@ class ChatConnection(
         val allowed = (row?.get("required_env") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
         require(inputs.keys.all { key -> allowed.any { it.string("name") == key } })
         if (approve) require(allowed.filter { it.bool("required") == true }.all { !inputs[it.string("name")].isNullOrBlank() })
-        val receipt = current.chatCall("connection.respond", buildJsonObject {
-            putJsonObject("owner") { put("type", "session"); put("session_id", id) }
-            put("op_id", requireNotNull(card.string("op_id")))
-            putJsonObject("result") {
-                if (target == null) put("settled_by", "continue")
-                val answer = if (row == null) emptyList() else listOf(buildJsonObject {
-                    put("name", target)
-                    put("status", if (approve) "approved" else "skipped")
-                    if (approve && inputs.isNotEmpty()) putJsonObject("env") {
-                        inputs.filterValues { it.isNotBlank() }.forEach { (name, value) -> put(name, value) }
-                    }
-                })
-                put("targets", JsonArray(answer))
-            }
-        })
+        val receipt = try {
+            current.chatCall("connection.respond", buildJsonObject {
+                putJsonObject("owner") { put("type", "session"); put("session_id", id) }
+                put("op_id", requireNotNull(card.string("op_id")))
+                putJsonObject("result") {
+                    if (target == null) put("settled_by", "continue")
+                    val answer = if (row == null) emptyList() else listOf(buildJsonObject {
+                        put("name", target)
+                        put("status", if (approve) "approved" else "skipped")
+                        if (approve && inputs.isNotEmpty()) putJsonObject("env") {
+                            inputs.filterValues { it.isNotBlank() }.forEach { (name, value) -> put(name, value) }
+                        }
+                    })
+                    put("targets", JsonArray(answer))
+                }
+            })
+        } catch (e: RpcException) {
+            if (!e.isClosedConnector()) throw e
+            if (socket === current && runtimeId == id && connector.value?.string("op_id") == card.string("op_id")) connector.value = null
+            return
+        }
         if (receipt.bool("settled") == true && connector.value?.string("op_id") == card.string("op_id")) connector.value = null
     }
 
