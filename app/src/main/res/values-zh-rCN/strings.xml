@@ -92,6 +92,7 @@
     <string name="transcript_thinking">思考过程</string>
     <string name="transcript_delegation">委派任务</string>
     <string name="transcript_terminal">终端</string>
+    <string name="transcript_incomplete">目前仅显示部分内容，回复完成后会同步全文</string>
     <string name="transcript_failed">这条回复失败或被拒绝。</string>
     <string name="transcript_attachment">附件：%1$s</string>
     <string name="transcript_tool">工具</string>
@@ -102,6 +103,7 @@
     <string name="notice_personality_switch">已切换人格</string>
     <string name="notice_auto_continue">已自动继续</string>
     <string name="notice_background_done">背景工作已完成</string>
+    <string name="notice_no_body">这条通知没有附加内容。</string>
     <string name="notice_other">通知</string>
     <string name="chat_new">新对话</string>
     <string name="composer_hint">消息</string>
@@ -136,6 +138,14 @@
     <string name="connector_state_failed">失败</string>
     <string name="connector_state_expired">已过期</string>
     <string name="connector_state_pending">等待中</string>
+    <string name="prompt_waiting">等待你的回答</string>
+    <string name="prompt_single">单选</string>
+    <string name="prompt_multi">可多选</string>
+    <string name="prompt_recommended">推荐</string>
+    <string name="prompt_other">输入其他回答</string>
+    <string name="prompt_stop_confirm">确定要终止这次回复吗？</string>
+    <string name="prompt_expand">展开全文</string>
+    <string name="prompt_collapse">收起</string>
     <string name="clarify_answer">你的回答</string>
     <string name="clarify_other_answer">或输入其他回答</string>
     <string name="clarify_submit">发送回答</string>
@@ -271,6 +281,8 @@
     <string name="chats_archived_empty">没有已归档的对话。</string>
     <string name="chat_pin">置顶</string>
     <string name="chat_unpin">取消置顶</string>
+    <string name="chat_mark_unread">标为未读</string>
+    <string name="chat_copy_id">复制 ID</string>
     <string name="chat_rename">重新命名</string>
     <string name="chat_title_label">标题</string>
     <string name="chat_archive">归档</string>
@@ -411,6 +423,9 @@
     <string name="group_load_earlier">加载更早的消息</string>
     <string name="group_scheduled">计划：%1$s</string>
     <string name="group_continues">接续：%1$s</string>
+    <string name="link_trust">信任 %1$s，下次不再询问</string>
+    <string name="trusted_domains">信任的域名</string>
+    <string name="trusted_domains_hint">在此设备上打开指向以下 HTTPS 网站的对话链接时，不再询问。</string>
     <string name="group_link_title">要打开这个链接吗？</string>
     <string name="group_link_open">打开</string>
     <string name="group_notice_created">已创建群聊</string>
@@ -470,6 +485,7 @@
     </plurals>
     <string name="action_quote">引用</string>
     <string name="action_select_text">选择文字</string>
+    <string name="chat_back_to_bottom">回到底部</string>
     <string name="usage_action">用量</string>
     <string name="usage_title">用量</string>
     <string name="usage_context">上下文：%1$s / %2$s tokens（%3$d%%）</string>
@@ -518,7 +534,11 @@
     <string name="send_steer_help">Hermes 边做边看这条，不会停下来。</string>
     <string name="send_redirect">改向</string>
     <string name="send_redirect_help">Hermes 停止目前写的内容，改照这条做。</string>
-    <string name="tag_queued">已在服务器排队，等回复结束。停止回复会放弃它。</string>
+    <string name="read_failed">无法标为已读</string>
+    <string name="stop_holds">停止本次回复后，待发消息会暂停。</string>
+    <string name="stop_next">只停止本次回复，下一条仍会发送。</string>
+    <string name="stop_discards">停止会丢弃服务器上的排队消息。</string>
+    <string name="tag_queued">已在服务器排队。</string>
     <string name="tag_steered">已引导</string>
     <string name="tag_redirected">已改向</string>
     <string name="tag_dropped">未回答：停止回复时被放弃了。</string>
@@ -618,6 +638,8 @@
     <string name="files_open_with">用其他应用打开…</string>
     <string name="files_no_app">这台设备上没有应用能打开这种文件。</string>
     <string name="files_saved_to_device">已保存。</string>
+    <string name="files_empty_document">此文件为空。</string>
+    <string name="files_preview">预览</string>
     <string name="files_show_source">显示源代码</string>
     <string name="files_show_rendered">显示排版结果</string>
     <string name="files_not_on_server">服务器上没有这个文件。</string>
@@ -1084,13 +1106,13 @@
     <string name="bot_remove_avatar">移除图片</string>
     <string name="bot_description">描述</string>
     <string name="bot_description_empty">说明这个机器人的用途</string>
-    <string name="bot_description_about">机器人还没有对话时，会显示在机器人标签页中它的名字下方。Hermes 也会据此决定由哪个机器人接手看板任务。</string>
+    <string name="bot_description_about">机器人还没有对话时，会显示在Agent 列表中它的名字下方。Hermes 也会据此决定由哪个机器人接手看板任务。</string>
     <string name="bot_color">颜色</string>
     <string name="bot_color_auto">自动</string>
     <string name="bot_color_custom">已选择</string>
     <string name="bot_color_about">机器人没有头像时，在这个应用和 Talaria 网页版中显示在其首字母背后。Hermes Desktop 的经典外观用它给机器人的脸上色；较新的外观会把它归到自己的 8 种颜色中最接近的一种。</string>
     <string name="bot_color_option">颜色 %1$d</string>
-    <string name="bot_hide_title">在机器人标签页中隐藏</string>
+    <string name="bot_hide_title">在Agent 列表中隐藏</string>
     <string name="bot_hide_about">它会移到列表末尾的“已隐藏”中，Talaria 也不再关注它的新回复和报告。它会继续工作，也仍留在它的群聊中。</string>
     <string name="bot_details_read_failed">无法读取。轻点重试。</string>
     <string name="bot_setting_not_saved">无法保存更改：同一时间有其他操作一直在修改这个机器人。请重试。</string>
@@ -1214,7 +1236,7 @@
     <string name="minimal_start">开始对话</string>
     <string name="interface_full">完整</string>
     <string name="interface_minimal">极简</string>
-    <string name="interface_full_help">对话、Bots 和看板放在底部标签页。</string>
+    <string name="interface_full_help">聊天、文件、自动化、看板、更多</string>
     <string name="home_opens_on">打开时显示</string>
     <string name="board_tab_help_minimal">显示在侧边菜单里。</string>
     <string name="account_background_checks_help">约每 15 分钟检查新回复和定时任务结果。</string>

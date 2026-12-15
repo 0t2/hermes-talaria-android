@@ -79,7 +79,7 @@ internal fun Bot.activity(live: List<ActiveChatSession>, now: Double): ChatActiv
     val own = chat?.id?.let { id -> live.firstOrNull { it.sessionKey == id } }
     when (own?.status) {
         "starting", "working", "streaming", "resuming" -> return ChatActivity.Running
-        "waiting" -> if (own.requiresApproval) return ChatActivity.NeedsApproval
+        "waiting" -> return if (own.requiresApproval) ChatActivity.NeedsApproval else ChatActivity.Waiting
     }
     return ChatActivity.Running.takeIf { workerActive > 0 && now - workerActive <= WORKER_FRESH_SECONDS }
 }

@@ -113,6 +113,7 @@ data class TranscriptState(
     val gatewayPreview: me.zerot2.talaria.chat.GatewayPreview? = null,
     /** What the agent is waiting for the user to answer, oldest first. */
     val pending: List<PendingRequest> = emptyList(),
+    val answerSettling: Boolean = false,
     /** The last send, stop or answer failed. */
     val actionError: Throwable? = null,
     /** The model this chat uses; empty until the server has said. */
@@ -155,6 +156,8 @@ data class TranscriptState(
     /** The user stopped the reply the waiting messages were waiting for: they stay until sent by hand. */
     val waitingHeld: Boolean = false,
     /** The same for messages the server holds in its own queue: it keeps them until told to go on. */
+    val readFailed: Boolean = false,
+    val readId: String? = null,
     val queueHeld: Boolean = false,
     /** Replies the server lost to a restart; while there are any, it starts nothing that is sent. */
     val lostTurns: Int = 0,
@@ -165,6 +168,12 @@ data class TranscriptState(
     /** The whole chat, read and ready to be made into a document; null otherwise. */
     val export: WholeChat? = null,
 ) {
+    val composerPaused get() = pending.isNotEmpty() || answerSettling
+
+    // A confirmation is valid only for the same question in the same chat.
+    fun canStop(confirming: String? = null): Boolean =
+        running && !compressing && link == Link.Ready && !answerSettling && pending.firstOrNull()?.id == confirming
+
     /**
      * Whether the user can put a reaction on [item] now. A stored message can always take one;
      * of the messages seen live only the newest reply can, once it is complete, because the
@@ -349,6 +358,7 @@ class TranscriptViewModel(
      * the one whose rows were taken first must not be the one that finishes last and is shown.
      */
     private val rebuilding = Mutex()
+    private var answerGuard: Job? = null
     private var loading: Job? = null
     private var openingHistoryTarget: Job? = null
     private var readingTimeline: Job? = null
@@ -377,6 +387,10 @@ class TranscriptViewModel(
                 keepUnsent()
             },
         )
+
+    internal fun setStartFolder(folder: String?) {
+        if (storedId == null) connection.startFolder = folder
+    }
 
     private fun sentSince(row: Long, text: String): Boolean =
         stored.any { it is UserItem && it.text.trim() == text && (storedRowId(it.key) ?: 0) > row }
@@ -537,6 +551,21 @@ class TranscriptViewModel(
                 val replyEnded = live.running && !update.live.running && update.link == Link.Ready
                 if (replyEnded && state.link == Link.Ready) storeChangePending = true
                 val usageChanged = live.usage != update.live.usage
+                // Hold the stop target through the RPC and a second tap after the final card
+                // disappears. Reconnecting or receiving another prompt restarts the grace period.
+                val released = state.pending.isNotEmpty() && update.live.pending.isEmpty()
+                val settling = update.live.pending.isEmpty() && (released || state.answerSettling)
+                if (released || update.live.pending.isNotEmpty() || update.link != Link.Ready) {
+                    answerGuard?.cancel()
+                    answerGuard = null
+                }
+                if (settling && update.link == Link.Ready && answerGuard == null) {
+                    answerGuard = launch {
+                        delay(500)
+                        state = state.copy(answerSettling = false)
+                        answerGuard = null
+                    }
+                }
                 live = update.live
                 if (usageChanged) updateUsage(live.usage)
                 state = state.copy(
@@ -546,6 +575,7 @@ class TranscriptViewModel(
                     status = update.live.status,
                     gatewayPreview = update.live.preview,
                     pending = update.live.pending,
+                    answerSettling = settling,
                     queueHeld = update.live.queueHeld,
                     lostTurns = update.live.lost.size,
                     title = if (profile != null) state.title else update.live.title ?: state.title,
@@ -659,10 +689,34 @@ class TranscriptViewModel(
     }
 
     /** The chat is on screen: the background check need not announce what it holds so far. */
-    private fun markSeen() {
+    private var markingRead: Job? = null
+    private var lastRead: Pair<String, Long>? = null
+    internal val holdsQueue get() = connection.canHoldServerQueue
+    internal val serverQueue get() = connection.hasServerQueue
+
+    internal fun retryRead() = markSeen(force = true)
+
+    private fun markSeen(force: Boolean = false) {
         val id = storedId ?: return
         val store = seen ?: return
-        viewModelScope.launch { store.sawChat(scope, id) }
+        if (!active || !firstRead.isCompleted || state.items.isEmpty()) return
+        val cursor = id to (rows.keys.maxOrNull() ?: return)
+        if (markingRead?.isActive == true || !force && (cursor == lastRead || state.readFailed)) return
+        markingRead = viewModelScope.launch {
+            try {
+                val row = api.row(id) ?: return@launch
+                if (!active || storedId != id) return@launch
+                if (row.unread || row.lastReadAt == null) api.markRead(id)
+                store.sawChat(scope, id)
+                lastRead = cursor
+                state = state.copy(readFailed = false, readId = id)
+            } catch (_: HermesException) {
+                state = state.copy(readFailed = true)
+            }
+        }
+        markingRead?.invokeOnCompletion { error ->
+            if (error == null && cursor == lastRead && cursor.second != rows.keys.maxOrNull()) markSeen()
+        }
     }
 
     /** Reads the next older page: the newest one on first call. Also the retry after a failure. */
@@ -696,6 +750,7 @@ class TranscriptViewModel(
                 rebuild(rememberPage = initialPage)
                 firstRead.complete(Unit)
                 state = state.copy(items = merged(), loaded = true)
+                markSeen()
             }
             state = state.copy(error = error, loadingOlder = false)
             connectWhenLoaded()
@@ -977,7 +1032,7 @@ class TranscriptViewModel(
 
     /** @param mode what to do with it when a reply is running; ignored otherwise */
     fun send(mode: SendMode = SendMode.Auto) {
-        if (preparingVideo || importingFiles || state.commandRunning) return
+        if (state.composerPaused || preparingVideo || importingFiles || state.commandRunning) return
         val typed = draft.trim()
         val sending = picked
         val sendingFiles = pickedFiles
@@ -1146,7 +1201,8 @@ class TranscriptViewModel(
      * Stops the reply in progress. Messages waiting for it are not sent in its place: the user
      * asked for things to stop, so they stay until sent by hand.
      */
-    fun stop() {
+    fun stop(confirming: String? = null) {
+        if (!state.canStop(confirming)) return
         if (state.waiting.isNotEmpty()) state = state.copy(waitingHeld = true)
         act { connection.interrupt() }
     }
@@ -1911,6 +1967,7 @@ class TranscriptViewModel(
             firstRead.complete(Unit)
             settleReplyPins(allowRead = false)
             state = state.copy(items = merged(), loaded = true, error = null)
+            markSeen()
             true
         } catch (_: HermesException) {
             false

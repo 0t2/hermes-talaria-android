@@ -58,6 +58,16 @@ class LiveDashboardTest {
                 val shelf = me.zerot2.talaria.notify.readAttention(dash, changeSocket = socket)
                 assertFalse("the test dashboard's session stores and availability are known", shelf.partial)
                 assertTrue(socket.call("session.active_list").containsKey("sessions"))
+                // Explicitly selecting the host profile must keep its name in report routes.
+                dash.session.setProfile("default")
+                val named = me.zerot2.talaria.notify.readAttention(dash, changeSocket = socket)
+                assertFalse(named.partial)
+                val owners = dash.reports.unread.value.orEmpty().map { it.profile }
+                for (item in named.items.filter { it.kind == me.zerot2.talaria.notify.NoteKind.Report }) {
+                    assertTrue(item.profile != null && item.profile in owners)
+                    assertEquals(me.zerot2.talaria.ui.InboxRoute(item.profile, item.target),
+                        me.zerot2.talaria.ui.notifications.attentionRoute(item.kind, item.profile, item.target, item.title, false))
+                }
             } finally {
                 socket.close()
             }

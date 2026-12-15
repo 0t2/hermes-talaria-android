@@ -119,12 +119,13 @@ import me.zerot2.talaria.chat.findInChat
 import me.zerot2.talaria.integration.Shortcut
 import me.zerot2.talaria.notify.ReplyWatchService
 import me.zerot2.talaria.ui.ModelSheet
+import me.zerot2.talaria.ui.reasoningLabel
+import me.zerot2.talaria.ui.speedLabel
 import me.zerot2.talaria.ui.PickedFile
 import me.zerot2.talaria.ui.PickedImage
 import me.zerot2.talaria.ui.chatShortcuts
 import me.zerot2.talaria.ui.components.AppBackButton
 import me.zerot2.talaria.ui.components.AppTopBar
-import me.zerot2.talaria.ui.components.CallButton
 import me.zerot2.talaria.ui.components.LocalChatChrome
 import me.zerot2.talaria.ui.components.MenuButton
 import me.zerot2.talaria.ui.components.EmptyState
@@ -209,6 +210,9 @@ internal fun TranscriptScreen(
     }
     // The live connection exists only while the chat is on screen. A reply still running when the
     // user leaves is handed to the watcher, which notifies when it ends or needs an answer.
+    LaunchedEffect(viewModel, viewModel.state.readId) {
+        viewModel.state.readId?.let { me.zerot2.talaria.notify.ChatNotifications.cancel(context, dashboard, it, viewModel.watchProfile) }
+    }
     LifecycleStartEffect(viewModel) {
         viewModel.storedId?.let { ReplyWatchService.stopWatching(context, dashboard, it, viewModel.watchProfile) }
         viewModel.setActive(true)
@@ -446,6 +450,9 @@ internal fun TranscriptScreen(
     val openBot = LocalOpenBotDetails.current
     val botProfile = viewModel.profile ?: LocalChatProfile.current
     TranscriptContent(
+        onRetryRead = viewModel::retryRead,
+        holdsQueue = viewModel.holdsQueue,
+        serverQueue = viewModel.serverQueue,
         onBotDetails = if (openBot == null || botProfile.isBlank()) null else {
             { openBot(botProfile, if (viewModel.profile != null) viewModel.state.title.ifBlank { botProfile } else botProfile) }
         },
@@ -493,7 +500,8 @@ internal fun TranscriptScreen(
         onRemoveImage = viewModel::removeImage,
         onRemoveFile = viewModel::removeFile,
         onSend = viewModel::send,
-        onStop = viewModel::stop,
+        onStop = { viewModel.stop() },
+        onConfirmStop = { viewModel.stop(it) },
         onApproval = viewModel::answer,
         onApprovalVisible = viewModel::approvalVisible,
         onUserInput = viewModel::noteInput,
@@ -568,6 +576,13 @@ internal fun TranscriptScreen(
         UsageSheet(
             state = sheet,
             usage = viewModel.state.usage,
+            model = viewModel.state.model,
+            reasoning = viewModel.state.reasoningEffort,
+            speed = viewModel.state.speed,
+            onModel = {
+                viewModel.closeUsage()
+                viewModel.openModelPicker()
+            },
             lastContextUsage = viewModel.state.lastContextUsage,
             canReadDetails = viewModel.state.link == Link.Ready,
             onBreakdown = { diagnostics = DiagnosticPage.Context },
@@ -586,8 +601,7 @@ internal fun TranscriptScreen(
             onDismiss = viewModel::closeModelPicker,
             reasoning = viewModel.state.reasoningEffort,
             onReasoning = viewModel::pickReasoning,
-            // Until the server has said, the chat runs at the profile's default: normal unless set otherwise.
-            speed = viewModel.state.speed.ifEmpty { "normal" },
+            speed = viewModel.state.speed,
             onSpeed = viewModel::pickSpeed,
             onAddKey = onAddKey?.let { open ->
                 {
@@ -602,7 +616,10 @@ internal fun TranscriptScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TranscriptContent(
+internal fun TranscriptContent(
+    onRetryRead: () -> Unit = {},
+    holdsQueue: Boolean = false,
+    serverQueue: Boolean = false,
     /** How large the messages' text is drawn, as a factor on the system's text size. */
     textScale: Float = 1f,
     threadId: String? = null,
@@ -632,6 +649,7 @@ private fun TranscriptContent(
     onRemoveFile: (PickedFile) -> Unit,
     onSend: (SendMode) -> Unit,
     onStop: () -> Unit,
+    onConfirmStop: (String) -> Unit = {},
     onApproval: (ApprovalRequest, String) -> Unit,
     onUserInput: () -> Unit = {},
     onApprovalVisible: suspend (ApprovalRequest) -> Unit = {},
@@ -676,7 +694,23 @@ private fun TranscriptContent(
     onBack: (() -> Unit)?,
 ) {
     // Typing a slash first means a command: fetch what there is to offer.
-    val typingCommand = draft.startsWith("/") && !draft.any { it.isWhitespace() }
+    val prompt = state.pending.firstOrNull()
+    var confirmStop by remember(threadId, prompt?.id) { mutableStateOf(false) }
+    if (confirmStop && prompt != null && state.canStop(prompt.id)) {
+        AlertDialog(
+            onDismissRequest = { confirmStop = false },
+            title = { Text(stringResource(R.string.prompt_stop_confirm)) },
+            confirmButton = {
+                TextButton(onClick = { confirmStop = false; onConfirmStop(prompt.id) }) {
+                    Text(stringResource(R.string.action_stop), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmStop = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+    val typingCommand = !state.composerPaused && draft.startsWith("/") && !draft.any { it.isWhitespace() }
     LaunchedEffect(typingCommand) { if (typingCommand) onSlash() }
     // Find in chat: the matches follow what is shown, so they grow as older messages are read.
     val find = state.find
@@ -685,6 +719,8 @@ private fun TranscriptContent(
     val foundAt = if (find == null) -1 else matches.indexOf(find.current).takeIf { it >= 0 } ?: matches.lastIndex
     val found = matches.getOrNull(foundAt)
     BackHandler(enabled = find != null, onBack = onCloseFind)
+    val empty = state.items.isEmpty() && !state.running && state.commandOutputs.isEmpty()
+    val start = if (threadId == null && state.loaded && empty) LocalNewChatStart.current else null
     ChatScaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
@@ -721,7 +757,12 @@ private fun TranscriptContent(
                                 overflow = TextOverflow.Ellipsis, onTextLayout = { singleLine = it.lineCount == 1 },
                             )
                             if (singleLine && !inlineShortcuts && state.model.isNotBlank()) Text(
-                                text = state.model, style = MaterialTheme.typography.bodySmall,
+                                text = listOfNotNull(
+                                    state.model,
+                                    if (state.reasoningEffort.isNotBlank()) stringResource(R.string.settings_reasoning_summary, reasoningLabel(state.reasoningEffort)) else null,
+                                    if (state.speed.isNotBlank()) speedLabel(state.speed) else null,
+                                ).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
@@ -731,14 +772,21 @@ private fun TranscriptContent(
                         if (chrome?.home == true) chrome.onMenu?.let { MenuButton(it) } else onBack?.let { AppBackButton(it) }
                     },
                     actions = {
-                        chrome?.onCall?.let { CallButton(it) }
-                        // How full the model's context is; the way to the usage sheet. Without a figure to
-                        // show, the way there is in the menu instead, so that the chat's title keeps its room.
+                        // The meter belongs on the bar even on a phone or before the first usage event.
                         val context = state.usage?.context ?: state.lastContextUsage
                         val percent = context?.let { (if (it.estimated) "~" else "") + "${it.percent}%" }
-                        val canRefreshUsage = threadId != null && state.link == Link.Ready
                         if (inlineShortcuts && percent != null) {
-                            BarChip(onClick = onUsage, enabled = true) { Text(percent, maxLines = 1) }
+                            BarChip(onClick = onUsage, enabled = true) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(painterResource(R.drawable.ic_chart_bar), stringResource(R.string.usage_action), Modifier.size(18.dp))
+                                    Text(percent, maxLines = 1)
+                                }
+                            }
+                        } else {
+                            // Asking for usage on an empty new chat would create a session.
+                            IconButton(onClick = onUsage, enabled = threadId != null || state.usage != null || context != null) {
+                                Icon(painterResource(R.drawable.ic_chart_bar), stringResource(R.string.usage_action))
+                            }
                         }
                         // The chat's model, and the way to change it. Needs the live connection.
                         if (inlineShortcuts) BarChip(onClick = onModel, enabled = state.link == Link.Ready) {
@@ -755,6 +803,18 @@ private fun TranscriptContent(
                             var more by remember { mutableStateOf(false) }
                             IconButton(onClick = { more = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.action_more)) }
                             DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                                if (prompt != null && state.canStop(prompt.id)) DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_stop), color = MaterialTheme.colorScheme.error) },
+                                    onClick = { more = false; confirmStop = true },
+                                    leadingIcon = { Icon(painterResource(R.drawable.ic_stop), null) },
+                                )
+                                chrome?.onCall?.let { call ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.minimal_call)) },
+                                        onClick = { more = false; call() },
+                                        leadingIcon = { Icon(painterResource(R.drawable.ic_voice_call), null) },
+                                    )
+                                }
                                 chrome?.onNewTopic?.let { newTopic ->
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.minimal_new_topic)) },
@@ -769,11 +829,6 @@ private fun TranscriptContent(
                                 if (!inlineShortcuts) {
                                     DropdownMenuItem(text = { Text(state.model.ifEmpty { stringResource(R.string.model_action) }) },
                                         enabled = state.link == Link.Ready, onClick = { more = false; onModel() })
-                                }
-                                if ((canRefreshUsage || context != null) && (!inlineShortcuts || percent == null)) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.usage_action)) },
-                                        trailingIcon = percent?.let { value -> { Text(value) } },
-                                        onClick = { more = false; onUsage() })
                                 }
                                 if (onProcesses != null) DropdownMenuItem(text = { Text(stringResource(R.string.chat_processes)) },
                                     enabled = state.link == Link.Ready, onClick = { more = false; onProcesses() })
@@ -821,6 +876,19 @@ private fun TranscriptContent(
                 verticalArrangement = Arrangement.spacedBy(Spacing.small),
             ) {
                 LinkNotice(state.link, onRetry)
+                if (state.readFailed) QueueNotice(stringResource(R.string.read_failed), stringResource(R.string.action_retry),
+                    enabled = true, onClick = onRetryRead)
+                if (state.running && state.pending.isEmpty()) {
+                    val queued = state.items.any { it is UserItem && it.tag == me.zerot2.talaria.chat.UserTag.Queued }
+                    if (queued || state.waiting.isNotEmpty()) {
+                        Text(stringResource(when {
+                            !queued || holdsQueue -> R.string.stop_holds
+                            serverQueue -> R.string.stop_next
+                            else -> R.string.stop_discards
+                        }),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 // The server is holding the chat back, and only the user can let it go on.
                 if (state.lostTurns > 0) {
                     QueueNotice(stringResource(R.string.lost_turn_notice), stringResource(R.string.lost_turn_discard),
@@ -964,7 +1032,7 @@ private fun TranscriptContent(
                 if (find?.partial == true) {
                     Text(stringResource(R.string.find_partial), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (state.commandRunning) {
+                if (state.commandRunning && !state.composerPaused) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
                         CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                         Text(stringResource(R.string.command_running), style = MaterialTheme.typography.labelMedium)
@@ -974,6 +1042,7 @@ private fun TranscriptContent(
                     SlashMenu(commands.matching(draft), onPick = { onDraftChange(it.name + " ") })
                 }
                 state.todos?.let { TaskStrip(it) }
+                start?.let { StartInButton(it) }
                 Composer(
                     draft = draft,
                     onDraftChange = onDraftChange,
@@ -988,6 +1057,7 @@ private fun TranscriptContent(
                     ready = state.link == Link.Ready,
                     // A compression holds the chat busy, but there is nothing in it to stop.
                     running = state.running && !state.compressing,
+                    paused = state.composerPaused,
                     onSend = onSend,
                     onStop = onStop,
                 )
@@ -1014,8 +1084,7 @@ private fun TranscriptContent(
                     )
                     Button(onClick = onLoadOlder) { Text(stringResource(R.string.action_retry)) }
                 }
-                state.items.isEmpty() && !state.running && state.commandOutputs.isEmpty() ->
-                    LocalNewChatStart.current?.let { NewChatStartPanel(it) } ?: EmptyState(stringResource(R.string.transcript_empty))
+                empty -> start?.let { NewChatStartPanel(it) } ?: EmptyState(stringResource(R.string.transcript_empty))
                 else -> WithPictureViewer(state.items, threadId) {
                     val density = LocalDensity.current
                     // On top of the system's text size, never in place of it.

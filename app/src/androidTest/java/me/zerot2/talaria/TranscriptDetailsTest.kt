@@ -17,6 +17,14 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.dp
+import me.zerot2.talaria.chat.Link
+import me.zerot2.talaria.ui.components.ChatChrome
+import me.zerot2.talaria.ui.components.LocalChatChrome
+import me.zerot2.talaria.ui.transcript.LocalNewChatStart
+import me.zerot2.talaria.ui.transcript.NewChatStart
+import me.zerot2.talaria.ui.transcript.TranscriptContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -37,6 +45,8 @@ import me.zerot2.talaria.chat.UserItem
 import me.zerot2.talaria.chat.ToolItem
 import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.groups.Member
+import me.zerot2.talaria.ops.TextFile
+import me.zerot2.talaria.ui.files.DocumentPreview
 import me.zerot2.talaria.ui.files.LocalOpenPath
 import me.zerot2.talaria.ui.groups.RoomMemberName
 import me.zerot2.talaria.ui.components.LocalOpenBotDetails
@@ -93,6 +103,33 @@ class TranscriptDetailsTest {
         }
     }
 
+    @Test fun botNotificationStartsOpenAndCanBeCollapsedAndReopenedWithoutLosingLinks() {
+        val heading = test.targetContext.getString(R.string.notice_other)
+        val web = "https://example.org/status"
+        val notice = me.zerot2.talaria.chat.MessageRow(
+            id = 42, role = "user", displayKind = "internal_notification",
+            content = kotlinx.serialization.json.JsonPrimitive("**Build finished**\n\n[View update]($web)"),
+        )
+        val items = me.zerot2.talaria.chat.buildTranscript(listOf(notice))
+        val state = mutableStateOf(TranscriptState(loaded = true, items = items))
+        withTranscriptDialog({ Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}) }) {
+            waitFor { it.text?.toString() == "Build finished" }
+            tap(bounds(waitFor { it.text?.toString() == heading }))
+            val expand = test.targetContext.getString(R.string.action_expand)
+            waitFor { it.contentDescription?.toString() == expand }
+            assertNull(current { it.text?.toString() == "View update" })
+            test.runOnMainSync { state.value = state.value.copy(running = true, items = items + AssistantItem("live", "Next", "", false)) }
+            waitFor { it.text?.toString() == "Next" }
+            assertNull(current { it.text?.toString() == "Build finished" })
+            tap(bounds(waitFor { it.contentDescription?.toString() == expand }))
+            val link = bounds(waitFor { it.text?.toString() == "View update" })
+            link.right = minOf(link.right, link.left + 48)
+            tap(link)
+            waitFor { it.text?.toString() == web }
+            test.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+        }
+    }
+
     @Test fun replyLinksConfirmWebAddressesAndKeepHostPathsInTheApp() {
         val context = test.targetContext
         val opened = AtomicReference<String>()
@@ -129,6 +166,52 @@ class TranscriptDetailsTest {
             clickLabel(context.getString(R.string.group_link_open))
             test.waitForIdleSync()
             assertEquals(web, opened.get())
+        }
+    }
+
+    @Test fun trustingAChatLinkRequiresOpenAndCanBeRevoked() {
+        val prefs = (test.targetContext.applicationContext as TalariaApplication).container.preferences
+        val host = "trusted-links.example.org"
+        val url = "https://$host/docs"
+        val opened = AtomicReference<String>()
+        val links = object : UriHandler {
+            override fun openUri(uri: String) = opened.set(uri)
+        }
+        val trustedBefore = host in prefs.trustedDomains
+        test.runOnMainSync { prefs.trustDomain(host, false) }
+        try {
+            withTranscriptDialog({
+                CompositionLocalProvider(LocalUriHandler provides links) {
+                    ReplyBody("[Docs]($url)\n\n[More](https://$host/other)", key = "trust", modifier = Modifier.safeDrawingPadding())
+                }
+            }) { activity ->
+                fun follow(label: String) {
+                    val area = bounds(waitFor { it.text?.toString() == label })
+                    area.right = minOf(area.right, area.left + 48)
+                    tap(area)
+                }
+                val trust = activity.getString(R.string.link_trust, host)
+                follow("Docs")
+                clickLabel(trust)
+                clickLabel(activity.getString(R.string.action_cancel))
+                test.waitForIdleSync()
+                assertNull(opened.get())
+                assertTrue(host !in prefs.trustedDomains)
+                follow("Docs")
+                clickLabel(trust)
+                clickLabel(activity.getString(R.string.group_link_open))
+                test.waitForIdleSync()
+                assertEquals(url, opened.get())
+                assertTrue(host in Preferences(activity).trustedDomains)
+                follow("More")
+                test.waitForIdleSync()
+                assertEquals("https://$host/other", opened.get())
+                test.runOnMainSync { prefs.trustDomain(host, false) }
+                follow("Docs")
+                waitFor { it.text?.toString() == url }
+            }
+        } finally {
+            test.runOnMainSync { prefs.trustDomain(host, trustedBefore) }
         }
     }
 
@@ -191,6 +274,278 @@ class TranscriptDetailsTest {
             assertTrue(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             test.waitForIdleSync()
             assertEquals("m2", played.get())
+        }
+    }
+
+    @Test fun usageShowsModelThinkingAndSpeedBeforeCountersAndOpensSettings() {
+        val taps = AtomicInteger()
+        withTranscriptDialog({
+            me.zerot2.talaria.ui.transcript.UsageSheet(
+                state = me.zerot2.talaria.ui.transcript.UsageSheetState(loading = false),
+                usage = me.zerot2.talaria.chat.UsageSnapshot(model = "QA model", provider = "QA provider", averageTps = 35.0),
+                model = "QA model", reasoning = "high", speed = "fast", onModel = { taps.incrementAndGet() },
+                lastContextUsage = null, canReadDetails = true, canCompress = false,
+                onBreakdown = {}, onCompress = {}, onDismiss = {},
+            )
+        }) { activity ->
+            fun label(resource: Int) = bounds(waitFor { it.text?.toString() == activity.getString(resource) })
+            // Wait for the sheet to finish entering before comparing coordinates from different nodes.
+            label(R.string.chat_context_details)
+            test.uiAutomation.waitForIdle(300, 5000)
+            val name = bounds(waitFor { it.text?.toString() == "QA model" })
+            val high = label(R.string.reasoning_high)
+            val fast = label(R.string.speed_fast)
+            val details = label(R.string.chat_context_details)
+            assertTrue(name.bottom <= high.top && high.bottom <= details.top && fast.bottom <= details.top)
+            clickLabel("QA model")
+            test.waitForIdleSync()
+            assertEquals(1, taps.get())
+        }
+    }
+
+    @Test fun newTopicCanChangeFolderAboveTheDraftUntilTheFirstMessage() {
+        val place = mutableStateOf("First project")
+        val state = mutableStateOf(TranscriptState(loaded = true, link = Link.Ready))
+        val draft = "Keep this draft"
+        withTranscriptDialog({
+            val start = NewChatStart("Writer", place.value) { place.value = "Second project" }
+            CompositionLocalProvider(LocalNewChatStart provides start) {
+                Box(Modifier.widthIn(max = 380.dp)) {
+                    TranscriptContent(
+                        state = state.value, draft = draft, onDraftChange = {}, picked = emptyList(), files = emptyList(),
+                        onPickImages = {}, onPickFiles = {}, onTakePhoto = null,
+                        onEditPaste = { _, _ -> }, onPutBackPaste = {}, onRemoveImage = {}, onRemoveFile = {},
+                        onSend = {}, onStop = {}, onApproval = { _, _ -> }, onClarify = { _, _, _ -> },
+                        onSecret = { _, _ -> }, onLoadOlder = {}, onModel = {}, onUsage = {},
+                        onFiles = {}, onRevealed = {}, onQuote = {}, onReact = { _, _ -> }, onBranch = null,
+                        onEditWaiting = {}, onRemoveWaiting = {}, onSendWaiting = {}, onBack = {},
+                    )
+                }
+            }
+        }) { activity ->
+            clickLabel(activity.getString(R.string.start_in, "First project"))
+            val label = activity.getString(R.string.start_in, "Second project")
+            val button = bounds(waitFor { it.text?.toString() == label })
+            val field = bounds(waitFor { it.text?.toString() == draft })
+            assertTrue(button.bottom <= field.top)
+            test.runOnMainSync { state.value = state.value.copy(items = listOf(UserItem("1", "Sent", emptyList()))) }
+            waitFor { it.text?.toString() == "Sent" }
+            assertTrue(current { it.text?.toString() == label } == null)
+        }
+    }
+
+    @Test fun phoneBarShowsUsageBeforeTheFirstReadingAndMovesCallIntoMore() {
+        val actions = AtomicInteger()
+        withTranscriptDialog({
+            CompositionLocalProvider(LocalChatChrome provides ChatChrome(onCall = { actions.set(R.string.minimal_call) })) {
+                Box(Modifier.widthIn(max = 380.dp)) {
+                    TranscriptContent(
+                        threadId = "saved", state = TranscriptState(loaded = true, link = Link.Ready),
+                        draft = "", onDraftChange = {}, picked = emptyList(), files = emptyList(),
+                        onPickImages = {}, onPickFiles = {}, onTakePhoto = null,
+                        onEditPaste = { _, _ -> }, onPutBackPaste = {}, onRemoveImage = {}, onRemoveFile = {},
+                        onSend = {}, onStop = {}, onApproval = { _, _ -> }, onClarify = { _, _, _ -> },
+                        onSecret = { _, _ -> }, onLoadOlder = {}, onModel = {}, onUsage = { actions.set(R.string.usage_action) },
+                        onFiles = {}, onRevealed = {}, onQuote = {}, onReact = { _, _ -> }, onBranch = null,
+                        onEditWaiting = {}, onRemoveWaiting = {}, onSendWaiting = {}, onBack = {},
+                    )
+                }
+            }
+        }) { activity ->
+            // Use the launched activity’s language when the app locale differs from the system.
+            val usage = activity.getString(R.string.usage_action)
+            val call = activity.getString(R.string.minimal_call)
+            val more = activity.getString(R.string.action_more)
+            tap(bounds(waitFor { it.contentDescription?.toString() == usage }))
+            test.waitForIdleSync()
+            assertEquals(R.string.usage_action, actions.get())
+            assertNull(current { it.contentDescription?.toString() == call || it.text?.toString() == call })
+            tap(bounds(waitFor { it.contentDescription?.toString() == more }))
+            clickLabel(call)
+            test.waitForIdleSync()
+            assertEquals(R.string.minimal_call, actions.get())
+        }
+    }
+
+    @Test fun readingInsideALongReplySurvivesStreamingAndCompletion() {
+        val reply = AssistantItem("answer", "One line of text.\n".repeat(150), "", false)
+        val state = mutableStateOf(TranscriptState(loaded = true, running = true, items = listOf(reply)))
+        val list = androidx.compose.foundation.lazy.LazyListState()
+        val seen = mutableListOf<String>()
+        fun position() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == reply.key }?.let {
+            val item = "${it.index}:${it.size}:${it.offset}"
+            if (seen.lastOrNull() != item) seen += item
+            it.offset
+        }
+        fun waitUntil(check: () -> Boolean) {
+            val deadline = SystemClock.uptimeMillis() + 5000
+            while (!check()) {
+                assertTrue("Expected reading position, got ${position()} after $seen", SystemClock.uptimeMillis() < deadline)
+                SystemClock.sleep(40)
+            }
+        }
+        withTranscriptDialog({ Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}, listState = list) }) {
+            waitUntil { (position() ?: 0) < -420 && !list.canScrollForward }
+            // A small drag inside a tall reply pauses following even with the spinner visible.
+            val working = test.targetContext.getString(R.string.transcript_working)
+            val label = bounds(waitFor { it.text?.toString() == working })
+            val area = bounds(waitFor { it.isScrollable })
+            var start = 0L
+            fun touch(action: Int, distance: Int) {
+                if (action == MotionEvent.ACTION_DOWN) start = SystemClock.uptimeMillis()
+                val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action,
+                    area.exactCenterX(), area.exactCenterY() + distance, 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try {
+                    assertTrue(test.uiAutomation.injectInputEvent(event, true))
+                } finally {
+                    event.recycle()
+                }
+            }
+            touch(MotionEvent.ACTION_DOWN, 0)
+            for (step in 1..5) {
+                SystemClock.sleep(25)
+                touch(MotionEvent.ACTION_MOVE, label.height() * step / 5)
+            }
+            SystemClock.sleep(150)
+            touch(MotionEvent.ACTION_UP, label.height())
+            val jump = test.targetContext.getString(R.string.chat_back_to_bottom)
+            val button = bounds(waitFor { it.contentDescription?.toString() == jump })
+            assertTrue("The arrow is centered over the transcript", kotlin.math.abs(button.centerX() - area.centerX()) <= 2)
+            waitUntil { !list.isScrollInProgress && list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset > 0 }
+            val nearBottom = position()
+            val initialSize = list.layoutInfo.visibleItemsInfo.first { it.key == reply.key }.size
+            val expanded = reply.copy(text = reply.text + "One more line.\n".repeat(4))
+            test.runOnMainSync { state.value = state.value.copy(items = listOf(expanded)) }
+            waitUntil { list.layoutInfo.visibleItemsInfo.any { it.key == reply.key && it.size > initialSize } && position() == nearBottom }
+            // Wait through the rest of the markdown height animation before the next jump.
+            SystemClock.sleep(650)
+            assertEquals(nearBottom, position())
+
+            // Swipe to the actual end while the spinner is present. The next chunk must
+            // follow without an extra tap, even if the reply is much taller than the screen.
+            touch(MotionEvent.ACTION_DOWN, 0)
+            for (step in 1..5) {
+                SystemClock.sleep(25)
+                touch(MotionEvent.ACTION_MOVE, -area.height() * step / 15)
+            }
+            touch(MotionEvent.ACTION_UP, -area.height() / 3)
+            waitUntil { !list.isScrollInProgress && !list.canScrollForward &&
+                current { it.contentDescription?.toString() == jump } == null }
+            val resumed = expanded.copy(text = expanded.text + "Following again.\n".repeat(6))
+            val height = list.layoutInfo.visibleItemsInfo.first { it.key == reply.key }.size
+            test.runOnMainSync { state.value = state.value.copy(items = listOf(resumed)) }
+            waitUntil { list.layoutInfo.visibleItemsInfo.any { it.key == reply.key && it.size > height } }
+            SystemClock.sleep(650)
+            assertTrue(!list.canScrollForward)
+            assertNull(current { it.contentDescription?.toString() == jump })
+            test.runOnMainSync { list.requestScrollToItem(0, 420) }
+            waitUntil { list.layoutInfo.visibleItemsInfo.any { it.key == reply.key && it.offset == -420 } }
+            test.waitForIdleSync()
+            waitFor { it.contentDescription?.toString() == jump }
+            val before = position()
+            val oldHeight = list.layoutInfo.visibleItemsInfo.first { it.key == reply.key }.size
+            // Check the frames during growth, not just where the row settles afterwards.
+            repeat(12) { step ->
+                val longer = resumed.copy(text = resumed.text + "Another line.\n".repeat(step + 1))
+                test.runOnMainSync { state.value = state.value.copy(items = listOf(longer)) }
+                repeat(4) {
+                    SystemClock.sleep(16)
+                    assertEquals("Moved during chunk $step", before, position())
+                }
+            }
+            waitUntil { list.layoutInfo.visibleItemsInfo.any { it.key == reply.key && it.size > oldHeight } }
+            SystemClock.sleep(650)
+            assertEquals(before, position())
+            test.runOnMainSync { state.value = state.value.copy(running = false) }
+            waitUntil { list.firstVisibleItemIndex == 0 && position() == before }
+            test.waitForIdleSync()
+            assertEquals(before, position())
+            tap(bounds(waitFor { it.contentDescription?.toString() == jump }))
+            waitUntil { !list.canScrollForward && current { it.contentDescription?.toString() == jump } == null }
+        }
+    }
+
+    @Test fun partialReplyShowsASyncNoteUntilFullTextArrives() {
+        val reply = AssistantItem("stream", "world!", "", false, incomplete = true)
+        val state = mutableStateOf(TranscriptState(loaded = true, running = true, items = listOf(reply)))
+        withTranscriptDialog({ Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}) }) {
+            val note = test.targetContext.getString(R.string.transcript_incomplete)
+            waitFor { it.text?.toString() == note }
+            waitFor { it.text?.toString() == "world!" }
+            test.runOnMainSync {
+                state.value = state.value.copy(running = false, items = listOf(reply.copy(text = "Hello world!", incomplete = false)))
+            }
+            waitFor { it.text?.toString() == "Hello world!" }
+            assertNull(current { it.text?.toString() == note })
+        }
+    }
+
+    @Test fun olderMessageStaysPutUntilTheReaderReturnsToTheBottom() {
+        val old = UserItem("question", "Read this earlier message", emptyList())
+        val first = AssistantItem("stream", "Start", "", false)
+        val state = mutableStateOf(TranscriptState(loaded = true, running = true,
+            items = List(40) { old.copy(key = "old$it", text = "Previous message $it") } + old + first))
+        val list = androidx.compose.foundation.lazy.LazyListState()
+        fun waitUntil(check: () -> Boolean) {
+            val deadline = SystemClock.uptimeMillis() + 5000
+            while (!check()) {
+                assertTrue("Expected the reading position to settle", SystemClock.uptimeMillis() < deadline)
+                SystemClock.sleep(50)
+            }
+        }
+        withTranscriptDialog({ Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}, listState = list) }) {
+            val jump = test.targetContext.getString(R.string.chat_back_to_bottom)
+            waitUntil { list.layoutInfo.totalItemsCount == 43 && !list.canScrollForward }
+            assertNull(current { it.contentDescription?.toString() == jump })
+            test.runOnMainSync { list.requestScrollToItem(20, 12) }
+            waitUntil { list.layoutInfo.visibleItemsInfo.any { it.key == "old20" && it.offset == -12 } }
+            test.waitForIdleSync()
+            waitFor { it.contentDescription?.toString() == jump }
+            val baseline = bounds(waitFor { it.text?.toString() == "Previous message 22" }).top
+            repeat(3) { step ->
+                test.runOnMainSync {
+                    val reply = first.copy(text = "More words.\n".repeat((step + 1) * 15))
+                    val tool = ToolItem("tool$step", "search", "", "term", "", "ok")
+                    state.value = state.value.copy(items = state.value.items.take(41) + reply + tool)
+                }
+                test.waitForIdleSync()
+                assertEquals(baseline, bounds(waitFor { it.text?.toString() == "Previous message 22" }).top)
+            }
+            // A new user message from another device must leave the old row in place too.
+            // This fixed-height row lets us swipe to the end without the reply growing there.
+            test.runOnMainSync {
+                state.value = state.value.copy(running = false, items = state.value.items + old.copy(key = "remote", text = "Other device"))
+            }
+            test.waitForIdleSync()
+            assertEquals(baseline, bounds(waitFor { it.text?.toString() == "Previous message 22" }).top)
+            test.runOnMainSync { list.requestScrollToItem(list.layoutInfo.totalItemsCount - 1) }
+            waitUntil { !list.canScrollForward && list.layoutInfo.visibleItemsInfo.any { it.key == "remote" } }
+            // Reaching the end is enough to hide the arrow and follow a newly inserted row.
+            waitUntil { current { it.contentDescription?.toString() == jump } == null }
+            test.runOnMainSync { state.value = state.value.copy(items = state.value.items + first.copy(key = "final", text = "Latest")) }
+            waitFor { it.text?.toString() == "Latest" }
+            test.waitForIdleSync()
+            assertTrue(!list.canScrollForward)
+        }
+    }
+
+    @Test fun pausedComposerKeepsTheStopTargetDisabledEvenWithADraft() {
+        val context = test.targetContext
+        val paused = mutableStateOf(true)
+        withTranscriptDialog({
+            me.zerot2.talaria.ui.transcript.Composer(
+                draft = "Kept draft", onDraftChange = {}, hasAttachments = false,
+                onPickImages = {}, onPickFiles = {}, onTakePhoto = null, onTakeVideo = null,
+                canRecordVideo = false, blockSend = false, ready = true, running = true,
+                paused = paused.value, onSend = {}, onStop = { error("Unexpected stop") },
+            )
+        }) {
+            waitFor { it.text?.toString() == context.getString(R.string.prompt_waiting) }
+            val stop = waitFor { it.contentDescription?.toString() == context.getString(R.string.action_stop) }
+            assertTrue(generateSequence(stop) { it.parent }.any { !it.isEnabled })
+            test.runOnMainSync { paused.value = false }
+            waitFor { it.text?.toString() == "Kept draft" }
         }
     }
 
@@ -297,13 +652,36 @@ class TranscriptDetailsTest {
         }
     }
 
+    @Test fun replyDocumentOpensOnTapAndShowsItsOriginalSourceOnRequest() {
+        val opened = mutableStateOf<String?>(null)
+        withTranscriptDialog({
+            Box(Modifier.safeDrawingPadding()) {
+                if (opened.value == null) {
+                    CompositionLocalProvider(LocalOpenPath provides { path: String -> opened.value = path }) {
+                        ReplyBody("::preview{file=\"docs/plan.md\"}", key = "document")
+                    }
+                } else {
+                    DocumentPreview(TextFile("# Preview heading", byteSize = 17), "md", null)
+                }
+            }
+        }) { activity ->
+            clickLabel("plan.md")
+            waitFor { it.text?.toString() == "Preview heading" }
+            assertEquals("docs/plan.md", opened.value)
+            clickLabel(activity.getString(R.string.files_show_source))
+            waitFor { it.text?.toString() == "# Preview heading" }
+            clickLabel(activity.getString(R.string.files_show_rendered))
+            waitFor { it.text?.toString() == "Preview heading" }
+        }
+    }
+
     private fun clickLabel(label: String) {
         val node = waitFor { it.text?.toString() == label }
         val button = generateSequence(node) { it.parent }.first { it.isClickable }
         assertTrue(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
     }
 
-    private fun withTranscriptDialog(content: @androidx.compose.runtime.Composable () -> Unit, verify: () -> Unit) {
+    private fun withTranscriptDialog(content: @androidx.compose.runtime.Composable () -> Unit, verify: (MainActivity) -> Unit) {
         val context = test.targetContext
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
@@ -314,7 +692,7 @@ class TranscriptDetailsTest {
                 this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             }
             test.runOnMainSync { activity.setContent { TalariaTheme { content() } } }
-            verify()
+            verify(activity)
         } finally {
             automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
             test.runOnMainSync { activity.finish() }

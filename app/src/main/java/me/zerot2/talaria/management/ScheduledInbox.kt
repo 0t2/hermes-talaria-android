@@ -11,10 +11,20 @@ internal data class InboxEntry(
     val sessionId: String, val jobId: String?, val title: String, val preview: String?,
     val deliveredAt: Double?, val running: Boolean?, val unread: Boolean,
 )
-internal data class InboxPage(val items: List<InboxEntry>, val unreadCount: Int?)
+internal data class InboxPage(val items: List<InboxEntry>, val unreadCount: Int?) {
+    /** A notification identifies a run, even if several runs share the job and title. */
+    fun rows(open: String?): List<InboxEntry> = if (open == null) items.distinctBy { it.sessionId }
+        else listOfNotNull(items.firstOrNull { it.sessionId == open })
+}
+
+internal interface InboxService {
+    suspend fun list(limit: Int): InboxPage
+    suspend fun mark(id: String, read: Boolean)
+    suspend fun report(id: String, dashboardHistory: suspend (String) -> String?): String?
+}
 
 /** The inbox shipped on the authority after v0.23.5. A missing method is a normal capability response. */
-internal class ScheduledInbox(private val session: Session, private val http: OkHttpClient, private val profile: String?) {
+internal class ScheduledInbox(private val session: Session, private val http: OkHttpClient, private val profile: String?) : InboxService {
     private suspend fun call(method: String, args: JsonObject): JsonObject {
         val socket = session.withTicket { server, ticket -> GatewaySocket.open(http, server, ticket) }
         try {
@@ -23,13 +33,13 @@ internal class ScheduledInbox(private val session: Session, private val http: Ok
         } finally { socket.close() }
     }
 
-    suspend fun list(limit: Int): InboxPage {
+    override suspend fun list(limit: Int): InboxPage {
         require(limit in 1..MAX_ITEMS)
         return parsePage(call("inbox.list", buildJsonObject { put("limit", limit) }))
     }
 
     /** Read the delivered run without attaching a viewer or changing its unread state. */
-    suspend fun report(id: String, dashboardHistory: suspend (String) -> String?): String? {
+    override suspend fun report(id: String, dashboardHistory: suspend (String) -> String?): String? {
         val cursors = mutableSetOf<String>()
         var cursor: String? = null
         do {
@@ -84,5 +94,7 @@ internal class ScheduledInbox(private val session: Session, private val http: Ok
             return InboxPage(items, page["unread_count"]?.jsonPrimitive?.intOrNull)
         }
     }
-    suspend fun mark(id: String, read: Boolean) = call("inbox.read", buildJsonObject { put("session_id", id); put("read", read) })
+    override suspend fun mark(id: String, read: Boolean) {
+        call("inbox.read", buildJsonObject { put("session_id", id); put("read", read) })
+    }
 }

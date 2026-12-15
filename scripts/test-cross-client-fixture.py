@@ -19,6 +19,12 @@ if mode == "create":
     if fixture == ["large"]:
         words = f"Read the attached notes {stored[-8:]}\n@file:notes.txt\n\n--- Attached Context ---\n" + "x" * (4_200 * 1024)
     reply = "Initial reply"
+    if fixture == ["documents"]:
+        plan = Path("/opt/data/talaria-qa-preview.md")
+        table = Path("/opt/data/talaria-qa-preview.csv")
+        plan.write_text("# Preview heading\n\n**Formatted notes**\n", encoding="utf-8")
+        table.write_text('Name,Amount\n"Tea, hot",123\n', encoding="utf-8")
+        reply = f'::preview{{file="{plan}"}}\n\nMEDIA:{table}'
     if fixture == ["viewer"]:
         pdf = Path("/opt/data/talaria-qa-large-preview.pdf")
         if not pdf.exists():

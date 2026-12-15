@@ -174,6 +174,15 @@ class LiveTranscript {
     private var segmentTurn: String? = null
     private var segment = -1
     private var segmentLength = 0
+    // A resume snapshot has text but no segment identity. The next stamped delta supplies it.
+    private var snapshotKey: String? = null
+    private data class Prefix(val turn: String, val segment: Int, val item: AssistantItem)
+    private var previousPrefix: Prefix? = null
+    private var pendingTail = emptyList<Inbound.Event>()
+
+    internal fun offerTail(events: List<Inbound.Event>) {
+        pendingTail = events
+    }
     private val sealed = HashSet<Pair<String?, Int>>()
     private var counter = 0
 
@@ -276,6 +285,8 @@ class LiveTranscript {
      * @param clearItems forget what was seen live, because the stored transcript was read again
      */
     fun reset(running: Boolean, requests: List<PendingRequest>, clearItems: Boolean) {
+        if (!running || !clearItems) previousPrefix = null
+        else rememberPrefix()
         if (clearItems) {
             turnReplies.clear()
             items.clear()
@@ -432,6 +443,7 @@ class LiveTranscript {
 
     /** The server no longer has the live session; nothing more will arrive for the open turn. */
     fun connectionLost() {
+        rememberPrefix()
         turnReplies.clear()
         status = ""
         pending.clear()
@@ -458,6 +470,7 @@ class LiveTranscript {
             "message.start" -> {
                 val kind = payload.string("display_kind")
                 val marker = payload.string("display_text")
+                    ?: if (kind in BACKGROUND_NOTICES) payload.string("text") else null
                 if (!marker.isNullOrBlank() && kind != null && kind != "hidden" &&
                     payload.string("notification_category") != "diagnostic") {
                     val identity = payload.string("turn_id") ?: event.seq?.toString()
@@ -709,18 +722,83 @@ class LiveTranscript {
         pending.removeAll { it.id == id }
     }
 
+    private fun currentPrefix(): Prefix? {
+        val turn = segmentTurn ?: return null
+        if (open < 0 || segmentLength == 0) return null
+        val item = assistant(open)
+        if (item.incomplete || item.text.length != segmentLength) return null
+        return Prefix(turn, segment, item)
+    }
+
+    private fun rememberPrefix() {
+        currentPrefix()?.let { previousPrefix = it }
+    }
+
+    internal fun departedPrefix(seq: Long): ReplyPrefixes.Entry? = currentPrefix()?.let {
+        ReplyPrefixes.Entry(it.turn, it.segment, it.item.text, seq)
+    }
+
+    internal fun offerPrefix(entry: ReplyPrefixes.Entry) {
+        // A new viewer allocates its own keys. Keep the original on a same-viewer reconnect.
+        if (previousPrefix == null) previousPrefix = Prefix(
+            entry.turn, entry.segment, AssistantItem(nextKey(), entry.text, "", failed = false),
+        )
+    }
+
+    internal fun previousText(turn: String?, index: Int?): String? =
+        previousPrefix?.takeIf { it.turn == turn && it.segment == index }?.item?.text
+
+    internal fun restoreText(text: String) {
+        if (text.isEmpty()) return
+        updateOpen { it.copy(text = text, incomplete = false) }
+        snapshotKey = assistant(open).key
+    }
+
     private fun appendText(chunk: String, turn: String?, segmentIndex: Int?, offset: Int?) {
+        if (pendingTail.isNotEmpty()) {
+            val tail = pendingTail
+            pendingTail = emptyList()
+            val first = tail.first().payload
+            if (turn == first.string("turn_id") && segmentIndex == first.int("segment") &&
+                offset != null && offset > (first.int("offset") ?: offset)) {
+                tail.forEach(::apply)
+            }
+        }
         var text = chunk
-        var missedStart = false
+        var gap = false
         if (turn != null && segmentIndex != null) {
             if (turn to segmentIndex in sealed) return // a re-sent chunk of a segment that is already complete
             if (turn != segmentTurn || segmentIndex != segment) {
                 // A new piece of text starts a new message, unless the open one holds only the
                 // thinking that led up to this text.
-                if (open >= 0 && assistant(open).text.isNotEmpty()) open = -1
+                val previous = previousPrefix
+                previousPrefix = null
+                val restored = open >= 0 && assistant(open).key == snapshotKey && offset != null
+                snapshotKey = null
+                if (!restored && open >= 0 && assistant(open).text.isNotEmpty()) open = -1
                 segmentTurn = turn
                 segment = segmentIndex
                 segmentLength = 0
+                if (restored) {
+                    // inflight.assistant spans segments. Offsets count UTF-16 units within
+                    // just the active one. Earlier commentary is already in stored history.
+                    val full = assistant(open).text
+                    val prefix = if (segmentIndex == 0) full else full.takeLast(offset)
+                    segmentLength = prefix.length
+                    if (prefix != full) updateOpen { it.copy(text = prefix) }
+                } else if (previous != null && previous.turn == turn && previous.segment == segmentIndex &&
+                    offset != null && offset > 0) {
+                    // Only reuse a disconnected bubble when the server identifies the same
+                    // turn and segment. Never infer continuity from a chat id alone.
+                    if (open < 0) {
+                        items += previous.item
+                        turnReplies += previous.item.key
+                        open = items.lastIndex
+                    } else {
+                        updateOpen { it.copy(text = previous.item.text) }
+                    }
+                    segmentLength = previous.item.text.length
+                }
             }
             if (offset != null) {
                 if (offset < segmentLength) {
@@ -730,14 +808,19 @@ class LiveTranscript {
                     text = text.substring(overlap)
                 } else if (offset > segmentLength) {
                     // Chunks before this one were never received (the client attached mid-reply).
-                    missedStart = segmentLength == 0
+                    gap = true
                     segmentLength = offset
                 }
             }
         }
         if (text.isEmpty()) return
         segmentLength += text.length
-        updateOpen { it.copy(text = (if (missedStart && it.text.isEmpty()) "…" else "") + it.text + text) }
+        updateOpen {
+            // Mark a missing start in the UI, not in the copied text. Keep a visible break
+            // between disjoint fragments so they can never read as one sentence.
+            val separator = if (gap && it.text.isNotEmpty()) "\n\n[…]\n\n" else ""
+            it.copy(text = it.text + separator + text, incomplete = it.incomplete || gap)
+        }
         markRunning()
     }
 
@@ -748,7 +831,7 @@ class LiveTranscript {
         if (identity.second >= 0 && !sealed.add(identity)) return
         val streamed = payload.bool("already_streamed") == true
         if (open >= 0 && !streamed && assistant(open).text.isNotEmpty()) open = -1
-        updateOpen { it.copy(text = text) }
+        updateOpen { it.copy(text = text, incomplete = false) }
         open = -1
         markRunning()
     }
@@ -763,7 +846,7 @@ class LiveTranscript {
         // attached are lines of that text.
         if (text.isNotEmpty() && !alreadyShown) {
             val (body, media) = splitMedia(text)
-            updateOpen { it.copy(text = body, media = media) }
+            updateOpen { it.copy(text = body, media = media, incomplete = false) }
         }
         payload.string("reasoning")?.takeIf { it.isNotBlank() && !alreadyShown }?.let { final ->
             // It is the turn's latest thinking (`_last_turn_reasoning`), often that of the step
@@ -880,12 +963,15 @@ class LiveTranscript {
         status = ""
         stopTools()
         closeSegment()
+        previousPrefix = null
         val ended = turnOpen
         turnOpen = false
         return ended
     }
 
     private fun closeSegment() {
+        pendingTail = emptyList()
+        snapshotKey = null
         open = -1
         segmentTurn = null
         segment = -1

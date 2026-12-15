@@ -27,6 +27,8 @@ sealed interface Launch {
         val dashboard: String? = null,
         /** A launcher, share picker or widget row is valid only within its original account and profile. */
         val shortcut: String? = null,
+        /** Only a reply tapped on the private notification entry point may clear the unread flag. */
+        val reply: Boolean = false,
     ) : Launch
 
     /**
@@ -67,6 +69,7 @@ object LaunchExtras {
     const val PROFILE = "me.zerot2.talaria.profile"
 
     /** "true" when [CHAT] names a group chat's room. */
+    const val REPLY = "me.zerot2.talaria.REPLY_NOTIFICATION"
     const val ROOM = "me.zerot2.talaria.room"
 
     /** The id of the saved dashboard a notification is about. */
@@ -132,7 +135,8 @@ fun parseLaunch(action: String?, data: String?, extras: Map<String, String?>): L
     }
     return when {
         report != null -> Launch.Report(report, title, profile?.ifEmpty { null }, dashboard)
-        chat != null -> Launch.Chat(chat, title, profile, extras[LaunchExtras.ROOM] == "true", incoming, dashboard)
+        chat != null -> Launch.Chat(chat, title, profile, extras[LaunchExtras.ROOM] == "true", incoming, dashboard,
+            reply = dashboard != null && profile != null && extras[LaunchExtras.ROOM] != "true" && extras[LaunchExtras.REPLY] == "true")
         incoming != null -> Launch.NewChat(incoming = incoming)
         extras[LaunchExtras.NOTIFICATIONS] == "true" -> Launch.Notifications
         else -> null

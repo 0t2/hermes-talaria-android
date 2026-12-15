@@ -83,7 +83,7 @@ import me.zerot2.talaria.ui.theme.Spacing
 /**
  * @param unreadReports how many reports wait unread in the inbox; null when that is not known yet, or the server has no inbox: the way to it is then left out
  */
-fun CronScreen(viewModel: CronViewModel, changes: kotlinx.coroutines.flow.Flow<Unit>? = null, unreadReports: Int? = null, onInbox: () -> Unit = {}, onBlueprints: () -> Unit, onOptions: () -> Unit, onOpenChat: (id: String, title: String, profile: String?) -> Unit, onBack: () -> Unit) {
+fun CronScreen(viewModel: CronViewModel, initialJobId: String? = null, initialOwner: String? = null, changes: kotlinx.coroutines.flow.Flow<Unit>? = null, unreadReports: Int? = null, onInbox: () -> Unit = {}, onBlueprints: () -> Unit, onOptions: () -> Unit, onOpenChat: (id: String, title: String, profile: String?) -> Unit, onBack: () -> Unit) {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LifecycleStartEffect(viewModel) {
         viewModel.setShown(true)
@@ -101,6 +101,17 @@ fun CronScreen(viewModel: CronViewModel, changes: kotlinx.coroutines.flow.Flow<U
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     var selected by remember { mutableStateOf<CronJob?>(null) }
+    var requested by androidx.compose.runtime.saveable.rememberSaveable(initialJobId) { mutableStateOf(initialJobId) }
+    LaunchedEffect(requested, viewModel.jobs) {
+        val id = requested ?: return@LaunchedEffect
+        if (viewModel.jobs.isEmpty()) return@LaunchedEffect
+        requested = null
+        // A deleted or ambiguous job leaves the user in this profile's schedule list.
+        viewModel.jobs.singleOrNull { it.id == id && (it.profile ?: initialOwner ?: "default") == (initialOwner ?: "default") }?.let {
+            selected = it
+            viewModel.loadRuns(it)
+        }
+    }
     // The job being edited, and whether a new one is being written.
     var editing by remember { mutableStateOf<CronJob?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -145,7 +156,7 @@ fun CronScreen(viewModel: CronViewModel, changes: kotlinx.coroutines.flow.Flow<U
         },
     ) { innerPadding ->
         LoadingList(viewModel, viewModel.jobs.isEmpty(), stringResource(R.string.cron_empty), viewModel::refresh, Modifier.padding(innerPadding), emptyIcon = R.drawable.ic_schedule) {
-            items(viewModel.jobs, key = CronJob::id) { job ->
+            items(viewModel.jobs, key = { "${it.profile?.length}:${it.profile}:${it.id}" }) { job ->
                 val busy = job.running || job.id in viewModel.running
                 CronJobRow(job, busy) {
                     selected = job
@@ -292,6 +303,16 @@ internal fun CronJobRow(job: CronJob, busy: Boolean, onOpen: () -> Unit) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
+internal fun lastRunLabel(status: String?): Int? = when (status) {
+    "ok", "success" -> R.string.work_success
+    "cancelled" -> R.string.work_cancelled
+    "delivery_queued" -> R.string.work_queued
+    "blocked_config" -> R.string.status_blocked
+    "error", "failed", "model_unreachable" -> R.string.cron_last_failed
+    "delivery_failed" -> R.string.cron_delivery_failed
+    else -> null
+}
+
 @Composable
 private fun CronJobSummary(job: CronJob, busy: Boolean) {
     val failed = job.state == "error"
@@ -305,11 +326,10 @@ private fun CronJobSummary(job: CronJob, busy: Boolean) {
         job.state.isBlank() || job.state == "scheduled" -> stringResource(R.string.cron_state_scheduled)
         else -> job.state
     }
-    val lastFailure = when (job.lastStatus) {
-        "error", "failed", "model_unreachable" -> R.string.cron_last_failed
-        "delivery_failed" -> R.string.cron_delivery_failed
-        else -> if (job.lastStatus.isNullOrBlank() && !job.lastError.isNullOrBlank()) R.string.cron_last_failed else null
-    }
+    val status = job.lastStatus?.takeIf(String::isNotBlank) ?: "error".takeIf { !job.lastError.isNullOrBlank() }
+    val last = lastRunLabel(status)
+    val previous = isoToEpochSeconds(job.lastRunAt)?.let { cronLocalTime(it) }
+    val failedLast = last == R.string.cron_last_failed || last == R.string.cron_delivery_failed
     val next = if (paused || completed) null else isoToEpochSeconds(job.nextRunAt)
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
@@ -329,9 +349,16 @@ private fun CronJobSummary(job: CronJob, busy: Boolean) {
             }), null, Modifier.size(16.dp), tint = stateColor)
             Text(state, style = MaterialTheme.typography.labelMedium, color = stateColor)
         }
-        if (lastFailure != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
-            Icon(painterResource(R.drawable.ic_error_outline), null, Modifier.size(16.dp), tint = colors.error)
-            Text(stringResource(lastFailure), style = MaterialTheme.typography.labelMedium, color = colors.error)
+        if (previous != null || status != null) {
+            val outcome = last?.let { stringResource(it) } ?: status
+            Text(
+                listOfNotNull(if (failedLast) null else stringResource(R.string.work_last), previous, outcome).joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (failedLast) colors.error else colors.onSurfaceVariant,
+            )
+        }
+        if (!job.profile.isNullOrBlank()) {
+            Text(job.profile, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         }
     }
 }

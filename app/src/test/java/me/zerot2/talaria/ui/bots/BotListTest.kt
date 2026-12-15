@@ -70,8 +70,7 @@ class BotListTest {
         val b = bot("a", 1.0)
         assertEquals(ChatActivity.Running, b.activity(listOf(ActiveChatSession("chat-a", "streaming")), now))
         assertEquals(ChatActivity.NeedsApproval, b.activity(listOf(ActiveChatSession("chat-a", "waiting", requiresApproval = true)), now))
-        // Idle and waiting for the user to write is not worth showing.
-        assertNull(b.activity(listOf(ActiveChatSession("chat-a", "waiting")), now))
+        assertEquals(ChatActivity.Waiting, b.activity(listOf(ActiveChatSession("chat-a", "waiting")), now))
         assertNull(b.activity(listOf(ActiveChatSession("other", "streaming")), now))
         assertEquals(ChatActivity.Running, b.copy(workerActive = now - 30).activity(emptyList(), now))
         assertNull(b.copy(workerActive = now - 600).activity(emptyList(), now))

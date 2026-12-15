@@ -181,14 +181,15 @@ internal fun Composer(
     onDropFiles: ((List<String>) -> kotlinx.coroutines.Job?)? = null,
     ready: Boolean,
     running: Boolean,
+    paused: Boolean = false,
     onSend: (SendMode) -> Unit,
     onStop: () -> Unit,
 ) {
     // With a keyboard attached, a chat opens ready to be typed in. Without one, focus would raise the on-screen keyboard over the chat.
     val field = remember { FocusRequester() }
     val hasKeyboard = LocalConfiguration.current.keyboard == Configuration.KEYBOARD_QWERTY
-    LaunchedEffect(hasKeyboard) {
-        if (hasKeyboard) {
+    LaunchedEffect(hasKeyboard, paused) {
+        if (hasKeyboard && !paused) {
             try {
                 field.requestFocus()
             } catch (_: IllegalStateException) {
@@ -200,6 +201,19 @@ internal fun Composer(
     val unified = appearance == AppAppearance.Classic
     val look = appearance.look
     val button = if (unified) 48.dp else 52.dp
+    if (paused) {
+        ComposerFrame(unified) {
+            IconButton(onClick = {}, enabled = false, modifier = Modifier.size(button)) {
+                Icon(painterResource(R.drawable.ic_add), stringResource(R.string.action_attach))
+            }
+            Text(
+                stringResource(R.string.prompt_waiting), modifier = Modifier.weight(1f).align(Alignment.CenterVertically),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+            )
+            ComposerActionButton(unified = unified, stop = true, enabled = false, onClick = {})
+        }
+        return
+    }
     val dropTarget = Modifier.attachmentDropTarget(onDropFiles)
     ComposerFrame(unified, modifier = dropTarget) {
         Box {

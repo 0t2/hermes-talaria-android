@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -17,7 +16,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,9 +40,7 @@ import me.zerot2.talaria.ui.chats.folderName
 import me.zerot2.talaria.ui.components.AppBottomSheet
 import me.zerot2.talaria.ui.components.AppListItem
 import me.zerot2.talaria.ui.components.ChatAvatar
-import me.zerot2.talaria.ui.theme.LocalAppearance
 import me.zerot2.talaria.ui.theme.Spacing
-import me.zerot2.talaria.ui.theme.look
 
 /**
  * Where a chat not yet begun will work, and who will answer it: [bot] by the name the user gave it,
@@ -51,7 +51,7 @@ internal class NewChatStart(val bot: String, val place: String, val onChange: ()
 /** Set only while a new chat has nothing in it; where it starts can be changed until the first message. */
 internal val LocalNewChatStart = compositionLocalOf<NewChatStart?> { null }
 
-/** In place of the empty chat: which bot will answer, and where it starts, which a tap changes. */
+/** In place of the empty chat: which bot will answer. */
 @Composable
 internal fun NewChatStartPanel(start: NewChatStart, modifier: Modifier = Modifier) {
     Column(
@@ -65,12 +65,28 @@ internal fun NewChatStartPanel(start: NewChatStart, modifier: Modifier = Modifie
             style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center,
         )
-        OutlinedButton(onClick = start.onChange, shape = LocalAppearance.current.look?.field ?: CircleShape) {
-            Icon(painterResource(R.drawable.ic_folder_outline), null, Modifier.padding(end = 6.dp).size(18.dp))
-            Text(stringResource(R.string.start_in, start.place), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 240.dp))
-            Icon(painterResource(R.drawable.ic_expand), null, Modifier.padding(start = 4.dp).size(18.dp))
-        }
+    }
+}
+
+/** A single localized label above the composer, with the chosen place emphasized. */
+@Composable
+internal fun StartInButton(start: NewChatStart) {
+    val label = stringResource(R.string.start_in, start.place)
+    val emphasis = SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+    TextButton(onClick = start.onChange, modifier = Modifier.padding(start = Spacing.small)) {
+        Text(
+            buildAnnotatedString {
+                append(label)
+                val from = label.lastIndexOf(start.place)
+                if (from >= 0) addStyle(emphasis, from, from + start.place.length)
+            },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Icon(painterResource(R.drawable.ic_expand), null, Modifier.padding(start = 4.dp).size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurface)
     }
 }
 

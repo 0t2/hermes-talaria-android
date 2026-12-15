@@ -1,6 +1,11 @@
 package me.zerot2.talaria.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import me.zerot2.talaria.ui.chats.ProjectFolderScreen
+import me.zerot2.talaria.ui.files.FilesViewModel
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
@@ -89,7 +94,7 @@ internal fun NavGraphBuilder.transcriptDestination(
               }
           }
           val newChatStart = projects?.let { model ->
-              newChatStart(dash, profileInUse, model, route.cwd, route.fresh, onStart = ::startIn) {
+              newChatStart(dash, profileInUse, model, route.cwd, route.fresh, onStart = { if (it != route.cwd) startIn(it) }) {
                   navController.navigate(WorkspaceRoute(profileInUse.ifEmpty { null }, route.cwd, pick = true))
               }
           }
@@ -166,26 +171,63 @@ internal fun BotChat(
     val botProfile = own.ifEmpty { null }
     val media = remember(dash, own) { MediaLoader(MediaApi(dash.dashboard) { botProfile }) }
     val botFiles = remember(dash, own) { FileAccess(FilesApi(dash.dashboard) { botProfile }, dash.fileCache, dash.session.dataScope(own)) }
-    CompositionLocalProvider(LocalMediaLoader provides media, LocalFiles provides botFiles, LocalChatChrome provides chrome) {
+    val model = viewModel(key = which) {
+        TranscriptViewModel(
+            ChatApi(dash.dashboard) { botProfile }, SettingsApi(dash.dashboard) { botProfile },
+            dash.session, dash.socketHttp,
+            sessionId, title, container.attachments, media,
+            dash.cache, dash.session.dataScope(own), dash.seen,
+            profile = botProfile, pinnedProfile = own, unsent = dash.unsent,
+            preferences = container.preferences, metered = { container.metered() },
+        )
+    }
+    val start = if (sessionId == null && model.storedId == null) {
+        newTopicStart(dash, own, which, model)
+    } else null
+    CompositionLocalProvider(
+        LocalMediaLoader provides media, LocalFiles provides botFiles,
+        LocalChatChrome provides chrome, LocalNewChatStart provides start,
+    ) {
         TranscriptScreen(
             dashboard = dash.id,
             speech = remember(dash, own) { Speech(dash.dashboard, dash.session, dash.socketHttp, botProfile) },
-            viewModel = viewModel(key = which) {
-                TranscriptViewModel(
-                    ChatApi(dash.dashboard) { botProfile }, SettingsApi(dash.dashboard) { botProfile },
-                    dash.session, dash.socketHttp,
-                    sessionId, title, container.attachments, media,
-                    dash.cache, dash.session.dataScope(own), dash.seen,
-                    profile = botProfile, pinnedProfile = own, unsent = dash.unsent,
-                    preferences = container.preferences, metered = { container.metered() },
-                )
-            },
+            viewModel = model,
             findQuery = findQuery,
             onBack = onBack,
             onAddKey = onAddKey,
             onOpenPinnedChat = onOpenPinnedChat,
         )
     }
+}
+
+/** Keep the folder, picker and draft with the topic, including when two agents are open side by side. */
+@Composable
+private fun newTopicStart(dash: Dashboard, own: String, which: String, model: TranscriptViewModel): NewChatStart {
+    val profile = own.ifEmpty { null }
+    val projects = chatListProjects(dash, profile)
+    var chosen by rememberSaveable(which) { mutableStateOf(false) }
+    var folder by rememberSaveable(which) { mutableStateOf<String?>(null) }
+    var browsing by rememberSaveable(which) { mutableStateOf(false) }
+    // An explicit "Default folder" (null) wins even if the default project loads later.
+    val cwd = if (chosen) folder else projects.defaultProject?.workspace
+    SideEffect { model.setStartFolder(cwd) }
+    fun choose(path: String?) {
+        chosen = true
+        folder = path
+        browsing = false
+    }
+    if (browsing) {
+        val files = viewModel(key = "start:$which:$cwd") {
+            FilesViewModel(FilesApi(dash.dashboard) { profile }, cwd)
+        }
+        Dialog(
+            onDismissRequest = { browsing = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            ProjectFolderScreen(files, onPick = ::choose, onBack = { browsing = false })
+        }
+    }
+    return newChatStart(dash, own, projects, cwd, which, onStart = ::choose) { browsing = true }
 }
 
 /** What tells a bot's chat's state from any other's; the same wherever the chat is shown. */
@@ -250,8 +292,8 @@ internal const val START_FOLDER = "start_folder"
 
 /**
  * "Start in" for a new chat of the bot in use, and its sheet while it is open: the profile's projects, Hermes'
- * default folder, and [onOther] for a folder picked on a screen of its own. [onStart] starts the chat over in the
- * place chosen; it is not called for the place the chat already has.
+ * default folder, and [onOther] for a folder picked on a screen of its own. [onStart] receives the explicit choice,
+ * including null for the default folder.
  *
  * @param key tells one new chat from the next, so the sheet of one is not left open on the next
  */
@@ -277,7 +319,7 @@ internal fun newChatStart(
         }
         StartInSheet(projects, cwd, defaultFolder, onChoose = { chosen ->
             choosing = false
-            if (chosen != cwd) onStart(chosen)
+            onStart(chosen)
         }, onOther = {
             choosing = false
             onOther()

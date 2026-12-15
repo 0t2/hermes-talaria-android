@@ -8,4 +8,5 @@
     <string name="reports_inbox">Bandeja de informes</string>
     <string name="reports_inbox_count">Bandeja de informes, sin leer: %1$d</string>
     <string name="reports_inbox_other">%1$s · sin leer: %2$d</string>
+    <string name="report_missing">No se encontró este informe entre las últimas 200 ejecuciones.</string>
 </resources>

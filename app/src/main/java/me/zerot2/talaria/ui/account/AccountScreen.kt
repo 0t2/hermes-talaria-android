@@ -238,6 +238,9 @@ private fun SettingsContent(
             val dashboardCard = remember { BringIntoViewRequester() }
             val scope = rememberCoroutineScope()
             if (failed) ConnectionBanner { scope.launch { dashboardCard.bringIntoView() } }
+            SettingsGroup(stringResource(R.string.feed_manage)) {
+                FeatureRow(MoreFeature.Agents, onFeature)
+            }
             SettingsGroup(stringResource(R.string.settings_this_phone)) {
                 SettingsRow(stringResource(R.string.settings_display), icon = R.drawable.ic_settings_outline, summary = display) { onPage(SettingsPage.Display) }
                 SettingsRow(stringResource(R.string.settings_notifications), icon = R.drawable.ic_bell_outline, summary = notifications) { onPage(SettingsPage.Notifications) }
@@ -247,7 +250,7 @@ private fun SettingsContent(
             Box(Modifier.bringIntoViewRequester(dashboardCard)) {
                 DashboardSection(name, dashboard, status, onAccount = { onPage(SettingsPage.Account) }, onSwitchDashboard, onAddDashboard)
             }
-            SettingsGroup(stringResource(R.string.settings_agent)) {
+            SettingsGroup(stringResource(R.string.settings_agent), caption = stringResource(R.string.work_scope) + " · " + profile) {
                 SettingsRow(stringResource(R.string.profile_title), icon = R.drawable.ic_person_outline, summary = profile) { onPage(SettingsPage.Profile) }
                 SettingsRow(stringResource(R.string.settings_models), icon = R.drawable.ic_model, summary = models) { onPage(SettingsPage.Models) }
                 FeatureRow(MoreFeature.Capabilities, onFeature)

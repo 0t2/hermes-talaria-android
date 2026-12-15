@@ -115,9 +115,12 @@ class ReportStore(private val cache: DiskCache) {
         counts.value = all
     }
 
-    /** The inbox of [profile] was just listed on screen as [page]: nothing in it is news any more. */
-    internal suspend fun sawInbox(scope: String, profile: String?, title: String, page: InboxPage) {
-        keep(scope, newReports(marks(scope), page.items).second)
+    /** Count the full inbox, but record only the runs actually shown on this screen. */
+    internal suspend fun sawInbox(scope: String, profile: String?, title: String, page: InboxPage, open: String? = null) {
+        val previous = marks(scope)
+        // On first use establish a baseline for the whole inbox, just as a background check does.
+        val visible = if (previous == null) page.items else page.rows(open)
+        if (visible.isNotEmpty() || open == null) keep(scope, newReports(previous, visible).second)
         val count = page.unreadCount ?: page.items.count { it.unread }
         val others = counts.value.orEmpty().filter { it.profile != profile }
         counts.value = others + InboxUnread(profile, title.ifEmpty { counts.value?.firstOrNull { it.profile == profile }?.title.orEmpty() }, count)
@@ -246,7 +249,7 @@ internal object ScheduledReports {
         }
         val bots = roster.orEmpty()
         val profiles = (listOf(selected to bots.firstOrNull { it.profile == selected }?.title.orEmpty()) +
-            bots.filter { !it.hidden && it.profile != selected }.map { it.profile to it.title }).take(MAX_PROFILES)
+            bots.filter { !it.hidden && it.profile != selected }.map { it.profile to it.title }).distinctBy { it.first ?: "default" }.take(MAX_PROFILES)
         val inboxes = mutableListOf<Inbox>()
         for ((profile, title) in profiles) {
             val page = try {
@@ -257,9 +260,6 @@ internal object ScheduledReports {
                 if (inboxes.isEmpty() && profile == selected) throw e
                 continue
             }
-            // With no profile chosen the dashboard's own is read first, and the roster names it again.
-            val ids = page.items.mapTo(HashSet()) { it.sessionId }
-            if (ids.isNotEmpty() && inboxes.any { other -> other.page.items.any { it.sessionId in ids } }) continue
             inboxes += Inbox(profile, title, page)
         }
         return Read(roster, inboxes)
@@ -288,7 +288,7 @@ internal object ScheduledReports {
             // Recorded before notifying: a notification must not repeat when the next step fails.
             on.reports.keep(scope, marks)
             // Read meanwhile, here or on another client: its notification has nothing left to say.
-            ChatNotifications.cancelReports(context, on.id, page.items.filterNot { it.unread }.mapTo(HashSet()) { it.sessionId })
+            ChatNotifications.cancelReports(context, on.id, profile, page.items.filterNot { it.unread }.mapTo(HashSet()) { it.sessionId })
             if (news.isNotEmpty() && on.reports.isShowing(scope)) {
                 // The user is looking at this inbox: the list shows it, and says so itself.
                 on.reports.arrivedIn(scope)

@@ -84,11 +84,3 @@ internal fun MenuButton(onClick: () -> Unit) {
         Icon(painterResource(R.drawable.ic_menu), stringResource(R.string.minimal_menu))
     }
 }
-
-/** Talks to the bot out loud, on the Voice screen. */
-@Composable
-internal fun CallButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
-        Icon(painterResource(R.drawable.ic_voice_call), stringResource(R.string.minimal_call))
-    }
-}

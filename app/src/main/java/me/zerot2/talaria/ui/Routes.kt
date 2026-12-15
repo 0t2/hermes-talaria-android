@@ -68,6 +68,9 @@ internal data class ProjectFolderRoute(val profile: String?)
 @Serializable
 internal data object BotsRoute
 
+@Serializable internal data object FilesHomeRoute
+@Serializable internal data object RoutinesHomeRoute
+
 @Serializable
 internal data class GroupRoute(val roomId: String, val name: String)
 
@@ -101,7 +104,7 @@ internal data object OpenSourceLicencesRoute
 internal data class OpenSourceLicenceRoute(val key: String)
 
 @Serializable
-internal data object CronRoute
+internal data class CronRoute(val profile: String? = null, val jobId: String? = null)
 
 /**
  * The inbox of scheduled reports of [profile] (null: the profile the dashboard itself runs as).

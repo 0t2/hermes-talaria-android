@@ -1,0 +1,25 @@
+<resources>
+    <string name="work_drafts">임시 보관</string>
+    <string name="work_idle">대기 중</string>
+    <string name="work_go">바로 가기</string>
+    <string name="work_identity">기본 정보 및 지침</string>
+    <string name="work_thinking">모델 및 추론</string>
+    <string name="work_abilities">이 봇이 사용할 수 있는 기능</string>
+    <string name="work_scope">이 봇</string>
+    <string name="work_find">파일 및 링크 검색</string>
+    <string name="work_last">최근 실행</string>
+    <string name="work_success">성공</string>
+    <string name="work_cancelled">취소됨</string>
+    <string name="work_queued">전송 대기 중</string>
+    <string name="work_filter">채팅 필터</string>
+    <string name="feed_agents">에이전트</string>
+    <string name="feed_recent">최근 대화</string>
+    <string name="feed_fixed">고정 대화</string>
+    <string name="feed_hint">이름이나 사진을 누르면 고정 대화를 계속합니다.</string>
+    <string name="feed_topics">다른 대화</string>
+    <string name="feed_routines">자동화</string>
+    <string name="feed_more">더보기</string>
+    <string name="feed_history">프로젝트 및 기록</string>
+    <string name="feed_manage">에이전트 관리</string>
+    <string name="feed_all_hosts">모든 호스트</string>
+</resources>

@@ -8,4 +8,5 @@
     <string name="reports_inbox">报告收件匣</string>
     <string name="reports_inbox_count">报告收件匣，未读 %1$d 笔</string>
     <string name="reports_inbox_other">%1$s · 未读 %2$d 笔</string>
+    <string name="report_missing">最近 200 条运行记录中找不到这份报告。</string>
 </resources>

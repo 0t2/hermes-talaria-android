@@ -283,7 +283,9 @@ class ChatApi(private val api: DashboardApi, private val profile: () -> String? 
     suspend fun setArchived(sessionId: String, archived: Boolean) = change(sessionId) { put("archived", archived) }
 
     /** @throws HermesException */
-    suspend fun markRead(sessionId: String) = change(sessionId) { put("unread", false) }
+    suspend fun setUnread(sessionId: String, unread: Boolean) = change(sessionId) { put("unread", unread) }
+
+    suspend fun markRead(sessionId: String) = setUnread(sessionId, false)
 
     /**
      * Deletes a chat for good, with every segment a compressed chat consists of.

@@ -100,7 +100,7 @@ fun HomeRow(preferences: Preferences) {
         headlineContent = { Text(stringResource(R.string.home_opens_on)) },
         trailingContent = {
             SingleChoiceSegmentedButtonRow {
-                val choices = listOf(false to R.string.tab_chats, true to R.string.bots_title)
+                val choices = listOf(true to R.string.feed_agents, false to R.string.feed_recent)
                 choices.forEachIndexed { index, (bots, label) ->
                     SegmentedButton(
                         selected = preferences.botsHome == bots,

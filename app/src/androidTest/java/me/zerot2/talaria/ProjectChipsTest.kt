@@ -2,15 +2,33 @@ package me.zerot2.talaria
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.view.drawToBitmap
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import me.zerot2.talaria.chat.SessionRow
+import me.zerot2.talaria.auth.Dashboard
+import me.zerot2.talaria.auth.Saved
+import me.zerot2.talaria.auth.SavedStore
+import me.zerot2.talaria.management.InboxEntry
+import me.zerot2.talaria.management.InboxPage
+import me.zerot2.talaria.management.InboxService
+import me.zerot2.talaria.ui.management.ScheduledInboxPanel
+import me.zerot2.talaria.ui.management.ScheduledInboxScreen
+import me.zerot2.talaria.ui.bots.BotsState
+import me.zerot2.talaria.ui.bots.FeedHeader
+import me.zerot2.talaria.ui.bots.FeedActions
+import me.zerot2.talaria.ui.chats.ChatFilter
 import me.zerot2.talaria.ui.chats.ChatListActions
 import me.zerot2.talaria.ui.chats.ChatListContent
 import me.zerot2.talaria.ui.chats.ChatListState
@@ -34,6 +52,165 @@ class ProjectChipsTest {
     private val made = ChatProject("p1", "Talaria", path = "/work/talaria", sessionCount = 1)
     private val found = ChatProject("auto:/work/blog", "blog", path = "/work/blog", isAuto = true, sessionCount = 1)
     private val none = ChatProject("__no_project__", "Home", isNoProject = true, sessionCount = 1)
+
+    @Test fun bellOnEitherFeedOpensOnlyTheChosenRunAndClearsTheNumberWhenRead() {
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val saved = Saved(id = "bell-test")
+        val store = object : SavedStore {
+            override fun read() = saved
+            override fun write(saved: Saved) = Unit
+        }
+        val folder = java.io.File(context.cacheDir, "bell-test")
+        val dash = Dashboard(saved, store, me.zerot2.talaria.net.newHttpClient(), folder, folder)
+        val grouped = mutableStateOf(true)
+        val count = mutableStateOf(3)
+        val open = mutableStateOf<String?>(null)
+        val readId = AtomicReference<String>()
+        val service = object : InboxService {
+            override suspend fun list(limit: Int): InboxPage {
+                fun run(id: String) = InboxEntry(id, "same", "Nightly", "Preview $id", 100.0, false, readId.get() != id)
+                return InboxPage(listOf(run("latest"), run("older")), if (readId.get() == null) 2 else 1)
+            }
+            override suspend fun mark(id: String, read: Boolean) {
+                check(read && id == "older")
+                readId.set(id)
+            }
+            override suspend fun report(id: String, dashboardHistory: suspend (String) -> String?) = "Full report $id"
+        }
+        val automation = test.uiAutomation
+        val flags = automation.serviceInfo.flags
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            test.runOnMainSync { activity.setContent {
+                TalariaTheme {
+                    val id = open.value
+                    if (id == null) {
+                        val actions = FeedActions(dash, grouped.value, { grouped.value = it }, count.value,
+                            { open.value = "older" }, {}, {}, {}, {}, { _, _ -> })
+                        androidx.compose.material3.Surface(Modifier.statusBarsPadding()) {
+                            FeedHeader(actions, BotsState(), null, {}, {}, {}, {})
+                        }
+                    } else ScheduledInboxScreen("Alice", emptyList(), {}, { open.value = null }, { open.value = null }) {
+                        ScheduledInboxPanel(service, { null }, open = id, fill = true, openChat = { _, _ -> })
+                    }
+                }
+            } }
+            val badge = context.resources.getQuantityString(R.plurals.notify_summary, 3, 3)
+            await("Initial count on Agents") { find(badge) != null }
+            click(context.getString(R.string.feed_recent))
+            await("Recent chats") { !grouped.value && find(badge) != null }
+            click(badge)
+            await("The intended run alone") { readId.get() == "older" && find("Full report older") != null }
+            assertTrue(find("Full report latest") == null && find("Preview latest") == null)
+            test.runOnMainSync { open.value = "absent" }
+            await("An unavailable report has its own message") { find(context.getString(R.string.report_missing)) != null }
+            assertTrue(find("Nightly") == null)
+            test.runOnMainSync { count.value = 0 }
+            click(context.getString(R.string.action_back))
+            await("No stale number") { find(context.getString(R.string.notifications_title)) != null && find(badge) == null }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
+            test.runOnMainSync { activity.finish() }
+        }
+    }
+
+    @Test fun aTopicRowOpensTheNamedAgentsOwnSession() {
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val automation = test.uiAutomation
+        val flags = automation.serviceInfo.flags
+        val selected = AtomicReference<String>()
+        val portrait = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.MAGENTA)
+        }.asImageBitmap()
+        val loaded = mutableStateOf(false)
+        val menu = mutableStateOf(false)
+        val topic = me.zerot2.talaria.ui.bots.Topic(me.zerot2.talaria.bots.Bot("alice", "Alice"),
+            SessionRow("id", title = "Release design"))
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            test.runOnMainSync { activity.setContent {
+                TalariaTheme {
+                    me.zerot2.talaria.ui.bots.TopicRow(topic, nested = false, avatar = portrait.takeIf { loaded.value },
+                        onMenu = { menu.value = true }) {
+                        selected.set(topic.bot.profile + "/" + topic.row.id)
+                    }
+                    if (menu.value) me.zerot2.talaria.ui.chats.ChatActionMenu(topic.row,
+                        me.zerot2.talaria.ui.chats.ChatListActions(onUnread = { row, unread ->
+                            selected.set("${topic.bot.profile}/${row.id}/$unread")
+                        })) { menu.value = false }
+                }
+            } }
+            await("Agent name before the portrait loads") { find("Alice") != null }
+            test.runOnMainSync { loaded.value = true }
+            // Read only this synthetic row. The portrait should replace the fallback beside the name.
+            await("Agent portrait") {
+                var displayed = false
+                test.runOnMainSync {
+                    val view = activity.findViewById<android.view.View>(android.R.id.content)
+                    val image = view.drawToBitmap()
+                    val x = (37 * view.resources.displayMetrics.density).toInt()
+                    displayed = (0 until image.height).any { image.getPixel(x, it) == Color.MAGENTA }
+                    image.recycle()
+                }
+                displayed
+            }
+            await("Long press without opening the transcript") {
+                clickable("Release design")?.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK) == true
+            }
+            await("Copy ID available") { find(activity.getString(R.string.chat_copy_id)) != null }
+            assertEquals(null, selected.get())
+            click(activity.getString(R.string.chat_mark_unread))
+            await("Menu bound to the original profile") { selected.get() == "alice/id/true" }
+            click("Release design")
+            await("Session in the right profile") { selected.get() == "alice/id" }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
+            test.runOnMainSync { activity.finish() }
+        }
+    }
+
+    @Test fun unreadFilterCanBeClearedWithoutOpeningAChat() {
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val filter = mutableStateOf<ChatFilter?>(null)
+        val rows = listOf(SessionRow("a", title = "Read chat"), SessionRow("b", title = "New reply", unread = true))
+        val label = context.getString(R.string.chat_unread)
+        val returned = AtomicReference(false)
+        val automation = test.uiAutomation
+        val flags = automation.serviceInfo.flags
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            test.runOnMainSync { activity.setContent {
+                TalariaTheme {
+                    ChatListContent(
+                        state = ChatListState(chats = rows, loaded = true, activityFilter = filter.value),
+                        onBackToFeed = { returned.set(true) },
+                        actions = ChatListActions(onFilterActivity = { filter.value = it }),
+                        onOpenChat = { error("A filter must not open a chat") },
+                    )
+                }
+            } }
+            await("Both chats") { find("Read chat") != null && find("New reply") != null }
+            click(label)
+            await("Only the unread chat") { find("Read chat") == null && find("New reply") != null }
+            click(label)
+            await("Filter cleared") { find("Read chat") != null }
+            await("History title") { find(context.getString(R.string.feed_history)) != null }
+            click(context.getString(R.string.action_back))
+            await("Return to feed") { returned.get() }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
+            test.runOnMainSync { activity.finish() }
+        }
+    }
 
     @Test fun choosingAProjectShowsItsChatsAndTheMenuEditsIt() {
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java)

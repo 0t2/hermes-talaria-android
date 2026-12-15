@@ -159,15 +159,19 @@ internal fun NavGraphBuilder.operationsDestinations(
         val route = entry.toRoute<InboxRoute>()
         ForProfile(container, route.profile) { dash, name, _ ->
             val unread by dash.reports.unread.collectAsState()
+            var focused by rememberSaveable(route) { mutableStateOf(route.report) }
             val others = unread.orEmpty().filter { it.profile != route.profile && it.count > 0 }
             ScheduledInboxScreen(
+                owner = unread?.firstOrNull { it.profile == route.profile }?.title?.ifBlank { null } ?: name,
+                onAll = if (focused != null) ({ focused = null }) else null,
                 others = others.map { (it.title.ifBlank { it.profile } ?: stringResource(R.string.profile_title)) to it.count },
                 onOther = { navController.navigate(InboxRoute(others[it].profile)) { launchSingleTop = true } },
                 onBack = { navController.popBackStack() },
             ) {
-                // A notification tapped while the inbox is open asks for another report of it, or of another profile's.
                 key(route) {
-                    ReportInbox(dash, name, route.profile, open = route.report, screen = true) { id, title ->
+                    ReportInbox(dash, name, route.profile, open = focused, screen = true,
+                        openJob = { jobId -> navController.navigate(CronRoute(name, jobId)) },
+                    ) { id, title ->
                         navController.navigate(TranscriptRoute(id, title, name))
                     }
                 }
@@ -189,9 +193,10 @@ internal fun NavGraphBuilder.operationsDestinations(
             )
         }
     }
-    composable<CronRoute> {
+    @Composable
+    fun RoutinesContent(route: CronRoute) {
         DashboardContent(container) { dash ->
-            val owner = rememberSaveable(dash.id) { profileInUse }.ifEmpty { null }
+            val owner = route.profile
             val unread by dash.reports.unread.collectAsState()
             val application = LocalContext.current.applicationContext
             val schedules = viewModel {
@@ -201,6 +206,8 @@ internal fun NavGraphBuilder.operationsDestinations(
                 }
             }
             CronScreen(
+                initialJobId = route.jobId,
+                initialOwner = owner,
                 unreadReports = unread?.sumOf { it.count },
                 onInbox = { navController.navigate(InboxRoute(owner)) },
                 changes = remember(dash, owner, schedules) {
@@ -214,6 +221,10 @@ internal fun NavGraphBuilder.operationsDestinations(
                 onBack = { navController.popBackStack() },
             )
         }
+    }
+    composable<CronRoute> { entry -> RoutinesContent(entry.toRoute<CronRoute>()) }
+    composable<me.zerot2.talaria.ui.RoutinesHomeRoute> {
+        HomeFrame(HomeTab.Routines, openTab) { RoutinesContent(CronRoute(profileInUse.ifEmpty { null })) }
     }
     composable<BoardRoute> {
         HomeFrame(HomeTab.Board, openTab) { DashboardContent(container) { dash ->
@@ -244,13 +255,13 @@ internal fun NavGraphBuilder.operationsDestinations(
             )
         }
     }
-    composable<FilesRoute> { entry ->
+    @Composable
+    fun FilesContent(route: FilesRoute) {
         val context = LocalContext.current.applicationContext
-        val route = entry.toRoute<FilesRoute>()
         val target = routedDashboard(container, route.dashboardId, route.dashboardAccount)
         if (route.dashboardId != null && target == null) {
             CombinedChatUnavailable { navController.popBackStack() }
-            return@composable
+            return
         }
         val owner = rememberSaveable { route.profile ?: profileInUse }
         DashboardContent(container, fixedProfile = owner, target = target) {
@@ -264,6 +275,10 @@ internal fun NavGraphBuilder.operationsDestinations(
             )
         }
     }
+    composable<FilesRoute> { entry -> FilesContent(entry.toRoute<FilesRoute>()) }
+    composable<me.zerot2.talaria.ui.FilesHomeRoute> {
+        HomeFrame(HomeTab.Files, openTab) { FilesContent(FilesRoute()) }
+    }
 }
 
 /**
@@ -275,10 +290,12 @@ internal fun NavGraphBuilder.operationsDestinations(
  * @param screen the inbox has the screen to itself: it loads at once, and a report that arrives is shown, not announced
  */
 @Composable
-private fun ReportInbox(dash: Dashboard, name: String?, asked: String?, open: String? = null, screen: Boolean = false, openChat: (String, String) -> Unit) {
+private fun ReportInbox(dash: Dashboard, name: String?, asked: String?, open: String? = null, screen: Boolean = false, openJob: ((String) -> Unit)? = null, openChat: (String, String) -> Unit) {
     val context = LocalContext.current.applicationContext
     val scope = dash.session.dataScope(asked.orEmpty())
-    if (screen) LifecycleStartEffect(dash, scope) {
+    // A single report should not suppress notifications for other runs in this inbox.
+    val showingInbox = screen && open == null
+    if (showingInbox) LifecycleStartEffect(dash, scope) {
         dash.reports.showing(scope, true)
         onStopOrDispose { dash.reports.showing(scope, false) }
     }
@@ -288,12 +305,13 @@ private fun ReportInbox(dash: Dashboard, name: String?, asked: String?, open: St
         open = open,
         loadAtOnce = screen,
         fill = screen,
-        refreshes = if (screen) remember(dash, scope) { dash.reports.arrivals.filter { it == scope }.map { } } else null,
+        refreshes = if (showingInbox) remember(dash, scope) { dash.reports.arrivals.filter { it == scope }.map { } } else null,
         onListed = { page ->
-            dash.reports.sawInbox(scope, asked, "", page)
-            ChatNotifications.cancelReports(context, dash.id, page.items.filterNot { it.unread }.mapTo(HashSet()) { it.sessionId })
+            dash.reports.sawInbox(scope, asked, "", page, open)
+            ChatNotifications.cancelReports(context, dash.id, asked, page.items.filterNot { it.unread }.mapTo(HashSet()) { it.sessionId })
         },
-        onRead = { id -> ChatNotifications.cancelReports(context, dash.id, setOf(id)) },
+        onRead = { id -> ChatNotifications.cancelReports(context, dash.id, asked, setOf(id)) },
+        openJob = openJob,
         openChat = openChat,
     )
 }
@@ -303,8 +321,9 @@ internal fun NavHostController.openFeature(feature: MoreFeature, profileInUse: S
     val whose = profileInUse.ifEmpty { null }
     navigate(
         when (feature) {
+            MoreFeature.Agents -> me.zerot2.talaria.ui.BotsRoute
             MoreFeature.Management -> ManagementRoute(whose)
-            MoreFeature.Schedules -> CronRoute
+            MoreFeature.Schedules -> CronRoute(whose)
             MoreFeature.Files -> FilesRoute()
             MoreFeature.Capabilities -> CapabilitiesRoute(whose)
             MoreFeature.HostStatus -> HostStatusRoute

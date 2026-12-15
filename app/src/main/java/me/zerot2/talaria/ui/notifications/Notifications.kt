@@ -1,6 +1,7 @@
 package me.zerot2.talaria.ui.notifications
 
-import android.text.format.DateUtils
+import me.zerot2.talaria.ui.chats.relativeTime
+import me.zerot2.talaria.chat.plainPreview
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,7 +45,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -52,10 +61,8 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import me.zerot2.talaria.R
 import me.zerot2.talaria.auth.Dashboard
-import me.zerot2.talaria.auth.HermesException
-import me.zerot2.talaria.chat.ChatApi
+import me.zerot2.talaria.notify.readChatReply
 import me.zerot2.talaria.gateway.GatewaySocket
-import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.management.ScheduledInbox
 import me.zerot2.talaria.notify.Attention
 import me.zerot2.talaria.notify.AttentionItem
@@ -91,9 +98,12 @@ internal class AttentionViewModel(
 
     private var reading: Job? = null
 
-    /** Reads again; a read under way is left to finish. */
-    fun refresh(changeSocket: GatewaySocket? = null) {
-        if (reading?.isActive == true) return
+    private var marking = 0
+
+    /** A returning screen must not reuse a read started before a report was opened. */
+    fun refresh(changeSocket: GatewaySocket? = null, restart: Boolean = false) {
+        if (marking > 0) return
+        if (restart) reading?.cancel() else if (reading?.isActive == true) return
         state = state.copy(refreshing = true)
         reading = viewModelScope.launch {
             state = try {
@@ -106,41 +116,61 @@ internal class AttentionViewModel(
         }
     }
 
+    val selected get() = dash.session.profile
+    var failed by mutableStateOf<List<AttentionItem>>(emptyList())
+        private set
+
     /** Marks [items] read on the server where that can be said; a request is answered in its chat, not here. */
     fun markRead(items: List<AttentionItem>) {
         val marked = items.filter { it.kind != NoteKind.Request }
         if (marked.isEmpty()) return
-        // Gone from the list at once; the next read says what the server made of it.
-        state.attention?.let { now -> state = state.copy(attention = now.copy(items = now.items - marked.toSet())) }
+        // Stop an earlier response from reinstating the old badge while writes are in flight.
+        reading?.cancel()
+        val keys = marked.map { it.subject(dash.id, selected) }.toSet()
+        failed = failed.filterNot { it.subject(dash.id, selected) in keys }
+        marking++
+        state.attention?.let { now ->
+            state = state.copy(refreshing = false, attention = now.copy(items = now.items - marked.toSet()))
+        }
         viewModelScope.launch {
-            val session = dash.session
-            val selected = session.profile
-            for (item in marked) {
-                try {
-                    when (item.kind) {
-                        NoteKind.Report -> {
-                            ScheduledInbox(session, dash.socketHttp, item.profile ?: selected).mark(item.target, true)
-                            ChatNotifications.cancelReports(context, dash.id, setOf(item.target))
-                        }
-                        else -> {
-                            val whose = item.profile ?: selected
-                            ChatApi(dash.dashboard) { whose }.markRead(item.target)
-                            dash.seen.sawChat(if (item.profile != null) session.dataScope(item.profile) else session.dataScope, item.target)
-                            if (item.profile != null && item.at != null) {
-                                // A bot's own chat is unread by what the Bots tab last saw of it.
-                                val marks = MapSerializer(String.serializer(), Double.serializer())
-                                val seen = dash.cache.read(session.dataScope, BOTS_SEEN_KEY, marks).orEmpty()
-                                dash.cache.write(session.dataScope, BOTS_SEEN_KEY, marks, seen + (item.profile to maxOf(item.at, seen[item.profile] ?: 0.0)))
-                            }
-                            ChatNotifications.cancel(context, dash.id, item.target, whose.orEmpty())
-                        }
+            try {
+                markOnServer(marked)
+            } finally {
+                marking--
+                if (marking == 0) refresh()
+            }
+        }
+    }
+
+    private suspend fun markOnServer(marked: List<AttentionItem>) {
+        val session = dash.session
+        val selected = session.profile
+        for (item in marked) {
+            try {
+                when (item.kind) {
+                    NoteKind.Report -> {
+                        ScheduledInbox(session, dash.socketHttp, item.profile).mark(item.target, true)
+                        ChatNotifications.cancelReports(context, dash.id, item.profile, setOf(item.target))
                     }
-                } catch (_: HermesException) {
-                    // Not reachable: it comes back as unread with the next read.
-                } catch (_: RpcException) {
+                    else -> {
+                        val whose = item.profile ?: selected
+                        dash.readChatReply(item.target, whose)
+                        if (item.fixed && item.profile != null && item.at != null) {
+                            // A bot's own chat is unread by what the Bots tab last saw of it.
+                            val marks = MapSerializer(String.serializer(), Double.serializer())
+                            val seen = dash.cache.read(session.dataScope, BOTS_SEEN_KEY, marks).orEmpty()
+                            dash.cache.write(session.dataScope, BOTS_SEEN_KEY, marks, seen + (item.profile to maxOf(item.at, seen[item.profile] ?: 0.0)))
+                        }
+                        ChatNotifications.cancel(context, dash.id, item.target, whose.orEmpty())
+                    }
+                }
+            } catch (error: Exception) {
+                if (!isAttentionFailure(error)) throw error
+                failed = failed + item
+                state.attention?.let { now ->
+                    state = state.copy(attention = now.copy(items = (now.items + item).distinctBy { it.subject(dash.id, selected) }))
                 }
             }
-            refresh()
         }
     }
 
@@ -149,8 +179,8 @@ internal class AttentionViewModel(
 }
 
 /** The notes of [dashboard] that say nothing [attention] does not say already, newest first. */
-internal fun recentNotes(notes: List<Note>, dashboard: String, attention: Attention?): List<Note> {
-    val waiting = attention?.items.orEmpty().mapTo(HashSet()) { it.subject(dashboard) }
+internal fun recentNotes(notes: List<Note>, dashboard: String, attention: Attention?, selected: String? = null): List<Note> {
+    val waiting = attention?.items.orEmpty().mapTo(HashSet()) { it.subject(dashboard, selected) }
     return notes.filter { it.dashboard == dashboard && it.subject !in waiting }
 }
 
@@ -172,9 +202,6 @@ private fun NoteKind.label(): String = stringResource(
     },
 )
 
-private fun ago(millis: Long): String =
-    DateUtils.getRelativeTimeSpanString(millis, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
-
 /**
  * One row of either list: what it is about, its words and when.
  *
@@ -189,7 +216,9 @@ private fun NotificationRow(
     val scheme = MaterialTheme.colorScheme
     val about = kind.label()
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = Spacing.large, vertical = Spacing.small),
+        Modifier.fillMaxWidth().clickable {
+            onOpen()
+        }.padding(horizontal = Spacing.large, vertical = Spacing.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -220,13 +249,13 @@ private fun NotificationRow(
                 color = if (waiting) scheme.onSurface else scheme.onSurfaceVariant,
             )
             // A request without words of its own still says what it is.
-            val words = listOf(owner, text.ifBlank { if (kind == NoteKind.Request) about else "" }).filter { it.isNotBlank() }.joinToString(" · ")
+            val words = listOf(owner, plainPreview(text).ifBlank { if (kind == NoteKind.Request) about else "" }).filter { it.isNotBlank() }.joinToString(" · ")
             if (words.isNotEmpty()) {
                 Text(words.replace('\n', ' '), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             }
         }
         if (at != null && at > 0) {
-            Text(ago(at), modifier = Modifier.padding(start = Spacing.small), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+            Text(relativeTime(at / 1000.0), modifier = Modifier.padding(start = Spacing.small), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
         }
         if (onRead != null) {
             IconButton(onClick = onRead) { Icon(painterResource(R.drawable.ic_check), stringResource(R.string.notify_action_read)) }
@@ -261,12 +290,8 @@ internal fun NotificationsScreen(
     onBack: () -> Unit,
 ) {
     val state = viewModel.state
-    LifecycleStartEffect(viewModel) {
-        viewModel.refresh()
-        onStopOrDispose { }
-    }
     val waiting = state.attention?.items.orEmpty()
-    val recent = remember(notes, dashboard, state.attention) { recentNotes(notes, dashboard, state.attention) }
+    val recent = remember(notes, dashboard, state.attention, viewModel.selected) { recentNotes(notes, dashboard, state.attention, viewModel.selected) }
     val readable = waiting.filter { it.kind != NoteKind.Request }
     Scaffold(
         topBar = {
@@ -278,6 +303,11 @@ internal fun NotificationsScreen(
         PullToRefreshBox(isRefreshing = state.refreshing && state.attention != null, onRefresh = { viewModel.refresh() }, modifier = Modifier.padding(inner).fillMaxSize()) {
             // Always a list, so that pulling down reads again from an empty one too.
             LazyColumn(Modifier.fillMaxSize()) {
+                if (viewModel.failed.isNotEmpty()) item(key = "retry-read") {
+                    TextButton(onClick = { viewModel.markRead(viewModel.failed) }) {
+                        Text(stringResource(R.string.read_failed) + " (" + viewModel.failed.size + ") · " + stringResource(R.string.action_retry))
+                    }
+                }
                 if (state.error != null || state.attention?.partial == true) item(key = "partial") {
                     Text(
                         stringResource(R.string.notifications_partial),
@@ -286,8 +316,11 @@ internal fun NotificationsScreen(
                     )
                 }
                 if (waiting.isNotEmpty()) {
-                    item(key = "unread") { SectionHeading(stringResource(R.string.chat_unread)) }
-                    items(waiting, key = { "w:${it.kind}:${it.target}" }) { item ->
+                    item(key = "unread") {
+                        val counts = waiting.groupingBy { it.kind }.eachCount()
+                        SectionHeading(counts.map { (kind, count) -> kind.label() + " " + count }.joinToString(" · "))
+                    }
+                    items(waiting, key = { "w:${it.kind}:${it.profile}:${it.target}" }) { item ->
                         NotificationRow(
                             item.kind, item.title, item.text, item.owner, item.at?.let { (it * 1000).toLong() }, waiting = true,
                             onOpen = { onOpen(item.kind, item.profile, item.target, item.title, false) },
@@ -361,20 +394,40 @@ internal fun AttentionShelf(
 
 /** [dash]'s [AttentionViewModel], kept with its list screens: the Chats tab and the list of notifications share it. */
 @Composable
-internal fun attentionViewModel(container: me.zerot2.talaria.AppContainer, dash: Dashboard): AttentionViewModel {
+internal fun attentionViewModel(
+    container: me.zerot2.talaria.AppContainer, dash: Dashboard, socket: () -> GatewaySocket? = { null },
+): AttentionViewModel {
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application
     val untitled = stringResource(R.string.chat_untitled)
-    return androidx.lifecycle.viewmodel.compose.viewModel(
+    val model = androidx.lifecycle.viewmodel.compose.viewModel(
         me.zerot2.talaria.ui.navigation.keptOwner(dash),
         key = "attention:${dash.id}:${dash.session.dataScope}",
     ) { AttentionViewModel(context, dash, container.notificationLog, untitled) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val currentSocket by rememberUpdatedState(socket)
+    // All entrances use the same server count. Refresh promptly on local deliveries,
+    // and while visible check for changes made on another device too.
+    LaunchedEffect(model, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch {
+                combine(dash.reports.unread, container.notificationLog.notes) { _, _ -> Unit }
+                    .drop(1).collect { model.refresh(currentSocket()) }
+            }
+            model.refresh(currentSocket(), restart = true)
+            while (isActive) {
+                delay(30_000)
+                model.refresh(currentSocket())
+            }
+        }
+    }
+    return model
 }
 
 /**
  * The profile a note's notification opened its chat or inbox with, for the list to open the same
  * one. A chat's note names its profile, the dashboard's own as an empty name: that stays the
  * dashboard's own, whichever profile is in use by now. A report's note with no name is of the
- * inbox of the profile in use, as its notification is.
+ * dashboard's own inbox, as its notification is.
  */
 internal fun noteProfile(note: Note): String? = if (note.kind == NoteKind.Report) note.profile.ifEmpty { null } else note.profile
 

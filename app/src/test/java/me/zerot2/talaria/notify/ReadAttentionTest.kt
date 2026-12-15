@@ -68,6 +68,26 @@ class ReadAttentionTest {
     }
 
     @Test
+    fun openingAReplyClearsOnlyThatChatForItsOwner() = runBlocking {
+        quietGateway()
+        val patches = java.util.concurrent.CopyOnWriteArrayList<JsonObject>()
+        server.api["/api/sessions"] = { url ->
+            FakeDashboard.json(200, if (url.queryParameter("profile") == "alice")
+                chats(chat("a-1", "Hers", unread = patches.isEmpty())) else chats(chat("c-1", "Mine")))
+        }
+        server.api["/api/sessions/a-1/mutation-snapshot"] = { FakeDashboard.json(200, """{"runtime_revision":4}""") }
+        server.routes["/api/sessions/a-1"] = { request ->
+            if (request.method == "PATCH") patches += kotlinx.serialization.json.Json.decodeFromString<JsonObject>(request.body.utf8())
+            FakeDashboard.json(200, "{}")
+        }
+        val item = readAttention(dash).items.single { it.target == "a-1" }
+        dash.readChatReply(item.target, item.profile)
+        assertEquals("alice", patches.single().profile())
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(false), patches.single()["unread"])
+        assertEquals(setOf("r-1", "c-1"), readAttention(dash).items.map { it.target }.toSet())
+    }
+
+    @Test
     fun reportsAndUnreadChatsOfEveryBotShownAreRead() {
         quietGateway()
         server.api["/api/sessions"] = { url ->
@@ -79,7 +99,54 @@ class ReadAttentionTest {
         assertEquals(NoteKind.Report, read.items.first().kind)
         assertEquals("alice", read.items.single { it.target == "a-1" }.profile)
         assertEquals(1, gateway.connections.get())
-        assertEquals(setOf(null, "default", "alice"), gateway.calls("session.active_list").map { it.profile() }.toSet())
+        assertEquals(setOf(null, "alice"), gateway.calls("session.active_list").map { it.profile() }.toSet())
+    }
+
+    @Test
+    fun selectedBotReportsKeepTheirOwnerAndExactRunWhenTheDashboardHasItsOwnInbox() = runBlocking {
+        dash.session.setProfile("alice")
+        server.api["/api/sessions"] = { FakeDashboard.json(200, chats()) }
+        gateway.handler = { method, params ->
+            when (method) {
+                "profiles.list" -> roster
+                "inbox.list" -> if (params.profile() == "alice") inbox("new-run", "earlier-run") else inbox("host-run")
+                "session.transcript" -> """{"rows":[{"role":"assistant","text":"Earlier result"}]}"""
+                else -> "{}"
+            }
+        }
+        val waiting = readAttention(dash)
+        assertEquals(3, waiting.items.size)
+        val row = waiting.beyondChatList().single { it.target == "earlier-run" }
+        assertEquals("Alice", row.owner)
+        dash.session.setProfile("default")
+        val route = me.zerot2.talaria.ui.notifications.attentionRoute(row.kind, row.profile, row.target, row.title, false)
+        assertEquals(me.zerot2.talaria.ui.InboxRoute("alice", "earlier-run"), route)
+        val inbox = me.zerot2.talaria.management.ScheduledInbox(dash.session, dash.socketHttp, row.profile)
+        val page = inbox.list(200)
+        assertEquals("earlier-run", page.rows(row.target).single().sessionId)
+        assertTrue(page.rows("missing").isEmpty())
+        assertEquals("Earlier result", inbox.report(row.target) { error("Expected the native transcript") })
+        inbox.mark(row.target, true)
+        for (method in listOf("session.transcript", "inbox.read")) {
+            val call = gateway.calls(method).single()
+            assertEquals("alice", call.profile())
+            assertEquals("earlier-run", call["session_id"]?.jsonPrimitive?.content)
+        }
+    }
+
+    @Test
+    fun readingOneRunDoesNotSilenceANewRunOfTheSameJob() = runBlocking {
+        val service = me.zerot2.talaria.management.ScheduledInbox(dash.session, dash.socketHttp, "alice")
+        var runs = inbox("first", "previous")
+        gateway.handler = { _, _ -> runs }
+        val scope = dash.session.dataScope("alice")
+        dash.reports.sawInbox(scope, "alice", "Alice", service.list(200), "first")
+        runs = inbox("new", "first", "previous")
+        val page = service.list(200)
+        dash.reports.sawInbox(scope, "alice", "Alice", page, "first")
+        val news = newReports(dash.reports.marks(scope), page.items).first
+        assertEquals(listOf("new"), news.map { it.sessionId })
+        assertEquals(3, dash.reports.unread.value!!.single().count)
     }
 
     @Test

@@ -71,6 +71,7 @@ internal val settingsSearchRows = listOf(
     SettingsSearchRow(SettingsPage.Privacy, R.string.lock_setting, R.string.lock_setting_help),
     SettingsSearchRow(SettingsPage.Privacy, R.string.lock_after),
     SettingsSearchRow(SettingsPage.Privacy, R.string.lock_hide_notifications, R.string.lock_hide_notifications_help),
+    SettingsSearchRow(SettingsPage.Privacy, R.string.trusted_domains, R.string.trusted_domains_hint),
     SettingsSearchRow(SettingsPage.Privacy, R.string.account_titles_outside, R.string.account_titles_outside_help),
     SettingsSearchRow(SettingsPage.Display, R.string.appearance_title),
     SettingsSearchRow(SettingsPage.Display, R.string.theme_title),

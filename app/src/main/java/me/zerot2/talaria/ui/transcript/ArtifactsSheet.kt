@@ -81,14 +81,24 @@ fun ArtifactsSheet(
     onDismiss: () -> Unit,
 ) {
     var kind by remember { mutableStateOf(Kind.All) }
+    var query by remember(sessionId) { mutableStateOf("") }
     val links = LocalUriHandler.current
     AppBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(bottom = Spacing.large)) {
             Text(stringResource(R.string.artifacts_title), Modifier.padding(horizontal = Spacing.sheetInset), style = MaterialTheme.typography.titleMedium)
+            if (state.items.isNotEmpty()) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = query, onValueChange = { query = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.work_find)) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.sheetInset),
+                )
+            }
             FlowRow(Modifier.padding(horizontal = Spacing.large, vertical = Spacing.small), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 Kind.entries.forEach { FilterChip(selected = kind == it, onClick = { kind = it }, label = { Text(stringResource(it.label)) }) }
             }
+            val term = query.trim()
             val shown = state.items.filter {
+                if (!it.target.contains(term, ignoreCase = true)) return@filter false
                 when (kind) {
                     Kind.All -> true
                     Kind.Pictures -> it.isPicture
@@ -99,7 +109,10 @@ fun ArtifactsSheet(
             when {
                 state.loading -> Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 state.error != null -> Note(errorText(state.error))
-                shown.isEmpty() -> Note(stringResource(R.string.artifacts_none))
+                shown.isEmpty() -> {
+                    Note(stringResource(R.string.artifacts_none))
+                    if (state.partial) Note(stringResource(R.string.artifacts_partial))
+                }
                 else -> LazyColumn {
                     items(shown, key = { it.target }) { item ->
                         ArtifactLine(

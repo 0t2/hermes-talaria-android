@@ -12,7 +12,6 @@ import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +22,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -83,7 +79,6 @@ import me.zerot2.talaria.ui.ImageViewer
 import me.zerot2.talaria.ui.LocalMediaLoader
 import me.zerot2.talaria.ui.rememberSessionMedia
 import me.zerot2.talaria.ui.errorText
-import me.zerot2.talaria.ui.transcript.MessageMarkdown
 
 /**
  * How the screens reach files on the Hermes host: the routes, for the profile whose files are
@@ -106,7 +101,7 @@ private sealed interface Shown {
     data object Loading : Shown
     data object PdfDownload : Shown
     class Failed(val error: Throwable) : Shown
-    class Text(val file: TextFile, val markdown: Boolean) : Shown
+    class Text(val file: TextFile, val rows: List<List<String>>?) : Shown
     class Pdf(val file: File) : Shown
     class Media(val address: String) : Shown
 
@@ -158,7 +153,6 @@ private fun FileViewerContent(
     var reads by remember { mutableIntStateOf(0) }
     var shown by remember { mutableStateOf<Shown>(Shown.Loading) }
     var menu by remember { mutableStateOf(false) }
-    var source by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<Throwable?>(null) }
     var transfer by remember { mutableStateOf<State<Pair<Long, Long?>>?>(null) }
@@ -259,7 +253,7 @@ private fun FileViewerContent(
                         val info = files.api.info(path, sessionId)
                         Shown.Other(info.size ?: text.byteSize, info.type)
                     } else {
-                        Shown.Text(text, markdown = extension in setOf("md", "markdown"))
+                        Shown.Text(text, withContext(Dispatchers.Default) { tableRows(extension, text) })
                     }
                 }
             }
@@ -340,9 +334,6 @@ private fun FileViewerContent(
                                         action()
                                     },
                                 )
-                                if ((shown as? Shown.Text)?.markdown == true) {
-                                    item(if (source) R.string.files_show_rendered else R.string.files_show_source) { source = !source }
-                                }
                                 item(R.string.files_open_with) { with(With.OpenWith) }
                                 item(R.string.action_share) { with(With.Share) }
                                 item(R.string.action_save_picture) { with(With.Save) }
@@ -385,22 +376,7 @@ private fun FileViewerContent(
                                 modifier = Modifier.fillMaxSize().padding(Spacing.small),
                                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = AppStyle.codeFont),
                             )
-                            file.markdown && !source -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.large)) {
-                                SelectionContainer { MessageMarkdown(file.file.text, Modifier.fillMaxWidth()) }
-                            }
-                            else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.large), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                                if (file.file.truncated) {
-                                    Text(stringResource(R.string.files_truncated), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                SelectionContainer {
-                                    Text(
-                                        text = file.file.text,
-                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontFamily = AppStyle.codeFont,
-                                    )
-                                }
-                            }
+                            else -> DocumentPreview(file.file, extension, file.rows)
                         }
                         is Shown.Pdf -> PdfPages(file.file)
                         is Shown.Media -> StreamingPlayer(file.address, files?.api, Modifier.fillMaxSize())

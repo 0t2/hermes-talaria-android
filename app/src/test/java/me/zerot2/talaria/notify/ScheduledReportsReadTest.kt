@@ -55,9 +55,9 @@ class ScheduledReportsReadTest {
         val asked = gateway.calls("inbox.list").map { it.profile() }
         assertEquals("the one in use first", "work", asked.first())
         assertEquals("then the bots shown, in the roster's order; a hidden bot is not asked", setOf("default", "alice", "carol"), asked.drop(1).toSet())
-        // The dashboard's own profile answered with the same inbox as "work" does here, and carol's store did not answer.
-        assertEquals(listOf("work" to 1, "alice" to 2), read.inboxes!!.map { it.profile to it.page.unreadCount })
-        assertEquals("Alice", read.inboxes!!.last().title)
+        // Identical run IDs from two named profiles do not make them aliases.
+        assertEquals(mapOf("work" to 1, "alice" to 2, "default" to 1), read.inboxes!!.associate { it.profile to it.page.unreadCount })
+        assertEquals("Alice", read.inboxes!!.single { it.profile == "alice" }.title)
         assertEquals(4, read.roster!!.size)
     }
 

@@ -56,15 +56,15 @@ data class Note(
     val at: Long = 0,
 ) {
     /** What the note is about: a later note about the same thing takes the earlier one's place, as its notification does. */
-    val subject: String get() = noteSubject(dashboard, kind == NoteKind.Report, room, target)
+    val subject: String get() = noteSubject(dashboard, kind == NoteKind.Report, room, target, profile)
 
     // The words of a reply are not for a log.
     override fun toString(): String = "Note(kind=$kind, at=$at)"
 }
 
 /** The [Note.subject] of a chat, a room or a report on [dashboard]. */
-fun noteSubject(dashboard: String, report: Boolean, room: Boolean, target: String): String =
-    listOf(dashboard, if (report) "report" else if (room) "room" else "chat", target).joinToString("/")
+fun noteSubject(dashboard: String, report: Boolean, room: Boolean, target: String, profile: String? = null): String =
+    listOf(if (room || profile.isNullOrEmpty() || profile == "default") dashboard else "$dashboard/owner/$profile", if (report) "report" else if (room) "room" else "chat", target).joinToString("/")
 
 /** How many notes are kept, and for how long. */
 const val MAX_NOTES = 200

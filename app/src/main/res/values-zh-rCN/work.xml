@@ -1,0 +1,25 @@
+<resources>
+    <string name="work_drafts">草稿</string>
+    <string name="work_idle">空闲</string>
+    <string name="work_go">前往</string>
+    <string name="work_identity">身份和指令</string>
+    <string name="work_thinking">模型和推理</string>
+    <string name="work_abilities">这个 Bot 能使用的功能</string>
+    <string name="work_scope">这个 Bot</string>
+    <string name="work_find">搜索文件和链接</string>
+    <string name="work_last">上次运行</string>
+    <string name="work_success">成功</string>
+    <string name="work_cancelled">已取消</string>
+    <string name="work_queued">等待投递</string>
+    <string name="work_filter">筛选对话</string>
+    <string name="feed_agents">Agents</string>
+    <string name="feed_recent">最近对话</string>
+    <string name="feed_fixed">固定对话</string>
+    <string name="feed_hint">点按 Agent 名称或头像，继续固定对话。</string>
+    <string name="feed_topics">其他话题</string>
+    <string name="feed_routines">自动化</string>
+    <string name="feed_more">更多</string>
+    <string name="feed_history">项目与历史记录</string>
+    <string name="feed_manage">管理 Agent</string>
+    <string name="feed_all_hosts">所有主机</string>
+</resources>

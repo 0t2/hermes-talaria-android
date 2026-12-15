@@ -8,4 +8,5 @@
     <string name="reports_inbox">Report inbox</string>
     <string name="reports_inbox_count">Report inbox, unread: %1$d</string>
     <string name="reports_inbox_other">%1$s · unread: %2$d</string>
+    <string name="report_missing">This report is no longer in the latest 200 runs.</string>
 </resources>

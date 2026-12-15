@@ -111,6 +111,7 @@ class AndroidRuntimeTest {
             .putExtra(LaunchExtras.TITLE, "Trip plans")
             .putExtra(LaunchExtras.PROFILE, "work")
             .putExtra(LaunchExtras.DASHBOARD, "office")
+        intent.putExtra(LaunchExtras.REPLY, true)
         assertEquals(Launch.Chat("session"), parseLaunch(context, intent))
         val component = internalChatComponent(context)
         @Suppress("DEPRECATION")
@@ -119,6 +120,13 @@ class AndroidRuntimeTest {
         assertEquals(MainActivity::class.java.name, info.targetActivity)
         assertEquals(Launch.Chat("session", "Trip plans", "work", dashboard = "office"),
             parseLaunch(context, intent.setComponent(component)))
+        assertEquals(Launch.Chat("session", "Trip plans", "work", dashboard = "office", reply = true),
+            parseLaunch(context, intent.setData(null)))
+        val report = Intent().setComponent(component)
+            .putExtra(LaunchExtras.REPORT, "run-2")
+            .putExtra(LaunchExtras.PROFILE, "work")
+            .putExtra(LaunchExtras.DASHBOARD, "office")
+        assertEquals(Launch.Report("run-2", profile = "work", dashboard = "office"), parseLaunch(context, report))
         val shortcut = parseLaunch(context, ChatShortcuts.chatIntent(context, "profile A", "session", "Trip plans")) as Launch.Chat
         assertEquals("session", chatOfShortcut(requireNotNull(shortcut.shortcut), "profile A"))
         assertEquals(null, chatOfShortcut(requireNotNull(shortcut.shortcut), "profile B"))

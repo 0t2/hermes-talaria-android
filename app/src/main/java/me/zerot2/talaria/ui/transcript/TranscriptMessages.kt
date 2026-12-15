@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -38,7 +41,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.painterResource
@@ -62,7 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
+import me.zerot2.talaria.chat.isTextPath
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.zerot2.talaria.R
@@ -70,6 +76,7 @@ import me.zerot2.talaria.chat.AgentItem
 import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.chat.NoticeItem
+import me.zerot2.talaria.chat.BACKGROUND_NOTICES
 import me.zerot2.talaria.chat.FailureHint
 import me.zerot2.talaria.chat.TurnFailure
 import me.zerot2.talaria.chat.hintFor
@@ -91,6 +98,83 @@ import me.zerot2.talaria.ui.theme.ClassicFinish
 import me.zerot2.talaria.ui.theme.LocalAppearance
 import me.zerot2.talaria.ui.theme.Spacing
 
+// Request past the last row, letting LazyColumn clamp to the viewport even for a
+// last reply many screens tall. Leave headroom for the padding and spacing math.
+private const val END_OFFSET = 1 shl 24
+
+internal data class ReadingAnchor(
+    val index: Int, val offset: Int, val count: Int, val atBottom: Boolean, val moving: Boolean,
+) {
+    // A drag, fling, or a discrete jump towards history pauses following. An older
+    // page being prepended changes the indices but keeps the same visible key.
+    fun leftBottom(previous: ReadingAnchor?): Boolean = !atBottom && (moving ||
+        previous != null && previous.count == count &&
+        (index < previous.index || index == previous.index && offset < previous.offset))
+}
+
+@Composable
+private fun TranscriptList(
+    listState: LazyListState,
+    paused: Boolean,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    content: LazyListScope.() -> Unit,
+) {
+    // Chronological layout anchors the top of the first visible row during
+    // measurement. While paused, no scroll correction competes with Markdown
+    // layout, the reader's finger or a fling, even inside a single tall reply.
+    LaunchedEffect(listState, paused) {
+        var previous: ReadingAnchor? = null
+        snapshotFlow {
+            // requestScrollToItem changes the requested index before the next measure.
+            // Compare only placed rows, so a jump and its new scroll range arrive together.
+            val layout = listState.layoutInfo
+            val first = layout.visibleItemsInfo.firstOrNull()
+            ReadingAnchor(first?.index ?: 0, -(first?.offset ?: 0), layout.totalItemsCount,
+                !listState.canScrollForward, listState.isScrollInProgress)
+        }.collect { now ->
+            val before = previous
+            previous = now
+            if (now.count == 0) return@collect
+            when {
+                paused -> if (now.atBottom) onResume()
+                now.leftBottom(before) -> onPause()
+                !now.atBottom -> listState.requestScrollToItem(now.count - 1, END_OFFSET)
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = Spacing.large, vertical = Spacing.medium),
+            verticalArrangement = Arrangement.spacedBy(Spacing.large, Alignment.Bottom),
+            content = content,
+        )
+        if (paused && listState.canScrollForward) {
+            val colors = MaterialTheme.colorScheme
+            IconButton(
+                onClick = {
+                    listState.requestScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0), END_OFFSET)
+                    onResume()
+                },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.small).size(48.dp),
+            ) {
+                // Keep the full touch target, with a quieter disc over the transcript.
+                Box(
+                    Modifier.size(40.dp)
+                        .background(colors.surfaceContainerHighest.copy(alpha = 0.76f), CircleShape)
+                        .border(1.dp, colors.onSurface.copy(alpha = 0.09f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(R.drawable.ic_up), stringResource(R.string.chat_back_to_bottom),
+                        modifier = Modifier.size(22.dp).rotate(180f), tint = colors.onSurface.copy(alpha = 0.82f))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun Messages(
     state: TranscriptState,
@@ -109,25 +193,23 @@ internal fun Messages(
     onHistoryAction: ((MessageHistoryAction) -> Unit)? = null,
     onFindQuote: ((UserItem) -> Unit)? = null,
     onReadAloud: ((AssistantItem) -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
 ) {
-    // Newest first in a reversed list: it opens at the latest message, and older pages
-    // join at the far end without moving what is on screen.
-    val newestFirst = remember(state.items) { transcriptRows(state.items).asReversed() }
+    val rows = remember(state.items) { transcriptRows(state.items) }
     val context = LocalContext.current
     // The rows that begin a day, each with that day's name: said above them, once.
-    val days = remember(newestFirst, context) { dayLabels(context, newestFirst) }
-    val pendingReply = newestFirst.firstOrNull()?.takeIf { state.running && it.message == null }
-    val separateWorking = state.running && pendingReply == null
-    val beforeMessages = (if (state.waiting.isNotEmpty() && state.waitingHeld) 1 else 0) +
-        state.waiting.size + (if (separateWorking) 1 else 0) + state.commandOutputs.size
+    val days = remember(rows, context) { dayLabels(context, rows) }
+    val showWorking = state.running && !state.composerPaused
+    val pendingReply = rows.lastOrNull()?.takeIf { showWorking && it.message == null }
+    val separateWorking = showWorking && pendingReply == null
+    val beforeMessages = if (state.loadingOlder || state.error != null) 1 else 0
     // A turn that is still waiting for its first words must not mark a previous turn as streaming.
-    val newestReply = remember(newestFirst) {
-        newestFirst.asSequence().takeWhile { it.message !is UserItem }.firstOrNull { it.message is AssistantItem }?.key
+    val newestReply = remember(rows) {
+        rows.asReversed().asSequence().takeWhile { it.message !is UserItem }.firstOrNull { it.message is AssistantItem }?.key
     }
-    val listState = rememberLazyListState()
     var openDetail by rememberSaveable { mutableStateOf<String?>(null) }
     openDetail?.let { key ->
-        val row = newestFirst.firstOrNull { it.containsKey(key) }
+        val row = rows.firstOrNull { it.containsKey(key) }
         val group = row?.detailGroup(key)
         if (row != null && group != null) {
             TranscriptDetailDialog(row.detailGroups, group, onAgent, onSelect = { openDetail = it }, onDismiss = { openDetail = null })
@@ -135,91 +217,67 @@ internal fun Messages(
             LaunchedEffect(key) { openDetail = null }
         }
     }
-    val nearOldest by remember {
+    var paused by rememberSaveable { mutableStateOf(false) }
+    val nearOldest by remember(listState) {
         derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last >= listState.layoutInfo.totalItemsCount - 8
+            listState.firstVisibleItemIndex < 8 && (paused || !listState.canScrollForward)
         }
     }
     LaunchedEffect(nearOldest, state.items.size) { if (nearOldest && state.error == null) onLoadOlder() }
 
-    // A new item at the bottom would appear below the fold, because the list holds on to what
-    // is on screen. Follow it when the reader is at the bottom, and always for their own message.
-    val newest = state.items.lastOrNull()
-    LaunchedEffect(newest?.key, state.running) {
-        val atBottom = listState.firstVisibleItemIndex <= 2
-        if (atBottom || newest is UserItem) listState.scrollToItem(0)
-    }
-    LaunchedEffect(state.waiting.size) {
-        if (state.waiting.isNotEmpty()) listState.scrollToItem(0)
-    }
     // Asked for from "Files in this chat": the message that names the file, or the next one that is shown.
     LaunchedEffect(state.reveal) {
         val wanted = state.reveal ?: return@LaunchedEffect
         val target = state.items.firstOrNull { storedRowId(it.key.substringBefore('c'))?.let { id -> id >= wanted } == true }
-        val at = if (target == null) -1 else newestFirst.indexOfFirst { it.containsKey(target.key) }
+        val at = if (target == null) -1 else rows.indexOfFirst { it.containsKey(target.key) }
         if (at >= 0) {
+            paused = true
             listState.scrollToItem(beforeMessages + at)
         }
         onRevealed()
     }
     LaunchedEffect(state.historyTarget) {
         val wanted = state.historyTarget ?: return@LaunchedEffect
-        val at = newestFirst.indexOfFirst { it.containsKey(wanted) }
+        val at = rows.indexOfFirst { it.containsKey(wanted) }
         if (at >= 0) {
+            paused = true
             listState.scrollToItem(beforeMessages + at)
-            newestFirst[at].detailGroup(wanted)?.let { openDetail = wanted }
+            rows[at].detailGroup(wanted)?.let { openDetail = wanted }
         }
         onRevealed()
     }
-    // Find in chat moved to another match: bring that message to the bottom edge, where reading starts.
+    // Find in chat moved to another match: show the beginning of that message.
     LaunchedEffect(found) {
         if (found == null) return@LaunchedEffect
-        val at = newestFirst.indexOfFirst { it.containsKey(found) }
+        val at = rows.indexOfFirst { it.containsKey(found) }
         if (at >= 0) {
+            paused = true
             listState.scrollToItem(beforeMessages + at)
         }
     }
-    // The user asked for it: show a command's output when it arrives.
-    LaunchedEffect(state.commandOutputs.lastOrNull()?.key) {
-        if (state.commandOutputs.isNotEmpty()) listState.scrollToItem(0)
-    }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        reverseLayout = true,
-        contentPadding = PaddingValues(
-            start = Spacing.large, end = Spacing.large, top = Spacing.medium, bottom = Spacing.medium,
-        ),
-        verticalArrangement = Arrangement.spacedBy(Spacing.large),
-    ) {
-        // Last of all, what has not been sent yet: it waits for the reply above it.
-        if (state.waiting.isNotEmpty() && state.waitingHeld) {
-            item(key = "waiting-held") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.waiting_held),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.End,
-                    )
-                    TextButton(onClick = onSendWaiting, enabled = state.link == Link.Ready && !state.running) {
-                        Text(stringResource(R.string.action_send_now))
-                    }
+    TranscriptList(listState, paused, onPause = { paused = true }, onResume = { paused = false }) {
+        if (state.loadingOlder) {
+            item(key = "older") {
+                Box(Modifier.fillMaxWidth().padding(Spacing.small), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                 }
             }
+        } else if (state.error != null) {
+            item(key = "older-error") {
+                Text(
+                    text = stringResource(R.string.transcript_older_failed, errorText(state.error)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onLoadOlder)
+                        .padding(Spacing.small),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
-        items(state.waiting.asReversed(), key = { it.key }) { message ->
-            WaitingBubble(message, onEdit = { onEditWaiting(message.key) }, onRemove = { onRemoveWaiting(message.key) })
-        }
-        if (separateWorking) {
-            item(key = "working") { Working(state.status) }
-        }
-        // What commands printed sits below the conversation: it is about the chat, not in it.
-        items(state.commandOutputs.asReversed(), key = { it.key }) { CommandOutputCard(it) }
-        items(newestFirst, key = { it.key }, contentType = { it.message?.javaClass }) { row ->
+        items(rows, key = { it.key }, contentType = { it.message?.javaClass }) { row ->
             val item = row.message
             val pending = row.key == pendingReply?.key
             val history = item?.let(state::historyAction)
@@ -244,24 +302,29 @@ internal fun Messages(
                 onOpenDetail = { openDetail = it },
             )
         }
-        if (state.loadingOlder) {
-            item(key = "older") {
-                Box(Modifier.fillMaxWidth().padding(Spacing.small), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        // What commands printed sits below the conversation: it is about the chat, not in it.
+        items(state.commandOutputs, key = { it.key }) { CommandOutputCard(it) }
+        if (separateWorking) {
+            item(key = "working") { Working(state.status) }
+        }
+        items(state.waiting, key = { it.key }) { message ->
+            WaitingBubble(message, onEdit = { onEditWaiting(message.key) }, onRemove = { onRemoveWaiting(message.key) })
+        }
+        // Last of all, what has not been sent yet: it waits for the reply above it.
+        if (state.waiting.isNotEmpty() && state.waitingHeld) {
+            item(key = "waiting-held") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.waiting_held),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                    )
+                    TextButton(onClick = onSendWaiting, enabled = state.link == Link.Ready && !state.running) {
+                        Text(stringResource(R.string.action_send_now))
+                    }
                 }
-            }
-        } else if (state.error != null) {
-            item(key = "older-error") {
-                Text(
-                    text = stringResource(R.string.transcript_older_failed, errorText(state.error)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onLoadOlder)
-                        .padding(Spacing.small),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
-                )
             }
         }
     }
@@ -333,6 +396,7 @@ private fun MessageRow(
             val words = when (item) {
                 is UserItem -> item.text
                 is AssistantItem -> item.text
+                is NoticeItem -> if (item.kind in BACKGROUND_NOTICES) item.detail else ""
                 else -> ""
             }
             val seconds = row.time
@@ -365,14 +429,14 @@ private fun MessageRow(
  * For each row that is the first of its day, that day as it is to be read: "Today", "Yesterday",
  * else the date. Rows whose time is not known begin no day.
  *
- * @param newestFirst the rows as the list holds them
+ * @param rows the rows as the list holds them
  */
-private fun dayLabels(context: Context, newestFirst: List<TranscriptRow>): Map<String, String> {
+private fun dayLabels(context: Context, rows: List<TranscriptRow>): Map<String, String> {
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
     val labels = HashMap<String, String>()
     var last: LocalDate? = null
-    for (row in newestFirst.asReversed()) {
+    for (row in rows) {
         val seconds = row.time
         if (seconds <= 0) continue
         val millis = (seconds * 1000).toLong()
@@ -392,13 +456,30 @@ private fun dayLabels(context: Context, newestFirst: List<TranscriptRow>): Map<S
 @Composable
 internal fun FileChip(path: String) {
     val open = LocalOpenPath.current
-    Text(
-        text = stringResource(R.string.transcript_attachment, path.substringAfterLast('/')),
-        modifier = if (open != null) Modifier.clickable { open(path) } else Modifier,
-        style = MaterialTheme.typography.labelMedium,
-        color = if (open != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        textDecoration = if (open != null) TextDecoration.Underline else null,
-    )
+    val name = path.substringAfterLast('/')
+    if (open == null) {
+        Text(stringResource(R.string.transcript_attachment, name), style = MaterialTheme.typography.labelMedium)
+        return
+    }
+    Surface(
+        onClick = { open(path) },
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            Modifier.heightIn(min = 44.dp).padding(horizontal = Spacing.medium, vertical = Spacing.extraSmall),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+        ) {
+            Icon(painterResource(R.drawable.ic_file), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            if (isTextPath(path) || path.endsWith(".pdf", ignoreCase = true)) {
+                Text(stringResource(R.string.files_preview), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
 }
 
 /** Lets a tap on any picture in [content] open it on the whole screen, among the chat's other pictures. */
@@ -528,6 +609,9 @@ private fun UserMessage(item: UserItem, onQuote: (String) -> Unit, onEdit: (() -
                     val path = item.attachmentPaths.getOrNull(index)
                     if (path != null && isVideoAttachment(path)) {
                         VideoAttachment(path)
+                    } else if (path != null && '/' in path && "://" !in path && !path.startsWith("//") &&
+                        !isPastedName(name) && isTextPath(path) && name !in pictured) {
+                        FileChip(path)
                     } else if (name !in pictured) Text(
                         text = stringResource(R.string.transcript_attachment, if (isPastedName(name)) stringResource(R.string.paste_name) else name),
                         style = MaterialTheme.typography.labelMedium,
@@ -574,6 +658,13 @@ private fun AssistantMessage(
             onPin = pin?.let { { it(item, ReplyPin(item.key, item.text)) } },
             onPinExcerpt = pin?.let { { pickingExcerpt = true } },
         )
+        if (item.incomplete) {
+            Text(
+                text = stringResource(R.string.transcript_incomplete),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (item.text.isNotEmpty()) {
             val appearance = LocalAppearance.current
             val colors = MaterialTheme.colorScheme
@@ -780,6 +871,33 @@ internal fun failureHintText(failure: TurnFailure): String? = when (val hint = h
 private val QUICK_REACTIONS = listOf("👍", "❤️", "😂", "🎉", "🤔", "👎")
 
 @Composable
+private fun NotificationCard(item: NoticeItem, label: String) {
+    var expanded by rememberSaveable(item.key) { mutableStateOf(true) }
+    val hasBody = item.detail.isNotBlank()
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .then(if (hasBody) Modifier.clickable { expanded = !expanded } else Modifier)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = Spacing.medium),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_bell_outline), null, Modifier.size(18.dp))
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            if (hasBody) Chevron(expanded)
+        }
+        val body = Modifier.fillMaxWidth().padding(start = Spacing.medium, end = Spacing.medium, bottom = Spacing.medium)
+        if (!hasBody) {
+            Text(stringResource(R.string.notice_no_body), body, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (expanded) {
+            ReplyBody(item.detail, item.key, body)
+        }
+    }
+}
+
+@Composable
 private fun Notice(item: NoticeItem) {
     val report = remember(item.detail) { me.zerot2.talaria.chat.ScheduledReport.parse(item.detail) }
     if (report != null) {
@@ -805,6 +923,10 @@ private fun Notice(item: NoticeItem) {
             else -> R.string.notice_other
         },
     )
+    if (item.kind in BACKGROUND_NOTICES || item.kind == "notification.show" || item.kind == "notice") {
+        NotificationCard(item, label)
+        return
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Spacing.medium),

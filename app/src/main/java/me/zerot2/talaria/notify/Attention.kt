@@ -20,11 +20,18 @@ import me.zerot2.talaria.gateway.GatewaySocket
 import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.management.InboxEntry
 
+/** Bind the server update and the local notification watermark to the same chat owner. */
+internal suspend fun Dashboard.readChatReply(id: String, profile: String?) {
+    val scope = session.dataScope(profile.orEmpty())
+    ChatApi(dashboard) { profile?.ifEmpty { null } }.markRead(id)
+    seen.sawChat(scope, id)
+}
+
 /**
  * Something on the dashboard that waits for the user: a request to answer, a report or a reply
  * not read yet. Unlike a [Note] it is what the server says now, not what this phone was told.
  *
- * @param profile whose chat or inbox it is; null for the profile the dashboard is used as
+ * @param profile for chats null means the selected profile. For reports null means the dashboard’s own inbox.
  * @param target the chat, or for a [NoteKind.Report] the run filed in the inbox
  * @param owner the bot's name, for an item of another profile than the one in use; empty otherwise
  * @param at when it happened, in the server's time, in Unix seconds; null when not known
@@ -37,8 +44,11 @@ data class AttentionItem(
     val text: String = "",
     val owner: String = "",
     val at: Double? = null,
+    /** Only the bot's fixed chat advances its own last-seen stamp. */
+    val fixed: Boolean = false,
 ) {
-    fun subject(dashboard: String): String = noteSubject(dashboard, kind == NoteKind.Report, false, target)
+    fun subject(dashboard: String, selected: String? = null): String =
+        noteSubject(dashboard, kind == NoteKind.Report, false, target, if (kind == NoteKind.Report) profile else profile ?: selected)
 }
 
 /**
@@ -58,7 +68,7 @@ private val ORDER = listOf(NoteKind.Request, NoteKind.Report, NoteKind.Reply, No
  * Puts together what waits for the user from what the server said. No network, no storage: the
  * parts are read by [readAttention].
  *
- * @param inboxes each profile's inbox: the profile as requests name it (null: the one in use), the bot's name, and its items
+ * @param inboxes each profile's inbox: the profile as inbox.list names it (null for the dashboard’s own), the bot's name, and its items
  * @param chats the chats of the profile in use
  * @param waiting of [chats], the ids of those where the agent waits for the user
  * @param bots the roster, without the hidden ones
@@ -89,30 +99,30 @@ internal fun attention(
     for ((profile, owner, entries) in inboxes) {
         for (entry in entries) {
             if (!entry.unread || entry.running == true) continue
-            items += AttentionItem(NoteKind.Report, profile, entry.sessionId, entry.title, entry.preview.orEmpty(), owner.takeIf { profile != null }.orEmpty(), entry.deliveredAt)
+            items += AttentionItem(NoteKind.Report, profile, entry.sessionId, entry.title, entry.preview.orEmpty(), owner, entry.deliveredAt)
         }
     }
     for (bot in bots) {
-        if (bot.hidden || bot.profile == selected) continue
+        if (bot.hidden || bot.profile == (selected ?: "default")) continue
         val asks = otherWaiting[bot.profile].orEmpty()
         for (chat in otherChats[bot.profile].orEmpty()) {
             if (chat.archived) continue
             val title = chat.title?.takeIf { it.isNotBlank() } ?: chat.preview.take(60).ifBlank { untitled }
             val at = chat.lastActive ?: chat.startedAt
             if (chat.id in asks) items += AttentionItem(NoteKind.Request, bot.profile, chat.id, title, owner = bot.title, at = at)
-            else if (chat.unread) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, title, chat.preview, bot.title, at)
+            else if (chat.unread) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, title, chat.preview, bot.title, at, fixed = bot.chat?.id == chat.id)
         }
     }
     for (bot in bots) {
         val chat = bot.chat?.takeIf { it.messageCount > 0 } ?: continue
-        if (bot.hidden || bot.profile == selected || chats.any { it.id == chat.id }) continue
+        if (bot.hidden || bot.profile == (selected ?: "default")) continue
         // The server said whether this chat is unread: that is what counts.
         if (otherChats[bot.profile].orEmpty().any { it.id == chat.id }) continue
         // As the Bots tab decides it: a bot never seen here counts as seen.
         val last = botsSeen[bot.profile] ?: continue
-        if (chat.lastActive > last) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, bot.title, chat.preview, bot.title, chat.lastActive)
+        if (chat.lastActive > last) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, bot.title, chat.preview, bot.title, chat.lastActive, fixed = true)
     }
-    return items.distinctBy { it.kind to it.target }
+    return items.distinctBy { it.subject("", selected) }
         .sortedWith(compareBy<AttentionItem> { ORDER.indexOf(it.kind) }.thenByDescending { it.at ?: 0.0 })
 }
 
@@ -165,7 +175,9 @@ internal suspend fun readAttention(
             val read = ScheduledReports.read(socket, selected)
             roster = read.roster.orEmpty()
             // A server without an inbox has none to show: its reports are told as chats are.
-            inboxes = read.inboxes.orEmpty().map { Triple(it.profile.takeIf { name -> name != selected }, it.title, it.page.items) }
+            // InboxRoute and ForProfile interpret null as the host's own profile. Preserve
+            // the exact owner even when the user has that bot selected right now.
+            inboxes = read.inboxes.orEmpty().map { Triple(it.profile, it.title, it.page.items) }
             read.inboxes?.let { all ->
                 on.reports.counted(all.map { InboxUnread(it.profile, it.title, it.page.unreadCount ?: it.page.items.count { item -> item.unread }) })
             }
@@ -181,7 +193,7 @@ internal suspend fun readAttention(
             partial = true
             emptySet()
         }
-        val shown = roster.filter { !it.hidden && it.profile != selected }.take(OTHER_BOTS_MAX)
+        val shown = roster.filter { !it.hidden && it.profile != (selected ?: "default") }.take(OTHER_BOTS_MAX)
         // Each call names its own profile. Bound the concurrent activity checks on the shared socket.
         val calls = Semaphore(3)
         val others = coroutineScope {
