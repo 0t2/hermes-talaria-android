@@ -25,6 +25,10 @@ import me.zerot2.talaria.management.InboxPage
 import me.zerot2.talaria.management.InboxService
 import me.zerot2.talaria.ui.management.ScheduledInboxPanel
 import me.zerot2.talaria.ui.management.ScheduledInboxScreen
+import me.zerot2.talaria.bots.Bot
+import me.zerot2.talaria.ui.bots.BotsContent
+import me.zerot2.talaria.ui.bots.BotsState
+import me.zerot2.talaria.ui.bots.TopicPage
 import me.zerot2.talaria.ui.bots.FeedHeader
 import me.zerot2.talaria.ui.bots.FeedActions
 import me.zerot2.talaria.ui.chats.ChatFilter
@@ -120,6 +124,61 @@ class ProjectChipsTest {
         }
     }
 
+    @Test fun agentIsVisibleImmediatelyBelowPinsWhenLateHistoryReordersTheFeed() {
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val saved = Saved(id = "agent-layout")
+        val store = object : SavedStore {
+            override fun read() = saved
+            override fun write(saved: Saved) = Unit
+        }
+        val folder = java.io.File(context.cacheDir, saved.id)
+        val dash = Dashboard(saved, store, me.zerot2.talaria.net.newHttpClient(), folder, folder)
+        val feed = FeedActions(dash, true, {}, 0, false, {}, {}, {}, { _, _ -> })
+        val bots = listOf(Bot("a", "Alpha"), Bot("b", "Beta"), Bot("c", "Charlie"))
+        fun page(time: Double, pins: Int = 0) = TopicPage(
+            List(pins + 3) { SessionRow("id$it", title = "Chat $it", startedAt = time - it, pinned = it < pins) },
+            emptyMap(), false)
+        val pages = mutableStateOf(mapOf("a" to page(20.0, 5), "b" to page(10.0)))
+        val list = androidx.compose.foundation.lazy.LazyListState()
+        val portrait = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.MAGENTA)
+        }.asImageBitmap()
+        try {
+            test.runOnMainSync { activity.setContent {
+                TalariaTheme {
+                    BotsContent(feed = feed, state = BotsState(loaded = true, bots = bots), pages = pages.value,
+                        avatars = mapOf("c" to portrait), listState = list, onOpen = {}, onOpenRoom = {}, onDismissError = {})
+                }
+            } }
+            fun firstAgent() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key.toString().startsWith("agent:") }
+            await("Initial agent below pins") { firstAgent()?.key == "agent:a" }
+            test.waitForIdleSync()
+            val visible = AtomicReference<Boolean>()
+            test.runOnMainSync {
+                list.dispatchRawDelta(32f)
+                val root = activity.findViewById<android.view.View>(android.R.id.content)
+                root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                    override fun onPreDraw(): Boolean {
+                        if (firstAgent()?.key != "agent:c") return true
+                        root.viewTreeObserver.removeOnPreDrawListener(this)
+                        // Only the newly promoted agent has a magenta avatar. Check its first frame.
+                        val image = root.drawToBitmap()
+                        val x = (38 * root.resources.displayMetrics.density).toInt()
+                        visible.set((0 until image.height).any { image.getPixel(x, it) == Color.MAGENTA })
+                        image.recycle()
+                        return true
+                    }
+                })
+                pages.value = pages.value + ("c" to page(30.0))
+            }
+            await("Late agent is laid out") { visible.get() != null }
+            assertTrue("Agent was laid out below the pins but drawn off screen", visible.get())
+        } finally {
+            test.runOnMainSync { activity.finish() }
+        }
+    }
+
     @Test fun aTopicRowOpensTheNamedAgentsOwnSession() {
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
@@ -132,7 +191,7 @@ class ProjectChipsTest {
         val loaded = mutableStateOf(false)
         val menu = mutableStateOf(false)
         val topic = me.zerot2.talaria.ui.bots.Topic(me.zerot2.talaria.bots.Bot("alice", "Alice"),
-            SessionRow("id", title = "Release design"))
+            SessionRow("id", title = "Release design", pinned = true))
         try {
             automation.serviceInfo = automation.serviceInfo.apply {
                 this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
@@ -150,6 +209,10 @@ class ProjectChipsTest {
                 }
             } }
             await("Agent name before the portrait loads") { find("Alice") != null }
+            val pin = activity.getString(R.string.chat_pinned)
+            await("Pin remains accessible without a visible label") {
+                find(pin)?.let { it.contentDescription?.toString() == pin && it.text?.toString() != pin } == true
+            }
             test.runOnMainSync { loaded.value = true }
             // Read only this synthetic row. The portrait should replace the fallback beside the name.
             await("Agent portrait") {

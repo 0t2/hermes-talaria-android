@@ -12,4 +12,12 @@
     <string name="attach_video_preparing">Preparing video…</string>
     <string name="attach_video_failed">Could not prepare the recording.</string>
     <string name="attach_video_slots">Remove an attachment before adding a video.</string>
+    <string name="capture_permission">Allow camera access to take photos and videos.</string>
+    <string name="capture_unavailable">Camera unavailable</string>
+    <string name="capture_flip">Switch camera</string>
+    <string name="capture_flash">Flash</string>
+    <string name="capture_retake">Retake</string>
+    <string name="capture_use">Use</string>
+    <string name="capture_stop">Stop recording</string>
+    <string name="capture_muted">Recording without sound</string>
 </resources>

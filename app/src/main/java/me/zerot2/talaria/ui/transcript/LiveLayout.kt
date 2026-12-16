@@ -40,7 +40,7 @@ internal fun layOver(
     history: StoredHistory, live: LiveSnapshot, reactions: Map<String, List<Reaction>> = emptyMap(),
 ): List<TranscriptItem> {
     val stored = history.items
-    val liveItems = live.items
+    var liveItems = live.items
     if (liveItems.isEmpty() && reactions.isEmpty()) return stored
     var shown = stored
     if (liveItems.isNotEmpty() && live.coversOpenTurn) {
@@ -48,9 +48,17 @@ internal fun layOver(
         // server has stored so far follows the message it answers. That is usually the last
         // stored user message, but a steered or waiting message is stored after it.
         val asked = live.openPrompt?.let { splitAttachments(it).text }
-        val prompt = shown.indexOfLast { it is UserItem && it.text == asked }
-            .takeIf { it >= 0 } ?: shown.indexOfLast { it is UserItem }
-        if (prompt >= 0) shown = shown.subList(0, prompt + 1)
+        // Legacy gateways also persist the waiting prompt as an ordinary user row.
+        val waiting = liveItems.filterIsInstance<UserItem>().lastOrNull { it.tag == UserTag.Queued }
+        val end = if (waiting != null && (shown.lastOrNull() as? UserItem)?.text == waiting.text &&
+            (shown.last() as UserItem).tag == UserTag.None) shown.size - 1 else shown.size
+        val prompt = shown.subList(0, end).indexOfLast {
+            it is UserItem && it.tag != UserTag.Steered && isStoredMessage(it) && (asked == null || it.text == asked)
+        }
+        if (prompt >= 0) {
+            liveItems = replayWithSteers(shown.subList(prompt + 1, shown.size), liveItems)
+            shown = shown.subList(0, prompt + 1)
+        }
     }
     val slots = standingFor(history, shown, liveItems, live.traces)
     if (slots.isEmpty() && reactions.isEmpty()) return joined(shown, liveItems)
@@ -77,6 +85,30 @@ internal fun layOver(
     extra.reverse()
     extra.sortBy { it.first }
     return OverlaidTranscript(history, shown.size + extra.size, replacements, extra)
+}
+
+/** Steers are stored between tools but are not part of the assistant delta stream.
+ * Match each live steer at most once, even when two messages have identical text. */
+private fun replayWithSteers(tail: List<TranscriptItem>, replay: List<TranscriptItem>): List<TranscriptItem> {
+    if (tail.none { it is UserItem && it.tag == UserTag.Steered }) return replay
+    val tools = replay.withIndex().filter { it.value is ToolItem }.associate { it.value.key to it.index }
+    val steers = replay.filterIsInstance<UserItem>().filter { it.tag == UserTag.Steered }.toMutableList()
+    val missing = mutableMapOf<Int, MutableList<UserItem>>()
+    var cursor = 0
+    for (item in tail) {
+        if (item is ToolItem) tools[item.key]?.let { cursor = maxOf(cursor, it + 1) }
+        if (item !is UserItem || item.tag != UserTag.Steered) continue
+        val match = steers.indexOfFirst { it.text == item.text }
+        if (match >= 0) steers.removeAt(match) else missing.getOrPut(cursor) { mutableListOf() }.add(item)
+    }
+    if (missing.isEmpty()) return replay
+    return buildList {
+        replay.forEachIndexed { i, item ->
+            missing[i]?.let { addAll(it) }
+            add(item)
+        }
+        missing[replay.size]?.let { addAll(it) }
+    }
 }
 
 private fun TranscriptItem.withReactions(list: List<Reaction>): TranscriptItem = when (this) {
@@ -174,9 +206,14 @@ private fun standingFor(
         val trace = traces[item.key] ?: continue
         if (trace.rows.isEmpty() && (trace.after ?: Long.MAX_VALUE) >= history.newestRow) continue
         val words = wordsOf(item) ?: continue
-        val match = stored.firstOrNull {
-            it.key !in taken && sameKind(item, it) && isStoredMessage(it) && wordsOf(it) == words && trace.admits(rowOf(it.key))
-        } ?: continue
+        fun matches(candidate: TranscriptItem) = candidate.key !in taken && isStoredMessage(candidate) &&
+            wordsOf(candidate) == words && trace.admits(rowOf(candidate.key))
+        // A steer that missed a failed turn can be stored as the next ordinary prompt.
+        val match = stored.firstOrNull { sameKind(item, it) && matches(it) }
+            ?: if (item is UserItem && item.tag == UserTag.Steered && trace.row == null) {
+                stored.firstOrNull { it is UserItem && matches(it) }
+            } else null
+        if (match == null) continue
         taken += match.key
         slots[item.key] = match.key
     }
@@ -252,7 +289,9 @@ private fun isFailed(item: TranscriptItem) = item is AssistantItem && item.faile
 private fun isThinkingOnly(item: TranscriptItem) =
     item is AssistantItem && !item.failed && item.text.isBlank() && item.media.isEmpty() && item.reasoning.isNotBlank()
 
-private fun sameKind(a: TranscriptItem, b: TranscriptItem) = (a is UserItem && b is UserItem) || (a is AssistantItem && b is AssistantItem)
+private fun sameKind(a: TranscriptItem, b: TranscriptItem) =
+    (a is UserItem && b is UserItem && (a.tag == UserTag.Steered) == (b.tag == UserTag.Steered)) ||
+        (a is AssistantItem && b is AssistantItem)
 
 /** What a message says; for thinking with no words, what it thinks, marked so as never to equal words. */
 private fun wordsOf(item: TranscriptItem): String? = when (item) {

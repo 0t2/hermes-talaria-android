@@ -199,15 +199,9 @@ private fun ViewerPage(path: String) {
             if (sharp != null) value = sharp.asImageBitmap() else if (value == null) value = false
         }
     }
-    val zoom = rememberZoomState(maxScale = 6f)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when (val shown = picture) {
-            is ImageBitmap -> Image(
-                bitmap = shown,
-                contentDescription = path.substringAfterLast('/'),
-                modifier = Modifier.fillMaxSize().zoomable(zoom),
-                contentScale = ContentScale.Fit,
-            )
+            is ImageBitmap -> ZoomPicture(shown, path.substringAfterLast('/'))
             null -> CircularProgressIndicator(color = AppStyle.onMediaBackdrop)
             else -> Text(stringResource(R.string.viewer_failed), color = AppStyle.onMediaBackdrop)
         }
@@ -235,5 +229,32 @@ private fun saveToPictures(context: Context, name: String, file: RemoteFile): Bo
     } catch (_: IOException) {
         resolver.delete(address, null, null)
         false
+    }
+}
+
+@Composable
+internal fun ZoomPicture(image: ImageBitmap, name: String) {
+    val zoom = rememberZoomState(maxScale = 6f)
+    Image(image, name, Modifier.fillMaxSize().zoomable(zoom), contentScale = ContentScale.Fit)
+}
+
+/** Draft images are already on the device. Never look them up by filename on the host. */
+@Composable
+internal fun DraftGallery(images: List<PickedImage>, start: Int, close: () -> Unit) {
+    val pager = rememberPagerState(initialPage = start) { images.size }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(AppStyle.mediaBackdrop)) {
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
+                ZoomPicture(images[index].preview, images[index].outgoing.name)
+            }
+            Row(Modifier.fillMaxWidth().background(AppStyle.mediaBackdrop.copy(alpha = .55f)).systemBarsPadding()
+                .padding(horizontal = Spacing.medium), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.viewer_position, pager.currentPage + 1, images.size),
+                    Modifier.weight(1f), color = AppStyle.onMediaBackdrop)
+                IconButton(onClick = close) {
+                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.action_close), tint = AppStyle.onMediaBackdrop)
+                }
+            }
+        }
     }
 }

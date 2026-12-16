@@ -337,6 +337,7 @@
     <string name="secret_hint_key">Value</string>
     <string name="secret_note">Sent to your Hermes server. The app does not keep it.</string>
     <string name="secret_submit">Send</string>
+    <string name="queue_steer">Steer now</string>
     <string name="queue_withdraw">Withdraw</string>
     <string name="queue_edit_tail">Saving moves this message to the end of the queue.</string>
     <string name="action_edit">Edit</string>
@@ -398,6 +399,7 @@
     <string name="notify_channel_watching">Waiting for a reply</string>
     <string name="notify_channel_requests">Needs your answer</string>
     <string name="notify_channel_requests_about">When the agent waits for you: a command to allow or a question to answer.</string>
+    <string name="notify_stop_failed">Could not confirm the stop request. Check the chat.</string>
     <string name="notify_watching">Waiting for Hermes to finish replying</string>
     <string name="notify_reply_done">Hermes has replied.</string>
     <string name="notify_needs_answer">Hermes is waiting for your answer.</string>
@@ -633,6 +635,7 @@
     <string name="viewer_failed">The picture could not be read.</string>
     <string name="action_share">Share</string>
     <string name="action_save_picture">Save to the device</string>
+    <string name="attach_capture">Camera</string>
     <string name="attach_camera">Take a photo</string>
     <string name="paste_chip">Pasted text · %1$s</string>
     <string name="paste_title">Pasted text</string>

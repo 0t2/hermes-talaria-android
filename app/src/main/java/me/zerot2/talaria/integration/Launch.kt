@@ -58,7 +58,15 @@ sealed interface Launch {
 
     /** The list of notifications: what the summary of the app's notifications opens. */
     data object Notifications : Launch
+
+    /** Snapshot taken on tap, before resuming a chat removes it from the background watcher. */
+    data class Running(val replies: List<WatchedChat>) : Launch
     data class PrivateInbox(val dashboard: String) : Launch
+}
+
+data class WatchedChat(val chat: Launch.Chat, val bot: String) {
+    fun label(untitled: String): String =
+        listOf(bot, chat.title).filter { it.isNotBlank() }.distinct().joinToString(" · ").ifEmpty { untitled }
 }
 
 /** The names of the extras the app's own intents carry. */
@@ -81,6 +89,7 @@ object LaunchExtras {
 
     /** "true" to open the list of notifications. Only the app's own notifications carry it. */
     const val PRIVATE_INBOX = "me.zerot2.talaria.privateInbox"
+    const val RUNNING = "me.zerot2.talaria.running"
     const val NOTIFICATIONS = "me.zerot2.talaria.notifications"
 
     /** The [Inbox] token of shared content. */

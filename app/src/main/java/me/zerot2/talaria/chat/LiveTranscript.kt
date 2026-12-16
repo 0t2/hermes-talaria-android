@@ -141,7 +141,7 @@ data class LiveSnapshot(
 data class StoredTrace(val row: Long? = null, val rows: Set<Long> = emptySet(), val after: Long? = null)
 
 /** Server identity is independent of the text, even for two identical prompts. */
-data class QueuedPrompt(val id: String, val text: String, val editable: Boolean)
+data class QueuedPrompt(val id: String, val text: String, val editable: Boolean, val steerable: Boolean = false)
 
 /** A turn the server can no longer say the outcome of: its process ended while it ran. */
 data class LostTurn(val admissionId: String, val generation: Long)
@@ -279,6 +279,16 @@ class LiveTranscript {
         if ("queue_held" in info) queueHeld = info.bool("queue_held") == true
     }
 
+    // A newer snapshot can already have moved or retired this admission before the RPC returns.
+    internal fun confirmSteer(key: String, input: QueuedPrompt, after: Long) {
+        val bubble = if (items.any { it.key == key } || queued.any { it.key == key }) {
+            retag(key, UserTag.Steered)
+            key
+        } else addUser(splitAttachments(input.text), UserTag.Steered)
+        queueByKey = queueByKey - key
+        sent(bubble, after)
+    }
+
     // A snapshot can arrive before the submit acknowledgement. Bind the optimistic
     // bubble by submission id, then follow its admission id through later snapshots.
     private fun syncQueued(rows: List<JsonObject>) {
@@ -288,7 +298,7 @@ class LiveTranscript {
             val id = row.string("admission_id")?.takeIf { it.isNotBlank() } ?: continue
             val old = previous[id]
             if (row.string("status") == "started" && old != null) {
-                retag(old, UserTag.None)
+                retag(old, if (row.bool("steering") == true || row.string("display_kind") == "steer") UserTag.Steered else UserTag.None)
                 continue
             }
             if (row.string("status") != "queued" || row.string("display_kind") == "hidden" || row.bool("automation") == true) continue
@@ -297,8 +307,9 @@ class LiveTranscript {
             // A normal submit may be queued momentarily before its first turn.
             if (local != null && items.any { it.key == local }) continue
             val key = old ?: local?.takeIf { k -> queued.any { it.key == k } } ?: addUser(splitAttachments(text), UserTag.Queued)
-            val editable = (row["controls"] as? JsonArray)?.contains(JsonPrimitive("replace")) == true
-            next[key] = QueuedPrompt(id, text, editable)
+            val controls = (row["controls"] as? JsonArray).orEmpty()
+            next[key] = QueuedPrompt(id, text, editable = JsonPrimitive("replace") in controls,
+                steerable = text.isNotBlank() && JsonPrimitive("steer") in controls)
         }
         val retired = queueByKey.keys - next.keys
         val removed = queued.filter { it.key in retired }.mapTo(hashSetOf()) { it.key }

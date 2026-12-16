@@ -176,6 +176,7 @@ data class TranscriptState(
     val export: WholeChat? = null,
 ) {
     val composerPaused get() = pending.isNotEmpty() || answerSettling
+    val canSteerQueue get() = running && !composerPaused && !compressing && !queueHeld && lostTurns == 0
 
     // A confirmation is valid only for the same question in the same chat.
     fun canStop(confirming: String? = null): Boolean =
@@ -208,7 +209,9 @@ class WaitingMessage(
     val shownAs: String? = null,
     /** Pictures and files it carried before the app was ended, which were not kept. */
     val lostAttachments: Int = 0,
-)
+) {
+    val steerable get() = text.isNotBlank() && shownAs == null && images.isEmpty() && files.isEmpty() && lostAttachments == 0
+}
 
 /**
  * Find in chat. Which messages match is worked out from what is shown ([me.zerot2.talaria.chat.findInChat]),
@@ -665,7 +668,7 @@ class TranscriptViewModel(
         if (!visible) {
             // What waits for a running reply would wait for the user to come back: the server's
             // own queue takes it over, where it can no longer be changed.
-            val handOver = if (state.running && !state.waitingHeld && state.link == Link.Ready) state.waiting else emptyList()
+            val handOver = if (state.running && !state.waitingHeld && !state.changingQueue && state.link == Link.Ready) state.waiting else emptyList()
             if (handOver.isEmpty()) {
                 connecting?.cancel()
                 connecting = null
@@ -742,13 +745,10 @@ class TranscriptViewModel(
         }
     }
 
-    /** Adds pictures the user picked (content URIs) to the next message. Unreadable ones are left out. */
-    fun addImages(uris: List<String>) {
-        val preparer = attachments ?: return
-        viewModelScope.launch {
-            val prepared = uris.mapNotNull { preparer.prepare(it) }
-            picked = (picked + prepared).take(MAX_IMAGES)
-        }
+    internal val canTakePhoto get() = picked.size < MAX_IMAGES
+
+    internal fun addPhoto(photo: PickedImage) {
+        if (canTakePhoto) picked = picked + photo
     }
 
     fun removeImage(image: PickedImage) {
@@ -1156,7 +1156,7 @@ class TranscriptViewModel(
      */
     private fun sendWaiting() {
         val next = state.waiting.firstOrNull() ?: return
-        if (!active || draining || state.waitingHeld || state.running || state.compressing || state.link != Link.Ready) return
+        if (!active || draining || state.changingQueue || state.waitingHeld || state.running || state.compressing || state.link != Link.Ready) return
         draining = true
         state = state.copy(waiting = state.waiting.drop(1))
         act(
@@ -1189,6 +1189,7 @@ class TranscriptViewModel(
     fun editWaiting(key: String) = removeWaiting(key)
 
     fun removeWaiting(key: String) {
+        if (state.changingQueue) return
         val message = state.waiting.firstOrNull { it.key == key } ?: return
         if (picked.size + message.images.size > MAX_IMAGES || pickedFiles.size + message.files.size > MAX_FILES) {
             state = state.copy(actionError = AttachmentSlotsFull())
@@ -1203,6 +1204,7 @@ class TranscriptViewModel(
 
     /** Sends the waiting messages that were held back, one at a time as ever. */
     fun sendWaitingNow() {
+        if (state.changingQueue) return
         state = state.copy(waitingHeld = false)
         sendWaiting()
     }
@@ -1216,10 +1218,33 @@ class TranscriptViewModel(
         act { connection.interrupt() }
     }
 
-    fun changeQueued(input: QueuedPrompt, text: String?) {
-        if (state.changingQueue || state.link != Link.Ready || input !in state.queueByKey.values) return
+    private fun queueAction(onFailure: () -> Unit = {}, action: suspend () -> Unit) {
+        if (!active || state.changingQueue || state.link != Link.Ready) return
         state = state.copy(changingQueue = true)
-        act(onDone = { state = state.copy(changingQueue = false) }) {
+        act(onFailure = onFailure, onDone = {
+            state = state.copy(changingQueue = false)
+            sendWaiting()
+        }, action = action)
+    }
+
+    fun steerWaiting(key: String) {
+        if (draining || state.waitingHeld || !state.canSteerQueue) return
+        val message = state.waiting.firstOrNull { it.key == key && it.steerable } ?: return
+        // With no acknowledgement, keep the message but do not automatically send it again.
+        queueAction(onFailure = { state = state.copy(waitingHeld = true) }) {
+            connection.steerWaiting(message.text)
+            state = state.copy(waiting = state.waiting.filterNot { it.key == key })
+        }
+    }
+
+    fun steerQueued(input: QueuedPrompt) {
+        if (!state.canSteerQueue || !input.steerable || input !in state.queueByKey.values) return
+        queueAction { connection.steerQueued(input) }
+    }
+
+    fun changeQueued(input: QueuedPrompt, text: String?) {
+        if (input !in state.queueByKey.values) return
+        queueAction {
             connection.changeQueued(input, text)
             if (text == null) restoreQueuedText(input.text)
         }

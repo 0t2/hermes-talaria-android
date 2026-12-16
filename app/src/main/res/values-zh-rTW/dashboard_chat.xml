@@ -12,4 +12,12 @@
     <string name="attach_video_preparing">正在處理影片…</string>
     <string name="attach_video_failed">無法處理錄影。</string>
     <string name="attach_video_slots">請先移除一個附件，再加入影片。</string>
+    <string name="capture_permission">請允許相機權限以拍照或錄影。</string>
+    <string name="capture_unavailable">無法使用相機</string>
+    <string name="capture_flip">切換前後鏡頭</string>
+    <string name="capture_flash">閃光燈</string>
+    <string name="capture_retake">重拍</string>
+    <string name="capture_use">使用</string>
+    <string name="capture_stop">停止錄影</string>
+    <string name="capture_muted">將錄製無聲影片</string>
 </resources>

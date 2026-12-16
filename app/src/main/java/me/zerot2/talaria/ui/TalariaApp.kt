@@ -78,7 +78,10 @@ private val NOBODY = MutableStateFlow<SessionState>(SessionState.SignedOut("", "
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun TalariaApp(launch: Launch? = null, windowContent: (@Composable () -> Unit)? = null, onLaunched: () -> Unit = {}) {
+fun TalariaApp(
+    launch: Launch? = null, windowContent: (@Composable () -> Unit)? = null,
+    onChooseRunning: (Launch.Chat) -> Unit = {}, onLaunched: () -> Unit = {},
+) {
     val context = LocalContext.current.applicationContext
     val container = (context as TalariaApplication).container
     val all by container.dashboards.state.collectAsStateWithLifecycle()
@@ -358,6 +361,12 @@ fun TalariaApp(launch: Launch? = null, windowContent: (@Composable () -> Unit)? 
         }
     }
 
+    if (launch is Launch.Running) {
+        RunningRepliesDialog(launch.replies.filter { it.chat.dashboard in ready.records },
+            dashboardName = { id -> ready.records[id]?.name?.takeIf { ready.list.size > 1 } },
+            choose = onChooseRunning, dismiss = onLaunched)
+    }
+
     // A notification, a shortcut, a link or a share: done once signed in.
     LaunchedEffect(launch, signedIn, active?.id) {
         if (launch == null) return@LaunchedEffect
@@ -397,6 +406,7 @@ fun TalariaApp(launch: Launch? = null, windowContent: (@Composable () -> Unit)? 
             is Launch.Connect -> null
             // The report is opened where it was filed: in the inbox of its profile, which marks it read.
             is Launch.Report -> InboxRoute(launch.profile, launch.id)
+            is Launch.Running -> return@LaunchedEffect
             Launch.Notifications -> NotificationsRoute()
             is Launch.PrivateInbox -> NotificationsRoute(privateInbox = true)
             // A bot's chat is looked up, never made, for a request from outside; without one, the bots are shown.

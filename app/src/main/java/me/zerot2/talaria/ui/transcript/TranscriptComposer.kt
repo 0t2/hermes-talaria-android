@@ -174,9 +174,7 @@ internal fun Composer(
     hasAttachments: Boolean,
     onPickImages: () -> Unit,
     onPickFiles: () -> Unit,
-    onTakePhoto: (() -> Unit)?,
-    onTakeVideo: (() -> Unit)?,
-    canRecordVideo: Boolean,
+    onCamera: (() -> Unit)?,
     blockSend: Boolean,
     onDropFiles: ((List<String>) -> kotlinx.coroutines.Job?)? = null,
     ready: Boolean,
@@ -225,24 +223,13 @@ internal fun Composer(
                 Icon(painterResource(R.drawable.ic_add), stringResource(R.string.action_attach))
             }
             DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
-                if (onTakePhoto != null) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.attach_camera)) },
-                        onClick = {
-                            choosing = false
-                            onTakePhoto()
-                        },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_camera), null) },
-                    )
-                }
-                if (onTakeVideo != null) DropdownMenuItem(
-                    text = { Text(stringResource(R.string.attach_video_camera)) },
-                    enabled = canRecordVideo,
+                if (onCamera != null) DropdownMenuItem(
+                    text = { Text(stringResource(R.string.attach_capture)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_camera), null) },
                     onClick = {
                         choosing = false
-                        onTakeVideo()
+                        onCamera()
                     },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_camera), null) },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.attach_pictures)) },

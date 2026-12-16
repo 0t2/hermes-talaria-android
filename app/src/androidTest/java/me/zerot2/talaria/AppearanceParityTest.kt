@@ -130,8 +130,8 @@ class AppearanceParityTest {
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         val theme = mutableStateOf(AppAppearance.Classic)
-        val images = listOf("/photos/first.png", "/photos/second.png")
-        val paths = mutableStateOf(images)
+        val images = listOf("/photos/first.png", "/photos/second.png", "3.png", "4.png", "5.png")
+        val paths = mutableStateOf(images.take(2))
         val opened = AtomicReference("")
         val bounds = AtomicReference(ComposeRect.Zero)
         val count = context.resources.getQuantityString(R.plurals.photo_stack_more, 1, 1)
@@ -149,12 +149,21 @@ class AppearanceParityTest {
             } }
             for (appearance in listOf(AppAppearance.Classic, AppAppearance.ZeroT2)) {
                 opened.set("")
-                test.runOnMainSync { theme.value = appearance; paths.value = images }
-                await("Photo count in ${appearance.key}") { find(count) != null }
+                test.runOnMainSync { theme.value = appearance; paths.value = images.take(2) }
+                await("Two photos in ${appearance.key}") { find(context.getString(R.string.photo_stack_open, 2, 2, "second.png")) != null }
+                assertTrue(find(count) == null)
                 val stack = bounds.get()
                 tapAt((stack.left + stack.width * .85).toInt(), (stack.top + stack.height * .45).toInt())
                 await("Open second photo") { opened.get() == images[1] }
 
+                for (size in 3..5) {
+                    val last = minOf(4, size)
+                    test.runOnMainSync { paths.value = images.take(size) }
+                    click(context.getString(R.string.photo_stack_open, last, size, "$last.png"))
+                    await("Open tile $last of $size") { opened.get() == images[last - 1] }
+                    if (size == 5) await("One extra photo") { find(count) != null }
+                    else assertTrue(find(count) == null)
+                }
                 test.runOnMainSync { paths.value = images.take(1) }
                 click(context.getString(R.string.photo_stack_open, 1, 1, "first.png"))
                 await("Open single photo from its placeholder") { opened.get() == images[0] }

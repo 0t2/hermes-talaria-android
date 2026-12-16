@@ -1517,6 +1517,9 @@ class ChatConnectionTest {
             // The agent cannot take a steer just now: the words wait as an ordinary message instead.
             val submitsBefore = gateway.calls("prompt.submit").size
             steer = """{"status":"rejected"}"""
+            assertTrue(runCatching { chat.steerWaiting("still local") }.exceptionOrNull() is HistoryChanged)
+            assertEquals(submitsBefore, gateway.calls("prompt.submit").size)
+            assertFalse(chat.state.value.live.items.filterIsInstance<UserItem>().any { it.text == "still local" })
             chat.send("steer refused", mode = SendMode.Steer)
             steer = "4010"
             chat.send("steer impossible", mode = SendMode.Steer)
@@ -1799,6 +1802,28 @@ class ChatConnectionTest {
     }
 
     @Test
+    fun aSteeringSnapshotDoesNotRequeueTheOpeningPromptOnResume() {
+        gateway.readyPayload = """{"session_authority":true}"""
+        val started = """{"admission_id":"a","status":"started","text":"First","steering":true}"""
+        gateway.handler = { method, _ -> when (method) {
+            "session.resume" -> """{"session_id":"K","stored_session_id":"K","running":true,"pending":[$started]}"""
+            "session.events.since" -> """{"events":[
+                {"type":"message.start","session_id":"K","seq":1,"payload":{"turn_id":"T"}},
+                {"type":"session.info","seq":2,"payload":{"running":true,"pending":[{"admission_id":"a","status":"queued","text":"First"}]}},
+                {"type":"session.info","seq":3,"payload":{"running":true,"pending":[$started]}}
+            ]}"""
+            else -> "{}"
+        } }
+        val chat = connection("K")
+        connected(chat) {
+            val live = chat.await("resumed") { it.link == Link.Ready }.live
+            assertTrue(live.running)
+            assertTrue(live.queueByKey.isEmpty())
+            assertTrue(live.items.none { it is UserItem })
+        }
+    }
+
+    @Test
     fun authorityReconnectReplaysTheOpenReplyOnceAndRestoresQueuedAdmissions() {
         gateway.readyPayload = """{"session_authority":true}"""
         gateway.handler = { method, _ -> when (method) {
@@ -1973,6 +1998,30 @@ class ChatConnectionTest {
             assertNull(chat.state.value.live.title)
         }
         assertEquals(1, gateway.connections.get())
+    }
+
+    @Test
+    fun notificationStopReportsMissingDisconnectedAndRejectedRequests() {
+        var result = """{"status":"not_interrupted","interrupted":false}"""
+        gateway.handler = { method, _ -> when (method) {
+            "session.resume" -> resumeIdle
+            "session.interrupt" -> if (result.isEmpty()) throw FakeRpcError(4010, "stale") else result
+            else -> "{}"
+        } }
+        val chat = connection("K")
+        connected(chat) {
+            chat.await("ready") { it.link == Link.Ready }
+            assertFalse(me.zerot2.talaria.notify.stopWatchedReply(null))
+            assertFalse(me.zerot2.talaria.notify.stopWatchedReply(chat))
+            assertTrue(gateway.calls("session.interrupt").isEmpty())
+            gateway.event("message.start", "S1", """{"turn_id":"T"}""")
+            chat.await("running") { it.live.running }
+            assertFalse(me.zerot2.talaria.notify.stopWatchedReply(chat))
+            result = ""
+            assertFalse(me.zerot2.talaria.notify.stopWatchedReply(chat))
+            result = """{"status":"interrupted"}"""
+            assertTrue(me.zerot2.talaria.notify.stopWatchedReply(chat))
+        }
     }
 
     @Test

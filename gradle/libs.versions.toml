@@ -1,4 +1,5 @@
 [versions]
+camera = "1.7.0"
 agp = "9.5.3"
 kotlin = "2.4.21"
 composeBom = "2026.11.01"
@@ -24,6 +25,10 @@ litert = "2.4.1"
 unifiedpush = "3.3.6"
 
 [libraries]
+camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camera" }
+camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camera" }
+camera-view = { module = "androidx.camera:camera-view", version.ref = "camera" }
+camera-video = { module = "androidx.camera:camera-video", version.ref = "camera" }
 guava = { module = "com.google.guava:guava", version = "33.8.0-android" }
 zxing-core = { module = "com.google.zxing:core", version = "3.5.4" }
 androidx-test-runner = { module = "androidx.test:runner", version = "1.7.0" }

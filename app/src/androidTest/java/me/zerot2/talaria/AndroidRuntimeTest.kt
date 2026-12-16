@@ -28,6 +28,7 @@ import me.zerot2.talaria.chat.PageTheme
 import me.zerot2.talaria.chat.mathPage
 import me.zerot2.talaria.chat.mermaidPage
 import me.zerot2.talaria.integration.Launch
+import me.zerot2.talaria.notify.watchIntent
 import me.zerot2.talaria.integration.ChatShortcuts
 import me.zerot2.talaria.integration.LaunchExtras
 import me.zerot2.talaria.integration.internalChatComponent
@@ -108,6 +109,24 @@ class AndroidRuntimeTest {
             me.zerot2.talaria.ui.protectWindow(window).invoke()
             assertTrue(window.attributes.flags and flag != 0)
         }
+    }
+
+    @Test
+    fun replyWatchOpensOnlyTheIntendedTargetOrTheRunningList() {
+        val context = instrumentation.targetContext
+        val chat = Launch.Chat("session", "Trip plans", "work", dashboard = "office")
+        val open = watchIntent(context, chat)
+        assertEquals(chat, parseLaunch(context, open))
+        for (other in listOf(chat.copy(dashboard = "home"), chat.copy(profile = "other"),
+            chat.copy(room = true, profile = null), chat.copy(id = "other"))) {
+            val intent = watchIntent(context, other)
+            assertFalse(open.filterEquals(intent))
+            assertEquals(other, parseLaunch(context, intent))
+        }
+        val list = watchIntent(context, null)
+        assertFalse(open.filterEquals(list))
+        assertTrue(parseLaunch(context, list) is Launch.Running)
+        assertEquals(null, parseLaunch(context, list.setClass(context, MainActivity::class.java)))
     }
 
     @Test

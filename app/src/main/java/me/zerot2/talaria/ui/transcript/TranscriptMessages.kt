@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -166,6 +167,8 @@ internal fun Messages(
     onFindQuote: ((UserItem) -> Unit)? = null,
     onReadAloud: ((AssistantItem) -> Unit)? = null,
     onChangeQueued: (QueuedPrompt, String?) -> Unit = { _, _ -> },
+    onSteerQueued: (QueuedPrompt) -> Unit = {},
+    onSteerWaiting: (String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
 ) {
     // A user's message closes all preceding tool groups. Reuse those turns while the last
@@ -277,7 +280,9 @@ internal fun Messages(
             val item = row.message
             val queued = state.queueByKey[item?.key]
             if (queued != null && item is UserItem) {
-                QueuedBubble(queued, item, state.link == Link.Ready && !state.changingQueue, onChangeQueued)
+                QueuedBubble(queued, item, state.link == Link.Ready && !state.changingQueue,
+                    onSteer = if (state.canSteerQueue && queued.steerable) ({ onSteerQueued(queued) }) else null,
+                    change = onChangeQueued)
                 return@items
             }
             val pending = row.key == pendingReply?.key
@@ -309,7 +314,10 @@ internal fun Messages(
             item(key = "working") { Working(state.status) }
         }
         items(state.waiting, key = { it.key }) { message ->
-            WaitingBubble(message, onEdit = { onEditWaiting(message.key) }, onRemove = { onRemoveWaiting(message.key) })
+            WaitingBubble(message, onEdit = { onEditWaiting(message.key) }, onRemove = { onRemoveWaiting(message.key) },
+                enabled = !state.changingQueue,
+                onSteer = if (message.steerable && state.canSteerQueue && !state.waitingHeld && state.link == Link.Ready)
+                    ({ onSteerWaiting(message.key) }) else null)
         }
         // Last of all, what has not been sent yet: it waits for the reply above it.
         if (state.waiting.isNotEmpty() && state.waitingHeld) {
@@ -500,7 +508,10 @@ internal fun WithPictureViewer(items: List<TranscriptItem>, sessionId: String? =
 
 /** A message that has not been sent: it waits for the running reply, and can still be changed or dropped. */
 @Composable
-internal fun QueuedBubble(input: QueuedPrompt, item: UserItem, enabled: Boolean, change: (QueuedPrompt, String?) -> Unit) {
+internal fun QueuedBubble(
+    input: QueuedPrompt, item: UserItem, enabled: Boolean, onSteer: (() -> Unit)? = null,
+    change: (QueuedPrompt, String?) -> Unit,
+) {
     var editing by remember(input.id) { mutableStateOf(false) }
     if (editing) {
         var text by remember(input.id) { mutableStateOf(input.text) }
@@ -519,12 +530,13 @@ internal fun QueuedBubble(input: QueuedPrompt, item: UserItem, enabled: Boolean,
         )
     }
     WaitingBubble(WaitingMessage(item.key, item.text), onEdit = if (input.editable) ({ editing = true }) else null,
-        onRemove = { change(input, null) }, enabled = enabled, server = item)
+        onRemove = { change(input, null) }, enabled = enabled, server = item, onSteer = onSteer)
 }
 
 @Composable
 private fun WaitingBubble(
     message: WaitingMessage, onEdit: (() -> Unit)?, onRemove: () -> Unit, enabled: Boolean = true, server: UserItem? = null,
+    onSteer: (() -> Unit)? = null,
 ) {
     val classic = LocalAppearance.current == AppAppearance.Classic
     Box(Modifier.fillMaxWidth().padding(start = Spacing.roomy), contentAlignment = Alignment.CenterEnd) {
@@ -550,14 +562,14 @@ private fun WaitingBubble(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(if (server == null) R.string.waiting_label else R.string.tag_queued),
-                        modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.labelSmall,
                         fontStyle = FontStyle.Italic,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (onSteer != null) TextButton(enabled = enabled, onClick = onSteer) { Text(stringResource(R.string.queue_steer)) }
                     if (onEdit != null) TextButton(enabled = enabled, onClick = onEdit) { Text(stringResource(R.string.action_edit)) }
                     TextButton(enabled = enabled, onClick = onRemove) { Text(stringResource(R.string.queue_withdraw)) }
                 }

@@ -25,8 +25,8 @@ Your Hermes host, and any AI or speech provider you set up there, handle your da
 
 ## Other parts of Android and Google
 
-- **QR codes**: scanning uses Google's code scanner, part of Google Play services, which reads the code on your device. Talaria itself asks for no camera permission.
-- **Taking a photo** opens your device's camera app.
+- **QR codes**: scanning uses Google's code scanner, part of Google Play services, which reads the code on your device.
+- **Photos and videos** are captured and previewed on your device. Confirming a capture adds it to the draft. Sending the message transfers its attachments to your Hermes dashboard.
 - **Pages the agent makes** cannot reach the network. If such a page names scripts or styles on public websites, Talaria asks first, and loads them for that page only after you allow it.
 - **Notifications** are shown by Android. When the app lock is on, they hide what the message says.
 - **Real-time notifications** are delivered by a UnifiedPush distributor app that you install and choose yourself. It handles them under its own terms.
@@ -34,7 +34,8 @@ Your Hermes host, and any AI or speech provider you set up there, handle your da
 ## Permissions
 
 - **Internet and local network**: to reach your dashboard, at home, on a tailnet or online.
-- **Microphone**: for the Voice screen, dictating a message and live voice, and only while one of them is running.
+- **Camera** access is requested when you open Camera in the attachment menu. You can still pick existing photos without it.
+- **Microphone** access is used for voice features, dictation and recording a video with sound. If you decline, you can still record silent video.
 - **Notifications** and **running in the foreground**: to follow a reply that is still being written and tell you when it is done.
 - **Starting at boot**: to resume checking for replies after your device restarts.
 

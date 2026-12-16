@@ -379,7 +379,7 @@ private fun ColumnScope.Conversation(container: AppContainer, dash: Dashboard, b
             loop.end()
             live = false
             val id = model.storedId
-            if (id != null && model.state.running) ReplyWatchService.watch(context, dash.id, id, model.state.title, model.watchProfile)
+            if (id != null && model.state.running) ReplyWatchService.watch(context, dash.id, id, model.state.title, model.watchProfile, bot.title)
             model.setActive(false)
         }
     }

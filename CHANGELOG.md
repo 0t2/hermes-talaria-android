@@ -6,8 +6,21 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+### Added
+
+- Open Camera directly from the composer, switch between photos and videos, and review or retake each capture before attaching it. Camera access is optional. Videos can include sound with microphone access.
+- Tap a draft photo to zoom or swipe through the selection before sending.
+
+- Tap the ongoing reply notification to return to a chat or choose among running replies. It shows the bot and chat title when notification details are allowed, and reports unconfirmed stop requests.
+
+- Steer a running reply directly from a waiting text message or a queued message that Hermes allows to be steered.
+
 ### Changed
 
+- Show sent photos in a sharper grid that adapts to the number of pictures, with each visible tile opening its own photo.
+- Choose Camera in the attachment menu to take a photo or record a video.
+- Show pins beside chats and agents without a separate Pinned heading in the Agents view.
+- Sort Agents by the latest activity across their chats, keeping pinned agents first.
 - Keep pinned chats in creation order, newest first, even when older chats receive replies. Other chats still follow recent activity.
 - Preview quotes in collapsible cards above the draft and in sent messages. Removing a quote keeps the reply.
 - Clarify the Traditional Chinese labels and hints for actions during a reply.
@@ -21,6 +34,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- Keep agents visible below pinned chats when scrolling as the conversation history loads.
+- Keep the opening prompt and mid-reply instructions distinct when reconnecting during a tool call.
 - Hide Fast and Ultrafast when switching to a model that does not offer them.
 - Open an interactive HTML file from chat or Files and switch between the page and its source. A wide chat can show the page alongside the conversation. A phone opens it full screen on tap.
 

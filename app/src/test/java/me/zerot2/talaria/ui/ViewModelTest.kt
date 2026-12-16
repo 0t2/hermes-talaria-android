@@ -888,8 +888,9 @@ class ViewModelTest {
         chat.setActive(true)
         waitUntil("the running reply is shown") { chat.state.link == Link.Ready && chat.state.running }
         // Stored up to the message the reply answers; the reply as rebuilt from the server's events;
-        // the waiting message last, once, marked as waiting.
-        assertEquals(listOf("m1", "m2", "m3", "live0", "tc1", "live1"), chat.state.items.map { it.key })
+        // the stored steer after the tool and the waiting message last, once, marked as waiting.
+        assertEquals(listOf("m1", "m2", "m3", "live0", "tc1", "m6", "live1"), chat.state.items.map { it.key })
+        assertEquals(UserTag.Steered, (chat.state.items.single { it.key == "m6" } as UserItem).tag)
         val waiting = chat.state.items.last() as UserItem
         assertEquals("then count them" to UserTag.Queued, waiting.text to waiting.tag)
 

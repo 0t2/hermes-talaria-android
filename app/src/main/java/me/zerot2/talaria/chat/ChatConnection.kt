@@ -834,13 +834,47 @@ class ChatConnection(
      * Stops the running turn, and only that: where the server keeps the queue, what is queued runs
      * next as after any reply. The turn's end arrives as events; this only asks.
      */
-    suspend fun interrupt() {
-        val socket = socket ?: return
-        val runtime = runtimeId ?: return
-        socket.chatCall("session.interrupt", buildJsonObject {
+    suspend fun interrupt(): Boolean {
+        val socket = socket ?: return false
+        val runtime = runtimeId ?: return false
+        val result = socket.chatCall("session.interrupt", buildJsonObject {
             put("session_id", runtime)
             if (socket.hello.sessionAuthority) put("execution_generation", generation)
         })
+        return result.bool("interrupted") != false && result.string("status") !in setOf("not_interrupted", "rejected", "failed")
+    }
+
+    /** A local waiting message must never fall back to a fresh submission if the turn just ended. */
+    internal suspend fun steerWaiting(text: String) {
+        val current = socket ?: throw HistoryChanged()
+        val runtime = runtimeId ?: throw HistoryChanged()
+        val turn = generation
+        val after = newestRow()
+        if (!live.isRunning || text.isBlank()) throw HistoryChanged()
+        val tag = correct(current, SendMode.Steer, text) ?: throw HistoryChanged()
+        if (current === socket && runtime == runtimeId && turn == generation && live.isRunning) {
+            live.sent(live.addUser(text, tag = tag), after)
+            publish()
+        }
+    }
+
+    internal suspend fun steerQueued(input: QueuedPrompt) {
+        val current = socket ?: throw HistoryChanged()
+        val runtime = runtimeId ?: throw HistoryChanged()
+        val turn = generation
+        val snapshot = live.snapshot()
+        if (!current.hello.sessionAuthority || !snapshot.running || snapshot.queueHeld || !input.steerable) throw HistoryChanged()
+        val key = snapshot.queueByKey.entries.singleOrNull { it.value == input }?.key ?: throw HistoryChanged()
+        val after = newestRow()
+        val receipt = current.chatCall("prompt.steer_queued", buildJsonObject {
+            put("session_id", runtime)
+            put("admission_id", input.id)
+        })
+        if (receipt.string("status") != "started" || receipt.string("admission_id") != input.id) throw HistoryChanged()
+        if (current === socket && runtime == runtimeId && turn == generation && live.isRunning) {
+            live.confirmSteer(key, input, after)
+            publish()
+        }
     }
 
     /** Only withdraw a still-queued admission. Hermes also accepts cancel for a started
@@ -1109,7 +1143,8 @@ class ChatConnection(
         if (socket.hello.sessionAuthority) live.applyServerQueue(snapshot)
         if (socket.hello.sessionAuthority && reloaded) {
             for (row in (snapshot["pending"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
-                if (row.string("display_kind") != "hidden" && ((row.string("status") == "queued" && row.string("admission_id") == null) || row.bool("steering") == true)) {
+                if (row.string("display_kind") != "hidden" && row.string("status") == "queued" &&
+                    row.string("admission_id") == null && row.bool("steering") != true) {
                     row.string("text")?.takeIf(String::isNotBlank)?.let { live.addUser(it, tag = UserTag.Queued) }
                 }
             }
@@ -1207,7 +1242,12 @@ class ChatConnection(
             if (soFar.isNullOrEmpty()) recoverRecentText(events)
             return false
         }
-        turn.forEach { live.apply(it, replayed = true) }
+        // Historical queue snapshots can replay the opening admission as a second user
+        // message. The attach snapshot supplies the current queue after this full replay.
+        turn.forEach { event ->
+            val frame = if (event.type == "session.info") event.copy(payload = JsonObject(event.payload - "pending")) else event
+            live.apply(frame, replayed = true)
+        }
         // What arrives from now on with a number up to this one was just applied.
         lastSeq = maxOf(lastSeq, events.last().seq ?: 0)
         // Only these end a reply for certain. A `session.info` saying "not running" can be a late

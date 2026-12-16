@@ -3,6 +3,6 @@
 <paths>
     <!-- Immutable copies shared with recipient apps. -->
     <cache-path name="snapshots" path="shared-snapshots/" />
-    <!-- Where the camera app writes a photo being taken. -->
+    <!-- Local camera captures awaiting attachment preparation. -->
     <cache-path name="camera" path="camera/" />
 </paths>

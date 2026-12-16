@@ -25,12 +25,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import me.zerot2.talaria.MainActivity
+import android.widget.Toast
+import me.zerot2.talaria.integration.Launch
+import me.zerot2.talaria.integration.LaunchExtras
+import me.zerot2.talaria.integration.WatchedChat
+import me.zerot2.talaria.integration.internalChatComponent
 import me.zerot2.talaria.R
 import me.zerot2.talaria.TalariaApplication
 import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.auth.DashboardsState
 import me.zerot2.talaria.chat.AssistantItem
+import me.zerot2.talaria.chat.ChatApi
 import me.zerot2.talaria.chat.ChatConnection
 import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.chat.LiveState
@@ -61,7 +66,8 @@ import me.zerot2.talaria.groups.parseState
 class ReplyWatchService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private data class Target(val dashboard: String, val chat: String, val profile: String)
-    private val watching = HashMap<Target, Job>()
+    private data class Watch(val job: Job, var entry: WatchedChat)
+    private val watching = linkedMapOf<Target, Watch>()
 
     /** The connections of the chats being followed, to stop a reply from the notification. */
     private val connections = HashMap<Target, ChatConnection>()
@@ -94,17 +100,16 @@ class ReplyWatchService : Service() {
         }
         when {
             // The dashboard was signed out of, or removed: nothing of it is followed any more.
-            intent?.action == ACTION_FORGET -> watching.keys.filter { it.dashboard == on }.forEach { watching.remove(it)?.cancel() }
+            intent?.action == ACTION_FORGET -> watching.keys.filter { it.dashboard == on }.forEach { watching.remove(it)?.job?.cancel() }
             id == null || on == null -> Unit
             intent.action in NOTIFICATION_ACTIONS && ChatNotifications.locks(this) -> Unit
-            intent.action == ACTION_STOP -> watching.remove(id)?.cancel()
+            intent.action == ACTION_STOP -> watching.remove(id)?.job?.cancel()
             // "Stop" on the ongoing notification: the reply ends, and the watch then says so as for any reply.
-            intent.action == ACTION_INTERRUPT -> connections[id]?.let { connection ->
+            intent.action == ACTION_INTERRUPT -> {
+                val connection = connections[id]?.takeIf { watching.keys.singleOrNull() == id }
                 scope.launch {
-                    try {
-                        connection.interrupt()
-                    } catch (_: HermesException) {
-                    } catch (_: RpcException) {
+                    if (!stopWatchedReply(connection)) {
+                        Toast.makeText(this@ReplyWatchService, R.string.notify_stop_failed, Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -124,7 +129,7 @@ class ReplyWatchService : Service() {
                     stopIfIdle()
                     return START_NOT_STICKY
                 }
-                watching.remove(id)?.cancel()
+                watching.remove(id)?.job?.cancel()
                 // Listed before it runs: a watch that ends without ever waiting (its dashboard is
                 // signed out) would otherwise be listed after it had taken itself off the list, and
                 // leave the ongoing notification up with nothing behind it.
@@ -138,11 +143,16 @@ class ReplyWatchService : Service() {
                         if (room) watchRoom(dashboard, chat.removePrefix(ROOM_PREFIX), title) else watch(dashboard, chat, title, profile, answer, reply)
                     }
                     // A newer watch of the same chat may have taken this one's place.
-                    coroutineContext[Job]?.let { watching.remove(id, it) }
+                    if (watching[id]?.job == coroutineContext[Job]) watching.remove(id)
                     updateOngoing()
                     stopIfIdle()
                 }
-                watching[id] = watch
+                val bot = if (room) "" else intent.getStringExtra(EXTRA_BOT).orEmpty().ifBlank {
+                    profile.orEmpty().ifBlank { "default" }
+                }
+                val destination = Launch.Chat(if (room) id.chat.removePrefix(ROOM_PREFIX) else id.chat,
+                    title.take(200), profile, room, dashboard = on)
+                watching[id] = Watch(watch, WatchedChat(destination, bot.take(100)))
                 watch.start()
             }
         }
@@ -155,6 +165,7 @@ class ReplyWatchService : Service() {
 
     override fun onDestroy() {
         running = false
+        currentReplies = emptyList()
         scope.cancel()
         super.onDestroy()
     }
@@ -182,7 +193,23 @@ class ReplyWatchService : Service() {
         )
         val target = Target(on.id, id, profile.orEmpty())
         connections[target] = connection
+        fun showTitle(value: String?) {
+            val watch = watching[target] ?: return
+            val name = value?.take(200)?.takeIf { it.isNotBlank() } ?: return
+            if (connections[target] !== connection || name == watch.entry.chat.title) return
+            watch.entry = watch.entry.copy(chat = watch.entry.chat.copy(title = name))
+            updateOngoing()
+        }
         val running = scope.launch { connection.run() }
+        // A deep link may only carry the ID. Do not block the watch on a metadata lookup.
+        val lookup = if (title.isBlank()) scope.launch {
+            try {
+                val stored = ChatApi(on.dashboard) { selected }.row(id)
+                if (watching[target]?.entry?.chat?.title.isNullOrBlank()) showTitle(stored?.title)
+            } catch (_: HermesException) {
+                // A later session.title can still provide the name.
+            }
+        } else null
         try {
             if (reply != null) {
                 val submitted = sendNotificationReply(connection, reply, ANSWER_WAIT_MILLIS) { !ChatNotifications.locks(this) }
@@ -240,6 +267,7 @@ class ReplyWatchService : Service() {
             // the periodic check will tell of it later. Any change of state starts the wait again.
             val state = withTimeoutOrNull(MAX_WATCH_MILLIS) {
                 connection.state.transformLatest<LiveState, LiveState?> { now ->
+                    showTitle(watchedTitle(profile, title, now.live.title))
                     val link = now.link
                     if (link is Link.Offline && !link.final) {
                         delay(OFFLINE_GIVE_UP_MILLIS)
@@ -264,6 +292,7 @@ class ReplyWatchService : Service() {
                 markSeen(on, id, selected.orEmpty())
             }
         } finally {
+            lookup?.cancel()
             running.cancel()
             connections.remove(target, connection)
         }
@@ -337,9 +366,25 @@ class ReplyWatchService : Service() {
     }
 
     private fun ongoing(): Notification {
+        val single = watching.values.singleOrNull()?.entry
+        val preferences = (application as TalariaApplication).container.preferences
+        val hidden = preferences.appLock && preferences.hideNotificationText
+        val generic = getString(R.string.notify_watching)
+        val summary = when {
+            hidden || watching.isEmpty() -> generic
+            single != null -> single.label(getString(R.string.chat_untitled))
+            else -> getString(R.string.status_running) + " · " + watching.size
+        }
         val builder = NotificationCompat.Builder(this, CHANNEL_WATCHING)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.notify_watching))
+            .setContentTitle(summary)
+            .setContentText(generic.takeUnless { summary == generic })
+            .setContentIntent(PendingIntent.getActivity(this, 0, watchIntent(this, single?.chat),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(NotificationCompat.Builder(this, CHANNEL_WATCHING)
+                .setSmallIcon(R.drawable.ic_notification).setContentTitle(generic).build())
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setSilent(true)
         // With one reply followed, it can be stopped from here. With several it would not be clear which.
@@ -360,10 +405,15 @@ class ReplyWatchService : Service() {
     }
 
     private fun updateOngoing() {
+        currentReplies = watching.values.map { it.entry }
         if (watching.isNotEmpty()) getSystemService(NotificationManager::class.java).notify(ONGOING_ID, ongoing())
     }
 
     companion object {
+        // Read on the main thread only, by the private notification launch alias.
+        internal var currentReplies: List<WatchedChat> = emptyList()
+            private set
+        private const val EXTRA_BOT = "me.zerot2.talaria.watch.bot"
         const val EXTRA_CHAT = ChatNotifications.EXTRA_CHAT
         const val EXTRA_TITLE = ChatNotifications.EXTRA_TITLE
         private const val ACTION_STOP = "me.zerot2.talaria.STOP_WATCHING"
@@ -435,8 +485,8 @@ class ReplyWatchService : Service() {
         private const val OFFLINE_GIVE_UP_MILLIS = 5 * 60 * 1000L
 
         /** Starts following the reply running in chat [id], to notify when it ends or needs an answer. */
-        fun watch(context: Context, dashboard: String, id: String, title: String, profile: String? = null) =
-            start(context, dashboard, id, title, action = null, profile = profile)
+        fun watch(context: Context, dashboard: String, id: String, title: String, profile: String? = null, bot: String = "") =
+            start(context, dashboard, id, title, action = null, profile = profile, bot = bot)
 
         /** The user is looking at chat [id] again: nothing to notify about. */
         fun stopWatching(context: Context, dashboard: String, id: String, profile: String? = null) {
@@ -447,13 +497,14 @@ class ReplyWatchService : Service() {
         @Volatile
         private var running = false
 
-        private fun start(context: Context, dashboard: String, id: String, title: String, action: String?, profile: String? = null, room: Boolean = false) {
+        private fun start(context: Context, dashboard: String, id: String, title: String, action: String?, profile: String? = null, room: Boolean = false, bot: String = "") {
             val intent = Intent(context, ReplyWatchService::class.java)
                 .setAction(action)
                 .putExtra(ChatNotifications.EXTRA_DASHBOARD, dashboard)
                 .putExtra(EXTRA_CHAT, id.takeIf { it.isNotEmpty() })
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(ChatNotifications.EXTRA_PROFILE, profile)
+                .putExtra(EXTRA_BOT, bot)
                 .putExtra(ChatNotifications.EXTRA_ROOM, room)
             try {
                 ContextCompat.startForegroundService(context, intent)
@@ -491,4 +542,30 @@ internal suspend fun sendNotificationReply(connection: ChatConnection, text: Str
         // phone without a network may not see for hours: by then this says "not confirmed".
         withTimeoutOrNull(SUBMIT_WAIT_MILLIS) { connection.send(text) } != null
     } catch (_: HermesException) { false } catch (_: RpcException) { false }
+}
+
+/** Keep the watch separate from a completion notification, which has different read semantics. */
+internal fun watchIntent(context: Context, chat: Launch.Chat?): Intent {
+    val intent = Intent().setComponent(internalChatComponent(context))
+        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    if (chat == null) return intent.addCategory(LaunchExtras.RUNNING).putExtra(LaunchExtras.RUNNING, true)
+    val dashboard = requireNotNull(chat.dashboard)
+    return intent.addCategory("watch:" + ChatNotifications.notificationTag(dashboard, chat.id, chat.profile, chat.room))
+        .putExtra(LaunchExtras.DASHBOARD, dashboard)
+        .putExtra(LaunchExtras.CHAT, chat.id)
+        .putExtra(LaunchExtras.PROFILE, chat.profile)
+        .putExtra(LaunchExtras.TITLE, chat.title)
+        .putExtra(LaunchExtras.ROOM, chat.room)
+}
+
+internal suspend fun stopWatchedReply(connection: ChatConnection?): Boolean {
+    val state = connection?.state?.value ?: return false
+    if (state.link != Link.Ready || !state.live.running) return false
+    return try {
+        connection.interrupt()
+    } catch (_: HermesException) {
+        false
+    } catch (_: RpcException) {
+        false
+    }
 }

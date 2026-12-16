@@ -64,8 +64,8 @@ Talaria supports Hermes 0.23.6 and 1.0.0. The server announces which chat protoc
   desktop-style client: without that the model is not told about `::preview` at all.
 - **Pictures**: a tap opens a picture on the whole screen: pinch or double-tap to zoom, swipe for the
   chat's other pictures, share, save to the device's pictures. Shared and saved as the original file.
-- **Camera**: "Take a photo" in the attach menu, through the device's camera app; the app itself asks
-  for no camera permission.
+- **Camera** opens a viewfinder with photo and video modes. Switch lenses and use flash when available.
+  Confirm or retake the capture. Tap a draft image to browse the selection and zoom before sending.
 - **Long pastes**: text of more than 3,000 characters pasted in one go becomes an attached file
   ("Pasted text"), named the way other Hermes clients name theirs; a tap opens it to change it, put it
   back into the message, or remove it.

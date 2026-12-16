@@ -117,8 +117,11 @@ internal fun BotsScreen(
         viewModel.setActive(true)
         onStopOrDispose { viewModel.setActive(false) }
     }
+    var reload by remember { mutableStateOf(0) }
     BotsContent(
         feed = feed,
+        pages = if (feed == null) emptyMap() else rememberTopics(feed.dash, viewModel.state.bots, reload),
+        onReload = { reload++ },
         onBack = onBack,
         state = viewModel.state,
         avatars = viewModel.avatars,
@@ -149,7 +152,9 @@ internal fun BotsScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BotsContent(
+internal fun BotsContent(
+    pages: Map<String, TopicPage?> = emptyMap(),
+    onReload: () -> Unit = {},
     feed: FeedActions? = null,
     onBack: (() -> Unit)? = null,
     state: BotsState,
@@ -184,10 +189,8 @@ private fun BotsContent(
     val scope = "folded:" + feed?.dash?.id + ":" + feed?.dash?.session?.accountScope
     var folded by remember(scope) { mutableStateOf(prefs.getStringSet(scope, emptySet()).orEmpty()) }
     var limits by remember(scope) { mutableStateOf(emptyMap<String, Int>()) }
-    var reload by remember { mutableStateOf(0) }
-    val pages = if (feed == null) emptyMap() else rememberTopics(feed.dash, state.bots, reload)
     var menuTopic by remember(feed?.dash, feed?.dash?.session?.accountScope) { mutableStateOf<Topic?>(null) }
-    if (feed != null) TopicActions(feed, menuTopic, { menuTopic = null }, { reload++ }, onPin, onManage)
+    if (feed != null) TopicActions(feed, menuTopic, { menuTopic = null }, onReload, onPin, onManage)
     val recent = feed?.grouped == false
     val untitled = stringResource(R.string.chat_untitled)
     val filtered = filter != null || !query.isNullOrBlank()
@@ -199,7 +202,7 @@ private fun BotsContent(
         if (query.isNullOrBlank()) quickLabels.mapNotNull { label -> commands.firstOrNull { it.label == label } }
         else commands.filter { it.matches(query.orEmpty()) }
     } else emptyList()
-    val topics = state.bots.flatMap { bot ->
+    val allTopics = state.bots.flatMap { bot ->
         val page = pages[bot.profile]
         val tags = projectTags(page?.folders.orEmpty())
         topicRows(bot, page?.rows.orEmpty()).map { row ->
@@ -207,7 +210,8 @@ private fun BotsContent(
             Topic(bot, if (visible || row.id in page?.checking.orEmpty()) row.copy(unread = false) else row,
                 page?.activity?.get(row.id), project = tags[row.id])
         }
-    }.filter { it.matches(filter, query) }
+    }
+    val topics = allTopics.filter { it.matches(filter, query) }
     val childrenByAgent = topics.filterNot { it.row.pinned }.groupBy { it.bot.profile }
     fun fixedActivity(bot: Bot) = pages[bot.profile]?.activity?.get(bot.chat?.id) ?: state.activity[bot.profile]
     fun fixedUnread(bot: Bot): Boolean {
@@ -276,7 +280,8 @@ private fun BotsContent(
                 val sections = when {
                     recent -> emptyList()
                     feed == null -> botSections(state.bots, now, query)
-                    else -> state.bots.filter { it.profile in hits || filter == null && it.matches(query) }
+                    else -> agentsByActivity(state.bots, allTopics)
+                        .filter { it.profile in hits || filter == null && it.matches(query) }
                         .groupBy { if (it.pinned) BotSection.Pinned else BotSection.Others }.toList().sortedBy { it.first.ordinal }
                 }
                 val (hasHidden, hiddenRows) = remember(state.hiddenBots, hiddenOpen, query) { hiddenSection(state.hiddenBots, hiddenOpen, query) }
@@ -347,9 +352,8 @@ private fun BotsContent(
                         if (pages.size < state.bots.size) item("loading-topics") { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
                         if (pages.values.any { it == null || it.stale }) item("retry-topics") {
                             Text(stringResource(R.string.notifications_partial), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { reload++ }) { Text(stringResource(R.string.feed_topics) + " · " + stringResource(R.string.action_retry)) }
+                            TextButton(onClick = onReload) { Text(stringResource(R.string.feed_topics) + " · " + stringResource(R.string.action_retry)) }
                         }
-                        if (!recent && ordered.isNotEmpty()) item("pinned-topics") { SectionHeader(stringResource(R.string.chat_pinned)) }
                         items(ordered, key = { "topic:${it.bot.profile.length}:${it.bot.profile}:${it.row.id}" }) { topic ->
                             TopicRow(topic, nested = false, dash = feed.dash, avatar = avatars[topic.bot.profile], onMenu = { menuTopic = it }) {
                                 query = null
@@ -376,11 +380,13 @@ private fun BotsContent(
                     }
                     for ((section, bots) in sections) {
                         val action = takeSearch()
-                        if (feed == null || section == BotSection.Pinned) {
+                        if (feed == null) {
                             item(key = "header:" + section.name) { SectionHeader(stringResource(section.title()), action) }
                         }
                         items(bots, key = { "agent:" + it.profile }) { bot ->
-                            Column(Modifier.animateItem()) {
+                            // A late page can promote an entire off-screen group below the pins.
+                            // Place it immediately so a scroll never exposes its empty destination.
+                            Column(if (feed == null) Modifier.animateItem() else Modifier) {
                                 val latest = previewOf(bot)
                                 LaunchedEffect(bot.chat) {
                                     if (bot.chat != null) previewLimit.withPermit { loadPreview(bot) }

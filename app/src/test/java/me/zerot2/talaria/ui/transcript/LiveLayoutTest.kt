@@ -307,6 +307,27 @@ class LiveLayoutTest {
         assertEquals(listOf("m2", "m3", "m4", "live0", "live1"), layout(stored, live, emptyMap()).map { it.key })
     }
 
+    @Test fun aSteerIsNotTheOpeningPromptEvenWhenItsTextMatches() {
+        val prompt = user("m4", "Continue")
+        val steer = user("m6", prompt.text, tag = UserTag.Steered)
+        val history = StoredHistory(earlier + listOf(prompt, tool("t1"), steer, tool("t2")))
+        for (asked in listOf(null, prompt.text)) {
+            val live = LiveSnapshot(items = listOf(tool("t1"), tool("t2")), coversOpenTurn = true, openPrompt = asked)
+            assertEquals(history.items, layOver(history, live))
+            val withSteer = live.copy(items = listOf(tool("t1"), steer.copy(key = "live0"), tool("t2")))
+            assertEquals(earlier + prompt + withSteer.items, layOver(history, withSteer))
+        }
+    }
+
+    @Test fun aSteerReceiptCannotReplaceTheOpeningMessage() {
+        val prompt = user("m4", "First")
+        val steer = user("m5", "More", tag = UserTag.Steered)
+        val history = StoredHistory(earlier + listOf(prompt, steer))
+        val live = LiveSnapshot(items = listOf(steer.copy(key = "live0")),
+            traces = mapOf("live0" to StoredTrace(row = 4, after = 3)))
+        assertEquals(history.items, layOver(history, live))
+    }
+
     @Test fun replayHidesToolAndReceiptMatchesOnlyUntilTheOpenTurnEnds() {
         val prompt = user("m4", "Check", 20.0)
         val history = StoredHistory(earlier + listOf(prompt, tool("tc1"), reply("m6", "Partial", 21.0)))

@@ -23,7 +23,7 @@ USERNAME = "HERMES_DASHBOARD_BASIC_AUTH_USERNAME"
 PASSWORD = "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"
 MAIN = PACKAGE + "/me.zerot2.talaria.MainActivity"
 TEXT = {s.get("name"): (s.text or "").replace("\\'", "'")
-        for filename in ("strings.xml", "environment_settings.xml", "host_status.xml", "work.xml", "session_diagnostics.xml")
+        for filename in ("strings.xml", "dashboard_chat.xml", "environment_settings.xml", "host_status.xml", "work.xml", "session_diagnostics.xml")
         for s in ET.parse(ROOT / "app/src/main/res/values" / filename).getroot().findall("string")}
 
 
@@ -160,6 +160,82 @@ class DeviceTests(unittest.TestCase):
         launch("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", MAIN)
         node(TEXT["feed_agents"])
 
+    def test_tap_active_reply_notification(self):
+        def start_reply(marker):
+            chat = self.cross_client("create")
+            launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+            title = "QA cross-client " + chat[-8:]
+            node("Initial reply", timeout=35)
+            tap(next(n for n in tree() if n.get("class") == "android.widget.EditText"))
+            message = "Use your terminal tool to run exactly sleep 150 then reply " + marker
+            shell("input", "text", message.replace(" ", "%s"))
+            click("action_send")
+            node(TEXT["action_stop"])
+            click("action_back")
+            node(TEXT["feed_agents"])
+            return title
+
+        def tap_notice(label):
+            shell("cmd", "statusbar", "expand-notifications")
+            try:
+                notice = node(label, timeout=30, text_contains=True)
+                tap(notice)
+                node(TEXT["status_running"] if label == multiple else TEXT["action_stop"], timeout=30)
+            finally:
+                shell("cmd", "statusbar", "collapse")
+
+        multiple = TEXT["status_running"] + " · 2"
+        first = start_reply("alpha")
+        tap_notice(first)
+        node("then reply alpha", text_contains=True)
+        click("action_back")
+        node(TEXT["feed_agents"])
+        second = start_reply("bravo")
+        tap_notice(multiple)
+        node(second)
+        tap(node(first))
+        node("then reply alpha", text_contains=True)
+        click("action_stop")
+        node(TEXT["action_send"], timeout=30)
+        click("action_back")
+        node(TEXT["feed_agents"])
+        tap_notice(second)
+        node("then reply bravo", text_contains=True)
+        click("action_stop")
+
+    def test_steer_waiting_message(self):
+        def field():
+            return next(n for n in tree() if n.get("class") == "android.widget.EditText")
+
+        def enter(text):
+            tap(field())
+            shell("input", "text", text.replace(" ", "%s"))
+            click("action_send")
+
+        click("work_search")
+        click("chat_new")
+        node(TEXT["action_send"])
+        enter("Use your terminal tool to run exactly sleep 65 then reply OK")
+        node(TEXT["action_stop"])
+        enter("queuecheck")
+        click("send_queue")
+        node(TEXT["waiting_label"])
+        tap(field())
+        shell("input", "text", "draft")
+        click("queue_steer")
+        node(TEXT["tag_steered"])
+        visible = [n.get("text", "").lower() for n in tree()]
+        self.assertNotIn(TEXT["waiting_label"].lower(), visible)
+        self.assertEqual(visible.count("queuecheck"), 1)
+        self.assertEqual(field().get("text", "").lower(), "draft")
+        tap(field())
+        shell("input", "keyevent", "KEYCODE_MOVE_END")
+        shell("input", "keyevent", *(["KEYCODE_DEL"] * len("draft")))
+        node(TEXT["action_stop"])
+        click("action_stop")
+        # Some gateways settle the running terminal tool before closing the turn.
+        node(TEXT["action_send"], timeout=90)
+
     def test_chat_link_trust_is_managed_in_privacy(self):
         click("tab_settings")
         tap(scroll_to(TEXT["settings_privacy"]))
@@ -268,6 +344,36 @@ class DeviceTests(unittest.TestCase):
         assert_layout("feed_recent")
         choose_home("feed_agents")
         assert_layout("feed_agents")
+
+    def test_agents_show_pin_icons_without_a_heading(self):
+        # A fresh chat is in the first page even on a long-lived QA dashboard.
+        title = "QA cross-client " + self.cross_client("create")[-8:]
+        self.restart_at_home()
+
+        def open_menu():
+            row = node(title, timeout=35)
+            left, top, right, bottom = map(int, re.findall(r"\d+", row.get("bounds")))
+            x, y = (left + right) // 2, (top + bottom) // 2
+            shell("input", "swipe", x, y, x, y, 750)
+
+        open_menu()
+        click("chat_pin")
+        try:
+            node(TEXT["chat_pinned"])
+            self.restart_at_home()
+            node(title, timeout=35)
+            screen = tree()
+            self.assertTrue(any(n.get("content-desc") == TEXT["chat_pinned"] for n in screen))
+            self.assertFalse(any(n.get("text") == TEXT["chat_pinned"] for n in screen))
+            # Scroll as histories arrive, then return to the pins. The agent must remain below them.
+            width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1])
+            for start, end in [(6, 4), (3, 8)]:
+                shell("input", "swipe", width // 2, height * start // 10, width // 2, height * end // 10, 250)
+            node(title)
+            node(TEXT["action_collapse"])
+        finally:
+            open_menu()
+            click("chat_unpin")
 
     def test_new_chat_is_in_search_instead_of_the_feed_header(self):
         self.assertFalse(any(TEXT["chat_new"] in (n.get("text"), n.get("content-desc")) for n in tree()))
@@ -843,66 +949,76 @@ class DeviceTests(unittest.TestCase):
                 remove_actions = {TEXT["action_remove_image"], TEXT["action_remove_file"]}
                 self.assertFalse(any(n.get("content-desc") in remove_actions for n in tree()))
 
+    def open_camera(self):
+        click("action_attach")
+        click("attach_capture")
+        node(TEXT["attach_camera"])
+        node(TEXT["attach_video_camera"])
+
+    def press_capture(self, key):
+        # The mode has a text label. The shutter has an accessibility description.
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            for n in tree():
+                if n.get("content-desc") == TEXT[key] and n.get("enabled") == "true":
+                    tap(n)
+                    return
+        self.fail("Camera shutter unavailable: " + key)
+
+    def test_camera_menu_and_cancel_video(self):
+        for permission in ("CAMERA", "RECORD_AUDIO"):
+            shell("pm", "grant", PACKAGE, "android.permission." + permission)
+        self.open_fixture()
+        self.open_camera()
+        click("attach_video_camera")
+        self.press_capture("attach_video_camera")
+        # Leave enough footage for UI Automator to find Pause before playback finishes.
+        time.sleep(6)
+        self.press_capture("capture_stop")
+        node(TEXT["capture_use"])
+        play = next(n for n in tree() if n.get("content-desc", "").startswith("Play video-"))
+        tap(play)
+        click("read_aloud_pause")
+        node(TEXT["capture_use"])
+        click("capture_retake")
+        node(TEXT["attach_camera"])
+        click("action_close")
+        node(TEXT["action_attach"])
+        self.assertFalse(any(n.get("content-desc") == TEXT["action_remove_file"] for n in tree()))
+        self.open_camera()
+        click("attach_video_camera")
+        self.press_capture("attach_video_camera")
+        self.press_capture("capture_stop")
+        click("capture_use")
+        click("action_remove_file")
+
     def test_camera_photo_returns_to_the_chat(self):
-        def capture_from_chat():
-            self.open_fixture()
-            click("action_attach")
-            click("attach_camera")
-
-        def press_shutter():
-            # A fresh Google APIs AVD may ask for permission or show the camera's first-use tour.
-            shutter_ids = {"shutter_button", "shutter_button_photo"}
-            system_packages = {"com.android.camera2", "com.google.android.packageinstaller", "com.android.packageinstaller", "com.android.permissioncontroller",
-                               "com.google.android.permissioncontroller", "android"}
-            retried = False
-            deadline = time.monotonic() + 55
-            while time.monotonic() < deadline:
-                controls = tree()
-                button = next((n for n in controls if n.get("package") == "com.android.camera2"
-                               and n.get("resource-id", "").split("/")[-1] in shutter_ids), None)
-                if button is not None and button.get("enabled") == "true":
-                    # The API 28 camera's permission tour can relaunch its standalone activity,
-                    # losing the original capture intent. Enter the attachment flow again after setup.
-                    if self.api == 28 and not retried and re.search(
-                        r"mResumedActivity: .*com\.android\.camera2/com\.android\.camera\.CameraActivity",
-                        shell("dumpsys", "activity", "activities")):
-                        retried = True
-                        shell("input", "keyevent", "KEYCODE_BACK")
-                        capture_from_chat()
-                        continue
-                    tap(button)
-                    break
-                for n in controls:
-                    if n.get("package") in system_packages and n.get("text", "").casefold() in (
-                        "next", "got it", "while using the app", "only this time", "allow", "no thanks", "continue"):
-                        tap(n)
-                        break
-            else:
-                packages = {n.get("package") for n in controls}
-                labels = [(n.get("text"), n.get("content-desc"), n.get("resource-id")) for n in controls
-                          if n.get("package") in system_packages and any(n.get(key) for key in ("text", "content-desc", "resource-id"))]
-                self.fail(f"Camera shutter unavailable. Packages: {packages}, system controls: {labels}")
-
-        if self.api == 28:
-            shell("am", "force-stop", "com.android.camera2")
-        capture_from_chat()
-        press_shutter()
-        done = {"com.android.camera2:id/done_button", "Done", "Review done", "Save"}
-        try:
-            confirm = node(done)
-        except AssertionError:
-            # The stock Android 9 camera can freeze after JPEG compression. Only retry
-            # when its capture activity is still focused and has no accessible UI at all.
-            window = shell("dumpsys", "window", "windows")
-            if self.api != 28 or not re.search(r"mCurrentFocus=.*com\.android\.camera2/.*CaptureActivity", window) or tree():
-                raise
-            print("Restarting the unresponsive Android 9 camera before repeating the capture.", flush=True)
-            shell("am", "force-stop", "com.android.camera2")
-            capture_from_chat()
-            press_shutter()
-            confirm = node(done)
-        tap(confirm)
-        click("action_remove_image")
+        shell("pm", "grant", PACKAGE, "android.permission.CAMERA")
+        self.open_fixture()
+        tap(next(n for n in tree() if n.get("class") == "android.widget.EditText"))
+        shell("input", "text", "draftCheck")
+        for _ in range(2):
+            self.open_camera()
+            self.press_capture("attach_camera")
+            node(TEXT["capture_retake"])
+            click("capture_use")
+            node(TEXT["action_remove_image"])
+        preview = None
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            preview = next((n for n in tree() if n.get("content-desc", "").startswith("Photo 2 of 2,")), None)
+            if preview is not None:
+                break
+        self.assertIsNotNone(preview)
+        tap(preview)
+        node("2 of 2")
+        width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1])
+        shell("input", "swipe", width // 6, height // 2, width * 5 // 6, height // 2, 300)
+        node("1 of 2")
+        click("action_close")
+        node("draftCheck")
+        for _ in range(2):
+            click("action_remove_image")
         self.assertFalse(any(n.get("content-desc") == TEXT["action_remove_image"] for n in tree()))
 
     @contextmanager

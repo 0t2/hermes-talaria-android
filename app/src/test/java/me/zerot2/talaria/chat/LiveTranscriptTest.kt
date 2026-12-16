@@ -875,6 +875,26 @@ class LiveTranscriptTest {
         assertEquals(PlanAllowance(42.5, 1_800_000_000_000), live.snapshot().usage!!.plan)
     }
 
+    @Test fun steeringAnAdmissionSurvivesSnapshotsBeforeAndAfterTheReceipt() {
+        val queued = """{"pending":[{"admission_id":"q","status":"queued","controls":["steer"],"text":"More"}]}"""
+        val started = """{"pending":[{"admission_id":"q","status":"started","steering":true}]}"""
+        val empty = """{"pending":[]}"""
+        for (before in listOf(queued, started, empty)) {
+            live.reset(running = true, requests = emptyList(), clearItems = true)
+            live.addUser("First")
+            live.applyServerQueue(json(queued))
+            val (key, input) = live.snapshot().queueByKey.entries.single()
+            assertTrue(input.steerable)
+            assertFalse(input.editable)
+            live.applyServerQueue(json(before))
+            live.confirmSteer(key, input, 1)
+            live.applyServerQueue(json(empty))
+            assertTrue(live.snapshot().queueByKey.isEmpty())
+            assertEquals(listOf("First" to UserTag.None, "More" to UserTag.Steered),
+                items.filterIsInstance<UserItem>().map { it.text to it.tag })
+        }
+    }
+
     private fun admitted(input: String, status: String = "queued", held: Boolean = false) =
         """{"running":false,"pending":[{"admission_id":"a1","status":"$status","input_id":"$input","text":"Hi"}],"queue_held":$held}"""
 

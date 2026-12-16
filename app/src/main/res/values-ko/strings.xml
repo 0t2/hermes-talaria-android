@@ -329,6 +329,7 @@
     <string name="secret_hint_key">값</string>
     <string name="secret_note">Hermes 서버로 전송합니다. 앱에는 저장하지 않습니다.</string>
     <string name="secret_submit">보내기</string>
+    <string name="queue_steer">끼어들기</string>
     <string name="queue_withdraw">철회</string>
     <string name="queue_edit_tail">저장하면 메시지가 대기열 끝으로 이동합니다.</string>
     <string name="action_edit">수정</string>
@@ -390,6 +391,7 @@
     <string name="notify_channel_watching">답변 대기 중</string>
     <string name="notify_channel_requests">응답 필요</string>
     <string name="notify_channel_requests_about">에이전트가 기다리고 있을 때: 명령 허용이나 질문에 대한 답변.</string>
+    <string name="notify_stop_failed">중지 여부를 확인할 수 없습니다. 채팅을 확인하세요.</string>
     <string name="notify_watching">Hermes가 답변을 마칠 때까지 기다리는 중</string>
     <string name="notify_reply_done">Hermes가 답변했습니다.</string>
     <string name="notify_needs_answer">Hermes가 내 답변을 기다리고 있습니다.</string>
@@ -622,6 +624,7 @@
     <string name="viewer_failed">사진을 읽을 수 없습니다.</string>
     <string name="action_share">공유</string>
     <string name="action_save_picture">기기에 저장</string>
+    <string name="attach_capture">카메라</string>
     <string name="attach_camera">사진 찍기</string>
     <string name="paste_chip">붙여넣은 텍스트 · %1$s</string>
     <string name="paste_title">붙여넣은 텍스트</string>

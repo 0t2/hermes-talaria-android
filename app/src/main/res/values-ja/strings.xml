@@ -329,6 +329,7 @@
     <string name="secret_hint_key">値</string>
     <string name="secret_note">Hermes サーバーに送信します。アプリには保存しません。</string>
     <string name="secret_submit">送信</string>
+    <string name="queue_steer">割り込む</string>
     <string name="queue_withdraw">取り消す</string>
     <string name="queue_edit_tail">保存するとキューの末尾に移動します。</string>
     <string name="action_edit">編集</string>
@@ -390,6 +391,7 @@
     <string name="notify_channel_watching">返信待ち</string>
     <string name="notify_channel_requests">対応が必要</string>
     <string name="notify_channel_requests_about">エージェントがあなたを待っているとき：コマンドの許可や質問への回答。</string>
+    <string name="notify_stop_failed">停止を確認できませんでした。チャットを確認してください。</string>
     <string name="notify_watching">Hermes の返信の完了を待っています</string>
     <string name="notify_reply_done">Hermes から返信が届きました。</string>
     <string name="notify_needs_answer">Hermes が回答を待っています。</string>
@@ -622,6 +624,7 @@
     <string name="viewer_failed">画像を読み取れませんでした。</string>
     <string name="action_share">共有</string>
     <string name="action_save_picture">端末に保存</string>
+    <string name="attach_capture">カメラ</string>
     <string name="attach_camera">写真を撮影</string>
     <string name="paste_chip">貼り付けたテキスト · %1$s</string>
     <string name="paste_title">貼り付けたテキスト</string>

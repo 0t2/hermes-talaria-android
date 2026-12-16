@@ -12,4 +12,12 @@
     <string name="attach_video_preparing">Video wird vorbereitet…</string>
     <string name="attach_video_failed">Die Aufnahme konnte nicht verarbeitet werden.</string>
     <string name="attach_video_slots">Entferne einen Anhang, bevor du ein Video hinzufügst.</string>
+    <string name="capture_permission">Erlaube den Kamerazugriff für Fotos und Videos.</string>
+    <string name="capture_unavailable">Kamera nicht verfügbar</string>
+    <string name="capture_flip">Kamera wechseln</string>
+    <string name="capture_flash">Blitz</string>
+    <string name="capture_retake">Neu aufnehmen</string>
+    <string name="capture_use">Verwenden</string>
+    <string name="capture_stop">Aufnahme beenden</string>
+    <string name="capture_muted">Aufnahme ohne Ton</string>
 </resources>

@@ -506,6 +506,13 @@ of its own. A note that replaces a request after it is answered (`postNote`) goe
 Replies and requests use separate notification IDs under the chat's tag. When posting either one,
 Talaria cancels the other. This lets Android accept the new channel while it processes the cancellation.
 
+**Ongoing replies.** Tapping a single watch opens the original dashboard, profile and chat or
+group. For several watches, the private activity alias takes a snapshot before resuming any
+foreground chat. The Running dialog lists those targets, including other saved dashboards.
+A watch tap is separate from a completed reply tap. Only a single unlocked, non-group watch
+offers Stop. A disconnected watcher or a rejected interrupt shows a failure message.
+The public notification and hidden previews omit bot names and chat titles.
+
 **Lock screen.** Reply notifications show reply text. Set `VISIBILITY_PRIVATE` with a public version
 that says only "Hermes has replied", so the user's "hide sensitive content" setting is honoured.
 

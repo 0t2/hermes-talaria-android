@@ -23,6 +23,8 @@ import me.zerot2.talaria.chat.ToolItem
 import me.zerot2.talaria.chat.UserItem
 import me.zerot2.talaria.chat.UserTag
 import me.zerot2.talaria.chat.buildTranscript
+import me.zerot2.talaria.ui.transcript.StoredHistory
+import me.zerot2.talaria.ui.transcript.layOver
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.ServerAddress
 import me.zerot2.talaria.net.newHttpClient
@@ -95,6 +97,18 @@ class LiveSendModesTest {
                     s.idle() && s.live.items.filterIsInstance<AssistantItem>().any { it.text.contains("queue-check") }
                 }
                 assertTrue(!storedTail(8).contains("withdraw-"))
+
+                slowReply(12, "promote-check")
+                val extra = "Keep the original response unchanged."
+                chat.send(extra, mode = SendMode.Queue)
+                val queued = chat.await("steerable admission") { s ->
+                    s.live.queueByKey.values.any { it.text == extra && it.steerable }
+                }.live.queueByKey.values.single { it.text == extra }
+                chat.steerQueued(queued)
+                val promoted = chat.await("promoted admission") { it.live.queueByKey.isEmpty() && it.user(extra)?.tag == UserTag.Steered }
+                assertTrue(promoted.live.running)
+                assertEquals(1, promoted.live.items.filterIsInstance<UserItem>().count { it.text == extra })
+                chat.await("promoted turn completes") { it.idle() }
             }
 
             // 1. Queue: answered after the running reply, in order.
@@ -113,14 +127,16 @@ class LiveSendModesTest {
 
             // 2. Steer: the agent reads it while it works.
             slowReply(10, "steer-done")
-            chat.send("In your final reply, add the word BANANA at the very end.", mode = SendMode.Steer)
+            chat.steerWaiting("In your final reply, add the word BANANA at the very end.")
             val steered = chat.state.value.user("In your final reply, add the word BANANA at the very end.")!!.tag
-            println("Steer was taken as: $steered")
+            assertEquals(UserTag.Steered, steered)
             state = chat.await("the steered reply is over") { it.idle() }
             println("Steered reply: ${state.live.items.filterIsInstance<AssistantItem>().last().text.trim().take(80)}")
             println("Stored after the steer: ${storedTail(5)}")
-            val steerRow = buildTranscript(chats.messages(chat.storedId!!, offset = 0).messages).filterIsInstance<UserItem>().firstOrNull { it.text.contains("BANANA") }
-            println("Stored steer message: tag=${steerRow?.tag} text='${steerRow?.text?.take(60)}'")
+            val history = StoredHistory(buildTranscript(chats.messages(chat.storedId!!, offset = 0).messages))
+            val shown = layOver(history, state.live).filterIsInstance<UserItem>()
+            assertEquals(1, shown.count { it.text.contains("sleep 10 && echo steer-done") })
+            assertEquals(UserTag.Steered, shown.single { it.text.contains("BANANA") }.tag)
 
             // 3. Redirect: the model drops what it is writing.
             chat.send("Without using any tools, write a 500-word essay about rivers.")

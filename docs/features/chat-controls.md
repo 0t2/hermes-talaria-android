@@ -41,6 +41,8 @@ While a reply runs, the send button opens three choices instead of sending blind
 | **Steer** | Nudge the agent without stopping it. It reads the text after its current tool call. | Text only. |
 | **Redirect** | Stop what the model is writing now and follow this instead. Finished work is kept. | Text only. |
 
+**Steer now** moves one waiting text message into the running reply. Local messages use `session.steer` with no fallback submission. If delivery cannot be confirmed, automatic sending pauses. For a server admission, the action requires `steer` in its controls and sends `prompt.steer_queued` with that admission ID. The app leaves the draft and the other messages alone. On reconnect, the opening prompt precedes any stored `display_kind: "steer"` rows. The client restores each steer once between the replayed tools.
+
 A queued message shows as a user bubble at the end with a "Queued" label, until its reply starts. A steered or redirected message shows as a user bubble in place, labelled "Steered" / "Redirected", inside the running reply. Stop (`session.interrupt`) also discards queued messages, whose label then turns to "Dropped". That is the legacy dialect. Where the gateway runs the sessions, a Stop leaves the queue alone: the next queued message starts as after any reply. The app never sends `hold_queue` with its Stop, the same as Talaria web. Another client can still hold the queue at its stop (Hermes 1.0, an older Talaria web among them): while `session.info` or the resume snapshot says `queue_held`, the queued bubbles stay "Queued" and a line above the message box offers **Send now** (`prompt.resume_queue`). An input the snapshot lists as `unknown` (its turn was cut by a killed process) shows a line with **Discard** there instead (`prompt.resolve_unknown` for each). While one is listed the server claims nothing from the queue (`_claim_next` refuses with `unknown_execution` and the drain pauses), so a message sent then is not a reply about to start: the `session.info` that admits it ends the turn, and the reply's `message.start` begins it again after the Discard.
 
 Today the app calls plain `prompt.submit` and the server's `display.busy_input_mode` decides (default `interrupt`, `hermes_cli/config_defaults.py:815`). Making Queue the default tap is a behaviour change: decide it once, before building.
@@ -520,8 +522,8 @@ artifacts, terminal or the chats list.
 
 Drag a file from another app onto the chat composer to add it to the draft.
 The app holds the URI permission during preparation, and Send waits for
-preparation to finish. The attachment menu can also record a video using the
-system camera. When Hermes Webapp supports multipart staging, recording
+preparation to finish. Choose Camera in the attachment menu to take a photo or
+record a video in the app. Review or retake the capture before adding it to the draft. When Hermes Webapp supports multipart staging, recording
 compression and file preparation use the 16 MiB Webapp limit. Files larger
 than the 10 MiB inline budget are staged through `POST /api/chat/file-upload`
 and attached using the returned path and receipt. A standalone Dashboard

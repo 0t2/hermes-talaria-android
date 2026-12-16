@@ -12,4 +12,12 @@
     <string name="attach_video_preparing">動画を準備しています…</string>
     <string name="attach_video_failed">録画を処理できませんでした。</string>
     <string name="attach_video_slots">動画を追加する前に添付ファイルを一つ削除してください。</string>
+    <string name="capture_permission">写真や動画の撮影にはカメラへのアクセスを許可してください。</string>
+    <string name="capture_unavailable">カメラを使用できません</string>
+    <string name="capture_flip">カメラを切り替え</string>
+    <string name="capture_flash">フラッシュ</string>
+    <string name="capture_retake">撮り直す</string>
+    <string name="capture_use">使用する</string>
+    <string name="capture_stop">録画を停止</string>
+    <string name="capture_muted">音声なしで録画</string>
 </resources>

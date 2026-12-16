@@ -12,4 +12,12 @@
     <string name="attach_video_preparing">Preparazione del video…</string>
     <string name="attach_video_failed">Impossibile elaborare la registrazione.</string>
     <string name="attach_video_slots">Rimuovi un allegato prima di aggiungere un video.</string>
+    <string name="capture_permission">Consenti l’accesso alla fotocamera per scattare foto e registrare video.</string>
+    <string name="capture_unavailable">Fotocamera non disponibile</string>
+    <string name="capture_flip">Cambia fotocamera</string>
+    <string name="capture_flash">Flash</string>
+    <string name="capture_retake">Riprova</string>
+    <string name="capture_use">Usa</string>
+    <string name="capture_stop">Interrompi registrazione</string>
+    <string name="capture_muted">Video senza audio</string>
 </resources>

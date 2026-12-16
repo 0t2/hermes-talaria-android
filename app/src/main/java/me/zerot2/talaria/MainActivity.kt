@@ -45,7 +45,7 @@ open class MainActivity : FragmentActivity() {
             ProtectRecents(preferences.appLock)
             FollowClock(preferences)
             TalariaTheme(palette = preferences.palette, appearance = preferences.shownAppearance, colorMode = preferences.colorMode) {
-                TalariaApp(launch = requested, onLaunched = { requested = null },
+                TalariaApp(launch = requested, onLaunched = { requested = null }, onChooseRunning = { requested = it },
                     windowContent = if (this@MainActivity is WindowActivity) {
                         { me.zerot2.talaria.ui.navigation.ChatWindow(this@MainActivity, intent) }
                     } else null)

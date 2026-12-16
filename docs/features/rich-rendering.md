@@ -237,12 +237,12 @@ a tap (S). Do not draw them inline unasked: nobody told the model the page would
 
 ### 4.7 Composer: camera, and a long paste as an attachment
 
-**Camera.** A third item in the attach menu (`TranscriptScreen.kt:362-379`). Use
-`ActivityResultContracts.TakePicture()` with a `FileProvider` URI in `cacheDir`, then
-`viewModel.addImages(listOf(uri))` (`TranscriptViewModel.kt:211`): `AttachmentPreparer.prepare`
-already turns, scales and re-encodes (`Images.kt:154-166`). The system camera app takes the photo,
-so the app needs no `CAMERA` permission as long as the manifest does not declare it `[U13]`. Hide the
-item on a device with no camera. Photos only. Size S.
+**Camera and gallery.** Camera opens a CameraX viewfinder in the composer. The app requests
+camera access on entry and microphone access for sound in video mode. Videos are limited to 30
+seconds. Confirming a capture adds it to the draft. Dismissal or retaking discards the capture.
+The gallery reads prepared photos from memory before sending. Sent albums use the regular
+host image loader with a larger preview budget, one tile per photo up to four, and a count
+over the last tile when the album has more photos.
 
 **Long paste.** Desktop turns a paste over **3,000** UTF-16 units into a `.txt`
 attachment (`apps/desktop/src/app/chat/composer/large-paste.ts:11`), named
@@ -389,7 +389,7 @@ address. Camera shots stay in `cacheDir` and are deleted after they are prepared
 11. WebViews inside a reversed `LazyColumn`: scroll cost, touch pass-through, measuring with
     `evaluateJavascript`, and the draw-to-bitmap variant.
 12. The API for switching off automatic darkening across API 28 to 36.
-13. `TakePicture` needing no `CAMERA` permission, and the emulator's camera behaving like a device's.
+13. Camera permission, photo and video capture, review and cancellation on the emulator.
 14. That a paste, including one from the keyboard's clipboard strip, arrives as a single change in
     `onValueChange`; and that 0.23.5 accepts or cleanly refuses `title_preview`.
 15. What the stored `@file:` reference of a paste looks like, and whether its text can be read back
@@ -432,7 +432,7 @@ Checked on the emulator (API 36) against the test container, with the libraries 
 - **`[U11]`** A diagram or formula is drawn once in a WebView, then kept as a picture and the WebView is
   released: a chat full of diagrams holds no WebViews while it is only being read. Agent pages stay live
   (they may move) and are limited to six at a time.
-- **`[U13]`** `TakePicture` needs no `CAMERA` permission; the emulator's camera app returned the photo.
+- **`[U13]`** CameraX returned photos and videos in the dedicated API 36 emulator tests.
 - **`[U14]`** One change that inserts more than 3,000 units is taken as a paste. `Ctrl+V` and the paste key
   both arrive that way.
 

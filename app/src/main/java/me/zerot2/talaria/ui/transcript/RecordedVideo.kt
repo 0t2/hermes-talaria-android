@@ -1,21 +1,8 @@
 package me.zerot2.talaria.ui.transcript
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.ClipData
 import android.content.Context
-import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.provider.MediaStore
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -31,7 +18,6 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import java.io.File
 import java.io.IOException
-import java.util.UUID
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -44,51 +30,7 @@ import me.zerot2.talaria.ui.Picked
 internal class RecordingUnreadable : IOException()
 internal class RecordingSlotsFull : IOException()
 
-@Composable
-internal fun rememberVideoCapture(context: Context, dashboard: String, model: TranscriptViewModel): () -> Unit {
-    val folder = remember(context) { File(context.cacheDir, "camera/videos") }
-    var recording by rememberSaveable(dashboard, model.watchProfile) { mutableStateOf<String?>(null) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val name = recording
-        recording = null
-        if (name != null) {
-            val file = File(folder, name)
-            if (result.resultCode != Activity.RESULT_OK) {
-                file.delete()
-            } else {
-                val source = if (file.length() > 0) recordingUri(context, file)
-                    else result.data?.data?.takeIf { it.scheme == "content" }
-                if (source == null) model.recordingUnavailable()
-                model.addRecording(context, source, file)
-            }
-        }
-    }
-    fun launch() {
-        if (recording != null || !model.canRecordVideo) return
-        folder.mkdirs()
-        val expiry = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
-        folder.listFiles()?.filter { it.lastModified() < expiry }?.forEach { it.delete() }
-        val file = File(folder, "video-${UUID.randomUUID()}.mp4")
-        val uri = recordingUri(context, file)
-        recording = file.name
-        val intent = Intent(MediaStore.ACTION_VIDEO_CAPTURE)
-            .putExtra(MediaStore.EXTRA_OUTPUT, uri)
-            .putExtra(MediaStore.EXTRA_DURATION_LIMIT, 30)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            .apply { clipData = ClipData.newRawUri("video", uri) }
-        try {
-            launcher.launch(intent)
-        } catch (e: RuntimeException) {
-            if (e !is ActivityNotFoundException && e !is SecurityException) throw e
-            recording = null
-            file.delete()
-            model.recordingUnavailable()
-        }
-    }
-    return ::launch
-}
-
-private fun recordingUri(context: Context, file: File): Uri =
+internal fun recordingUri(context: Context, file: File): Uri =
     FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 
 @androidx.annotation.OptIn(UnstableApi::class)

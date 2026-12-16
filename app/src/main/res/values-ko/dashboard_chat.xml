@@ -12,4 +12,12 @@
     <string name="attach_video_preparing">동영상 준비 중…</string>
     <string name="attach_video_failed">녹화한 동영상을 처리하지 못했습니다.</string>
     <string name="attach_video_slots">동영상을 추가하기 전에 첨부 파일 하나를 삭제하세요.</string>
+    <string name="capture_permission">사진과 동영상을 촬영하려면 카메라 액세스를 허용하세요.</string>
+    <string name="capture_unavailable">카메라를 사용할 수 없음</string>
+    <string name="capture_flip">카메라 전환</string>
+    <string name="capture_flash">플래시</string>
+    <string name="capture_retake">다시 촬영</string>
+    <string name="capture_use">사용</string>
+    <string name="capture_stop">녹화 중지</string>
+    <string name="capture_muted">소리 없이 녹화</string>
 </resources>

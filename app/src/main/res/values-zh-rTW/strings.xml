@@ -349,6 +349,7 @@
     <string name="secret_hint_key">值</string>
     <string name="secret_note">會傳給你的 Hermes 伺服器，app 不會保存。</string>
     <string name="secret_submit">送出</string>
+    <string name="queue_steer">插隊</string>
     <string name="queue_withdraw">撤銷</string>
     <string name="queue_edit_tail">儲存後，這則訊息會移到隊尾。</string>
     <string name="action_edit">編輯</string>
@@ -410,6 +411,7 @@
     <string name="notify_channel_watching">等待回覆中</string>
     <string name="notify_channel_requests">需要你處理</string>
     <string name="notify_channel_requests_about">agent 在等你：要你允許指令，或回答問題。</string>
+    <string name="notify_stop_failed">無法確認回覆是否已停止，請開啟對話查看。</string>
     <string name="notify_watching">正在等 Hermes 回覆完成</string>
     <string name="notify_reply_done">Hermes 已回覆。</string>
     <string name="notify_needs_answer">Hermes 正在等你的回答。</string>
@@ -642,6 +644,7 @@
     <string name="viewer_failed">無法讀取這張圖片。</string>
     <string name="action_share">分享</string>
     <string name="action_save_picture">存到裝置</string>
+    <string name="attach_capture">相機</string>
     <string name="attach_camera">拍照</string>
     <string name="paste_chip">貼上的文字 · %1$s</string>
     <string name="paste_title">貼上的文字</string>

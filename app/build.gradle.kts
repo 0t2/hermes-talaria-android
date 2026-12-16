@@ -167,6 +167,10 @@ dependencies {
     implementation(libs.glance.material3)
     // Glance draws its widgets through WorkManager. Named here to give it job numbers of its own: see TalariaApplication.
     implementation(libs.androidx.work.runtime)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.camera.video)
     // The QR scanner of Google Play services: no camera permission, and the app gets only the text. See ui/signin/CodeScanner.kt.
     implementation(libs.play.services.code.scanner)
     // MainActivity uses Compose activity-result launchers from a FragmentActivity.

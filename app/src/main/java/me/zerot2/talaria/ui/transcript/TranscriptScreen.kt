@@ -98,7 +98,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import me.zerot2.talaria.TalariaApplication
-import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -221,12 +220,16 @@ internal fun TranscriptScreen(
     LaunchedEffect(viewModel, viewModel.state.readId) {
         viewModel.state.readId?.let { me.zerot2.talaria.notify.ChatNotifications.cancel(context, dashboard, it, viewModel.watchProfile) }
     }
+    val watchProfile = viewModel.watchProfile.ifBlank { LocalChatProfile.current.ifBlank { "default" } }
+    val watchBot by rememberUpdatedState(
+        me.zerot2.talaria.ui.components.LocalChatProfileTitles.current[watchProfile] ?: watchProfile
+    )
     LifecycleStartEffect(viewModel) {
         viewModel.storedId?.let { ReplyWatchService.stopWatching(context, dashboard, it, viewModel.watchProfile) }
         viewModel.setActive(true)
         onStopOrDispose {
             val id = viewModel.storedId
-            if (id != null && viewModel.state.running) ReplyWatchService.watch(context, dashboard, id, viewModel.state.title, viewModel.watchProfile)
+            if (id != null && viewModel.state.running) ReplyWatchService.watch(context, dashboard, id, viewModel.state.title, viewModel.watchProfile, watchBot)
             viewModel.setActive(false)
         }
     }
@@ -236,14 +239,8 @@ internal fun TranscriptScreen(
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         viewModel.addFiles(uris.map { it.toString() })
     }
-    // The camera app takes the photo into a file of ours; the app itself never uses the camera, and asks for no permission.
-    var photo by rememberSaveable { mutableStateOf<String?>(null) }
-    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        val address = photo
-        photo = null
-        if (taken && address != null) viewModel.addImages(listOf(address))
-    }
-    val recordVideo = rememberVideoCapture(context, dashboard, viewModel)
+    var cameraOpen by remember(viewModel) { mutableStateOf(false) }
+    if (cameraOpen) CaptureDialog(viewModel) { cameraOpen = false }
     val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     // A file path tapped in the chat. Read with the chat's id, so that a relative path means the chat's own folder.
     var opened by remember(viewModel) { mutableStateOf<String?>(null) }
@@ -480,24 +477,9 @@ internal fun TranscriptScreen(
         files = viewModel.pickedFiles,
         onPickImages = { pickImages.launchSafely(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo), context) },
         onPickFiles = { pickFiles.launchSafely(arrayOf("*/*"), context) },
-        onTakePhoto = if (hasCamera) {
-            {
-                val folder = File(context.cacheDir, "camera").apply { mkdirs() }
-                // Earlier photos were read into the message they were taken for.
-                folder.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 60 * 60 * 1000 }?.forEach { it.delete() }
-                val address = FileProvider.getUriForFile(context, "${context.packageName}.files", File(folder, "photo-${System.currentTimeMillis()}.jpg"))
-                photo = address.toString()
-                try {
-                    takePhoto.launch(address)
-                } catch (_: ActivityNotFoundException) {
-                    photo = null
-                }
-            }
-        } else {
-            null
-        },
-        onTakeVideo = recordVideo.takeIf { hasCamera },
-        canRecordVideo = viewModel.canRecordVideo,
+        onCamera = if (hasCamera && (viewModel.canTakePhoto || viewModel.canRecordVideo)) {
+            { cameraOpen = true }
+        } else null,
         preparingVideo = viewModel.preparingVideo,
         importingFiles = viewModel.importingFiles,
         hostUpload = viewModel.hostUpload,
@@ -571,6 +553,8 @@ internal fun TranscriptScreen(
         onTimeline = viewModel::openPromptTimeline.takeIf { chatId != null },
         onReact = viewModel::react,
         onChangeQueued = viewModel::changeQueued,
+        onSteerQueued = viewModel::steerQueued,
+        onSteerWaiting = viewModel::steerWaiting,
         onEditWaiting = viewModel::editWaiting,
         onRemoveWaiting = viewModel::removeWaiting,
         onSendWaiting = viewModel::sendWaitingNow,
@@ -656,9 +640,7 @@ internal fun TranscriptContent(
     onPickImages: () -> Unit,
     onPickFiles: () -> Unit,
     /** Null on a device without a camera. */
-    onTakePhoto: (() -> Unit)?,
-    onTakeVideo: (() -> Unit)? = null,
-    canRecordVideo: Boolean = false,
+    onCamera: (() -> Unit)?,
     preparingVideo: Boolean = false,
     importingFiles: Boolean = false,
     hostUpload: TranscriptViewModel.HostUploadProgress? = null,
@@ -701,6 +683,8 @@ internal fun TranscriptContent(
     onAgent: AgentControl? = null,
     onBranch: ((itemKey: String) -> Unit)?,
     onChangeQueued: (QueuedPrompt, String?) -> Unit = { _, _ -> },
+    onSteerQueued: (QueuedPrompt) -> Unit = {},
+    onSteerWaiting: (String) -> Unit = {},
     onEditWaiting: (key: String) -> Unit,
     onRemoveWaiting: (key: String) -> Unit,
     onSendWaiting: () -> Unit,
@@ -959,14 +943,19 @@ internal fun TranscriptContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         var editing by remember { mutableStateOf<PickedFile?>(null) }
-                        for (image in picked) {
+                        var preview by remember(picked) { mutableStateOf<Int?>(null) }
+                        preview?.let { start ->
+                            me.zerot2.talaria.ui.DraftGallery(picked, start) { preview = null }
+                        }
+                        for ((index, image) in picked.withIndex()) {
                             Box {
                                 Image(
                                     bitmap = image.preview,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.photo_stack_open, index + 1, picked.size, image.outgoing.name),
                                     modifier = Modifier
                                         .size(72.dp)
-                                        .clip(MaterialTheme.shapes.medium),
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .clickable(role = Role.Button) { preview = index },
                                     contentScale = ContentScale.Crop,
                                 )
                                 FilledTonalIconButton(
@@ -1071,9 +1060,7 @@ internal fun TranscriptContent(
                     hasAttachments = picked.isNotEmpty() || files.isNotEmpty() || hostFiles.isNotEmpty(),
                     onPickImages = onPickImages,
                     onPickFiles = onPickFiles,
-                    onTakePhoto = onTakePhoto,
-                    onTakeVideo = onTakeVideo,
-                    canRecordVideo = canRecordVideo,
+                    onCamera = onCamera,
                     blockSend = preparingVideo || importingFiles,
                     onDropFiles = onDropFiles,
                     ready = state.link == Link.Ready,
@@ -1112,7 +1099,8 @@ internal fun TranscriptContent(
                     val density = LocalDensity.current
                     // On top of the system's text size, never in place of it.
                     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {
-                        Messages(state, onLoadOlder, onQuote, onReact, onBranch, onEditWaiting, onRemoveWaiting, onSendWaiting, onRevealed, found, onAgent, onPinReply = onPinReply, onHistoryAction = onHistoryAction, onFindQuote = onFindQuote, onReadAloud = onReadAloud, onChangeQueued = onChangeQueued)
+                        Messages(state, onLoadOlder, onQuote, onReact, onBranch, onEditWaiting, onRemoveWaiting, onSendWaiting, onRevealed, found, onAgent, onPinReply = onPinReply, onHistoryAction = onHistoryAction, onFindQuote = onFindQuote, onReadAloud = onReadAloud, onChangeQueued = onChangeQueued,
+                            onSteerQueued = onSteerQueued, onSteerWaiting = onSteerWaiting)
                     }
                 }
             }
@@ -1203,7 +1191,7 @@ private fun TranscriptPreview() {
             files = emptyList(),
             onPickImages = {},
             onPickFiles = {},
-            onTakePhoto = {},
+            onCamera = {},
             onEditPaste = { _, _ -> },
             onPutBackPaste = {},
             onRemoveImage = {},

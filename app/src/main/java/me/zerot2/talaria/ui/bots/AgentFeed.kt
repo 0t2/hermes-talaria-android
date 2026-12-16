@@ -47,6 +47,22 @@ internal data class Topic(val bot: Bot, val row: SessionRow, val activity: ChatA
 internal val topicOrder = compareBy<Topic, SessionRow>(chatListOrder) { it.row }
     .thenBy { if (it.row.pinned) it.bot.profile else "" }
 
+/** Rank agents by all their visible conversations, including pins and the fixed Bot Chat.
+ * A chat pin changes only the chat list. Only a bot pin moves the agent into the pinned section. */
+internal fun agentsByActivity(bots: List<Bot>, topics: List<Topic>): List<Bot> {
+    val newest = mutableMapOf<String, Double>()
+    for ((bot, row) in topics) {
+        newest[bot.profile] = maxOf(newest[bot.profile] ?: 0.0, row.lastActive ?: row.startedAt)
+    }
+    return bots.sortedWith(compareByDescending<Bot> { it.pinned }
+        .thenByDescending { bot ->
+            val fixed = bot.chat?.takeIf { it.messageCount > 0 }
+            maxOf(newest[bot.profile] ?: 0.0, fixed?.lastActive ?: 0.0, fixed?.startedAt ?: 0.0)
+        }
+        .thenBy { it.title.lowercase() }
+        .thenBy { it.profile })
+}
+
 internal val Topic.unreadReply: Boolean get() = row.unread && activity == null
 internal val Topic.waiting: Boolean get() = activity == ChatActivity.Waiting || activity == ChatActivity.NeedsApproval
 

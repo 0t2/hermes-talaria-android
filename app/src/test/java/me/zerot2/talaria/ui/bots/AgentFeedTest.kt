@@ -20,6 +20,18 @@ class AgentFeedTest {
         assertTrue(topicRows(Bot("bob", "Bob"), rows).any { it.id == "fixed" })
     }
 
+    @Test fun recentTopicsMoveTheirAgentAboveOlderFixedChatsWithoutPinningTheAgent() {
+        val pinned = Bot("pinned", "Pinned", pinned = true)
+        val bob = Bot("bob", "Bob", chat = BotChat("fixed", lastActive = 20.0, messageCount = 1))
+        val carol = Bot("carol", "Carol", chat = BotChat("empty", lastActive = 100.0, messageCount = 0))
+        val agents = listOf(bob, carol, alice, pinned)
+        val latest = Topic(alice, first.copy(lastActive = 50.0))
+        val older = Topic(carol, first.copy(startedAt = 10.0, lastActive = null))
+        assertEquals(listOf(pinned, alice, bob, carol), agentsByActivity(agents, listOf(older, latest)))
+        val updated = older.copy(row = older.row.copy(pinned = true, lastActive = 60.0))
+        assertEquals(listOf(pinned, carol, alice, bob), agentsByActivity(agents, listOf(updated, latest)))
+    }
+
     @Test fun onlyUnpinnedChatsMoveWhenTheServerReturnsANewActivityOrder() {
         val older = Topic(alice, first.copy(pinned = true, startedAt = 1.0))
         val newer = Topic(alice, SessionRow("b", pinned = true, startedAt = 2.0, lastActive = 6.0))
@@ -27,6 +39,8 @@ class AgentFeedTest {
         val other = Topic(alice, SessionRow("d", startedAt = 4.0, lastActive = 8.0))
         fun order(vararg items: Topic) = items.sortedWith(topicOrder).map { it.row.id }
         assertEquals(listOf("b", "a", "d", "c"), order(other, plain, newer, older))
+        val rows = topicRows(alice, listOf(older.row, plain.row, newer.row, other.row))
+        assertEquals(setOf("a", "b"), rows.filter { it.pinned }.map { it.id }.toSet())
         val replied = older.copy(row = older.row.copy(lastActive = 10.0), activity = ChatActivity.Running)
         assertEquals(listOf("b", "a", "c", "d"), order(replied, plain.copy(row = plain.row.copy(lastActive = 9.0)), other, newer))
         val sameTime = newer.copy(row = newer.row.copy(startedAt = 1.0, lastActive = 11.0))

@@ -21,6 +21,7 @@ import me.zerot2.talaria.net.ServerAddress
 import me.zerot2.talaria.net.newHttpClient
 import me.zerot2.talaria.ui.bots.Topic
 import me.zerot2.talaria.ui.bots.topicOrder
+import me.zerot2.talaria.ui.bots.agentsByActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -60,6 +61,12 @@ class LivePinnedChatsTest {
             val after = pins()
             assertTrue(after.single { it.id == ids[0] }.lastActive!! > after.single { it.id == ids[1] }.lastActive!!)
             assertEquals(ids.reversed(), order(after))
+            // Reuse real activity revisions as two profiles with the same relative history.
+            val other = Bot("other", "Other")
+            fun ranked(rows: List<SessionRow>) = agentsByActivity(listOf(agent, other),
+                rows.map { Topic(if (it.id == ids[0]) agent else other, it) })
+            assertEquals(listOf(other, agent), ranked(before))
+            assertEquals(listOf(agent, other), ranked(after))
         } finally {
             loops.forEach { it.cancelAndJoin() }
             pair.mapNotNull { it.storedId }.forEach { chats.delete(it) }

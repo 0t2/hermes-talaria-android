@@ -211,10 +211,11 @@ class TranscriptDetailsTest {
 
     @Test fun queuedPromptCanBeEditedOrWithdrawnById() {
         val changes = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String?>>()
-        val prompt = me.zerot2.talaria.chat.QueuedPrompt("q", "queued text", true)
+        val prompt = me.zerot2.talaria.chat.QueuedPrompt("q", "queued text", true, steerable = true)
         withTranscriptDialog({
             me.zerot2.talaria.ui.transcript.QueuedBubble(prompt,
-                me.zerot2.talaria.chat.UserItem("k", prompt.text, emptyList()), true) { row, text ->
+                me.zerot2.talaria.chat.UserItem("k", prompt.text, emptyList()), true,
+                onSteer = { changes.add(prompt.id to "steer") }) { row, text ->
                 changes.add(row.id to text)
             }
         }) { activity ->
@@ -229,9 +230,10 @@ class TranscriptDetailsTest {
             })
             waitFor { it.isEditable && it.text?.toString() == "changed" }
             press(R.string.action_save)
+            press(R.string.queue_steer)
             press(R.string.queue_withdraw)
             test.waitForIdleSync()
-            assertEquals(listOf("q" to "changed", "q" to null), changes.toList())
+            assertEquals(listOf("q" to "changed", "q" to "steer", "q" to null), changes.toList())
         }
     }
 
@@ -608,7 +610,7 @@ class TranscriptDetailsTest {
                 Box(Modifier.widthIn(max = 380.dp)) {
                     TranscriptContent(
                         state = state.value, draft = draft, onDraftChange = {}, picked = emptyList(), files = emptyList(),
-                        onPickImages = {}, onPickFiles = {}, onTakePhoto = null,
+                        onPickImages = {}, onPickFiles = {}, onCamera = null,
                         onEditPaste = { _, _ -> }, onPutBackPaste = {}, onRemoveImage = {}, onRemoveFile = {},
                         onSend = {}, onStop = {}, onApproval = { _, _ -> }, onClarify = { _, _, _ -> },
                         onSecret = { _, _ -> }, onLoadOlder = {}, onModel = {}, onUsage = {},
@@ -643,7 +645,7 @@ class TranscriptDetailsTest {
                     TranscriptContent(
                         threadId = "saved", state = TranscriptState(loaded = true, link = Link.Ready),
                         draft = "", onDraftChange = {}, picked = emptyList(), files = emptyList(),
-                        onPickImages = {}, onPickFiles = {}, onTakePhoto = null,
+                        onPickImages = {}, onPickFiles = {}, onCamera = null,
                         onEditPaste = { _, _ -> }, onPutBackPaste = {}, onRemoveImage = {}, onRemoveFile = {},
                         onSend = {}, onStop = {}, onApproval = { _, _ -> }, onClarify = { _, _, _ -> },
                         onSecret = { _, _ -> }, onLoadOlder = {}, onModel = {}, onUsage = { actions.set(R.string.usage_action) },
@@ -842,8 +844,8 @@ class TranscriptDetailsTest {
             Column {
                 me.zerot2.talaria.ui.transcript.Composer(
                     draft = draft.value, onDraftChange = { draft.value = it }, hasAttachments = false,
-                    onPickImages = {}, onPickFiles = {}, onTakePhoto = null, onTakeVideo = null,
-                    canRecordVideo = false, blockSend = false, ready = true, running = false,
+                    onPickImages = {}, onPickFiles = {}, onCamera = null,
+                    blockSend = false, ready = true, running = false,
                     onSend = {}, onStop = {},
                 )
             }
@@ -874,8 +876,8 @@ class TranscriptDetailsTest {
         withTranscriptDialog({
             me.zerot2.talaria.ui.transcript.Composer(
                 draft = "Kept draft", onDraftChange = {}, hasAttachments = false,
-                onPickImages = {}, onPickFiles = {}, onTakePhoto = null, onTakeVideo = null,
-                canRecordVideo = false, blockSend = false, ready = true, running = true,
+                onPickImages = {}, onPickFiles = {}, onCamera = null,
+                blockSend = false, ready = true, running = true,
                 paused = paused.value, onSend = {}, onStop = { error("Unexpected stop") },
             )
         }) {

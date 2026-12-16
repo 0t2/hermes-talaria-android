@@ -34,7 +34,7 @@ import me.zerot2.talaria.chat.isImagePath
 import me.zerot2.talaria.ops.FilesApi
 import me.zerot2.talaria.ui.ImageViewer
 import me.zerot2.talaria.ui.LocalOpenPicture
-import me.zerot2.talaria.ui.components.PhotoStack
+import me.zerot2.talaria.ui.components.PhotoGrid
 import me.zerot2.talaria.ui.files.LocalFiles
 import me.zerot2.talaria.ui.files.LocalOpenPath
 import me.zerot2.talaria.ui.files.StreamingPlayer
@@ -46,7 +46,7 @@ internal fun MessagePhotos(paths: List<String>) {
     val album = remember(paths) { paths.distinct() }
     val open = LocalOpenPicture.current
     var selected by remember(album) { mutableStateOf<String?>(null) }
-    PhotoStack(album, onOpen = open ?: { selected = it })
+    PhotoGrid(album, onOpen = open ?: { selected = it })
     selected?.let { path ->
         ImageViewer(album, start = album.indexOf(path), onDismiss = { selected = null })
     }

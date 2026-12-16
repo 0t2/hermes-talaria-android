@@ -329,6 +329,7 @@
     <string name="secret_hint_key">Valeur</string>
     <string name="secret_note">Envoyé à votre serveur Hermes. L’application ne conserve pas cette valeur.</string>
     <string name="secret_submit">Envoyer</string>
+    <string name="queue_steer">Insérer</string>
     <string name="queue_withdraw">Retirer</string>
     <string name="queue_edit_tail">Enregistrer place ce message en fin de file.</string>
     <string name="action_edit">Modifier</string>
@@ -390,6 +391,7 @@
     <string name="notify_channel_watching">En attente d’une réponse</string>
     <string name="notify_channel_requests">Réponse requise</string>
     <string name="notify_channel_requests_about">Quand l’agent vous attend : autoriser une commande ou répondre à une question.</string>
+    <string name="notify_stop_failed">Arrêt non confirmé. Vérifiez la conversation.</string>
     <string name="notify_watching">En attente de la fin de la réponse de Hermes</string>
     <string name="notify_reply_done">Hermes a répondu.</string>
     <string name="notify_needs_answer">Hermes attend votre réponse.</string>
@@ -628,6 +630,7 @@
     <string name="viewer_failed">Lecture de l’image impossible.</string>
     <string name="action_share">Partager</string>
     <string name="action_save_picture">Enregistrer sur l’appareil</string>
+    <string name="attach_capture">Appareil photo</string>
     <string name="attach_camera">Prendre une photo</string>
     <string name="paste_chip">Texte collé · %1$s</string>
     <string name="paste_title">Texte collé</string>
