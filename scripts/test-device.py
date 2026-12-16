@@ -84,6 +84,11 @@ def click(key):
     tap(node(TEXT[key]))
 
 
+def open_history():
+    click("work_search")
+    click("feed_history")
+
+
 def launch(*args):
     return shell("am", "start", "-W", *args)
 
@@ -156,12 +161,29 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["feed_agents"])
 
     def test_chat_link_trust_is_managed_in_privacy(self):
-        click("feed_more")
+        click("tab_settings")
         tap(scroll_to(TEXT["settings_privacy"]))
         scroll_to(TEXT["trusted_domains"])
         scroll_to(TEXT["trusted_domains_hint"])
 
-    def open_private_inbox(self):
+    def test_notifications_stay_in_the_bell_off_the_chat_list(self):
+        for mode in ("feed_agents", "feed_recent"):
+            node(TEXT[mode])
+            self.assertFalse(any(n.get("text", "").startswith(TEXT["notifications_unread"] + " ") for n in tree()))
+            self.open_bell()
+            node(TEXT["notifications_title"])
+            click("action_back")
+            node(TEXT[mode])
+            if mode == "feed_agents":
+                click(mode)
+                click("feed_recent")
+        click("feed_recent")
+        click("feed_agents")
+        # Wait for the selection to take effect before the next test force-stops the app.
+        node(TEXT["feed_agents"])
+        node(TEXT["work_search"])
+
+    def open_bell(self):
         # The same bell has a count in its accessibility label when there are unread items.
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
@@ -172,6 +194,8 @@ class DeviceTests(unittest.TestCase):
                 break
         else:
             self.fail("The notification bell was not available")
+    def open_private_inbox(self):
+        self.open_bell()
         inbox = node(TEXT["private_inbox"])
         self.assertEqual(TEXT["private_inbox"], inbox.get("content-desc"))
         left, top, right, bottom = map(int, re.findall(r"-?\d+", inbox.get("bounds")))
@@ -209,7 +233,7 @@ class DeviceTests(unittest.TestCase):
         self.assertFalse(any("Talaria_QA_Name" in n.get("text", "") for n in tree()))
 
     def test_environment_editor_requires_https(self):
-        click("feed_more")
+        click("tab_settings")
         tap(scroll_to(TEXT["environment_settings"]))
         node(TEXT["environment_https"])
         screen = tree()
@@ -220,7 +244,7 @@ class DeviceTests(unittest.TestCase):
 
     def test_bots_home_survives_restart_and_can_return_to_chats(self):
         def choose_home(key):
-            click("feed_more")
+            click("tab_settings")
             tap(scroll_to(TEXT["settings_display"]))
             scroll_to(TEXT["home_opens_on"])
             # Both chat layouts are available in Display settings.
@@ -232,11 +256,9 @@ class DeviceTests(unittest.TestCase):
             shell("input", "keyevent", "KEYCODE_BACK")
 
         def assert_layout(key):
-            # A segmented button exposes its selection as a checked radio button on some APIs.
-            node(TEXT["feed_history"])
-            self.assertTrue(any((n.get("selected") == "true" or n.get("checked") == "true") and
-                                any(child.get("text") == TEXT[key] for child in n.iter("node"))
-                                for n in tree()), key)
+            # Only the active layout is shown while the dropdown is closed.
+            node(TEXT["work_search"])
+            node(TEXT[key])
 
         # The layout also survives restarting the process.
         choose_home("feed_recent")
@@ -247,8 +269,15 @@ class DeviceTests(unittest.TestCase):
         choose_home("feed_agents")
         assert_layout("feed_agents")
 
+    def test_new_chat_is_in_search_instead_of_the_feed_header(self):
+        self.assertFalse(any(TEXT["chat_new"] in (n.get("text"), n.get("content-desc")) for n in tree()))
+        click("work_search")
+        click("chat_new")
+        node(TEXT["action_send"])
+        node(TEXT["start_in"].split("%")[0].strip(), text_contains=True)
+
     def test_agent_topic_can_choose_a_folder_before_sending(self):
-        # A row's plus is scoped to that agent, even when another profile is in use.
+        # A row's new topic action is scoped to that agent, even when another profile is in use.
         prefix = TEXT["minimal_new_topic"] + " · "
         deadline = time.monotonic() + 18
         while time.monotonic() < deadline:
@@ -259,6 +288,8 @@ class DeviceTests(unittest.TestCase):
             self.fail("No agent with a new topic action")
         tap(topic)
         node(TEXT["action_send"])
+        node(topic.get("content-desc")[len(prefix):], text_contains=True)
+        node([value for key, value in TEXT.items() if key.startswith("chat_greeting_")])
         label = TEXT["start_in"].split("%")[0].strip()
         tap(node(label, text_contains=True))
         click("start_in_other")
@@ -270,7 +301,7 @@ class DeviceTests(unittest.TestCase):
 
     def test_new_chat_starts_at_once_and_can_change_where(self):
         # A tap starts the chat in the default project, or Hermes' default folder when there is none.
-        click("feed_history")
+        open_history()
         node(TEXT["action_back"])
         self.assertTrue(any(n.get("text") == TEXT["feed_history"] for n in tree()))
         click("chat_new")
@@ -285,7 +316,7 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["action_send"])
         self.restart_at_home()
         # The default project is a setting of the profile, beside its other settings.
-        click("feed_more")
+        click("tab_settings")
         tap(scroll_to(TEXT["profile_title"]))
         tap(scroll_to(TEXT["project_default"]))
         node(TEXT["project_default_none"])
@@ -295,7 +326,7 @@ class DeviceTests(unittest.TestCase):
         # On a wide window the new chat opens beside the list, with the same "Start in" as on a screen of its own.
         try:
             shell("wm", "size", "2400x1600")
-            click("feed_history")
+            open_history()
             click("chat_new")
             node(TEXT["action_send"])
             tap(node(TEXT["start_in"].split("%")[0].strip(), text_contains=True))
@@ -379,9 +410,9 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["action_send"])
 
     def test_bots_and_room_creation(self):
-        click("feed_agents")
+        node(TEXT["feed_agents"])
         node("alice")
-        click("chat_new")
+        click("work_search")
         click("group_new")
         node(TEXT["group_create"])
         node("alice")
@@ -391,7 +422,7 @@ class DeviceTests(unittest.TestCase):
         # On a wide window a tapped bot opens beside the list, and a long press opens a second beside the first.
         try:
             shell("wm", "size", "2560x1600")
-            click("feed_agents")
+            node(TEXT["feed_agents"])
             tap(node("alice"))
             node(TEXT["action_send"])
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", node("bob").get("bounds")))
@@ -423,7 +454,7 @@ class DeviceTests(unittest.TestCase):
         click("action_close")
 
     def test_account_and_dashboard(self):
-        click("feed_more")
+        click("tab_settings")
         # The dashboard's card in Settings leads to the account page: who is signed in, where, and the connection.
         scroll_to(TEXT["settings_dashboard_section"])
         tap(scroll_to(TEXT["connection_ready"], text_contains=True))
@@ -432,14 +463,14 @@ class DeviceTests(unittest.TestCase):
         click("action_back")
         # The saved dashboards are listed from the chats' menu.
         click("tab_chats")
-        click("feed_history")
+        open_history()
         click("action_more")
         click("dashboards_title")
         node(TEXT["dashboards_title"])
         node("127.0.0.1", text_contains=True)
 
     def test_long_press_chat_without_opening(self):
-        click("feed_history")
+        open_history()
         node(TEXT["action_back"])
         # The shared rendering fixture can be many pages back after other runs. Use a visible chat.
         deadline = time.monotonic() + 35
@@ -460,10 +491,36 @@ class DeviceTests(unittest.TestCase):
         node(title)
         self.assertFalse(any(row.get("content-desc") == TEXT["action_send"] for row in tree()))
 
-    def test_chat_filters_and_destinations(self):
-        tap(scroll_to(TEXT["chat_unread"]))
-        click("chats_source_all")
+    def test_agents_default_open_and_remember_a_folded_group(self):
+        node(TEXT["action_collapse"])
+        self.assertFalse(any(n.get("text") == TEXT["chat_unread"] for n in tree()))
+        click("action_collapse")
+        node(TEXT["feed_topics"])
+        self.restart_at_home()
+        click("feed_topics")
+        node(TEXT["action_collapse"])
+        click("feed_agents")
+        click("feed_recent")
+        node(TEXT["feed_recent"])
+        click("feed_recent")
+        click("feed_agents")
+        node(TEXT["action_collapse"])
+        self.assertFalse(any(n.get("content-desc") == TEXT["feed_history"] for n in tree()))
+        click("work_search")
+        click("bot_new")
+        node(TEXT["bot_new_about"])
+        click("action_back")
+        click("work_search")
+        shell("input", "text", "folder")
         click("feed_history")
+        node(TEXT["action_back"])
+
+    def test_chat_filters_and_destinations(self):
+        click("feed_agents")
+        tap(scroll_to(TEXT["chat_unread"]))
+        click("feed_agents")
+        click("chats_source_all")
+        open_history()
         click("action_search")
         shell("input", "text", "cron")
         click("cron_title")
@@ -476,7 +533,7 @@ class DeviceTests(unittest.TestCase):
             self.assertEqual(3, len(fields))
             self.assertTrue(all(not field.get("text") for field in fields))
 
-        click("feed_more")
+        click("tab_settings")
         scroll_to(TEXT["settings_dashboard_section"])
         tap(scroll_to(TEXT["connection_ready"], text_contains=True))
         tap(scroll_to(TEXT["action_sign_out"]))
@@ -509,14 +566,14 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["feed_agents"], 35)
 
     def test_archived_chats(self):
-        click("feed_history")
+        open_history()
         click("action_more")
         click("chats_archived")
         node(TEXT["chats_archived_empty"])
 
     def test_new_project_from_chat_list(self):
-        # The chats' menu opens the project sheet: a name, a folder on the host picked on a screen of its own, and the default.
-        click("chat_new")
+        # A search action opens the project sheet: a name, a folder on the host picked on a screen of its own, and the default.
+        click("work_search")
         click("project_new")
         node(TEXT["project_name"])
         node(TEXT["project_default_set"])
@@ -535,7 +592,7 @@ class DeviceTests(unittest.TestCase):
                     click("board_title")
                     node({"Default", TEXT["board_title"], TEXT["board_empty"], TEXT["status_ready"], TEXT["board_new_task"]})
                     continue
-                home = "feed_more"
+                home = "tab_settings"
                 click(home)
                 tap(scroll_to(TEXT[destination]))
                 node(TEXT["action_back"])
@@ -594,7 +651,7 @@ class DeviceTests(unittest.TestCase):
         click("action_back")
         # A phone deep link returns to the agent feed, where this topic may be collapsed.
         # Check the exact title in History, just as a user looking up the topic would.
-        click("feed_history")
+        open_history()
         node("QA cross-client " + chat[-8:], timeout=35)
 
     def test_preview_chat_documents_without_downloading(self):
@@ -651,7 +708,7 @@ class DeviceTests(unittest.TestCase):
         prompt = "Read the attached notes " + chat[-8:]
         title = "QA cross-client " + chat[-8:]
         self.restart_at_home()
-        click("feed_history")
+        open_history()
         try:
             node(title, timeout=8)
         except AssertionError:
@@ -670,7 +727,7 @@ class DeviceTests(unittest.TestCase):
         old_size = re.search(r"Override size: (\d+x\d+)", shell("wm", "size"))
         try:
             shell("wm", "size", "1520x2000")
-            click("feed_history")
+            open_history()
             deadline = time.monotonic() + 25
             while True:
                 rows = [n for n in tree() if n.get("long-clickable") == "true" and n.get("clickable") == "true"
@@ -950,7 +1007,7 @@ class DeviceTests(unittest.TestCase):
 
     def test_z_device_pin_unlocks_the_app(self):
         with self.temporary_device_pin() as (await_prompt, confirm_pin):
-            click("feed_more")
+            click("tab_settings")
             tap(scroll_to(TEXT["settings_privacy"]))
             tap(scroll_to(TEXT["lock_setting"]))
             confirm_pin()
@@ -964,7 +1021,7 @@ class DeviceTests(unittest.TestCase):
             click("lock_unlock")
             confirm_pin()
             node(TEXT["action_more"])
-            click("feed_more")
+            click("tab_settings")
             tap(scroll_to(TEXT["settings_privacy"]))
             tap(scroll_to(TEXT["lock_setting"]))
             confirm_pin()
@@ -982,8 +1039,9 @@ class DeviceTests(unittest.TestCase):
             shell("wm", "size", "2400x1600")
             shell("cmd", "locale", "set-app-locales", PACKAGE, "--locales", "zh-TW")
             translations = ET.parse(ROOT / "app/src/main/res/values-zh-rTW/strings.xml").getroot()
-            node(translations.find("string[@name='chat_new']").text)
             work = ET.parse(ROOT / "app/src/main/res/values-zh-rTW/work.xml").getroot()
+            tap(node(work.find("string[@name='work_search']").text))
+            node(translations.find("string[@name='chat_new']").text)
             tap(node(work.find("string[@name='feed_history']").text))
             node(translations.find("string[@name='action_send']").text)
         finally:

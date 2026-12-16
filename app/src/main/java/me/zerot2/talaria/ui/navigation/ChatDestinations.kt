@@ -29,7 +29,7 @@ internal fun chatDestinations(
     bots: List<String>,
     titles: Map<String, String>,
     newChat: () -> Unit,
-    archive: () -> Unit,
+    archive: (() -> Unit)? = null,
 ): List<SearchDestination> {
     val resources = LocalResources.current
     val go = resources.getString(R.string.work_go)
@@ -37,8 +37,8 @@ internal fun chatDestinations(
         fun destination(label: Int, aliases: String = "", open: () -> Unit) {
             add(SearchDestination(resources.getString(label), go, aliases, open))
         }
-        destination(R.string.chat_new, open = newChat)
-        destination(R.string.chats_archived, open = archive)
+        destination(R.string.chat_new, resources.getString(R.string.files_add), newChat)
+        if (archive != null) destination(R.string.chats_archived, open = archive)
         destination(R.string.reports_inbox, "inbox") { nav.navigate(InboxRoute(profile)) }
         destination(R.string.cron_title, "cron routines") { nav.navigate(CronRoute(profile)) }
         destination(R.string.bots_title, "agents profiles") { nav.navigate(BotsRoute) }

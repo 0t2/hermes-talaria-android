@@ -97,7 +97,6 @@ import me.zerot2.talaria.ui.components.AppBackButton
 import me.zerot2.talaria.ui.components.AppBarTitle
 import me.zerot2.talaria.ui.components.AppTopBar
 import me.zerot2.talaria.notify.AttentionItem
-import me.zerot2.talaria.ui.notifications.AttentionShelf
 import me.zerot2.talaria.ui.notifications.NotificationBell
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -186,9 +185,6 @@ class ChatListActions(
 internal class HomeAttention(
     val hasRequests: Boolean,
     val count: Int,
-    val items: List<AttentionItem>,
-    val onOpen: (AttentionItem) -> Unit,
-    val onRead: (AttentionItem) -> Unit,
     val onOpening: (AttentionItem) -> Unit,
     val onAll: () -> Unit,
 )
@@ -223,7 +219,7 @@ internal fun ChatListScreen(
     onPinnedReplies: (() -> Unit)? = null,
     /** The bots to switch between from the list; null with only one. */
     bots: BotChoices? = null,
-    /** The bell, and the shelf of what waits beyond this list; null leaves both out. */
+    /** The bell and its read actions. */
     attention: HomeAttention? = null,
     onBackToFeed: (() -> Unit)? = null,
     destinations: List<SearchDestination> = emptyList(),
@@ -363,7 +359,7 @@ internal fun ChatListContent(
         if (chosen == null) state else {
             val known = state.chats.associateBy { it.id }
             val rows = filter.chats?.map { known[it.id] ?: it }?.filter { !it.archived }
-                ?.sortedWith(compareByDescending<SessionRow> { it.pinned }.thenByDescending { it.lastActive ?: it.startedAt })
+                ?.sortedWith(chatListOrder)
             state.copy(chats = rows.orEmpty(), loaded = rows != null, loadingMore = false, hasMore = false)
         }
     }
@@ -444,7 +440,6 @@ internal fun ChatListContent(
             Chats(listed, actions, selectedId, onOpenChat, onLongPress = { selected = it }, topInset = top, ownList = ownList,
                 header = chips,
                 draftIds = draftIds,
-                attention = attention.takeUnless { aside },
                 emptyText = if (chosen != null) R.string.project_chats_empty else null,
                 modifier = Modifier.padding(
                     start = innerPadding.calculateStartPadding(direction), end = innerPadding.calculateEndPadding(direction),
@@ -760,8 +755,6 @@ private fun Chats(
     /** Drawn above everything else in the list: the project chips. */
     header: (@Composable () -> Unit)? = null,
     draftIds: suspend (List<SessionRow>) -> Set<String>,
-    /** What waits for the user beyond this list, drawn as a shelf under what waits in it. */
-    attention: HomeAttention? = null,
     /** What an empty list says instead of the usual words. */
     emptyText: Int? = null,
     /** The status bar's height: the list scrolls under it, which frosts over the chats. */
@@ -804,14 +797,8 @@ private fun Chats(
         val rows = remember(state, drafts) {
             if (filter == null) state.chats else state.chats.filter { state.matches(it, drafts) }
         }
-        // Filter the attention cards too. They must not leak into an unrelated status.
-        val waiting = remember(rows, state.activity, state.connections, aside, state.activityAvailable) {
-            if (aside) emptyList() else rows.filter { state.needsYou(it.id) }
-        }
-        val sections = remember(rows, waiting, aside) {
-            val ids = waiting.mapTo(HashSet()) { it.id }
-            val listed = if (ids.isEmpty()) rows else rows.filter { it.id !in ids }
-            if (aside) listOf(0 to listed) else daySections(listed)
+        val sections = remember(rows, aside) {
+            if (aside) listOf(0 to rows) else daySections(rows)
         }
         LoadVisiblePreviews(listState, rows, actions)
         val swipes = remember(actions, state.archived, state.platforms, state.source) { InboxSwipes() }
@@ -819,9 +806,9 @@ private fun Chats(
             snapshotFlow { listState.isScrollInProgress }.collect { scrolling -> if (scrolling) swipes.close() }
         }
         BackHandler(enabled = swipes.isOpen, onBack = swipes::close)
-        // A section that appears above the top (a chat just pinned, a chat now waiting) is shown rather than
+        // A section that appears above the top (a chat just pinned) is shown rather than
         // pushed out of sight: the list keeps its place only when the user had scrolled away from the top.
-        val topKey: Any? = if (waiting.isNotEmpty()) "needs-you" else sections.firstOrNull()?.let { "heading:${it.first}" }
+        val topKey: Any? = sections.firstOrNull()?.let { "heading:${it.first}" }
         val previousTop = remember { mutableStateOf(topKey) }
         LaunchedEffect(topKey) {
             val old = previousTop.value
@@ -871,15 +858,8 @@ private fun Chats(
             if (filter != null && state.hasMore && rows.isEmpty() && !state.loadingMore) item(key = "more-filter") {
                 TextButton(onClick = actions.onLoadMore) { Text(stringResource(R.string.combined_search_more)) }
             }
-            // What waits on the user: one card across the list, or several side by side in a row that scrolls sideways.
-            if (waiting.isNotEmpty()) item(key = "needs-you", contentType = "needs-you") {
-                NeedsYou(waiting, state, actions, onOpenChat, trailing = homeActions)
-            }
-            if (filter == null && attention != null && attention.items.isNotEmpty()) item(key = "attention", contentType = "attention") {
-                AttentionShelf(attention.items, attention.count, attention.onOpen, attention.onRead, attention.onAll)
-            }
             // With no heading to sit on (loading, empty, an error), search and the menu get a row of their own.
-            if (homeActions != null && waiting.isEmpty() && (sections.isEmpty() || !state.loaded || rows.isEmpty())) item(key = "home-actions") {
+            if (homeActions != null && (sections.isEmpty() || !state.loaded || rows.isEmpty())) item(key = "home-actions") {
                 Row(Modifier.fillMaxWidth().padding(end = Spacing.extraSmall), horizontalArrangement = Arrangement.End) { homeActions() }
             }
             // With chats of more than one platform, a way to see those of one alone.
@@ -916,7 +896,7 @@ private fun Chats(
                     }
                     for ((heading, group) in sections) {
                     // The first heading, whichever it is (pinned, today or earlier), carries search and the menu.
-                    val first = waiting.isEmpty() && heading == sections.first().first
+                    val first = heading == sections.first().first
                     if (heading != 0) item(key = "heading:$heading", contentType = "heading") {
                         ShelfHeading(stringResource(heading), homeActions.takeIf { first })
                     }
@@ -930,13 +910,16 @@ private fun Chats(
                         val pending by remember(actions, chat) { derivedStateOf { actions.previewPending(chat) } }
                         // A running chat shows a pulsing dot by its time instead of a word.
                         val running = state.activity[chat.id] == ChatActivity.Running
-                        val activity = state.activity[chat.id]?.takeUnless { running }?.let { stringResource(it.label()) }
+                        val waiting = state.needsYou(chat.id)
+                        val activity = state.connections[chat.id]?.let { stringResource(connectorTitle(it.action), it.label) }
+                            ?: state.activity[chat.id]?.takeUnless { running }?.let { stringResource(it.label()) }
+                            ?: if (!running && latest?.failed == true) stringResource(R.string.agent_failed) else null
                         val summary = listOfNotNull(activity, preview ?: chat.preview.takeIf(String::isNotBlank).takeUnless { pending })
                             .joinToString(" · ").takeIf(String::isNotEmpty)
                         Column {
                             SwipeableChatRow(
-                                chat = chat, preview = summary, previewLoading = pending && activity == null, selected = chat.id == selectedId, archived = state.archived, swipes = swipes,
-                                avatar = false, showPin = aside, running = running,
+                                chat = if (waiting || running) chat.copy(unread = false) else chat, preview = summary, previewLoading = pending && activity == null, selected = chat.id == selectedId, archived = state.archived, swipes = swipes,
+                                avatar = false, showPin = aside, running = running, waiting = waiting,
                                 onOpen = { onOpenChat(chat) }, onMore = { onLongPress(chat) },
                                 onPin = { actions.onPin(chat, !chat.pinned) }, onArchive = { actions.onArchive(chat, !state.archived) },
                             )
@@ -1020,6 +1003,7 @@ internal fun ChatRow(
     showPin: Boolean = true,
     /** The chat is working on a reply. */
     running: Boolean = false,
+    waiting: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -1103,6 +1087,7 @@ internal fun ChatRow(
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     when {
+                        waiting -> Box(Modifier.size(8.dp).background(androidx.compose.ui.graphics.Color(0xFFD97725), CircleShape))
                         running -> RunningDot()
                         chat.unread -> Box(
                             Modifier.size(8.dp).background(colors.primary, CircleShape)
@@ -1169,67 +1154,8 @@ private fun daySections(rows: List<SessionRow>): List<Pair<Int, List<SessionRow>
     }.timeInMillis / 1000.0
     val (pinned, rest) = rows.partition { it.pinned }
     val (today, earlier) = rest.partition { (it.lastActive ?: it.startedAt) >= midnight }
-    return listOf(R.string.shelf_pinned to pinned, R.string.chats_today to today, R.string.chats_earlier to earlier)
+    return listOf(R.string.shelf_pinned to pinned.sortedWith(chatListOrder), R.string.chats_today to today, R.string.chats_earlier to earlier)
         .filter { it.second.isNotEmpty() }
-}
-
-/**
- * The chats waiting on an approval or an answer. One is a card across the list; several are cards side by side
- * in a row that scrolls sideways, so however many there are they take one card's height.
- */
-@Composable
-private fun NeedsYou(chats: List<SessionRow>, state: ChatListState, actions: ChatListActions, onOpen: (SessionRow) -> Unit,
-    trailing: (@Composable () -> Unit)? = null) {
-    ShelfHeading(stringResource(R.string.chats_needs_you) + " · " + chats.size, trailing)
-    Spacer(Modifier.height(Spacing.small))
-    if (chats.size == 1) {
-        NeedsYouCard(chats.single(), state, actions, onOpen, Modifier.fillMaxWidth().padding(horizontal = Spacing.large))
-    } else {
-        LazyRow(contentPadding = PaddingValues(horizontal = Spacing.large), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(chats, key = { it.id }) { chat -> NeedsYouCard(chat, state, actions, onOpen, Modifier.width(300.dp)) }
-        }
-    }
-}
-
-@Composable
-private fun NeedsYouCard(chat: SessionRow, state: ChatListState, actions: ChatListActions, onOpen: (SessionRow) -> Unit, modifier: Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val look = LocalAppearance.current.look
-    val shape = look?.shapes?.large ?: RoundedCornerShape(20.dp)
-    val untitled = stringResource(R.string.chat_untitled)
-    val approval = state.activity[chat.id] == ChatActivity.NeedsApproval
-    val connection = state.connections[chat.id]
-    LaunchedEffect(chat.id, chat.lastActive) { actions.loadPreview(chat) }
-    val said = actions.previewOf(chat)?.text ?: chat.preview
-    val title = remember(chat.title, chat.preview, untitled) { chatTitle(chat, untitled) }
-    val detail = remember(said, title) { cleanPreview(said).takeIf { it != title }.orEmpty() }
-    Row(
-        modifier.clip(shape).background(colors.surfaceContainerLow)
-            .border(look?.stroke(colors) ?: BorderStroke(1.dp, colors.outlineVariant), shape)
-            .clickable(role = Role.Button) { onOpen(chat) }.padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.medium),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Spacer(Modifier.size(8.dp).background(if (approval || connection != null) colors.error else colors.primary, CircleShape))
-                val kind = when {
-                    approval || connection == null -> stringResource((state.activity[chat.id] ?: ChatActivity.Waiting).label())
-                    else -> stringResource(connectorTitle(connection.action), connection.label)
-                }
-                Text(kind + " · " + relativeTime(chat.lastActive ?: chat.startedAt),
-                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (detail.isNotEmpty()) {
-                Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        FilledTonalButton(onClick = { onOpen(chat) }, contentPadding = PaddingValues(horizontal = Spacing.large),
-            modifier = Modifier.heightIn(min = 36.dp), shape = look?.field ?: CircleShape) {
-            Text(stringResource(if (approval || connection != null) R.string.chats_needs_you_review else R.string.chats_needs_you_reply))
-        }
-    }
 }
 
 @Composable

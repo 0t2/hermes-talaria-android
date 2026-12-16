@@ -22,6 +22,8 @@ import me.zerot2.talaria.TalariaApplication
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.SessionState
 import me.zerot2.talaria.chat.ChatApi
+import me.zerot2.talaria.chat.activeChats
+import me.zerot2.talaria.chat.busy
 import me.zerot2.talaria.bots.Bot
 import me.zerot2.talaria.bots.parseRoster
 import me.zerot2.talaria.chat.ChatStoreUnavailable
@@ -145,7 +147,18 @@ class ActivityCheckJob : JobService() {
             if (shown && changed) ChatsWidget.refresh(context)
             // Whether there is an inbox could not be told: the runs wait for the check that can.
             val runs = if (reports.inbox == true) api.taskRuns().filter { it.id !in reports.filed } else emptyList()
-            val (news, seen) = unseenActivity(on.seen.read(scope), chats + runs, System.currentTimeMillis() / 1000.0)
+            val known = on.seen.read(scope)
+            val now = System.currentTimeMillis() / 1000.0
+            val candidates = unseenActivity(known, chats, now).first
+            // Do not advance the notification watermark for a partial reply.
+            val ready = if (candidates.isEmpty()) emptyList() else try {
+                val live = activeChats(on.session, on.socketHttp, selected, candidates)
+                candidates.filterNot { live.busy(it.id) }
+            } catch (e: Exception) {
+                if (!isAttentionFailure(e)) throw e
+                emptyList()
+            }
+            val (news, seen) = unseenActivity(on.seen.read(scope), ready + runs, now)
             if (news.isEmpty()) return
             // Recorded before notifying: a notification must not repeat when the next step fails.
             on.seen.update(scope) { it.withTold(seen) }
@@ -219,6 +232,11 @@ class ActivityCheckJob : JobService() {
                     // First sight of this bot: remember from when it is watched, so that nothing old is announced later.
                     on.seen.update(scope) { it }
                     continue
+                }
+                try {
+                    if (activeChats(session, on.socketHttp, bot.profile, listOf(row)).busy(chat.id)) continue
+                } catch (_: RpcException) {
+                    // A single-profile gateway cannot report this bot's activity.
                 }
                 on.seen.update(scope) { it.withTold(seen) }
                 if (announced++ >= MAX_NOTIFICATIONS) continue

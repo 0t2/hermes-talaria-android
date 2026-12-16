@@ -88,6 +88,25 @@ class ReadAttentionTest {
     }
 
     @Test
+    fun toolProgressIsNotAReplyAndWaitingWinsOverUnreadAcrossProfiles() {
+        server.api["/api/sessions"] = { url ->
+            val id = if (url.queryParameter("profile") == "alice") "side" else "mine"
+            FakeDashboard.json(200, chats(chat(id, "In progress")))
+        }
+        for (status in listOf("starting", "working", "streaming", "resuming", "waiting", "idle")) {
+            quietGateway(active = """{"sessions":[{"id":"a","session_key":"mine","status":"$status","started_at":10},
+                {"id":"b","session_key":"side","status":"$status","started_at":10}]}""")
+            val items = read().items.filter { it.kind != NoteKind.Report }
+            val expected = when (status) {
+                "idle" -> listOf(NoteKind.Reply, NoteKind.Reply)
+                "waiting" -> listOf(NoteKind.Request, NoteKind.Request)
+                else -> emptyList()
+            }
+            assertEquals(status, expected, items.map { it.kind })
+        }
+    }
+
+    @Test
     fun reportsAndUnreadChatsOfEveryBotShownAreRead() {
         quietGateway()
         server.api["/api/sessions"] = { url ->
@@ -116,7 +135,7 @@ class ReadAttentionTest {
         }
         val waiting = readAttention(dash)
         assertEquals(3, waiting.items.size)
-        val row = waiting.beyondChatList().single { it.target == "earlier-run" }
+        val row = waiting.items.single { it.target == "earlier-run" }
         assertEquals("Alice", row.owner)
         dash.session.setProfile("default")
         val route = me.zerot2.talaria.ui.notifications.attentionRoute(row.kind, row.profile, row.target, row.title, false)
@@ -171,7 +190,7 @@ class ReadAttentionTest {
         }
         assertEquals(listOf(NoteKind.Request to "wait-1", NoteKind.Report to "r-1", NoteKind.Reply to "c-1"),
             result.items.map { it.kind to it.target })
-        assertEquals(listOf("r-1"), result.beyondChatList().map { it.target })
+        assertEquals(listOf("r-1"), result.items.filter { it.kind == NoteKind.Report }.map { it.target })
         assertEquals(1, gateway.connections.get())
     }
 

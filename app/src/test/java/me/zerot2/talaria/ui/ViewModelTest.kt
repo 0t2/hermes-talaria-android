@@ -197,6 +197,41 @@ class ViewModelTest {
         return gateway to TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
     }
 
+    @Test fun withdrawingReturnsOnlyConfirmedQueueTextToTheCurrentDraft() {
+        val gateway = FakeGateway().also { dashboard.gateway = it }
+        gateway.readyPayload = """{"session_authority":true}"""
+        dashboard.api["/api/sessions/K/messages"] = { FakeDashboard.json(200, """{"session_id":"K","messages":[]}""") }
+        var started = true
+        gateway.handler = { method, _ ->
+            when (method) {
+                "session.resume" -> """{"session_id":"K","stored_session_id":"K","running":true,"queue_held":false,
+                    "pending":[{"admission_id":"queued","status":"queued","text":"> original\n\nreply"}]}"""
+                "prompt.receipt" -> if (started) """{"status":"started"}""" else """{"status":"queued"}"""
+                else -> "{}"
+            }
+        }
+        val model = TranscriptViewModel(chats, SettingsApi(fixture.api) { null }, fixture.session, newHttpClient(), "K", "Chat")
+        model.setActive(true)
+        try {
+            waitUntil("queued message") { model.state.link == Link.Ready && model.state.queueByKey.size == 1 }
+            val input = model.state.queueByKey.values.single()
+            onMain {
+                model.draft = "draft"
+                model.changeQueued(input, null)
+            }
+            waitUntil("already started") { model.state.actionError != null && !model.state.changingQueue }
+            assertEquals("draft", model.draft)
+            assertTrue(gateway.calls("prompt.cancel").isEmpty())
+            started = false
+            onMain { model.changeQueued(input, null) }
+            waitUntil("withdrawn") { gateway.calls("prompt.cancel").size == 1 && !model.state.changingQueue }
+            assertEquals("> original\n\ndraft\nreply", model.draft)
+            assertTrue(gateway.calls("prompt.submit").isEmpty())
+        } finally {
+            model.setActive(false)
+        }
+    }
+
     @Test fun aGatewaysHeldQueueAndLostReplyAreShownAndLetGoByHand() {
         val gateway = FakeGateway().also { dashboard.gateway = it }
         gateway.readyPayload = """{"session_authority":true}"""
@@ -1354,7 +1389,13 @@ class ViewModelTest {
         onMain { chat.editWaiting(chat.state.waiting.first().key) }
         assertEquals("taken back into the field", "second", chat.draft)
         write("second, reworded", SendMode.Queue)
-        onMain { chat.removeWaiting(chat.state.waiting.first { it.text == "third" }.key) }
+        onMain {
+            chat.draft = "new draft"
+            val key = chat.state.waiting.first { it.text == "third" }.key
+            chat.removeWaiting(key)
+            chat.removeWaiting(key)
+        }
+        assertEquals("new draft\nthird", chat.draft)
         assertEquals(listOf("second, reworded"), chat.state.waiting.map { it.text })
         Thread.sleep(100)
         assertEquals("nothing was sent meanwhile", 1, submitted().size)

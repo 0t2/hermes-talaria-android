@@ -716,6 +716,12 @@ class ChatConnection(
         if (receipt.bool("settled") == true && connector.value?.string("op_id") == card.string("op_id")) connector.value = null
     }
 
+    private fun replacementParams(body: JsonObject): JsonObject {
+        val id = queuedEdit?.takeIf { it.first == body }?.second ?: UUID.randomUUID().toString()
+        queuedEdit = body to id
+        return JsonObject(body + ("submission_id" to JsonPrimitive(id)))
+    }
+
     private var queuedEdit: Pair<JsonObject, String>? = null
 
     internal suspend fun chatAction(action: Operation, values: Map<String, String>): JsonObject {
@@ -737,11 +743,7 @@ class ChatConnection(
                     put("session_id", runtimeId ?: throw HermesException.NotHermes())
                 if (method !in setOf("reload.mcp", "session.info")) profile()?.let { put("profile", it) }
             }
-            val params = if (method == "prompt.replace_queued") {
-                val id = queuedEdit?.takeIf { it.first == body }?.second ?: UUID.randomUUID().toString()
-                queuedEdit = body to id
-                JsonObject(body + ("submission_id" to JsonPrimitive(id)))
-            } else body
+            val params = if (method == "prompt.replace_queued") replacementParams(body) else body
             try { connected.call(method, params, timeoutMillis = 120_000) }
             catch (e: RpcException) {
                 if (method == "session.info" && e.code == -32601) lastSessionInfo ?: throw e else throw e
@@ -839,6 +841,31 @@ class ChatConnection(
             put("session_id", runtime)
             if (socket.hello.sessionAuthority) put("execution_generation", generation)
         })
+    }
+
+    /** Only withdraw a still-queued admission. Hermes also accepts cancel for a started
+     * turn, so check the receipt first and never interrupt the session as a fallback. */
+    internal suspend fun changeQueued(input: QueuedPrompt, text: String?) {
+        val current = socket ?: throw HistoryChanged()
+        val runtime = runtimeId ?: throw HistoryChanged()
+        fun present() = current === socket && runtimeId == runtime && current.hello.sessionAuthority &&
+            input in live.snapshot().queueByKey.values
+        if (!present()) throw HistoryChanged()
+        val target = buildJsonObject {
+            put("session_id", runtime)
+            put("admission_id", input.id)
+        }
+        if (text == null) {
+            val receipt = current.chatCall("prompt.receipt", target)
+            if (receipt.string("status") != "queued" || !present()) throw HistoryChanged()
+            current.chatCall("prompt.cancel", target)
+        } else {
+            if (!input.editable || text.isBlank() || text == input.text) throw HistoryChanged()
+            // Reuse the submission id on an exact retry after an uncertain acknowledgement.
+            val body = JsonObject(target + ("text" to JsonPrimitive(text)))
+            current.chatCall("prompt.replace_queued", replacementParams(body))
+            queuedEdit = null
+        }
     }
 
     /**
@@ -1082,7 +1109,7 @@ class ChatConnection(
         if (socket.hello.sessionAuthority) live.applyServerQueue(snapshot)
         if (socket.hello.sessionAuthority && reloaded) {
             for (row in (snapshot["pending"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
-                if (row.string("display_kind") != "hidden" && (row.string("status") == "queued" || row.bool("steering") == true)) {
+                if (row.string("display_kind") != "hidden" && ((row.string("status") == "queued" && row.string("admission_id") == null) || row.bool("steering") == true)) {
                     row.string("text")?.takeIf(String::isNotBlank)?.let { live.addUser(it, tag = UserTag.Queued) }
                 }
             }
@@ -1102,7 +1129,7 @@ class ChatConnection(
     /** Never replay an earlier turn's prompts, tools or completed text from a partial journal. */
     private fun recoverRecentText(events: List<Inbound.Event>) {
         val boundary = events.indexOfLast {
-            when (it.type) {
+            !it.settlesQueueOnly() && when (it.type) {
                 "message.start", "message.interim", "message.complete", "error", "tool.start" -> true
                 else -> false
             }
@@ -1185,7 +1212,7 @@ class ChatConnection(
         lastSeq = maxOf(lastSeq, events.last().seq ?: 0)
         // Only these end a reply for certain. A `session.info` saying "not running" can be a late
         // one from the reply before, overtaken by this reply's start (seen on a real server).
-        if (turn.any { it.type == "message.complete" || it.type == "error" }) {
+        if (turn.any { (it.type == "message.complete" && !it.settlesQueueOnly()) || it.type == "error" }) {
             // It finished in the meantime: the stored transcript has all of it.
             if (reload(stored)) {
                 live.remove(live.keys())

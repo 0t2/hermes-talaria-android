@@ -104,7 +104,7 @@ internal data object OpenSourceLicencesRoute
 internal data class OpenSourceLicenceRoute(val key: String)
 
 @Serializable
-internal data class CronRoute(val profile: String? = null, val jobId: String? = null)
+internal data class CronRoute(val profile: String? = null, val jobId: String? = null, val create: Boolean = false)
 
 /**
  * The inbox of scheduled reports of [profile] (null: the profile the dashboard itself runs as).

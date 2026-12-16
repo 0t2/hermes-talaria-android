@@ -12,6 +12,7 @@
     <string name="work_cancelled">취소됨</string>
     <string name="work_queued">전송 대기 중</string>
     <string name="work_filter">채팅 필터</string>
+    <string name="work_search">기능 또는 작업 찾기</string>
     <string name="feed_agents">에이전트</string>
     <string name="feed_recent">최근 대화</string>
     <string name="feed_fixed">고정 대화</string>

@@ -129,6 +129,20 @@ class TranscriptRowsTest {
         assertEquals("m4c0", pin.copy(message = "m4c0").destination())
     }
 
+    @Test fun quoteCardsKeepEveryLineAndLeaveTheReplyEditable() {
+        val first = splitQuotes("draft", true).addQuote("First\n\n**second**")
+        assertEquals("> First\n> \n> **second**\n\ndraft", first)
+        val parts = splitQuotes(splitQuotes(first, true).addQuote("Other"), true)
+        assertEquals("draft", parts.body)
+        assertEquals(2, parts.blocks.size)
+        assertEquals(first, parts.copy(blocks = parts.blocks.take(1)).compose())
+        assertEquals("edited", splitQuotes(parts.compose("edited")).body)
+        assertEquals(2, splitQuotes(parts.compose("").trimEnd()).blocks.size)
+        for (plain in listOf("> unfinished", "intro\n> text", "> first\ncontinuation\n\nreply", "~~~\n> text\n~~~")) {
+            assertEquals(plain, splitQuotes(plain, true).body)
+        }
+    }
+
     @Test fun quotedReplyMatchingIgnoresFencedExamplesAndRepliesAfterTheQuotingMessage() {
         val quote = UserItem("m8", "Please explain\n\n> Same answer\n> Continued\n\n```txt\n> Not a quote\n```", emptyList())
         assertEquals(listOf("Same answer\nContinued"), quotedReplyBlocks(quote.text))

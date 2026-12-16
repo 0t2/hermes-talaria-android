@@ -12,6 +12,7 @@
     <string name="work_cancelled">已取消</string>
     <string name="work_queued">等待投递</string>
     <string name="work_filter">筛选对话</string>
+    <string name="work_search">查找功能或操作</string>
     <string name="feed_agents">Agents</string>
     <string name="feed_recent">最近对话</string>
     <string name="feed_fixed">固定对话</string>

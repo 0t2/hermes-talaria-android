@@ -52,6 +52,7 @@ data class BotChat(
     /** Unix seconds. */
     val lastActive: Double = 0.0,
     val messageCount: Int = 0,
+    val startedAt: Double = 0.0,
 )
 
 /** The title that makes a session a bot's own chat. One per profile, by a unique index in the profile's store. */
@@ -94,6 +95,7 @@ fun parseRoster(result: JsonObject): List<Bot> {
                 BotChat(
                     id = id,
                     preview = chat.text("preview"),
+                    startedAt = (chat["started_at"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
                     lastActive = (chat["last_active"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
                     messageCount = ((chat["live_message_count"] ?: chat["message_count"]) as? JsonPrimitive)?.intOrNull ?: 0,
                 )

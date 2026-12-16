@@ -37,7 +37,7 @@ class BotsTest {
                 {"name":"default","display_name":"","is_default":true,"model":"m1","has_avatar":false,"canonical_session":null},
                 {"name":"alice","display_name":"Alice A.","description":"From the profile","has_avatar":true,
                  "ui_meta":{"hermes-bots":{"title":"Alice","description":"Research","color":"#3366cc","pinned":false}},
-                 "canonical_session":{"id":"root","resolved_id":"tip","title":"Bot Chat","preview":"hello","last_active":2000.5,"message_count":4,"live_message_count":6}},
+                 "canonical_session":{"id":"root","resolved_id":"tip","title":"Bot Chat","preview":"hello","started_at":123.5,"last_active":2000.5,"message_count":4,"live_message_count":6}},
                 {"name":"bob","canonical_session":{"id":"b1","resolved_id":"b1","preview":"","last_active":9000,"message_count":0}},
                 {"name":"carol","ui_meta":{"hermes-bots":{"pinned":true,"hidden":true}}},
                 {"name":"dave","canonical_session":{"id":"d1","preview":"older","last_active":1000,"message_count":2}},
@@ -63,7 +63,7 @@ class BotsTest {
         assertTrue(bots.filter { it.color.isBlank() }.none { it.profile in looks.colors })
         assertEquals("#3366cc", alice.color)
         assertTrue(alice.hasAvatar)
-        assertEquals(BotChat("tip", "hello", 2000.5, 6), alice.chat)
+        assertEquals(BotChat("tip", "hello", 2000.5, 6, startedAt = 123.5), alice.chat)
         assertEquals("default", bots.first { it.profile == "default" }.title)
         assertNull(bots.first { it.profile == "default" }.chat)
         assertTrue(bots.first { it.profile == "carol" }.hidden)

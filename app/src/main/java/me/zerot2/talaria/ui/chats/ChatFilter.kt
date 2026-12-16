@@ -5,6 +5,12 @@ import me.zerot2.talaria.chat.ChatActivity
 import me.zerot2.talaria.chat.SessionRow
 import me.zerot2.talaria.chat.UnsentStore
 
+// The server returns recent activity order, including for pins. Never use that
+// order to break a tie between chats created at the same time.
+internal val chatListOrder = compareByDescending<SessionRow> { it.pinned }
+    .thenByDescending { if (it.pinned) it.startedAt else it.lastActive ?: it.startedAt }
+    .thenBy { if (it.pinned) it.id else "" }
+
 enum class ChatFilter(val label: Int) {
     NeedsYou(R.string.chats_needs_you),
     Unread(R.string.chat_unread),
@@ -22,7 +28,7 @@ internal fun ChatListState.matches(chat: SessionRow, drafts: Set<String>): Boole
     ChatFilter.NeedsYou -> needsYou(chat.id)
     ChatFilter.Approvals -> activityAvailable && activity[chat.id] == ChatActivity.NeedsApproval
     ChatFilter.Running -> activityAvailable && activity[chat.id] == ChatActivity.Running
-    ChatFilter.Unread -> chat.unread
+    ChatFilter.Unread -> chat.unread && (!activityAvailable || chat.id !in activity) && !needsYou(chat.id)
     ChatFilter.Drafts -> chat.id in drafts
     ChatFilter.Idle -> activityAvailable && chat.id !in activity && chat.id !in connections
 }

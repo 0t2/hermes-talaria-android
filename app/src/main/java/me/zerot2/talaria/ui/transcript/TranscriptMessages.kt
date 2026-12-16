@@ -1,5 +1,6 @@
 package me.zerot2.talaria.ui.transcript
 
+import me.zerot2.talaria.chat.QueuedPrompt
 import androidx.compose.ui.platform.LocalContext
 import java.util.Date
 import java.time.ZoneId
@@ -39,6 +40,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -162,6 +165,7 @@ internal fun Messages(
     onHistoryAction: ((MessageHistoryAction) -> Unit)? = null,
     onFindQuote: ((UserItem) -> Unit)? = null,
     onReadAloud: ((AssistantItem) -> Unit)? = null,
+    onChangeQueued: (QueuedPrompt, String?) -> Unit = { _, _ -> },
     listState: LazyListState = rememberLazyListState(),
 ) {
     // A user's message closes all preceding tool groups. Reuse those turns while the last
@@ -271,6 +275,11 @@ internal fun Messages(
         }
         items(rows, key = { it.key }, contentType = { it.message?.javaClass }) { row ->
             val item = row.message
+            val queued = state.queueByKey[item?.key]
+            if (queued != null && item is UserItem) {
+                QueuedBubble(queued, item, state.link == Link.Ready && !state.changingQueue, onChangeQueued)
+                return@items
+            }
             val pending = row.key == pendingReply?.key
             val history = item?.let(state::historyAction)
             // Plain values and the row itself, so that a row whose own values did not change is not
@@ -491,7 +500,32 @@ internal fun WithPictureViewer(items: List<TranscriptItem>, sessionId: String? =
 
 /** A message that has not been sent: it waits for the running reply, and can still be changed or dropped. */
 @Composable
-private fun WaitingBubble(message: WaitingMessage, onEdit: () -> Unit, onRemove: () -> Unit) {
+internal fun QueuedBubble(input: QueuedPrompt, item: UserItem, enabled: Boolean, change: (QueuedPrompt, String?) -> Unit) {
+    var editing by remember(input.id) { mutableStateOf(false) }
+    if (editing) {
+        var text by remember(input.id) { mutableStateOf(input.text) }
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text(stringResource(R.string.parity_edit_queued_message)) },
+            text = {
+                OutlinedTextField(value = text, onValueChange = { text = it }, maxLines = 8,
+                    supportingText = { Text(stringResource(R.string.queue_edit_tail)) })
+            },
+            confirmButton = {
+                TextButton(enabled = enabled && text.isNotBlank() && text != input.text,
+                    onClick = { editing = false; change(input, text) }) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+    WaitingBubble(WaitingMessage(item.key, item.text), onEdit = if (input.editable) ({ editing = true }) else null,
+        onRemove = { change(input, null) }, enabled = enabled, server = item)
+}
+
+@Composable
+private fun WaitingBubble(
+    message: WaitingMessage, onEdit: (() -> Unit)?, onRemove: () -> Unit, enabled: Boolean = true, server: UserItem? = null,
+) {
     val classic = LocalAppearance.current == AppAppearance.Classic
     Box(Modifier.fillMaxWidth().padding(start = Spacing.roomy), contentAlignment = Alignment.CenterEnd) {
         Surface(
@@ -504,7 +538,7 @@ private fun WaitingBubble(message: WaitingMessage, onEdit: () -> Unit, onRemove:
                 if (text.isNotEmpty()) {
                     Text(text, Modifier.padding(end = Spacing.small), style = MaterialTheme.typography.bodyLarge, maxLines = 6, overflow = TextOverflow.Ellipsis)
                 }
-                (message.images.map { it.outgoing.name } + message.files.map { it.name }).forEach { name ->
+                (message.images.map { it.outgoing.name } + message.files.map { it.name } + server?.attachments.orEmpty()).forEach { name ->
                     Text(stringResource(R.string.transcript_attachment, name), style = MaterialTheme.typography.labelMedium)
                 }
                 if (message.lostAttachments > 0) {
@@ -518,14 +552,14 @@ private fun WaitingBubble(message: WaitingMessage, onEdit: () -> Unit, onRemove:
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = stringResource(R.string.waiting_label),
+                        text = stringResource(if (server == null) R.string.waiting_label else R.string.tag_queued),
                         modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.labelSmall,
                         fontStyle = FontStyle.Italic,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TextButton(onClick = onEdit) { Text(stringResource(R.string.action_edit)) }
-                    TextButton(onClick = onRemove) { Text(stringResource(R.string.action_remove)) }
+                    if (onEdit != null) TextButton(enabled = enabled, onClick = onEdit) { Text(stringResource(R.string.action_edit)) }
+                    TextButton(enabled = enabled, onClick = onRemove) { Text(stringResource(R.string.queue_withdraw)) }
                 }
             }
         }
@@ -558,6 +592,7 @@ private fun UserMessage(item: UserItem, onQuote: (String) -> Unit, onEdit: (() -
     val look = appearance.look
     var menu by remember { mutableStateOf(false) }
     var selecting by remember(item.key) { mutableStateOf(false) }
+    val parts = remember(item.text) { splitQuotes(item.text) }
     val hasQuote = remember(item.text) { quotedReplyBlocks(item.text).isNotEmpty() }
     Box(Modifier.fillMaxWidth().padding(start = Spacing.roomy), contentAlignment = Alignment.CenterEnd) {
         MessageMenu(menu, item.text, onQuote, onSelect = { selecting = true }, onDismiss = { menu = false },
@@ -578,12 +613,11 @@ private fun UserMessage(item: UserItem, onQuote: (String) -> Unit, onEdit: (() -
                 if (hasQuote && onFindQuote != null) TextButton(onClick = { onFindQuote(item) }) {
                     Text(stringResource(R.string.quote_find_reply))
                 }
-                if (item.text.isNotEmpty()) {
-                    if (selecting) {
-                        SelectionContainer { Text(item.text, style = MaterialTheme.typography.bodyLarge) }
-                    } else {
-                        Text(item.text, style = MaterialTheme.typography.bodyLarge)
-                    }
+                if (selecting) {
+                    SelectionContainer { Text(item.text, style = MaterialTheme.typography.bodyLarge) }
+                } else {
+                    QuoteCards(parts)
+                    if (parts.body.isNotEmpty()) Text(parts.body, style = MaterialTheme.typography.bodyLarge)
                 }
                 when (item.tag) {
                     UserTag.Queued -> R.string.tag_queued

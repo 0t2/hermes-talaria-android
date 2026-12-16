@@ -21,6 +21,7 @@ import me.zerot2.talaria.ui.components.SettingsRow
  * board is a tab of its own.
  */
 internal enum class MoreFeature(@StringRes val title: Int, @StringRes val summary: Int, @DrawableRes val icon: Int) {
+    NewBot(R.string.bot_new, R.string.feed_manage, R.drawable.ic_add),
     Agents(R.string.feed_agents, R.string.feed_manage, R.drawable.ic_bot),
     Schedules(R.string.cron_title, R.string.cron_about, R.drawable.ic_schedule),
     Files(R.string.files_title, R.string.files_about, R.drawable.ic_folder_outline),

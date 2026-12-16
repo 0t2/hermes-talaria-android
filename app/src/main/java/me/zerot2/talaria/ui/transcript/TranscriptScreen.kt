@@ -1,5 +1,6 @@
 package me.zerot2.talaria.ui.transcript
 
+import me.zerot2.talaria.chat.QueuedPrompt
 import me.zerot2.talaria.ui.components.launchSafely
 import me.zerot2.talaria.ui.theme.look
 import androidx.compose.ui.semantics.Role
@@ -569,6 +570,7 @@ internal fun TranscriptScreen(
         onPinnedReplies = pins?.let { { showPins = true } },
         onTimeline = viewModel::openPromptTimeline.takeIf { chatId != null },
         onReact = viewModel::react,
+        onChangeQueued = viewModel::changeQueued,
         onEditWaiting = viewModel::editWaiting,
         onRemoveWaiting = viewModel::removeWaiting,
         onSendWaiting = viewModel::sendWaitingNow,
@@ -698,6 +700,7 @@ internal fun TranscriptContent(
     onReact: (itemKey: String, emoji: String) -> Unit,
     onAgent: AgentControl? = null,
     onBranch: ((itemKey: String) -> Unit)?,
+    onChangeQueued: (QueuedPrompt, String?) -> Unit = { _, _ -> },
     onEditWaiting: (key: String) -> Unit,
     onRemoveWaiting: (key: String) -> Unit,
     onSendWaiting: () -> Unit,
@@ -1109,7 +1112,7 @@ internal fun TranscriptContent(
                     val density = LocalDensity.current
                     // On top of the system's text size, never in place of it.
                     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {
-                        Messages(state, onLoadOlder, onQuote, onReact, onBranch, onEditWaiting, onRemoveWaiting, onSendWaiting, onRevealed, found, onAgent, onPinReply = onPinReply, onHistoryAction = onHistoryAction, onFindQuote = onFindQuote, onReadAloud = onReadAloud)
+                        Messages(state, onLoadOlder, onQuote, onReact, onBranch, onEditWaiting, onRemoveWaiting, onSendWaiting, onRevealed, found, onAgent, onPinReply = onPinReply, onHistoryAction = onHistoryAction, onFindQuote = onFindQuote, onReadAloud = onReadAloud, onChangeQueued = onChangeQueued)
                     }
                 }
             }

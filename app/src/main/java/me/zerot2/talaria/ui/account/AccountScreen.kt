@@ -240,6 +240,7 @@ private fun SettingsContent(
             if (failed) ConnectionBanner { scope.launch { dashboardCard.bringIntoView() } }
             SettingsGroup(stringResource(R.string.feed_manage)) {
                 FeatureRow(MoreFeature.Agents, onFeature)
+                FeatureRow(MoreFeature.NewBot, onFeature)
             }
             SettingsGroup(stringResource(R.string.settings_this_phone)) {
                 SettingsRow(stringResource(R.string.settings_display), icon = R.drawable.ic_settings_outline, summary = display) { onPage(SettingsPage.Display) }

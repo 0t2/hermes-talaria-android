@@ -114,13 +114,18 @@ internal fun List<ActiveChatSession>.activity(row: SessionRow): ChatActivity? {
     }
 }
 
-data class VisibleChatPreview(val text: String, val mine: Boolean)
+/** For background delivery, defer on any matching busy handle, even an ambiguous legacy one. */
+internal fun List<ActiveChatSession>.busy(id: String) = any {
+    it.sessionKey == id && it.status in setOf("starting", "working", "streaming", "resuming", "waiting")
+}
+
+data class VisibleChatPreview(val text: String, val mine: Boolean, val failed: Boolean = false)
 
 internal fun visibleChatPreview(rows: List<MessageRow>): VisibleChatPreview? =
     buildTranscript(rows).asReversed().firstNotNullOfOrNull { item ->
         when (item) {
             is UserItem -> item.text.trim().take(180).takeIf(String::isNotEmpty)?.let { VisibleChatPreview(it, true) }
-            is AssistantItem -> item.text.trim().take(180).takeIf(String::isNotEmpty)?.let { VisibleChatPreview(it, false) }
+            is AssistantItem -> item.text.trim().take(180).takeIf { it.isNotEmpty() || item.failed }?.let { VisibleChatPreview(it, false, item.failed) }
             else -> null
         }
     }

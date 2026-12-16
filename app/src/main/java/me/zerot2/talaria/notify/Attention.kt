@@ -16,6 +16,7 @@ import me.zerot2.talaria.chat.ChatStoreUnavailable
 import me.zerot2.talaria.chat.SessionRow
 import me.zerot2.talaria.chat.activeChats
 import me.zerot2.talaria.chat.activity
+import me.zerot2.talaria.chat.busy
 import me.zerot2.talaria.gateway.GatewaySocket
 import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.management.InboxEntry
@@ -63,8 +64,6 @@ data class Attention(val items: List<AttentionItem> = emptyList(), val partial: 
     fun replyFor(id: String, owner: String?, selected: String?): AttentionItem? =
         items.firstOrNull { it.kind == NoteKind.Reply && it.target == id && (it.profile ?: selected) == owner }
 
-    /** What the Chats tab does not already show in its own list: the rest is there in bold, or in its card of waiting chats. */
-    fun beyondChatList(): List<AttentionItem> = items.filter { it.credential || it.kind == NoteKind.Report || it.profile != null }
 }
 
 private val ORDER = listOf(NoteKind.Request, NoteKind.Report, NoteKind.Reply, NoteKind.Room)
@@ -92,6 +91,8 @@ internal fun attention(
     untitled: String = "",
     otherChats: Map<String, List<SessionRow>> = emptyMap(),
     otherWaiting: Map<String, Set<String>> = emptyMap(),
+    running: Set<String> = emptySet(),
+    otherRunning: Map<String, Set<String>> = emptyMap(),
 ): List<AttentionItem> {
     val items = mutableListOf<AttentionItem>()
     for (chat in chats) {
@@ -99,7 +100,7 @@ internal fun attention(
         val title = chat.title?.takeIf { it.isNotBlank() } ?: chat.preview.take(60).ifBlank { untitled }
         val at = chat.lastActive ?: chat.startedAt
         if (chat.id in waiting) items += AttentionItem(NoteKind.Request, null, chat.id, title, at = at)
-        else if (chat.unread) items += AttentionItem(NoteKind.Reply, null, chat.id, title, chat.preview, at = at, messageCount = chat.messageCount)
+        else if (chat.unread && chat.id !in running) items += AttentionItem(NoteKind.Reply, null, chat.id, title, chat.preview, at = at, messageCount = chat.messageCount)
     }
     for ((profile, owner, entries) in inboxes) {
         for (entry in entries) {
@@ -115,7 +116,7 @@ internal fun attention(
             val title = chat.title?.takeIf { it.isNotBlank() } ?: chat.preview.take(60).ifBlank { untitled }
             val at = chat.lastActive ?: chat.startedAt
             if (chat.id in asks) items += AttentionItem(NoteKind.Request, bot.profile, chat.id, title, owner = bot.title, at = at)
-            else if (chat.unread) items += AttentionItem(
+            else if (chat.unread && chat.id !in otherRunning[bot.profile].orEmpty()) items += AttentionItem(
                 NoteKind.Reply, bot.profile, chat.id, title, chat.preview, bot.title, at,
                 messageCount = chat.messageCount, ownChat = bot.chat?.id == chat.id,
             )
@@ -128,7 +129,9 @@ internal fun attention(
         if (otherChats[bot.profile].orEmpty().any { it.id == chat.id }) continue
         // As the Bots tab decides it: a bot never seen here counts as seen.
         val last = botsSeen[bot.profile] ?: continue
-        if (chat.lastActive > last) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, bot.title, chat.preview, bot.title, chat.lastActive, chat.messageCount, ownChat = true)
+        if (chat.id in otherWaiting[bot.profile].orEmpty()) {
+            items += AttentionItem(NoteKind.Request, bot.profile, chat.id, bot.title, owner = bot.title, at = chat.lastActive, ownChat = true)
+        } else if (chat.id !in otherRunning[bot.profile].orEmpty() && chat.lastActive > last) items += AttentionItem(NoteKind.Reply, bot.profile, chat.id, bot.title, chat.preview, bot.title, chat.lastActive, chat.messageCount, ownChat = true)
     }
     return items.distinctBy { it.subject("", selected) }
         .sortedWith(compareBy<AttentionItem> { ORDER.indexOf(it.kind) }.thenByDescending { it.at ?: 0.0 })
@@ -194,12 +197,12 @@ internal suspend fun readAttention(
             failure?.let { first -> throw if (e is HermesException) e else first }
             partial = true
         }
-        val waiting = if (socket == null || chats.isEmpty()) emptySet() else try {
-            waitingChats(socket, selected, chats)
+        val activity = if (socket == null || chats.isEmpty()) ChatSignals() else try {
+            chatSignals(socket, selected, chats)
         } catch (e: Exception) {
             if (!isAttentionFailure(e)) throw e
             partial = true
-            emptySet()
+            ChatSignals()
         }
         val shown = roster.filter { !it.hidden && it.profile != (selected ?: "default") }.take(OTHER_BOTS_MAX)
         // Each call names its own profile. Bound the concurrent activity checks on the shared socket.
@@ -213,30 +216,49 @@ internal suspend fun readAttention(
                         if (!isAttentionFailure(e)) throw e
                         return@async null
                     }
-                    val asks = if (socket == null || rows.isEmpty()) emptySet() else try {
-                        calls.withPermit { waitingChats(socket, bot.profile, rows) }
+                    val signals = if (socket == null || rows.isEmpty() && bot.chat == null) ChatSignals() else try {
+                        calls.withPermit { chatSignals(socket, bot.profile, rows, bot.chat?.id) }
                     } catch (e: Exception) {
                         if (!isAttentionFailure(e)) throw e
                         // A gateway that does not serve this bot (profile_mismatch) says nothing about its activity.
-                        emptySet()
+                        ChatSignals()
                     }
-                    Triple(bot.profile, rows, asks)
+                    Triple(bot.profile, rows, signals)
                 }
             }.awaitAll()
         }
         if (others.any { it == null }) partial = true
         val otherChats = others.filterNotNull().associate { it.first to it.second }
-        val otherWaiting = others.filterNotNull().associate { it.first to it.third }
+        val otherWaiting = others.filterNotNull().associate { it.first to it.third.waiting }
+        val otherRunning = others.filterNotNull().associate { it.first to it.third.running }
         val seen = on.cache.read(session.dataScope, BOTS_SEEN_KEY, MapSerializer(String.serializer(), Double.serializer())).orEmpty()
-        return Attention(attention(inboxes, chats, waiting, roster.filterNot { it.hidden }, seen, selected, untitled, otherChats, otherWaiting), partial)
+        return Attention(attention(inboxes, chats, activity.waiting, roster.filterNot { it.hidden }, seen, selected,
+            untitled, otherChats, otherWaiting, activity.running, otherRunning), partial)
     } finally {
         if (changeSocket == null) socket?.close()
     }
 }
 
-private suspend fun waitingChats(socket: GatewaySocket, profile: String?, chats: List<SessionRow>): Set<String> {
+private data class ChatSignals(val waiting: Set<String> = emptySet(), val running: Set<String> = emptySet())
+
+// A tool step can advance the unread flag long before the corresponding answer is ready.
+private suspend fun chatSignals(socket: GatewaySocket, profile: String?, chats: List<SessionRow>, own: String? = null): ChatSignals {
     val live = activeChats(socket, profile, chats)
-    return chats.filter { live.activity(it) in setOf(ChatActivity.NeedsApproval, ChatActivity.Waiting) }.mapTo(HashSet()) { it.id }
+    val waiting = mutableSetOf<String>()
+    val running = mutableSetOf<String>()
+    for (chat in chats) {
+        when (live.activity(chat)) {
+            ChatActivity.NeedsApproval, ChatActivity.Waiting -> waiting.add(chat.id)
+            ChatActivity.Running -> running.add(chat.id)
+            null -> Unit
+        }
+    }
+    // Bot Chat can be hidden from the session list. Its durable id comes from profiles.list.
+    if (own != null && chats.none { it.id == own }) {
+        if (live.any { it.sessionKey == own && it.status == "waiting" }) waiting.add(own)
+        else if (live.busy(own)) running.add(own)
+    }
+    return ChatSignals(waiting, running)
 }
 
 /** Each bot's chats are one request: no more bots than this are asked. */

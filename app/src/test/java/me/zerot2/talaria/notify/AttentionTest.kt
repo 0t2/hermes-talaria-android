@@ -75,12 +75,12 @@ class AttentionTest {
     }
 
     @Test
-    fun theChatsTabShelfLeavesOutWhatItsOwnListShows() {
+    fun theBellIncludesReportsAndChatsFromEveryProfile() {
         val chats = listOf(SessionRow("unread", title = "Chat", lastActive = 1.0, unread = true), SessionRow("asks", title = "Asks", lastActive = 2.0))
         val inboxes = listOf(Triple<String?, String, List<InboxEntry>>(null, "", listOf(report("r-1", 3.0))))
         val all = Attention(attention(inboxes, chats, setOf("asks"), listOf(bot("alice", "a-chat", 9.0)), mapOf("alice" to 1.0), selected = null))
         assertEquals(4, all.items.size)
-        assertEquals(listOf("r-1", "a-chat"), all.beyondChatList().map { it.target })
+        assertEquals(setOf("r-1", "a-chat", "unread", "asks"), all.items.map { it.target }.toSet())
         assertTrue(all.items.map { it.subject("d-1") }.containsAll(listOf("d-1/report/r-1", "d-1/chat/unread")))
     }
 
@@ -112,6 +112,6 @@ class AttentionTest {
         assertEquals("alice", side.profile)
         assertEquals("Side task", side.title)
         assertEquals("Alice", side.owner)
-        assertEquals("another bot's chat is not in the Chats tab's list", 3, Attention(items).beyondChatList().size)
+        assertEquals(3, items.count { it.profile != null })
     }
 }

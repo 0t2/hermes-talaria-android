@@ -257,7 +257,8 @@ class ReplyWatchService : Service() {
                 markSeen(on, id, selected.orEmpty())
             } else {
                 // The part of the reply seen since attaching, if any; else just "finished".
-                val text = ChatNotifications.plain(state.live.items.filterIsInstance<AssistantItem>().lastOrNull()?.text)
+                val answer = state.live.items.filterIsInstance<AssistantItem>().lastOrNull()
+                val text = if (answer?.failed == true) getString(R.string.agent_failed) else ChatNotifications.plain(answer?.text)
                 ChatNotifications.post(this, on.id, id, name, text ?: getString(R.string.notify_reply_done), profile,
                     actionProfile = selected.orEmpty())
                 markSeen(on, id, selected.orEmpty())

@@ -10,6 +10,11 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import me.zerot2.talaria.gateway.Inbound
 
+/** A queued admission can finish without the running reply ending. It owns no generation. */
+internal fun Inbound.Event.settlesQueueOnly() =
+    type == "message.complete" && generation == null && !payload.string("admission_id").isNullOrBlank() &&
+        payload.string("outcome") in setOf("cancelled", "steered")
+
 /** Something the agent is waiting for the user to answer. [id] is the server request's id (`srq-…`). */
 sealed interface PendingRequest {
     val id: String
@@ -121,6 +126,7 @@ data class LiveSnapshot(
     val lost: List<LostTurn> = emptyList(),
     /** What is known of where the messages seen live are stored, by item key. */
     val traces: Map<String, StoredTrace> = emptyMap(),
+    val queueByKey: Map<String, QueuedPrompt> = emptyMap(),
 )
 
 /**
@@ -133,6 +139,9 @@ data class LiveSnapshot(
  *   the stored copy is newer
  */
 data class StoredTrace(val row: Long? = null, val rows: Set<Long> = emptySet(), val after: Long? = null)
+
+/** Server identity is independent of the text, even for two identical prompts. */
+data class QueuedPrompt(val id: String, val text: String, val editable: Boolean)
 
 /** A turn the server can no longer say the outcome of: its process ended while it ran. */
 data class LostTurn(val admissionId: String, val generation: Long)
@@ -211,6 +220,8 @@ class LiveTranscript {
     private var preview: GatewayPreview? = null
 
     /** Messages waiting for the running reply to end. They stay last on screen, after whatever the reply still adds. */
+    private var queueByKey = emptyMap<String, QueuedPrompt>()
+    private val submissions = mutableMapOf<String, String>()
     private val queued = ArrayList<UserItem>()
 
     private val traces = HashMap<String, StoredTrace>()
@@ -248,7 +259,7 @@ class LiveTranscript {
         flushOpen()
         return LiveSnapshot(
             items + queued, running, status, pending.toList(), title, model, provider, reasoningEffort, coversOpenTurn,
-            usage?.withModel(model, provider), todos, compressing, openPrompt, preview, speed, queueHeld, lost, traces.toMap(),
+            usage?.withModel(model, provider), todos, compressing, openPrompt, preview, speed, queueHeld, lost, traces.toMap(), queueByKey,
         )
     }
 
@@ -259,12 +270,40 @@ class LiveTranscript {
      */
     fun applyServerQueue(info: JsonObject) {
         (info["pending"] as? JsonArray)?.let { rows ->
+            syncQueued(rows.filterIsInstance<JsonObject>())
             lost = rows.filterIsInstance<JsonObject>().filter { it.string("status") == "unknown" }.mapNotNull { row ->
                 val id = row.string("admission_id")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                 LostTurn(id, (row["execution_generation"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null)
             }
         }
         if ("queue_held" in info) queueHeld = info.bool("queue_held") == true
+    }
+
+    // A snapshot can arrive before the submit acknowledgement. Bind the optimistic
+    // bubble by submission id, then follow its admission id through later snapshots.
+    private fun syncQueued(rows: List<JsonObject>) {
+        val previous = queueByKey.entries.associate { it.value.id to it.key }
+        val next = mutableMapOf<String, QueuedPrompt>()
+        for (row in rows) {
+            val id = row.string("admission_id")?.takeIf { it.isNotBlank() } ?: continue
+            val old = previous[id]
+            if (row.string("status") == "started" && old != null) {
+                retag(old, UserTag.None)
+                continue
+            }
+            if (row.string("status") != "queued" || row.string("display_kind") == "hidden" || row.bool("automation") == true) continue
+            val text = row.string("text").orEmpty()
+            val local = submissions[row.string("input_id")]
+            // A normal submit may be queued momentarily before its first turn.
+            if (local != null && items.any { it.key == local }) continue
+            val key = old ?: local?.takeIf { k -> queued.any { it.key == k } } ?: addUser(splitAttachments(text), UserTag.Queued)
+            val editable = (row["controls"] as? JsonArray)?.contains(JsonPrimitive("replace")) == true
+            next[key] = QueuedPrompt(id, text, editable)
+        }
+        val retired = queueByKey.keys - next.keys
+        val removed = queued.filter { it.key in retired }.mapTo(hashSetOf()) { it.key }
+        if (removed.isNotEmpty()) drop(removed)
+        queueByKey = next
     }
 
     /**
@@ -312,6 +351,8 @@ class LiveTranscript {
             turnReplies.clear()
             items.clear()
             queued.clear()
+            queueByKey = emptyMap()
+            submissions.clear()
             traces.clear()
             coversOpenTurn = false
             openPrompt = null
@@ -344,6 +385,8 @@ class LiveTranscript {
         if (items.removeAll { it.key in keys }) open = -1
         turnReplies.removeAll(keys)
         queued.removeAll { it.key in keys }
+        submissions.values.removeAll(keys)
+        queueByKey = queueByKey - keys
         traces.keys.removeAll(keys)
         turnUsers.removeAll(keys)
     }
@@ -393,6 +436,7 @@ class LiveTranscript {
      */
     fun sent(key: String, after: Long, submission: String? = null) {
         if (items.none { it.key == key } && queued.none { it.key == key }) return
+        if (submission != null && serverQueue) submissions[submission] = key
         traces[key] = StoredTrace(after = after)
         if (turnUsers.firstOrNull() == key) turnAfter = after
         if (submission != null && serverQueue && !replyStarted && key in turnUsers) admitting += submission
@@ -441,12 +485,14 @@ class LiveTranscript {
 
     /** The turn of the waiting messages has come: they join the conversation as ordinary messages. */
     private fun releaseQueued(tag: UserTag) {
-        if (queued.isEmpty()) return
+        // An authority starts one admission at a time. Its pending snapshot identifies
+        // that one; a message.start must not promote the rest of the queue.
+        val ready = queued.filterNot { it.key in queueByKey }
+        if (ready.isEmpty()) return
         open = -1
-        queued.forEach { items += it.copy(tag = tag) }
-        // What was dropped was never sent on, so nothing stored stands for it.
-        if (tag == UserTag.Dropped) traces.keys.removeAll(queued.map { it.key }.toSet()) else joinTurn(queued.map { it.key })
-        queued.clear()
+        ready.forEach { items += it.copy(tag = tag) }
+        if (tag == UserTag.Dropped) traces.keys.removeAll(ready.map { it.key }.toSet()) else joinTurn(ready.map { it.key })
+        queued.removeAll(ready.toSet())
     }
 
     /** The send behind [addUser] failed: take the message back. */
@@ -482,6 +528,7 @@ class LiveTranscript {
      * @return true when the event ended a turn
      */
     fun apply(event: Inbound.Event, replayed: Boolean = false): Boolean {
+        if (event.settlesQueueOnly()) return false
         if (event.type != "message.delta" && event.type != "reasoning.delta") flushOpen()
         val payload = event.payload
         when (event.type) {

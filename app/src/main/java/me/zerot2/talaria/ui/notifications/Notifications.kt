@@ -4,7 +4,6 @@ import me.zerot2.talaria.ui.chats.relativeTime
 import me.zerot2.talaria.chat.plainPreview
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -83,7 +81,7 @@ import me.zerot2.talaria.ui.theme.Spacing
 internal data class AttentionState(val attention: Attention? = null, val refreshing: Boolean = false, val error: Throwable? = null)
 
 /**
- * What waits for the user on one dashboard, for the bell and the shelf on the Chats tab and for
+ * What waits for the user on one dashboard, for the bell on the Chats tab and for
  * the list of notifications. Kept with the dashboard's list screens, so both show one reading.
  */
 internal class AttentionViewModel(
@@ -130,7 +128,7 @@ internal class AttentionViewModel(
             readVisible(id, profile, fallback, alreadyRead)
             return
         }
-        // A cold start from a system notification has no shelf yet.
+        // A cold start from a system notification has no loaded notification list yet.
         refresh()
         viewModelScope.launch {
             reading?.join()
@@ -244,7 +242,7 @@ private fun NoteKind.label(): String = stringResource(
  * @param onRead marks it read, where that can be said
  */
 @Composable
-private fun NotificationRow(
+internal fun NotificationRow(
     kind: NoteKind, title: String, text: String, owner: String, at: Long?, waiting: Boolean,
     onOpen: () -> Unit, onRead: (() -> Unit)? = null,
 ) {
@@ -406,41 +404,6 @@ internal fun NotificationBell(count: Int, hasRequests: Boolean, onClick: () -> U
     IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = label }) {
         BadgedBox(badge = { if (count > 0) Badge(containerColor = if (hasRequests) MaterialTheme.colorScheme.error else Color(0xFFA34312), contentColor = Color.White) { Text(if (count > 99) "99+" else count.toString()) } }) {
             Icon(painterResource(if (count > 0) R.drawable.ic_bell else R.drawable.ic_bell_outline), contentDescription = null)
-        }
-    }
-}
-
-/** How many of what waits the shelf shows before "See all". */
-internal const val SHELF_ROWS = 3
-
-/**
- * The shelf on the Chats tab: what waits for the user and is not in the chat list itself, which
- * is reports and other bots' replies. Drawn only when there is something.
- */
-@Composable
-internal fun AttentionShelf(
-    items: List<AttentionItem>,
-    total: Int,
-    onOpen: (AttentionItem) -> Unit,
-    onRead: (AttentionItem) -> Unit,
-    onAll: () -> Unit,
-) {
-    if (items.isEmpty()) return
-    val groups = sections(items)
-    Column(Modifier.animateContentSize()) {
-        for ((heading, rows) in groups) {
-            SectionHeading(stringResource(heading))
-            OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = Spacing.medium), colors = androidx.compose.material3.CardDefaults.outlinedCardColors(containerColor = Color.Transparent)) {
-                for (item in rows.take(SHELF_ROWS)) key(item.kind, item.profile, item.target) {
-                    NotificationRow(
-                        item.kind, item.title, item.text, item.owner, item.at?.let { (it * 1000).toLong() }, waiting = true,
-                        onOpen = { onOpen(item) }, onRead = if (item.kind == NoteKind.Request) null else ({ onRead(item) }),
-                    )
-                }
-            }
-        }
-        if (total > groups.sumOf { minOf(it.second.size, SHELF_ROWS) }) {
-            TextButton(onClick = onAll, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.notifications_see_all, total)) }
         }
     }
 }

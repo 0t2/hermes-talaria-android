@@ -12,6 +12,7 @@
     <string name="work_cancelled">Cancelled</string>
     <string name="work_queued">Delivery queued</string>
     <string name="work_filter">Filter chats</string>
+    <string name="work_search">Find features or actions</string>
     <string name="feed_agents">Agents</string>
     <string name="feed_recent">Recent</string>
     <string name="feed_fixed">Bot Chat</string>

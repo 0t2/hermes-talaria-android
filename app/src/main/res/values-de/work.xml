@@ -12,6 +12,7 @@
     <string name="work_cancelled">Abgebrochen</string>
     <string name="work_queued">Versand ausstehend</string>
     <string name="work_filter">Chats filtern</string>
+    <string name="work_search">Funktionen oder Aktionen suchen</string>
     <string name="feed_agents">Agenten</string>
     <string name="feed_recent">Zuletzt</string>
     <string name="feed_fixed">Bot-Chat</string>

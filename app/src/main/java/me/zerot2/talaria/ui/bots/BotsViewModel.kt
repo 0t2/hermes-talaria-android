@@ -166,7 +166,7 @@ class BotsViewModel(
 
     /** A side conversation must never advance the mark of the bot's own chat. */
     fun readOwnChat(profile: String, id: String, at: Double?, knownOwn: Boolean = false) {
-        // The shelf may have a newer roster than the inactive Bots tab, or be opened before it loads.
+        // The notification list may have a newer roster than the inactive Bots tab, or be opened before it loads.
         if (knownOwn && at != null) {
             recordSeen(profile, at)
             return

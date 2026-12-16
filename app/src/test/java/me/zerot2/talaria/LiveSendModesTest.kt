@@ -78,6 +78,25 @@ class LiveSendModesTest {
             .joinToString(" | ") { "${it.id}:${it.role}${it.displayKind?.let { kind -> "[$kind]" }.orEmpty()}:${(it.displayContent ?: it.content.toString()).replace("\n", " ").take(40)}" }
 
         try {
+            if (chat.hasServerQueue) {
+                slowReply(20, "queue-check")
+                chat.send("Reply with exactly: withdraw-this", mode = SendMode.Queue)
+                val first = chat.await("editable admission") { s ->
+                    s.live.queueByKey.values.any { it.text.endsWith("withdraw-this") && it.editable }
+                }.live.queueByKey.values.single { it.text.endsWith("withdraw-this") }
+                chat.changeQueued(first, "Reply with exactly: withdraw-edited")
+                val edited = chat.await("replacement admitted") { s ->
+                    s.live.queueByKey.values.any { it.text.endsWith("withdraw-edited") }
+                }.live.queueByKey.values.single { it.text.endsWith("withdraw-edited") }
+                assertTrue(first.id != edited.id)
+                chat.changeQueued(edited, null)
+                assertTrue(chat.await("withdrawn during the same reply") { it.live.queueByKey.isEmpty() }.live.running)
+                chat.await("the original reply completes") { s ->
+                    s.idle() && s.live.items.filterIsInstance<AssistantItem>().any { it.text.contains("queue-check") }
+                }
+                assertTrue(!storedTail(8).contains("withdraw-"))
+            }
+
             // 1. Queue: answered after the running reply, in order.
             slowReply(10, "first-done")
             chat.send("Reply with exactly: second-done", mode = SendMode.Queue)

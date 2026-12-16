@@ -76,6 +76,7 @@ internal fun SwipeableChatRow(
     avatar: Boolean = true,
     showPin: Boolean = true,
     running: Boolean = false,
+    waiting: Boolean = false,
 ) {
     val pin = stringResource(if (chat.pinned) R.string.chat_unpin else R.string.chat_pin)
     val archive = stringResource(if (archived) R.string.chat_unarchive else R.string.chat_archive)
@@ -139,7 +140,7 @@ internal fun SwipeableChatRow(
         }
         Box(Modifier.fillMaxWidth().offset { IntOffset(drag.offset.roundToInt(), 0) }) {
             ChatRow(chat, selected = selected, preview = preview, previewLoading = previewLoading, modifier = shortcuts,
-                avatar = avatar, showPin = showPin, running = running,
+                avatar = avatar, showPin = showPin, running = running, waiting = waiting,
                 onClick = { if (drag.offset != 0f) swipes.close() else pick(onOpen) },
                 onLongClick = { pick(onMore) })
         }

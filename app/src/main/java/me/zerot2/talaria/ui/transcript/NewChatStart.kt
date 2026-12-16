@@ -24,6 +24,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,9 +33,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.time.LocalTime
 import me.zerot2.talaria.R
 import me.zerot2.talaria.ui.chats.ChatProjectsViewModel
 import me.zerot2.talaria.ui.chats.folderName
@@ -46,23 +50,34 @@ import me.zerot2.talaria.ui.theme.Spacing
  * Where a chat not yet begun will work, and who will answer it: [bot] by the name the user gave it,
  * [place] the project or folder it starts in. [onChange] asks for another place.
  */
-internal class NewChatStart(val bot: String, val place: String, val onChange: () -> Unit)
+internal class NewChatStart(val bot: String, val profile: String, val place: String, val onChange: () -> Unit)
 
 /** Set only while a new chat has nothing in it; where it starts can be changed until the first message. */
 internal val LocalNewChatStart = compositionLocalOf<NewChatStart?> { null }
 
-/** In place of the empty chat: which bot will answer. */
+private val greetings = ChatGreetings()
+
+/** Keep the greeting while the user drafts a message or chooses a folder. */
 @Composable
 internal fun NewChatStartPanel(start: NewChatStart, modifier: Modifier = Modifier) {
+    val greeting = rememberSaveable(start.profile) { greetings.next(LocalTime.now().hour) }
+    val identity = if (start.profile.isBlank() || start.profile == start.bot) start.bot else "${start.bot} · @${start.profile}"
     Column(
-        modifier.padding(horizontal = Spacing.roomy),
+        modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.roomy),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.medium),
     ) {
-        ChatAvatar(Modifier.size(56.dp))
+        ChatAvatar(Modifier.size(48.dp))
         Text(
-            stringResource(R.string.new_chat_bot_prompt, start.bot),
-            style = MaterialTheme.typography.titleLarge,
+            identity,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            stringResource(greeting),
+            style = MaterialTheme.typography.headlineSmall.copy(lineBreak = LineBreak.Heading),
+            fontFamily = FontFamily.Serif,
             textAlign = TextAlign.Center,
         )
     }

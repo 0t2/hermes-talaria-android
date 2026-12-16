@@ -83,7 +83,7 @@ import me.zerot2.talaria.ui.theme.Spacing
 /**
  * @param unreadReports how many reports wait unread in the inbox; null when that is not known yet, or the server has no inbox: the way to it is then left out
  */
-fun CronScreen(viewModel: CronViewModel, initialJobId: String? = null, initialOwner: String? = null, changes: kotlinx.coroutines.flow.Flow<Unit>? = null, unreadReports: Int? = null, onInbox: () -> Unit = {}, onBlueprints: () -> Unit, onOptions: () -> Unit, onOpenChat: (id: String, title: String, profile: String?) -> Unit, onBack: () -> Unit) {
+fun CronScreen(viewModel: CronViewModel, initialJobId: String? = null, initialCreate: Boolean = false, initialOwner: String? = null, changes: kotlinx.coroutines.flow.Flow<Unit>? = null, unreadReports: Int? = null, onInbox: () -> Unit = {}, onBlueprints: () -> Unit, onOptions: () -> Unit, onOpenChat: (id: String, title: String, profile: String?) -> Unit, onBack: () -> Unit) {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LifecycleStartEffect(viewModel) {
         viewModel.setShown(true)
@@ -114,7 +114,7 @@ fun CronScreen(viewModel: CronViewModel, initialJobId: String? = null, initialOw
     }
     // The job being edited, and whether a new one is being written.
     var editing by remember { mutableStateOf<CronJob?>(null) }
-    var creating by remember { mutableStateOf(false) }
+    var creating by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialCreate) }
     var deleting by remember { mutableStateOf<CronJob?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
 

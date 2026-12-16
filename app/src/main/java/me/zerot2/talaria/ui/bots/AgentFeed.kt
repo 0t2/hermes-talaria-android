@@ -1,20 +1,23 @@
 package me.zerot2.talaria.ui.bots
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import me.zerot2.talaria.ui.chats.ChatActionMenu
 import me.zerot2.talaria.ui.chats.ChatListActions
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.notify.readChatReply
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+import me.zerot2.talaria.net.HermesJson
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.painterResource
+import me.zerot2.talaria.ui.chats.SearchDestination
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -33,12 +36,19 @@ import me.zerot2.talaria.bots.BOT_CHAT_TITLE
 import me.zerot2.talaria.chat.*
 import me.zerot2.talaria.ui.chats.ChatFilter
 import me.zerot2.talaria.ui.chats.ChatSources
+import me.zerot2.talaria.ui.chats.chatListOrder
 import me.zerot2.talaria.ui.chats.chatTitle
 import me.zerot2.talaria.ui.chats.relativeTime
 import me.zerot2.talaria.ui.components.BotAvatar
 import me.zerot2.talaria.ui.navigation.combinedRead
 
-internal data class Topic(val bot: Bot, val row: SessionRow, val activity: ChatActivity? = null, val fixed: Boolean = false)
+internal data class Topic(val bot: Bot, val row: SessionRow, val activity: ChatActivity? = null, val fixed: Boolean = false, val project: String? = null)
+
+internal val topicOrder = compareBy<Topic, SessionRow>(chatListOrder) { it.row }
+    .thenBy { if (it.row.pinned) it.bot.profile else "" }
+
+internal val Topic.unreadReply: Boolean get() = row.unread && activity == null
+internal val Topic.waiting: Boolean get() = activity == ChatActivity.Waiting || activity == ChatActivity.NeedsApproval
 
 internal fun topicRows(bot: Bot, rows: List<SessionRow>): List<SessionRow> =
     rows.filter { !it.archived && it.title != BOT_CHAT_TITLE && it.id != bot.chat?.id }
@@ -46,10 +56,10 @@ internal fun topicRows(bot: Bot, rows: List<SessionRow>): List<SessionRow> =
 
 internal fun Topic.matches(filter: ChatFilter?, query: String?): Boolean {
     val word = query.orEmpty().trim()
-    if (!bot.matches(word) && !row.title.orEmpty().contains(word, true) && !row.preview.contains(word, true)) return false
+    if (project?.contains(word, true) != true && !bot.matches(word) && !row.title.orEmpty().contains(word, true) && !row.preview.contains(word, true)) return false
     return when (filter) {
         ChatFilter.NeedsYou -> activity == ChatActivity.Waiting || activity == ChatActivity.NeedsApproval
-        ChatFilter.Unread -> row.unread
+        ChatFilter.Unread -> unreadReply
         ChatFilter.Running -> activity == ChatActivity.Running
         else -> true
     }
@@ -62,18 +72,72 @@ internal class FeedActions(
     val notificationCount: Int,
     val hasRequests: Boolean,
     val notifications: () -> Unit,
-    val history: () -> Unit,
     val allHosts: () -> Unit,
-    val project: () -> Unit,
     val more: (Bot) -> Unit,
     val open: (Bot, SessionRow?) -> Unit,
     val move: ((String, String) -> Unit)? = null,
     val changed: () -> Unit = {},
     val deleted: (String, String) -> Unit = { _, _ -> },
     val searchHistory: (String) -> Unit = {},
+    val selected: (String, String) -> Boolean = { _, _ -> false },
+    val commands: @Composable () -> List<SearchDestination> = { emptyList() },
 )
 
-internal data class TopicPage(val rows: List<SessionRow>, val activity: Map<String, ChatActivity>, val more: Boolean, val stale: Boolean = false)
+@Serializable
+internal data class FeedFolder(
+    val id: String, val label: String, val isNoProject: Boolean = false, val sessionIds: List<String> = emptyList(),
+)
+
+internal data class TopicPage(
+    val rows: List<SessionRow>, val activity: Map<String, ChatActivity>, val more: Boolean,
+    val checking: Set<String> = emptySet(), val stale: Boolean = false, val total: Int = rows.size, val folders: List<FeedFolder>? = null,
+)
+
+/** Project membership is scoped to one profile. Tags never change the chat order. */
+internal fun projectTags(folders: List<FeedFolder>): Map<String, String> = buildMap {
+    for (folder in folders) {
+        if (folder.isNoProject || folder.label.isBlank()) continue
+        for (id in folder.sessionIds) if (id !in this) put(id, folder.label)
+    }
+}
+
+private const val TOPIC_WINDOW_SECONDS = 3600.0
+
+/** Topics are already sorted newest first and exclude pinned and fixed chats. */
+internal fun topicPreviewSize(rows: List<Topic>, now: Double): Int {
+    val recent = rows.count { (it.row.lastActive ?: it.row.startedAt) >= now - TOPIC_WINDOW_SECONDS }
+    return if (recent > 0) recent else minOf(3, rows.size)
+}
+
+/** Hermes can append pins after the requested page. Check the last regular slot. */
+internal suspend fun readTopicRows(now: Double, read: suspend (Int) -> SessionPage): SessionPage {
+    val size = ChatApi.SESSION_PAGE_SIZE
+    var page = read(0)
+    val rows = page.sessions.toMutableList()
+    var offset = size
+    while (offset < page.total) {
+        val edge = page.sessions.getOrNull(size - 1) ?: break
+        if ((edge.lastActive ?: edge.startedAt) < now - TOPIC_WINDOW_SECONDS) break
+        page = read(offset)
+        rows.addAll(page.sessions)
+        offset += size
+    }
+    return SessionPage(rows.distinctBy { it.id }, page.total)
+}
+
+@Composable
+internal fun rememberFeedTime(): Double {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val time by produceState(System.currentTimeMillis() / 1000.0, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                value = System.currentTimeMillis() / 1000.0
+                delay(30_000)
+            }
+        }
+    }
+    return time
+}
 
 @Composable
 internal fun rememberTopics(dash: Dashboard, bots: List<Bot>, refresh: Int): Map<String, TopicPage?> {
@@ -90,11 +154,22 @@ internal fun rememberTopics(dash: Dashboard, bots: List<Bot>, refresh: Int): Map
                 profiles.filter { profile -> lastRead[profile]?.let { now - it >= 30_000 } != false }.map { profile ->
                     launch {
                         limit.withPermit {
-                            val page = combinedRead { ChatApi(dash.dashboard) { profile }.sessions(0, sources = ChatSources.OWN_QUERY) }
+                            val page = combinedRead {
+                                val api = ChatApi(dash.dashboard) { profile }
+                                readTopicRows(System.currentTimeMillis() / 1000.0) { offset ->
+                                    api.sessions(offset, sources = ChatSources.OWN_QUERY)
+                                }
+                            }
                             val prior = pages[profile]
-                            pages[profile] = if (page == null) prior?.copy(stale = true) else {
+                            pages[profile] = if (page == null) prior?.copy(checking = emptySet(), stale = true) else {
                                 lastRead[profile] = now
-                                TopicPage(page.sessions, prior?.activity.orEmpty(), page.total > ChatApi.SESSION_PAGE_SIZE)
+                                // Keep existing dots steady while checking newly unread revisions.
+                                val previous = prior?.rows.orEmpty().associateBy { it.id }
+                                val checking = page.sessions.filter { row ->
+                                    row.unread && (previous[row.id] != row || row.id in prior?.checking.orEmpty())
+                                }.mapTo(hashSetOf()) { it.id }
+                                TopicPage(page.sessions, prior?.activity.orEmpty(), page.total > page.sessions.size,
+                                    checking = checking, total = page.total, folders = prior?.takeIf { it.rows == page.sessions }?.folders)
                             }
                         }
                     }
@@ -111,10 +186,10 @@ internal fun rememberTopics(dash: Dashboard, bots: List<Bot>, refresh: Int): Map
                                 activeChats(socket, profile, page.rows)
                             } catch (_: me.zerot2.talaria.gateway.RpcException) {
                                 // A single-profile gateway can refuse this owner while serving others.
-                                pages[profile] = page.copy(stale = true)
+                                pages[profile] = page.copy(checking = emptySet(), stale = true)
                                 continue
                             }
-                            pages[profile] = page.copy(activity = page.rows.mapNotNull { row ->
+                            pages[profile] = page.copy(checking = emptySet(), activity = page.rows.mapNotNull { row ->
                                 active.activity(row)?.let { row.id to it }
                             }.toMap())
                             if (page.activity.keys.any { it !in pages[profile]!!.activity }) {
@@ -122,10 +197,26 @@ internal fun rememberTopics(dash: Dashboard, bots: List<Bot>, refresh: Int): Map
                                 completed = true
                             }
                         }
+                        // Project metadata is optional. Only ask for new pages, after activity is available.
+                        for (profile in profiles) {
+                            val page = pages[profile] ?: continue
+                            if (page.rows.isEmpty() || page.folders != null) continue
+                            val folders = try {
+                                val result = socket.call("projects.tree", buildJsonObject {
+                                    put("profile", profile)
+                                    put("preview_limit", 1)
+                                }, timeoutMillis = 5_000)
+                                result["projects"]?.let { HermesJson.decodeFromJsonElement<List<FeedFolder>>(it) }
+                            } catch (_: Exception) {
+                                currentCoroutineContext().ensureActive()
+                                null
+                            }
+                            pages[profile] = page.copy(folders = folders.orEmpty())
+                        }
                     } finally { socket.close() }
                 } catch (e: Exception) {
                     currentCoroutineContext().ensureActive()
-                    for (profile in profiles) pages[profile] = pages[profile]?.copy(stale = true)
+                    for (profile in profiles) pages[profile] = pages[profile]?.copy(checking = emptySet(), stale = true)
                 }
                 if (!completed) delay(if (pages.values.any { !it?.activity.isNullOrEmpty() }) 6_000 else 30_000)
             }
@@ -136,48 +227,47 @@ internal fun rememberTopics(dash: Dashboard, bots: List<Bot>, refresh: Int): Map
 
 @Composable
 internal fun FeedHeader(
-    actions: FeedActions, state: BotsState, filter: ChatFilter?, select: (ChatFilter?) -> Unit,
-    search: () -> Unit, onNewRoom: () -> Unit, onManage: (Bot?) -> Unit,
+    actions: FeedActions, filter: ChatFilter?, select: (ChatFilter?) -> Unit,
+    search: () -> Unit,
 ) {
-    var creating by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
     Column {
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                listOf(R.string.feed_agents, R.string.feed_recent).forEachIndexed { i, label ->
-                    SegmentedButton(selected = actions.grouped == (i == 0), onClick = { actions.switch(i == 0) },
-                        shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {}) {
-                        Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                TextButton(onClick = { choosing = true }) {
+                    Text(stringResource(if (actions.grouped) R.string.feed_agents else R.string.feed_recent),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Icon(painterResource(R.drawable.ic_expand), stringResource(R.string.work_filter))
                 }
-            }
-            IconButton(onClick = search) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.action_search)) }
-            Box {
-                IconButton(onClick = { creating = true }) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.chat_new)) }
-                DropdownMenu(creating, { creating = false }) {
-                    state.bots.forEach { bot ->
-                        DropdownMenuItem(text = { Text(bot.title) }, onClick = { creating = false; actions.open(bot, null) })
+                DropdownMenu(choosing, { choosing = false }) {
+                    for (grouped in listOf(true, false)) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (grouped) R.string.feed_agents else R.string.feed_recent)) },
+                            trailingIcon = { if (actions.grouped == grouped) Icon(painterResource(R.drawable.ic_check), null) },
+                            onClick = { choosing = false; actions.switch(grouped) },
+                        )
                     }
                     HorizontalDivider()
-                    if (state.groups.supported && state.groups.canCreate) DropdownMenuItem(
-                        text = { Text(stringResource(R.string.group_new)) }, onClick = { creating = false; onNewRoom() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.bot_new)) }, onClick = { creating = false; onManage(null) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.project_new)) }, onClick = { creating = false; actions.project() })
+                    for (choice in listOf(null, ChatFilter.NeedsYou, ChatFilter.Running, ChatFilter.Unread)) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(choice?.label ?: R.string.chats_source_all)) },
+                            trailingIcon = { if (filter == choice) Icon(painterResource(R.drawable.ic_check), null) },
+                            onClick = { choosing = false; select(choice) },
+                        )
+                    }
+                    HorizontalDivider()
+                    DropdownMenuItem(text = { Text(stringResource(R.string.feed_all_hosts)) },
+                        onClick = { choosing = false; actions.allHosts() })
                 }
             }
+            IconButton(onClick = search) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.work_search)) }
             me.zerot2.talaria.ui.notifications.NotificationBell(actions.notificationCount, actions.hasRequests, actions.notifications)
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (choice in listOf(null, ChatFilter.NeedsYou, ChatFilter.Running, ChatFilter.Unread)) {
-                    FilterChip(selected = filter == choice, onClick = { select(choice) },
-                        label = { Text(stringResource(choice?.label ?: R.string.chats_source_all)) })
-                }
-                TextButton(onClick = actions.allHosts) { Text(stringResource(R.string.feed_all_hosts)) }
-            }
-            IconButton(onClick = actions.history) {
-                Icon(painterResource(R.drawable.ic_archive), stringResource(R.string.feed_history))
-            }
+        if (filter != null) {
+            FilterChip(selected = true, modifier = Modifier.padding(start = 16.dp),
+                onClick = { select(null) },
+                label = { Text(stringResource(filter.label)) },
+                trailingIcon = { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.action_close)) })
         }
     }
 }
@@ -185,31 +275,49 @@ internal fun FeedHeader(
 @Composable
 internal fun TopicRow(
     topic: Topic, nested: Boolean, avatar: ImageBitmap? = null,
-    onMenu: ((Topic) -> Unit)? = null, onClick: () -> Unit,
+    selected: Boolean = false, dash: Dashboard? = null, onMenu: ((Topic) -> Unit)? = null, onClick: () -> Unit,
 ) {
     val row = topic.row
     val label = if (topic.fixed) stringResource(R.string.feed_fixed) else chatTitle(row, stringResource(R.string.chat_untitled))
-    val status = topic.activity?.let { stringResource(it.label()) }
-    Row(Modifier.fillMaxWidth().combinedClickable(
+    // The list has no failure field. Check only a visible unread reply, using the bounded preview.
+    val failed by produceState(false, dash, topic.bot.profile, row, topic.unreadReply) {
+        value = false
+        if (dash != null && topic.unreadReply) value = combinedRead {
+            ChatApi(dash.dashboard) { topic.bot.profile }.latestPreview(row.id)?.failed
+        } == true
+    }
+    val status = if (failed) stringResource(R.string.agent_failed) else topic.activity?.let { stringResource(it.label()) }
+    val markColor = if (failed) MaterialTheme.colorScheme.error else if (topic.waiting) androidx.compose.ui.graphics.Color(0xFFD97725) else MaterialTheme.colorScheme.primary
+    Row(Modifier.fillMaxWidth().then(if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier).combinedClickable(
         onClick = onClick, onLongClickLabel = stringResource(R.string.action_more),
         onLongClick = onMenu?.let { show -> { show(topic) } },
     ).heightIn(min = 48.dp)
-        .padding(start = if (nested) 64.dp else 18.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+        .padding(start = if (nested) 34.dp else 18.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!nested) {
             val bot = topic.bot
             BotAvatar(bot.profile, bot.color, bot.title, 38.dp, image = avatar,
                 modifier = Modifier.clearAndSetSemantics {}, textStyle = MaterialTheme.typography.titleMedium)
         }
+        if (nested || topic.waiting || topic.unreadReply) Box(Modifier.size(7.dp).then(
+            if (topic.waiting || topic.unreadReply) Modifier.background(markColor, CircleShape) else Modifier))
         if (row.pinned) Icon(painterResource(R.drawable.ic_pin), stringResource(R.string.chat_pinned), Modifier.size(16.dp))
         Column(Modifier.weight(1f)) {
             Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (row.unread) FontWeight.Bold else FontWeight.Medium)
-            val detail = listOfNotNull(topic.bot.title.takeUnless { nested }, status).joinToString(" · ")
+                fontWeight = if (topic.unreadReply || topic.waiting) FontWeight.Bold else FontWeight.Medium)
+            val detail = if (nested) "" else listOfNotNull(topic.bot.title, status).joinToString(" · ")
             if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (status != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                color = if (status != null) markColor else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(relativeTime(row.lastActive ?: row.startedAt), style = MaterialTheme.typography.labelSmall,
+        topic.project?.let { project ->
+            Text(project, Modifier.widthIn(max = 76.dp).background(MaterialTheme.colorScheme.surfaceVariant,
+                MaterialTheme.shapes.extraSmall).padding(horizontal = 6.dp, vertical = 2.dp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (nested && topic.activity == ChatActivity.Running) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+        else if (nested && status != null) Text(status, style = MaterialTheme.typography.labelSmall, color = markColor)
+        else Text(relativeTime(row.lastActive ?: row.startedAt), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

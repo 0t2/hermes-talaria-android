@@ -16,7 +16,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import me.zerot2.talaria.chat.SessionRow
 import me.zerot2.talaria.notify.AttentionItem
 import me.zerot2.talaria.notify.NoteKind
-import me.zerot2.talaria.ui.notifications.AttentionShelf
 import me.zerot2.talaria.ui.chats.ChatListActions
 import me.zerot2.talaria.ui.chats.ChatListContent
 import me.zerot2.talaria.ui.chats.ChatListState
@@ -42,8 +41,8 @@ class InboxSwipeTest {
         try {
             test.runOnMainSync { activity.setContent { TalariaTheme {
                 Column(Modifier.safeDrawingPadding()) {
-                    AttentionShelf(items, items.size, onOpen = { actions += "open-${it.target}" },
-                        onRead = { actions += "read-${it.target}" }, onAll = {})
+                    BellRows(items, onOpen = { actions += "open-${it.target}" },
+                        onRead = { actions += "read-${it.target}" })
                 }
             } } }
             for (item in items) {

@@ -1,5 +1,6 @@
 package me.zerot2.talaria.ui.transcript
 
+import me.zerot2.talaria.chat.QueuedPrompt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -162,6 +163,8 @@ data class TranscriptState(
      * The same for messages the server holds in its own queue: it keeps them until told to go on.
      * This app never asks for the hold; another client's stop can.
      */
+    val queueByKey: Map<String, QueuedPrompt> = emptyMap(),
+    val changingQueue: Boolean = false,
     val queueHeld: Boolean = false,
     /** Replies the server lost to a restart; while there are any, it starts nothing that is sent. */
     val lostTurns: Int = 0,
@@ -432,7 +435,7 @@ class TranscriptViewModel(
     /** The transcript was read from the server, at least once. */
     private val firstRead = CompletableDeferred<Unit>()
 
-    /** The shelf shares this read. A hidden chat may have no session row to mark. */
+    /** The notification list shares this read. A hidden chat may have no session row to mark. */
     internal suspend fun awaitHistoryRead(): Boolean {
         firstRead.await()
         markingRead?.join()
@@ -483,7 +486,7 @@ class TranscriptViewModel(
         val store = unsent ?: return
         if (!restored) return
         val now = Unsent(
-            draft = if (environmentCommand(typed) == null) typed else "",
+            draft = if (environmentCommand(splitQuotes(typed, composing = true).body) == null) typed else "",
             pastes = chosenFiles.mapNotNull(::pasteOf),
             waiting = shown.waiting.map { message ->
                 UnsentMessage(
@@ -588,6 +591,7 @@ class TranscriptViewModel(
                     gatewayPreview = update.live.preview,
                     pending = update.live.pending,
                     answerSettling = settling,
+                    queueByKey = update.live.queueByKey,
                     queueHeld = update.live.queueHeld,
                     lostTurns = update.live.lost.size,
                     title = if (profile != null) state.title else update.live.title ?: state.title,
@@ -994,7 +998,7 @@ class TranscriptViewModel(
      */
     fun onDraftChange(text: String) {
         noteInput()
-        val pasted = if (environmentCommand(text) != null) null else pastedRun(draft, text)
+        val pasted = if (environmentCommand(splitQuotes(text, composing = true).body) != null) null else pastedRun(draft, text)
         if (pasted == null || pickedFiles.size >= MAX_FILES) {
             draft = text
             return
@@ -1021,8 +1025,9 @@ class TranscriptViewModel(
     fun send(mode: SendMode = SendMode.Auto) {
         if (state.composerPaused || preparingVideo || importingFiles || state.commandRunning) return
         val typed = draft.trim()
-        environmentCommand(typed)?.let {
-            draft = ""
+        val parts = splitQuotes(draft, composing = true)
+        environmentCommand(parts.body.trim())?.let {
+            draft = parts.compose("")
             environmentName = it
             return
         }
@@ -1169,18 +1174,31 @@ class TranscriptViewModel(
         }
     }
 
-    /** Takes a waiting message back into the field being written, with its pictures and files. */
-    fun editWaiting(key: String) {
-        val message = state.waiting.firstOrNull { it.key == key } ?: return
-        removeWaiting(key)
-        draft = if (draft.isBlank()) message.text else "${draft.trimEnd()}\n${message.text}"
-        picked = (picked + message.images).take(MAX_IMAGES)
-        pickedFiles = (pickedFiles + message.files).take(MAX_FILES)
+    /** Return only the withdrawn message, keeping anything typed while the request was in flight. */
+    private fun restoreQueuedText(text: String) {
+        if (text.isEmpty()) return
+        val current = splitQuotes(draft, composing = true)
+        val returned = splitQuotes(text)
+        draft = QuotedMessage(
+            current.blocks + returned.blocks,
+            listOf(current.body, returned.body).filter { it.isNotEmpty() }.joinToString("\n"),
+        ).compose()
     }
 
+    /** Editing and withdrawing a local message both return it to the composer. */
+    fun editWaiting(key: String) = removeWaiting(key)
+
     fun removeWaiting(key: String) {
+        val message = state.waiting.firstOrNull { it.key == key } ?: return
+        if (picked.size + message.images.size > MAX_IMAGES || pickedFiles.size + message.files.size > MAX_FILES) {
+            state = state.copy(actionError = AttachmentSlotsFull())
+            return
+        }
         val left = state.waiting.filterNot { it.key == key }
         state = state.copy(waiting = left, waitingHeld = state.waitingHeld && left.isNotEmpty())
+        restoreQueuedText(message.text)
+        picked = picked + message.images
+        pickedFiles = pickedFiles + message.files
     }
 
     /** Sends the waiting messages that were held back, one at a time as ever. */
@@ -1196,6 +1214,15 @@ class TranscriptViewModel(
     fun stop(confirming: String? = null) {
         if (!state.canStop(confirming)) return
         act { connection.interrupt() }
+    }
+
+    fun changeQueued(input: QueuedPrompt, text: String?) {
+        if (state.changingQueue || state.link != Link.Ready || input !in state.queueByKey.values) return
+        state = state.copy(changingQueue = true)
+        act(onDone = { state = state.copy(changingQueue = false) }) {
+            connection.changeQueued(input, text)
+            if (text == null) restoreQueuedText(input.text)
+        }
     }
 
     /** Lets the messages the server holds in its queue run after all. */
@@ -1783,8 +1810,7 @@ class TranscriptViewModel(
     }
 
     fun quote(text: String) {
-        val quoted = text.trim().lines().joinToString("\n") { "> $it" }
-        draft = (if (draft.isBlank()) "" else draft.trimEnd() + "\n\n") + quoted + "\n\n"
+        if (text.isNotBlank()) draft = splitQuotes(draft, composing = true).addQuote(text)
     }
 
     private var speedOptions: ModelOptions? = null

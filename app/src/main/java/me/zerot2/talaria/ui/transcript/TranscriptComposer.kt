@@ -215,6 +215,8 @@ internal fun Composer(
         }
         return
     }
+    val parts = remember(draft) { splitQuotes(draft, composing = true) }
+    QuoteCards(parts, onDraftChange)
     val dropTarget = Modifier.attachmentDropTarget(onDropFiles)
     ComposerFrame(unified, modifier = dropTarget) {
         Box {
@@ -269,15 +271,15 @@ internal fun Composer(
         }
         if (unified) {
             InlineDraftField(
-                draft = draft,
-                onDraftChange = onDraftChange,
+                draft = parts.body,
+                onDraftChange = { onDraftChange(parts.compose(it)) },
                 hint = stringResource(R.string.composer_hint),
                 modifier = Modifier.weight(1f).focusRequester(field),
             )
         } else {
             OutlinedTextField(
-                value = draft,
-                onValueChange = onDraftChange,
+                value = parts.body,
+                onValueChange = { onDraftChange(parts.compose(it)) },
                 modifier = Modifier.weight(1f).focusRequester(field),
                 placeholder = { Text(stringResource(R.string.composer_hint)) },
                 maxLines = 6,
@@ -302,7 +304,7 @@ internal fun Composer(
                     stop = false,
                     onClick = {
                         when {
-                            !running || environmentCommand(draft) != null -> onSend(SendMode.Auto)
+                            !running || environmentCommand(parts.body) != null -> onSend(SendMode.Auto)
                             // Pictures and files can only wait their turn.
                             hasAttachments -> onSend(SendMode.Queue)
                             // A reply is running: the user says what the message is for.

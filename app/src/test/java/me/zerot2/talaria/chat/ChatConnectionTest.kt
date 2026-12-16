@@ -1611,6 +1611,49 @@ class ChatConnectionTest {
     }
 
     @Test
+    fun onlyTheChosenServerPromptChangesAndAStartedReceiptCannotBeCancelled() {
+        gateway.readyPayload = """{"session_authority":true}"""
+        val pair = """[{"admission_id":"one","status":"queued","text":"same","controls":["replace"]},
+            {"admission_id":"two","status":"queued","text":"same","controls":[]},
+            {"admission_id":"private","status":"queued","text":"hidden","display_kind":"hidden"}]"""
+        var started = true
+        gateway.handler = { method, _ ->
+            when (method) {
+                "session.resume" -> """{"session_id":"K","stored_session_id":"K","running":true,"pending":$pair}"""
+                "prompt.receipt" -> if (started) """{"status":"started"}""" else """{"status":"queued"}"""
+                else -> "{}"
+            }
+        }
+        connection("K").let { chat -> connected(chat) {
+            val ready = chat.await("queued") { it.link == Link.Ready }
+            val (one, two) = ready.live.queueByKey.values.toList()
+            assertTrue(one.editable && !two.editable)
+            assertEquals(2, ready.live.items.filterIsInstance<UserItem>().size)
+            assertTrue(runCatching { chat.changeQueued(two, "unsupported") }.exceptionOrNull() is HistoryChanged)
+            chat.changeQueued(one, "edited")
+            val edit = gateway.calls("prompt.replace_queued").single()
+            assertEquals("one", edit.string("admission_id"))
+            assertEquals("edited", edit.string("text"))
+            assertTrue(!edit.string("submission_id").isNullOrEmpty())
+            assertTrue(runCatching { chat.changeQueued(two, null) }.exceptionOrNull() is HistoryChanged)
+            assertTrue(gateway.calls("prompt.cancel").isEmpty())
+            started = false
+            chat.changeQueued(two, null)
+            assertEquals("two", gateway.calls("prompt.cancel").single().string("admission_id"))
+            assertTrue(gateway.calls("session.interrupt").isEmpty())
+            gateway.event("session.info", "K", """{"running":true,"pending":[{"admission_id":"three","status":"queued","text":"edited","controls":["replace"]}]}""")
+            val after = chat.await("replacement") { it.live.queueByKey.values.singleOrNull()?.id == "three" }
+            assertEquals("edited", after.live.items.filterIsInstance<UserItem>().single().text)
+            assertTrue(runCatching { chat.changeQueued(one, null) }.exceptionOrNull() is HistoryChanged)
+            gateway.event("message.complete", "K", """{"admission_id":"two","outcome":"cancelled","text":"","content":""}""")
+            gateway.event("session.info", "K", """{"pending":[]}""")
+            val withdrawn = chat.await("withdrawn") { it.live.queueByKey.isEmpty() }.live
+            assertTrue(withdrawn.items.none { it is UserItem })
+            assertTrue(withdrawn.running)
+        } }
+    }
+
+    @Test
     fun authorityStopOnlyEndsTheReplyAndAQueueHeldElsewhereIsResumedByHand() {
         gateway.readyPayload = """{"session_authority":true}"""
         var snapshot = """{"session_id":"K","stored_session_id":"K","execution_generation":4,"authority_epoch":1,"running":true,"pending":[]}"""

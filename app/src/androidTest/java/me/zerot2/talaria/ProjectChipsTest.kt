@@ -25,7 +25,6 @@ import me.zerot2.talaria.management.InboxPage
 import me.zerot2.talaria.management.InboxService
 import me.zerot2.talaria.ui.management.ScheduledInboxPanel
 import me.zerot2.talaria.ui.management.ScheduledInboxScreen
-import me.zerot2.talaria.ui.bots.BotsState
 import me.zerot2.talaria.ui.bots.FeedHeader
 import me.zerot2.talaria.ui.bots.FeedActions
 import me.zerot2.talaria.ui.chats.ChatFilter
@@ -88,10 +87,10 @@ class ProjectChipsTest {
                 TalariaTheme {
                     val id = open.value
                     if (id == null) {
-                        val actions = FeedActions(dash, grouped.value, { grouped.value = it }, count.value, false,
-                            { open.value = "older" }, {}, {}, {}, {}, { _, _ -> })
+                        val actions = FeedActions(dash, grouped.value, { grouped.value = it }, count.value, count.value > 0,
+                            { open.value = "older" }, {}, {}, { _, _ -> })
                         androidx.compose.material3.Surface(Modifier.statusBarsPadding()) {
-                            FeedHeader(actions, BotsState(), null, {}, {}, {}, {})
+                            FeedHeader(actions, null, {}, {})
                         }
                     } else ScheduledInboxScreen("Alice", emptyList(), {}, { open.value = null }, { open.value = null }) {
                         ScheduledInboxPanel(service, { null }, open = id, fill = true, openChat = { _, _ -> })
@@ -100,6 +99,10 @@ class ProjectChipsTest {
             } }
             val badge = context.resources.getQuantityString(R.plurals.notify_summary, 3, 3)
             await("Initial count on Agents") { find(badge) != null }
+            assertTrue(find(context.getString(R.string.chats_needs_you)) == null)
+            assertTrue(find(context.getString(R.string.chat_new)) == null)
+            assertTrue(find(context.getString(R.string.work_search)) != null)
+            click(context.getString(R.string.feed_agents))
             click(context.getString(R.string.feed_recent))
             await("Recent chats") { !grouped.value && find(badge) != null }
             click(badge)

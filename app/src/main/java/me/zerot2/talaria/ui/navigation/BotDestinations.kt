@@ -1,6 +1,9 @@
 package me.zerot2.talaria.ui.navigation
 
 import androidx.compose.ui.platform.LocalContext
+import me.zerot2.talaria.ui.chats.SearchDestination
+import me.zerot2.talaria.ui.CronRoute
+import me.zerot2.talaria.ui.EnvironmentSettingsRoute
 import me.zerot2.talaria.ui.chats.chatTitle
 import me.zerot2.talaria.ui.CombinedChatsRoute
 import me.zerot2.talaria.ui.bots.FeedActions
@@ -99,7 +102,7 @@ internal fun NavGraphBuilder.botDestinations(
             BotsScreen(
                 viewModel = rosterViewModel(dash, includeRooms = false),
                 onBack = { navController.popBackStack() },
-                onOpen = { bot, _ -> manage(bot) }, onOpenRoom = {}, onNewRoom = {}, onManage = manage,
+                onOpen = { bot, _ -> manage(bot) }, onOpenRoom = {}, onManage = manage,
             )
         }
     }
@@ -227,16 +230,57 @@ internal fun BotsWorkspace(navController: NavHostController, container: AppConta
     val fixedLabel = stringResource(R.string.feed_fixed)
     val list = @Composable {
         val waiting = me.zerot2.talaria.ui.notifications.attentionViewModel(container, dash)
+        fun startTopic() {
+            val profile = dash.session.profile ?: "default"
+            val title = model.state.bots.find { it.profile == profile }?.title ?: profile
+            val fresh = UUID.randomUUID().toString()
+            if (wide) show(BotsPane("bot", null, title, profile, fresh))
+            else navController.navigate(TranscriptRoute(null, title, profile, fresh = fresh))
+        }
         BotsScreen(
             feed = FeedActions(
                 dash, container.preferences.botsHome, container.preferences::chooseBotsHome,
                 hasRequests = waiting.state.attention?.items?.any { it.kind == me.zerot2.talaria.notify.NoteKind.Request } == true,
                 notificationCount = waiting.state.attention?.items?.size ?: 0,
                 notifications = { navController.navigate(me.zerot2.talaria.ui.NotificationsRoute()) { launchSingleTop = true } },
-                history = { history(false) },
+                commands = {
+                    val roster = model.state.bots
+                    val profile = dash.session.profile
+                    val go = stringResource(R.string.work_go)
+                    val add = stringResource(R.string.files_add)
+                    val resources = androidx.compose.ui.platform.LocalResources.current
+                    var jobs by remember(dash, profile) { mutableStateOf(emptyList<me.zerot2.talaria.ops.CronJob>()) }
+                    LaunchedEffect(dash, profile) {
+                        jobs = combinedRead { dash.ops.cronJobs() }.orEmpty()
+                    }
+                    val common = chatDestinations(navController, container.preferences, profile, roster.map { it.profile },
+                        roster.associate { it.profile to it.title }, newChat = ::startTopic)
+                    buildList {
+                        fun addAction(label: Int, aliases: String = "", action: () -> Unit) {
+                            add(SearchDestination(resources.getString(label), go, aliases, action))
+                        }
+                        addAction(R.string.feed_history, "projects history folder " + resources.getString(R.string.project_folder)) { history(false) }
+                        addAction(R.string.project_new, add) { history(true) }
+                        addAction(R.string.bot_new, "new bot agent") { navController.navigate(BotManageRoute(null, "")) }
+                        if (groups.supported && groups.canCreate) addAction(R.string.group_new, add) {
+                            if (wide) { show(null); creatingRoom = true } else navController.navigate(NewGroupRoute)
+                        }
+                        addAction(R.string.cron_new, add) { navController.navigate(CronRoute(profile, create = true)) }
+                        addAction(R.string.environment_add, resources.getString(R.string.environment_settings) + " .env api key") {
+                            navController.navigate(EnvironmentSettingsRoute(dash.id, profile.orEmpty()))
+                        }
+                        addAction(R.string.feed_all_hosts) { navController.navigate(CombinedChatsRoute()) }
+                        addAll(common)
+                        jobs.forEach { job ->
+                            add(SearchDestination(job.name, resources.getString(R.string.cron_title), job.id) {
+                                navController.navigate(CronRoute(job.profile ?: profile, job.id))
+                            })
+                        }
+                    }
+                },
+                selected = { profile, id -> wide && listOfNotNull(first, second).any { it.profile == profile && it.id == id } },
                 searchHistory = { words -> navController.navigate(CombinedChatsRoute(dash.id, dash.session.accountScope, words = words)) },
                 allHosts = { navController.navigate(CombinedChatsRoute()) },
-                project = { history(true) },
                 more = { bot -> navController.navigate(CombinedChatsRoute(dash.id, dash.session.accountScope, bot.profile)) },
                 move = { profile, id -> navController.navigate(me.zerot2.talaria.ui.MoveChatRoute(profile, id)) },
                 changed = { waiting.refresh(restart = true) },
@@ -259,7 +303,6 @@ internal fun BotsWorkspace(navController: NavHostController, container: AppConta
                 else navController.navigate(TranscriptRoute(sessionId, title, bot.profile))
             },
             onOpenRoom = { room -> if (wide) show(BotsPane("room", room.id, room.name)) else navController.navigate(GroupRoute(room.id, room.name)) },
-            onNewRoom = { if (wide) { show(null); creatingRoom = true } else navController.navigate(NewGroupRoute) },
             onManage = { bot -> navController.navigate(BotManageRoute(bot?.profile, bot?.title.orEmpty())) },
             selectedRooms = if (wide) listOfNotNull(first, second).filter { it.kind == "room" }.mapNotNull { it.id }.toSet() else emptySet(),
             selectedBots = if (wide) model.state.bots.filter { bot -> bot.chat != null && listOfNotNull(first, second).any { it.profile == bot.profile && it.id == bot.chat.id } }.map { it.profile }.toSet() else emptySet(),

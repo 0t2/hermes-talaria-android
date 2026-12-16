@@ -339,7 +339,8 @@ internal object ScheduledReports {
             val reply = try {
                 withTimeoutOrNull(4_000) {
                     buildTranscript(api.messages(chat.id, offset = 0).messages)
-                        .filterIsInstance<AssistantItem>().lastOrNull { it.text.isNotBlank() }?.text
+                        .filterIsInstance<AssistantItem>().lastOrNull { it.text.isNotBlank() || it.failed }
+                        ?.let { if (it.failed && chat.source != "cron") context.getString(R.string.agent_failed) else it.text }
                 }
             } catch (_: HermesException) {
                 null

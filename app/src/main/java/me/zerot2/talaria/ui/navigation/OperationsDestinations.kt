@@ -228,7 +228,7 @@ internal fun NavGraphBuilder.operationsDestinations(
                 }
             }
             CronScreen(
-                initialJobId = route.jobId,
+                initialJobId = route.jobId, initialCreate = route.create,
                 initialOwner = owner,
                 unreadReports = unread?.sumOf { it.count },
                 onInbox = { navController.navigate(InboxRoute(owner)) },
@@ -343,6 +343,7 @@ internal fun NavHostController.openFeature(feature: MoreFeature, profileInUse: S
     val whose = profileInUse.ifEmpty { null }
     navigate(
         when (feature) {
+            MoreFeature.NewBot -> me.zerot2.talaria.ui.BotManageRoute(null, "")
             MoreFeature.Agents -> me.zerot2.talaria.ui.BotsRoute
             MoreFeature.Management -> ManagementRoute(whose)
             MoreFeature.Schedules -> CronRoute(whose)

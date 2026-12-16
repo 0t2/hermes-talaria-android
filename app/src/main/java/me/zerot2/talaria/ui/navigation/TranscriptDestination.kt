@@ -26,6 +26,7 @@ import me.zerot2.talaria.ui.transcript.StartInSheet
 import me.zerot2.talaria.ui.transcript.startPlace
 import me.zerot2.talaria.ui.WorkspaceRoute
 import me.zerot2.talaria.ui.chats.ChatProjectsViewModel
+import me.zerot2.talaria.ui.components.LocalChatProfile
 import me.zerot2.talaria.ui.components.LocalChatProfileTitles
 import me.zerot2.talaria.R
 import androidx.compose.runtime.collectAsState
@@ -331,14 +332,17 @@ internal fun newChatStart(
         }, onDismiss = { choosing = false })
     }
     val titles = LocalChatProfileTitles.current
-    val name = profile.ifEmpty { dash.session.profile.orEmpty() }
+    val resolved = LocalChatProfile.current
+    val name = profile.takeUnless { it.isBlank() || it.equals("current", ignoreCase = true) }
+        ?: resolved.ifBlank { dash.session.profile.orEmpty() }
     return NewChatStart(
         bot = titles[name]?.trim()?.ifEmpty { null } ?: name.ifEmpty { stringResource(R.string.app_name) },
+        profile = name,
         place = startPlace(projects, cwd),
     ) { choosing = true }
 }
 
-/** Covers the shelf, bell, bot list, direct links and Android notification taps alike. */
+/** Covers the bell, bot list, direct links and Android notification taps alike. */
 @Composable
 private fun ReadVisibleChat(container: AppContainer, dash: Dashboard, model: TranscriptViewModel, id: String?, profile: String?) {
     if (id == null) return

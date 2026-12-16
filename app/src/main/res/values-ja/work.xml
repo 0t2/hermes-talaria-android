@@ -12,6 +12,7 @@
     <string name="work_cancelled">キャンセル済み</string>
     <string name="work_queued">配信待ち</string>
     <string name="work_filter">チャットを絞り込む</string>
+    <string name="work_search">機能や操作を検索</string>
     <string name="feed_agents">エージェント</string>
     <string name="feed_recent">最近</string>
     <string name="feed_fixed">固定チャット</string>

@@ -78,7 +78,7 @@ internal enum class HomeTab(@StringRes val label: Int, @DrawableRes val icon: In
     Files(R.string.files_title, R.drawable.ic_folder, FilesHomeRoute),
     Routines(R.string.feed_routines, R.drawable.ic_schedule, RoutinesHomeRoute),
     Board(R.string.board_title, R.drawable.ic_board, BoardRoute),
-    Settings(R.string.feed_more, R.drawable.ic_more, AccountRoute),
+    Settings(R.string.tab_settings, R.drawable.ic_settings_outline, AccountRoute),
 }
 
 @Composable

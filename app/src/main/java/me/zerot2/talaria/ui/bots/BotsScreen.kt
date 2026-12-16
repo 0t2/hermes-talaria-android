@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -90,8 +91,7 @@ import me.zerot2.talaria.ui.theme.TalariaTheme
 
 /**
  * The bots of this Hermes: every profile is one. Tapping a bot opens the one chat that is its own.
- * Laid out as the chat list is: no title bar, search on the first heading, pinned bots first, a
- * dot on a bot that said something new, and a button in the corner for a new bot.
+ * The home feed shows recent topics under each bot. The directory in Settings opens bot management.
  *
  * @param onOpen told the bot and the stored id of its chat
  */
@@ -102,7 +102,6 @@ internal fun BotsScreen(
     viewModel: BotsViewModel,
     onOpen: (Bot, sessionId: String) -> Unit,
     onOpenRoom: (Room) -> Unit,
-    onNewRoom: () -> Unit,
     /** Opens the page where a bot is managed; null for a new bot. */
     onManage: (Bot?) -> Unit = {},
     /** The rooms open beside the list, marked in it. */
@@ -129,7 +128,6 @@ internal fun BotsScreen(
             }
         },
         onOpenRoom = onOpenRoom,
-        onNewRoom = onNewRoom,
         onDismissError = viewModel::dismissOpenError,
         onManage = onManage,
         onPin = viewModel::setPinned,
@@ -158,7 +156,6 @@ private fun BotsContent(
     avatars: Map<String, ImageBitmap>,
     onOpen: (Bot) -> Unit,
     onOpenRoom: (Room) -> Unit,
-    onNewRoom: () -> Unit,
     onDismissError: () -> Unit,
     onManage: (Bot?) -> Unit = {},
     onPin: (Bot, Boolean) -> Unit = { _, _ -> },
@@ -182,7 +179,11 @@ private fun BotsContent(
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     val searching = query != null
     var filter by rememberSaveable { mutableStateOf<ChatFilter?>(null) }
-    var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("chat-layout", 0) }
+    val scope = "folded:" + feed?.dash?.id + ":" + feed?.dash?.session?.accountScope
+    var folded by remember(scope) { mutableStateOf(prefs.getStringSet(scope, emptySet()).orEmpty()) }
+    var limits by remember(scope) { mutableStateOf(emptyMap<String, Int>()) }
     var reload by remember { mutableStateOf(0) }
     val pages = if (feed == null) emptyMap() else rememberTopics(feed.dash, state.bots, reload)
     var menuTopic by remember(feed?.dash, feed?.dash?.session?.accountScope) { mutableStateOf<Topic?>(null) }
@@ -190,19 +191,36 @@ private fun BotsContent(
     val recent = feed?.grouped == false
     val untitled = stringResource(R.string.chat_untitled)
     val filtered = filter != null || !query.isNullOrBlank()
-    LaunchedEffect(filter, recent, query) { if (filtered || recent) listState.scrollToItem(0) }
+    LaunchedEffect(filter, recent, query) { if (filtered || recent || searching) listState.scrollToItem(0) }
+    val quickLabels = if (searching) listOf(R.string.feed_history, R.string.chat_new, R.string.bot_new, R.string.group_new,
+        R.string.project_new, R.string.cron_new, R.string.environment_add, R.string.tab_settings).map { stringResource(it) } else emptyList()
+    val actions = if (feed != null && searching) {
+        val commands = feed.commands()
+        if (query.isNullOrBlank()) quickLabels.mapNotNull { label -> commands.firstOrNull { it.label == label } }
+        else commands.filter { it.matches(query.orEmpty()) }
+    } else emptyList()
     val topics = state.bots.flatMap { bot ->
         val page = pages[bot.profile]
-        topicRows(bot, page?.rows.orEmpty()).map { Topic(bot, it, page?.activity?.get(it.id)) }
+        val tags = projectTags(page?.folders.orEmpty())
+        topicRows(bot, page?.rows.orEmpty()).map { row ->
+            val visible = feed?.selected?.invoke(bot.profile, row.id) == true
+            Topic(bot, if (visible || row.id in page?.checking.orEmpty()) row.copy(unread = false) else row,
+                page?.activity?.get(row.id), project = tags[row.id])
+        }
     }.filter { it.matches(filter, query) }
     val childrenByAgent = topics.filterNot { it.row.pinned }.groupBy { it.bot.profile }
-    fun fixedUnread(bot: Bot) = pages[bot.profile]?.rows?.find { it.id == bot.chat?.id }?.unread
-        ?: bot.unread(state.seen, previewOf(bot)?.mine == true)
+    fun fixedActivity(bot: Bot) = pages[bot.profile]?.activity?.get(bot.chat?.id) ?: state.activity[bot.profile]
+    fun fixedUnread(bot: Bot): Boolean {
+        val id = bot.chat?.id ?: return false
+        val page = pages[bot.profile]
+        if (feed?.selected?.invoke(bot.profile, id) == true || id in page?.checking.orEmpty() || fixedActivity(bot) != null) return false
+        return page?.rows?.find { it.id == id }?.unread ?: bot.unread(state.seen, previewOf(bot)?.mine == true)
+    }
     val fixed = state.bots.mapNotNull { bot ->
         bot.chat?.takeIf { it.messageCount > 0 }?.let { chat ->
             Topic(bot, me.zerot2.talaria.chat.SessionRow(chat.id, title = bot.title, preview = chat.preview,
-                lastActive = chat.lastActive, unread = fixedUnread(bot),
-                pinned = bot.pinned), state.activity[bot.profile], fixed = true)
+                startedAt = chat.startedAt, lastActive = chat.lastActive, unread = fixedUnread(bot),
+                pinned = bot.pinned), fixedActivity(bot), fixed = true)
         }
     }.filter { it.matches(filter, query) }
     val hits = (topics + fixed).mapTo(hashSetOf()) { it.bot.profile }
@@ -218,10 +236,10 @@ private fun BotsContent(
         containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
-            if (searching) SearchBar(query.orEmpty(), { query = it }, stringResource(R.string.bots_search_hint))
+            if (searching) SearchBar(query.orEmpty(), { query = it }, stringResource(if (feed == null) R.string.bots_search_hint else R.string.work_search))
             else if (onBack != null) me.zerot2.talaria.ui.components.BackBar(stringResource(R.string.feed_manage), onBack)
             else if (feed != null) Surface(Modifier.statusBarsPadding(), color = MaterialTheme.colorScheme.background) {
-                FeedHeader(feed, state, filter, { filter = it }, { query = "" }, onNewRoom, onManage)
+                FeedHeader(feed, filter, { filter = it }, { filter = null; query = "" })
             }
         },
         floatingActionButton = {
@@ -247,14 +265,14 @@ private fun BotsContent(
             when {
                 !state.loaded -> SkeletonRows(Modifier.fillMaxSize(), leading = 44.dp)
                 // Every bot hidden still shows the list, so that the Hidden section can bring one back.
-                state.bots.isEmpty() && state.hiddenBots.isEmpty() -> EmptyState(
+                state.bots.isEmpty() && state.hiddenBots.isEmpty() && !searching -> EmptyState(
                     text = state.error?.let { errorText(it) } ?: stringResource(R.string.bots_empty),
                     icon = R.drawable.ic_bot.takeIf { state.error == null },
                 )
                 else -> {
                 // A hairline between bots where the appearance has one between chats, and a bot that comes or goes is seen to.
                 val dividers = appearance.hasRowDividers
-                val now = remember(state.bots) { System.currentTimeMillis() / 1000.0 }
+                val now = rememberFeedTime()
                 val sections = when {
                     recent -> emptyList()
                     feed == null -> botSections(state.bots, now, query)
@@ -287,7 +305,7 @@ private fun BotsContent(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     // Room below the last bot for the button in the corner.
-                    contentPadding = PaddingValues(bottom = 96.dp),
+                    contentPadding = PaddingValues(bottom = if (feed == null) 96.dp else 8.dp),
                 ) {
                     state.error?.let { error ->
                         item(key = "error") {
@@ -300,12 +318,19 @@ private fun BotsContent(
                         }
                     }
                     if (feed != null) {
+                        items(actions) { action ->
+                            Row(Modifier.fillMaxWidth().clickable { query = null; action.open() }
+                                .padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(action.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(action.group, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                         if (!query.isNullOrBlank()) item("search-history") {
                             TextButton(onClick = { feed.searchHistory(query.orEmpty().trim()) }) {
                                 Text(stringResource(R.string.combined_history_search))
                             }
                         }
-                        if (!recent && !filtered) item("hint") {
+                        if (!recent && !filtered && !searching) item("hint") {
                             var show by remember { mutableStateOf(true) }
                             val context = LocalContext.current
                             val prefs = remember { context.getSharedPreferences("chat-layout", 0) }
@@ -318,7 +343,7 @@ private fun BotsContent(
                             }
                         }
                         val ordered = (if (recent) topics + fixed else topics.filter { it.row.pinned })
-                            .sortedWith(compareByDescending<Topic> { it.row.pinned }.thenByDescending { it.row.lastActive ?: it.row.startedAt })
+                            .sortedWith(topicOrder)
                         if (pages.size < state.bots.size) item("loading-topics") { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
                         if (pages.values.any { it == null || it.stale }) item("retry-topics") {
                             Text(stringResource(R.string.notifications_partial), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
@@ -326,14 +351,15 @@ private fun BotsContent(
                         }
                         if (!recent && ordered.isNotEmpty()) item("pinned-topics") { SectionHeader(stringResource(R.string.chat_pinned)) }
                         items(ordered, key = { "topic:${it.bot.profile.length}:${it.bot.profile}:${it.row.id}" }) { topic ->
-                            TopicRow(topic, nested = false, avatar = avatars[topic.bot.profile], onMenu = { menuTopic = it }) {
+                            TopicRow(topic, nested = false, dash = feed.dash, avatar = avatars[topic.bot.profile], onMenu = { menuTopic = it }) {
+                                query = null
                                 if (topic.fixed) onOpen(topic.bot) else feed.open(topic.bot, topic.row)
                             }
                         }
                         if (recent && pages.values.any { it?.more == true }) item("older") {
                             TextButton(onClick = feed.allHosts) { Text(stringResource(R.string.action_expand)) }
                         }
-                        if (ordered.isEmpty() && sections.isEmpty() && !showGroups && pages.size == state.bots.size) item("empty-feed") {
+                        if (actions.isEmpty() && ordered.isEmpty() && sections.isEmpty() && !showGroups && pages.size == state.bots.size) item("empty-feed") {
                             Text(stringResource(if (filtered) R.string.chat_activity_empty else R.string.chats_empty), Modifier.padding(18.dp))
                         }
                     }
@@ -350,7 +376,9 @@ private fun BotsContent(
                     }
                     for ((section, bots) in sections) {
                         val action = takeSearch()
-                        item(key = "header:" + section.name) { SectionHeader(stringResource(if (feed != null && section != BotSection.Pinned) R.string.feed_agents else section.title()), action) }
+                        if (feed == null || section == BotSection.Pinned) {
+                            item(key = "header:" + section.name) { SectionHeader(stringResource(section.title()), action) }
+                        }
                         items(bots, key = { "agent:" + it.profile }) { bot ->
                             Column(Modifier.animateItem()) {
                                 val latest = previewOf(bot)
@@ -358,36 +386,43 @@ private fun BotsContent(
                                     if (bot.chat != null) previewLimit.withPermit { loadPreview(bot) }
                                 }
                                 val preview = latest?.let { if (it.mine) stringResource(R.string.chat_preview_you, it.text) else it.text }
-                                val unfolded = bot.profile in expanded || filtered
-                                val children = childrenByAgent[bot.profile].orEmpty()
+                                val unfolded = bot.profile !in folded || filtered
+                                val page = pages[bot.profile]
+                                val count = page?.let {
+                                    topicRows(bot, it.rows).size + if (it.more) (it.total - it.rows.size).coerceAtLeast(0) else 0
+                                }
+                                val rows = childrenByAgent[bot.profile].orEmpty()
+                                val limit = maxOf(topicPreviewSize(rows, now), limits[bot.profile] ?: 0)
+                                val shown = if (!unfolded) emptyList() else if (filtered) rows else rows.take(limit)
+                                val hiddenUnread = rows.drop(shown.size).any { it.unreadReply }
                                 BotRow(
                                     bot, avatars[bot.profile], opening = state.opening == bot.profile, preview = preview, previewLoading = previewPending(bot),
-                                    unread = fixedUnread(bot) || (!unfolded && children.any { it.row.unread }),
-                                    activity = state.activity[bot.profile],
-                                    onClick = { onOpen(bot) }, onManage = { onManage(bot) }, onPin = { onPin(bot, !bot.pinned) },
+                                    unread = fixedUnread(bot) || hiddenUnread,
+                                    activity = fixedActivity(bot),
+                                    topicCount = count,
+                                    onClick = { query = null; onOpen(bot) }, onManage = { onManage(bot) }, onPin = { onPin(bot, !bot.pinned) },
                                     onHide = { onHide(bot, true) },
                                     onOpenBeside = onOpenBeside?.let { beside -> { beside(bot) } },
                                     open = bot.profile in selectedBots,
                                     expanded = unfolded,
                                     toggle = if (feed == null || filtered) null else ({
-                                        expanded = if (unfolded) expanded - bot.profile else expanded + bot.profile
+                                        folded = if (unfolded) folded + bot.profile else folded - bot.profile
+                                        prefs.edit().putStringSet(scope, folded).apply()
                                     }),
                                     newTopic = feed?.let { { it.open(bot, null) } },
                                 )
-                                if (feed != null) {
-                                    val page = pages[bot.profile]
-                                    val shown = when {
-                                        filtered -> children
-                                        unfolded -> children.take(4)
-                                        else -> children.filter { it.activity != null }.take(1)
-                                    }
-                                    shown.forEach { topic -> TopicRow(topic, true, onMenu = { menuTopic = it }) { feed.open(bot, topic.row) } }
-                                    if (unfolded && (!filtered && children.size > 4 || page?.more == true)) {
-                                        TextButton(onClick = { feed.more(bot) }, modifier = Modifier.padding(start = 54.dp)) {
-                                            Text(stringResource(R.string.action_expand))
+                                if (feed != null && unfolded) {
+                                    for (topic in shown) {
+                                        TopicRow(topic, true, dash = feed.dash, selected = feed.selected(bot.profile, topic.row.id), onMenu = { menuTopic = it }) {
+                                            query = null
+                                            feed.open(bot, topic.row)
                                         }
-                                    } else if (unfolded && !filtered && children.isEmpty() && page != null) {
-                                        Text(stringResource(R.string.chats_empty), Modifier.padding(start = 64.dp, end = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    if (shown.size < rows.size || page?.more == true) {
+                                        TextButton(onClick = {
+                                            if (shown.size < rows.size) limits = limits + (bot.profile to limit + 10)
+                                            else feed.more(bot)
+                                        }, modifier = Modifier.padding(start = 54.dp)) { Text(stringResource(R.string.action_expand)) }
                                     }
                                 }
                                 if (dividers) HorizontalDivider(Modifier.padding(start = 76.dp, end = 16.dp), thickness = .5.dp)
@@ -479,8 +514,8 @@ private fun BotsContent(
                             Column(Modifier.animateItem()) {
                                 BotRow(
                                     bot, avatars[bot.profile], opening = state.opening == bot.profile,
-                                    activity = state.activity[bot.profile],
-                                    onClick = { onOpen(bot) }, onManage = { onManage(bot) }, onPin = { onPin(bot, !bot.pinned) },
+                                    activity = fixedActivity(bot),
+                                    onClick = { query = null; onOpen(bot) }, onManage = { onManage(bot) }, onPin = { onPin(bot, !bot.pinned) },
                                     onHide = { onHide(bot, false) },
                                     onOpenBeside = onOpenBeside?.let { beside -> { beside(bot) } },
                                     open = bot.profile in selectedBots,
@@ -606,6 +641,7 @@ private fun BotRow(
     opening: Boolean,
     preview: String? = null,
     previewLoading: Boolean = false,
+    topicCount: Int? = null,
     unread: Boolean = false,
     activity: ChatActivity? = null,
     onClick: () -> Unit,
@@ -672,10 +708,6 @@ private fun BotRow(
         colors = openRowColors(open),
         leadingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-            if (toggle != null) IconButton(onClick = toggle) {
-                Icon(painterResource(R.drawable.ic_chevron_end), stringResource(if (expanded) R.string.action_collapse else R.string.feed_topics),
-                    Modifier.rotate(if (expanded) 90f else 0f))
-            }
             Box {
                 BotAvatar(bot.profile, bot.color, bot.title, 44.dp, image = avatar, textStyle = MaterialTheme.typography.titleMedium)
                 if (unread) {
@@ -697,7 +729,11 @@ private fun BotRow(
             // What it is doing, then what was last said, else what the bot is for, else an invitation.
             val line = preview ?: chat?.preview?.ifBlank { null } ?: bot.description.ifBlank { stringResource(R.string.bots_no_chat) }
             val status = activity?.let { stringResource(it.label()) }
-            if (previewLoading && status == null) PlaceholderLine(.75f) else Text(
+            if (topicCount != null) Text(
+                status ?: pluralStringResource(R.plurals.host_usage_model_chats, topicCount, topicCount),
+                maxLines = 1, style = MaterialTheme.typography.bodySmall,
+                color = if (status != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            ) else if (previewLoading && status == null) PlaceholderLine(.75f) else Text(
                 listOfNotNull(status, me.zerot2.talaria.chat.plainPreview(line)).joinToString(" · "),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -706,7 +742,13 @@ private fun BotRow(
         },
         trailingContent = {
             if (newTopic != null && !opening) {
-                IconButton(onClick = newTopic) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.minimal_new_topic) + " · " + bot.title) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = newTopic) { Icon(painterResource(R.drawable.ic_chat_plus), stringResource(R.string.minimal_new_topic) + " · " + bot.title) }
+                    if (toggle != null) IconButton(onClick = toggle) {
+                        Icon(painterResource(R.drawable.ic_chevron_end), stringResource(if (expanded) R.string.action_collapse else R.string.feed_topics),
+                            Modifier.rotate(if (expanded) 90f else 0f))
+                    }
+                }
             } else Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
                 when {
                     opening -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -749,7 +791,6 @@ private fun BotsPreview() {
             avatars = emptyMap(),
             onOpen = {},
             onOpenRoom = {},
-            onNewRoom = {},
             onDismissError = {},
         )
     }

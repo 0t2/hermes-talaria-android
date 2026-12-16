@@ -12,6 +12,7 @@
     <string name="work_cancelled">Annulée</string>
     <string name="work_queued">Envoi en attente</string>
     <string name="work_filter">Filtrer les discussions</string>
+    <string name="work_search">Rechercher une fonction ou une action</string>
     <string name="feed_agents">Agents</string>
     <string name="feed_recent">Récents</string>
     <string name="feed_fixed">Chat fixe</string>

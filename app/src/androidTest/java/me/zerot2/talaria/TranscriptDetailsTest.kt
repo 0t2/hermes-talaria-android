@@ -29,6 +29,8 @@ import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.ui.components.ChatChrome
 import me.zerot2.talaria.ui.components.LocalChatChrome
 import me.zerot2.talaria.ui.transcript.LocalNewChatStart
+import me.zerot2.talaria.ui.transcript.commonGreetings
+import me.zerot2.talaria.ui.transcript.greetingsFor
 import me.zerot2.talaria.ui.transcript.NewChatStart
 import me.zerot2.talaria.ui.transcript.TranscriptContent
 import androidx.compose.runtime.CompositionLocalProvider
@@ -74,11 +76,21 @@ import me.zerot2.talaria.notify.Attention
 import me.zerot2.talaria.notify.AttentionItem
 import me.zerot2.talaria.ui.notifications.AttentionViewModel
 import me.zerot2.talaria.notify.NoteKind
-import me.zerot2.talaria.ui.notifications.AttentionShelf
+import me.zerot2.talaria.ui.notifications.NotificationRow
 import org.junit.Test
 
+@androidx.compose.runtime.Composable
+internal fun BellRows(rows: List<AttentionItem>, onOpen: (AttentionItem) -> Unit, onRead: (AttentionItem) -> Unit) {
+    androidx.compose.foundation.layout.Column {
+        for (item in rows) androidx.compose.runtime.key(item.profile, item.target) {
+            NotificationRow(item.kind, item.title, item.text, item.owner, null, waiting = true,
+                onOpen = { onOpen(item) }, onRead = if (item.kind == NoteKind.Request) null else ({ onRead(item) }))
+        }
+    }
+}
+
 class TranscriptDetailsTest {
-    @Test fun returningFromAReadBotReplyDoesNotRestoreItsShelfRow() {
+    @Test fun returningFromAReadBotReplyDoesNotRestoreItsBellRow() {
         val reply = AttentionItem(NoteKind.Reply, "writer", "b", "Ready draft", at = 10.0, ownChat = true)
         val request = AttentionItem(NoteKind.Request, "writer", "a", "Approve export")
         val written = java.util.concurrent.atomic.AtomicReference<AttentionItem>()
@@ -92,8 +104,8 @@ class TranscriptDetailsTest {
         withTranscriptDialog({
             val item = opened.value
             if (item == null) {
-                val rows = model.state.attention?.beyondChatList().orEmpty()
-                AttentionShelf(rows, rows.size, { model.opening(it); opened.value = it }, {}, {})
+                val rows = model.state.attention?.items.orEmpty()
+                BellRows(rows, { model.opening(it); opened.value = it }, {})
             } else {
                 androidx.compose.material3.Text("Visible reply")
                 androidx.compose.runtime.LaunchedEffect(item) { model.opened(item.target, item.profile) }
@@ -117,7 +129,7 @@ class TranscriptDetailsTest {
         )
         val opened = java.util.concurrent.atomic.AtomicInteger()
         withTranscriptDialog({
-            AttentionShelf(rows, rows.size, { opened.incrementAndGet() }, { rows.remove(it) }, {})
+            BellRows(rows, { opened.incrementAndGet() }, { rows.remove(it) })
         }) {
             fun find(title: String): Rect {
                 val text = waitFor { it.text?.contains(title) == true }
@@ -194,6 +206,32 @@ class TranscriptDetailsTest {
             } finally {
                 event.recycle()
             }
+        }
+    }
+
+    @Test fun queuedPromptCanBeEditedOrWithdrawnById() {
+        val changes = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String?>>()
+        val prompt = me.zerot2.talaria.chat.QueuedPrompt("q", "queued text", true)
+        withTranscriptDialog({
+            me.zerot2.talaria.ui.transcript.QueuedBubble(prompt,
+                me.zerot2.talaria.chat.UserItem("k", prompt.text, emptyList()), true) { row, text ->
+                changes.add(row.id to text)
+            }
+        }) { activity ->
+            fun press(resource: Int) = tap(bounds(waitFor { it.text?.toString() == activity.getString(resource) }))
+            press(R.string.action_edit)
+            waitFor { it.isEditable && it.text?.toString() == prompt.text }
+            press(R.string.action_cancel)
+            assertTrue(changes.isEmpty())
+            press(R.string.action_edit)
+            waitFor { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "changed")
+            })
+            waitFor { it.isEditable && it.text?.toString() == "changed" }
+            press(R.string.action_save)
+            press(R.string.queue_withdraw)
+            test.waitForIdleSync()
+            assertEquals(listOf("q" to "changed", "q" to null), changes.toList())
         }
     }
 
@@ -565,7 +603,7 @@ class TranscriptDetailsTest {
         val state = mutableStateOf(TranscriptState(loaded = true, link = Link.Ready))
         val draft = "Keep this draft"
         withTranscriptDialog({
-            val start = NewChatStart("Writer", place.value) { place.value = "Second project" }
+            val start = NewChatStart("Writer", "writer", place.value) { place.value = "Second project" }
             CompositionLocalProvider(LocalNewChatStart provides start) {
                 Box(Modifier.widthIn(max = 380.dp)) {
                     TranscriptContent(
@@ -580,14 +618,20 @@ class TranscriptDetailsTest {
                 }
             }
         }) { activity ->
+            val greetings = (commonGreetings + (0..23).flatMap(::greetingsFor).distinct())
+                .map { activity.getString(it) }
+            waitFor { it.text?.toString() == "Writer · @writer" }
+            val greeting = waitFor { it.text?.toString() in greetings }.text.toString()
             clickLabel(activity.getString(R.string.start_in, "First project"))
             val label = activity.getString(R.string.start_in, "Second project")
             val button = bounds(waitFor { it.text?.toString() == label })
             val field = bounds(waitFor { it.text?.toString() == draft })
             assertTrue(button.bottom <= field.top)
+            waitFor { it.text?.toString() == greeting }
             test.runOnMainSync { state.value = state.value.copy(items = listOf(UserItem("1", "Sent", emptyList()))) }
             waitFor { it.text?.toString() == "Sent" }
             assertTrue(current { it.text?.toString() == label } == null)
+            assertTrue(current { it.text?.toString() == greeting } == null)
         }
     }
 
@@ -790,6 +834,38 @@ class TranscriptDetailsTest {
             test.waitForIdleSync()
             assertTrue(!list.canScrollForward)
         }
+    }
+
+    @Test fun quotedDraftExpandsAndCanBeRemovedWithoutLosingTheReply() {
+        val draft = mutableStateOf("> First\n> Second\n> Last\n\nMy reply")
+        withTranscriptDialog({
+            Column {
+                me.zerot2.talaria.ui.transcript.Composer(
+                    draft = draft.value, onDraftChange = { draft.value = it }, hasAttachments = false,
+                    onPickImages = {}, onPickFiles = {}, onTakePhoto = null, onTakeVideo = null,
+                    canRecordVideo = false, blockSend = false, ready = true, running = false,
+                    onSend = {}, onStop = {},
+                )
+            }
+        }) { activity ->
+            waitFor { it.isEditable && it.text?.toString() == "My reply" }
+            tap(bounds(waitFor { it.text?.toString() == "First Second Last" }))
+            waitFor { it.text?.toString() == "First\nSecond\nLast" }
+            tap(bounds(waitFor { it.contentDescription?.toString() == activity.getString(R.string.action_remove) }))
+            test.waitForIdleSync()
+            assertEquals("My reply", draft.value)
+        }
+    }
+
+    @Test fun traditionalChineseReplyActionsMatchTheirStatusLabels() {
+        val config = android.content.res.Configuration(test.targetContext.resources.configuration)
+        config.setLocale(java.util.Locale.TAIWAN)
+        val context = test.targetContext.createConfigurationContext(config)
+        val actions = listOf(R.string.send_steer, R.string.send_redirect, R.string.send_queue, R.string.action_stop)
+            .map { context.getString(it) }
+        assertEquals(listOf("補充", "改做", "排隊", "停止"), actions)
+        assertEquals("已" + actions[0], context.getString(R.string.tag_steered))
+        assertEquals("已" + actions[1], context.getString(R.string.tag_redirected))
     }
 
     @Test fun pausedComposerKeepsTheStopTargetDisabledEvenWithADraft() {
