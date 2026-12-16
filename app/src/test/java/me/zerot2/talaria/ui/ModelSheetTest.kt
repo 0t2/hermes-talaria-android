@@ -1,12 +1,27 @@
 package me.zerot2.talaria.ui
 
 import me.zerot2.talaria.chat.ModelCapability
+import me.zerot2.talaria.chat.ModelOptions
+import me.zerot2.talaria.chat.ModelProvider
+import me.zerot2.talaria.chat.visibleSpeed
 import me.zerot2.talaria.net.HermesJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ModelSheetTest {
+    @Test fun aSavedTierCannotEnableSpeedOnAnotherRoute() {
+        val options = ModelOptions(listOf(
+            ModelProvider("one", models = listOf("same"), capabilities = mapOf("same" to ModelCapability(fast = true))),
+            ModelProvider("two", models = listOf("same"), capabilities = mapOf("same" to ModelCapability(fast = false))),
+        ))
+        assertEquals("fast", options.capabilityFor("custom:one", "same").visibleSpeed("fast"))
+        assertNull(options.capabilityFor("two", "same").visibleSpeed("fast"))
+        assertNull(options.capabilityFor("one", "other").visibleSpeed("fast"))
+        assertEquals("normal", options.capabilityFor("one", "same").visibleSpeed("ultrafast"))
+        assertEquals("ultrafast", ModelCapability(fast = true, ultrafast = true).visibleSpeed("ultrafast"))
+    }
+
     @Test
     fun usesTheDeclaredLevelsInOrderAndHonorsOffAvailability() {
         val capability = HermesJson.decodeFromString<ModelCapability>(

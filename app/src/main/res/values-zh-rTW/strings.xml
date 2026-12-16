@@ -173,6 +173,8 @@
     <string name="profile_default">預設</string>
     <string name="profile_change">點一下切換。每個設定檔有自己的對話、模型和記憶。</string>
     <string name="model_action">模型</string>
+    <string name="chat_setting_scope">%1$s · 只套用到這個對話，其他對話和 Bot 預設值不變。</string>
+    <string name="chat_model_next">新模型從下一則回覆生效，只套用到這個對話。</string>
     <string name="model_title_chat">這個對話的模型</string>
     <string name="model_title_default">預設模型</string>
     <string name="model_default_help">新對話會使用它。已開啟的對話維持原本的模型，要在對話裡另外更改。</string>

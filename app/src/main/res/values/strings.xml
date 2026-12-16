@@ -161,6 +161,8 @@
     <string name="profile_default">Default</string>
     <string name="profile_change">Tap to switch. Each profile has its own chats, model and memory.</string>
     <string name="model_action">Model</string>
+    <string name="chat_setting_scope">%1$s · Only this chat changes. Bot defaults stay the same.</string>
+    <string name="chat_model_next">The new model applies only to this chat, starting with the next reply.</string>
     <string name="model_title_chat">Model for this chat</string>
     <string name="model_title_default">Default model</string>
     <string name="model_default_help">Used by new chats. An open chat keeps its model until you change it there.</string>

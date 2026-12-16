@@ -309,6 +309,18 @@ class DeviceTests(unittest.TestCase):
         finally:
             shell("wm", "size", "reset")
 
+    def test_chat_thinking_change_reports_scope_in_model_picker(self):
+        self.open_fixture()
+        node(TEXT["web_diagram"])
+        click("usage_action")
+        click("model_title_chat")
+        current = node(TEXT["reasoning_title"] + " · ", text_contains=True)
+        target = "reasoning_high" if current.get("text", "").endswith(TEXT["reasoning_low"]) else "reasoning_low"
+        tap(current)
+        click(target)
+        node(TEXT["chat_setting_scope"].replace("%1$s", TEXT["reasoning_title"]), timeout=35)
+        node(TEXT["reasoning_title"] + " · " + TEXT[target])
+
     def test_title_and_menu_open_bot_details_and_editors(self):
         self.open_fixture()
         node(TEXT["web_diagram"])

@@ -153,6 +153,8 @@
     <string name="profile_default">Predeterminado</string>
     <string name="profile_change">Toca para cambiar de perfil. Cada perfil tiene sus propios chats, modelo y memoria.</string>
     <string name="model_action">Modelo</string>
+    <string name="chat_setting_scope">%1$s · Solo cambia este chat. El bot conserva sus ajustes predeterminados.</string>
+    <string name="chat_model_next">El nuevo modelo se usará solo en este chat a partir de la próxima respuesta.</string>
     <string name="model_title_chat">Modelo de este chat</string>
     <string name="model_title_default">Modelo predeterminado</string>
     <string name="model_default_help">Se usa en los nuevos chats. Los chats abiertos conservan su modelo hasta que lo cambies en ellos.</string>

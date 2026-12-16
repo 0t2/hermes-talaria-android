@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
 import me.zerot2.talaria.chat.GatewayPreview
 import me.zerot2.talaria.ui.transcript.ChatFileLayout
+import me.zerot2.talaria.ui.transcript.ChatModelNotice
+import me.zerot2.talaria.ui.transcript.TranscriptViewModel.ModelNotice
 import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.ui.components.ChatChrome
 import me.zerot2.talaria.ui.components.LocalChatChrome
@@ -42,6 +44,7 @@ import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.ContextUsage
 import me.zerot2.talaria.chat.MessageRow
 import me.zerot2.talaria.chat.PromptTimelineEntry
+import me.zerot2.talaria.chat.ModelCapability
 import me.zerot2.talaria.chat.ModelOptions
 import me.zerot2.talaria.chat.ModelProvider
 import me.zerot2.talaria.ui.ModelPickerState
@@ -883,6 +886,51 @@ class TranscriptDetailsTest {
             waitFor { it.isVisibleToUser && it.contentDescription?.toString() == context.getString(R.string.model_unfavorite) }
             clickLabel("Second provider")
             waitFor { it.isVisibleToUser && it.text?.toString() == "Another model" }
+        }
+    }
+
+    @Test fun chatModelNoticeNamesOnlyTheChangedChatSettingAndExplainsDeferredSwitches() {
+        val context = test.targetContext
+        val change = mutableStateOf<ModelNotice?>(null)
+        withTranscriptDialog({
+            ChatModelNotice(change.value)
+            if (change.value == null) androidx.compose.material3.Text("Chat ready")
+        }) {
+            for ((kind, label) in listOf(ModelNotice.Model to R.string.model_action,
+                ModelNotice.Reasoning to R.string.reasoning_title, ModelNotice.Speed to R.string.speed_title)) {
+                test.runOnMainSync { change.value = kind }
+                val scope = context.getString(R.string.chat_setting_scope, context.getString(label))
+                waitFor { it.text?.toString() == scope }
+            }
+            test.runOnMainSync { change.value = ModelNotice.NextReply }
+            val later = context.getString(R.string.chat_model_next)
+            waitFor { it.text?.toString() == later }
+            test.runOnMainSync { change.value = null }
+            waitFor { it.text?.toString() == "Chat ready" }
+            assertNull(current { it.text?.toString() == later })
+        }
+    }
+
+    @Test fun switchingModelsHidesAndRestoresTheSpeedPicker() {
+        val selected = mutableStateOf("Fast route")
+        val models = listOf("Fast route", "Plain route")
+        val options = ModelOptions(providers = listOf(ModelProvider(slug = "provider", models = models,
+            capabilities = mapOf(models[0] to ModelCapability(fast = true), models[1] to ModelCapability(fast = false)))))
+        withTranscriptDialog({
+            ModelSheet(
+                title = "Using ${selected.value}",
+                state = ModelPickerState(options, provider = "provider", model = selected.value, speed = "fast"),
+                onApply = { _, model, _, _ -> selected.value = model },
+                onCancelConfirm = {}, onRetry = {}, onDismiss = {},
+            )
+        }) { activity ->
+            val label = activity.getString(R.string.speed_title) + " · " + activity.getString(R.string.speed_fast)
+            waitFor { it.text?.toString() == label }
+            clickLabel(models[1])
+            waitFor { it.text?.toString() == "Using ${models[1]}" }
+            assertNull(current { it.text?.toString() == label })
+            clickLabel(models[0])
+            waitFor { it.text?.toString() == label }
         }
     }
 

@@ -153,6 +153,8 @@
     <string name="profile_default">Standard</string>
     <string name="profile_change">Zum Wechseln tippen. Jedes Profil hat eigene Chats, ein eigenes Modell und einen eigenen Speicher.</string>
     <string name="model_action">Modell</string>
+    <string name="chat_setting_scope">%1$s · Gilt nur für diesen Chat. Die Bot-Standards bleiben gleich.</string>
+    <string name="chat_model_next">Das neue Modell gilt ab der nächsten Antwort nur für diesen Chat.</string>
     <string name="model_title_chat">Modell für diesen Chat</string>
     <string name="model_title_default">Standardmodell</string>
     <string name="model_default_help">Wird für neue Chats verwendet. Offene Chats behalten ihr Modell, bis Sie es dort ändern.</string>

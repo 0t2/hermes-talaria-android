@@ -153,6 +153,8 @@
     <string name="profile_default">기본값</string>
     <string name="profile_change">탭하여 전환하세요. 프로필마다 채팅, 모델, 메모리가 따로 관리됩니다.</string>
     <string name="model_action">모델</string>
+    <string name="chat_setting_scope">%1$s · 이 대화에만 적용됩니다. 봇 기본값은 바뀌지 않습니다.</string>
+    <string name="chat_model_next">새 모델은 다음 답변부터 이 대화에만 적용됩니다.</string>
     <string name="model_title_chat">이 채팅의 모델</string>
     <string name="model_title_default">기본 모델</string>
     <string name="model_default_help">새 채팅에 사용합니다. 이미 열린 채팅의 모델은 해당 채팅에서 직접 변경할 때까지 유지됩니다.</string>

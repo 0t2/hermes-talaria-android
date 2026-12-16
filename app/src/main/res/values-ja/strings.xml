@@ -153,6 +153,8 @@
     <string name="profile_default">デフォルト</string>
     <string name="profile_change">タップして切り替えます。チャット、モデル、メモリはプロファイルごとに管理されます。</string>
     <string name="model_action">モデル</string>
+    <string name="chat_setting_scope">%1$s · この会話にのみ適用されます。Bot の既定値は変わりません。</string>
+    <string name="chat_model_next">次の返信から、この会話にのみ新しいモデルが適用されます。</string>
     <string name="model_title_chat">このチャットのモデル</string>
     <string name="model_title_default">デフォルトモデル</string>
     <string name="model_default_help">新規チャット用です。既存のチャットは変更するまで同じモデルを使います。</string>

@@ -1785,7 +1785,7 @@ class ChatConnectionTest {
             "session.resume" -> """{"session_id":"K","stored_session_id":"K","revision":7,"execution_generation":2,"authority_epoch":1}"""
             "session.mutate" -> when (params.string("operation")) {
                 "branch" -> """{"branched_session_id":"B"}"""
-                "model" -> if ("confirm" in params.getValue("payload").toString()) "{}" else """{"confirm_required":true,"confirm":"model-token"}"""
+                "model" -> if ("confirm" in params.getValue("payload").toString()) """{"deferred":true}""" else """{"confirm_required":true,"confirm":"model-token"}"""
                 else -> """{"summary":{"noop":true}}"""
             }
             else -> "{}"
@@ -1794,7 +1794,9 @@ class ChatConnectionTest {
         connected(chat) {
             chat.await("connected") { it.link == Link.Ready }
             assertTrue(chat.setModel("local", "large").confirmRequired)
-            assertFalse(chat.setModel("local", "large", true).confirmRequired)
+            val applied = chat.setModel("local", "large", true)
+            assertFalse(applied.confirmRequired)
+            assertTrue(applied.deferred)
             assertTrue(chat.compress("focus") is CompressOutcome.NothingToDo)
             assertEquals("B", chat.branch(listOf("assistant" to "chosen reply"), throughRow = 42))
             val mutations = gateway.calls("session.mutate")

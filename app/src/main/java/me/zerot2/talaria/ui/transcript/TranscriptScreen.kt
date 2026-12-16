@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
@@ -57,6 +58,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import me.zerot2.talaria.ui.components.ChatScaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -587,6 +589,9 @@ internal fun TranscriptScreen(
         onShare = viewModel::exportChat,
         onBack = onBack,
     )
+    if (viewModel.state.picker == null) {
+        ChatModelNotice(viewModel.modelNotice, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp).padding(horizontal = Spacing.medium))
+    }
     }
     }
     viewModel.state.usageSheet?.let { sheet ->
@@ -620,6 +625,7 @@ internal fun TranscriptScreen(
             onReasoning = viewModel::pickReasoning,
             speed = viewModel.state.speed,
             onSpeed = viewModel::pickSpeed,
+            notice = { ChatModelNotice(viewModel.modelNotice, Modifier.padding(horizontal = Spacing.medium)) },
             onAddKey = onAddKey?.let { open ->
                 {
                     viewModel.closeModelPicker()
@@ -1109,6 +1115,18 @@ internal fun TranscriptContent(
             }
         }
     }
+}
+
+@Composable
+internal fun ChatModelNotice(notice: TranscriptViewModel.ModelNotice?, modifier: Modifier = Modifier) {
+    if (notice == null) return
+    val message = when (notice) {
+        TranscriptViewModel.ModelNotice.NextReply -> stringResource(R.string.chat_model_next)
+        TranscriptViewModel.ModelNotice.Model -> stringResource(R.string.chat_setting_scope, stringResource(R.string.model_action))
+        TranscriptViewModel.ModelNotice.Reasoning -> stringResource(R.string.chat_setting_scope, stringResource(R.string.reasoning_title))
+        TranscriptViewModel.ModelNotice.Speed -> stringResource(R.string.chat_setting_scope, stringResource(R.string.speed_title))
+    }
+    Snackbar(modifier) { Text(message) }
 }
 
 /** Use the space available to this chat, not the total tablet or multi-window width. */

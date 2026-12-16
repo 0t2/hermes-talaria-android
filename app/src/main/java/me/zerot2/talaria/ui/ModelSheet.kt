@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import me.zerot2.talaria.R
 import me.zerot2.talaria.chat.ModelCapability
+import me.zerot2.talaria.chat.visibleSpeed
 import me.zerot2.talaria.chat.ModelOptions
 import me.zerot2.talaria.chat.REPLY_SPEEDS
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -135,6 +136,7 @@ fun ModelSheet(
     onSpeed: (String) -> Unit = {},
     /** Opens the providers of the profile this sheet is for, to add the key a pick was refused for. Null where there is nowhere to go. */
     onAddKey: (() -> Unit)? = null,
+    notice: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current.applicationContext
     val scope = LocalFiles.current?.scope?.takeIf(String::isNotEmpty)
@@ -146,6 +148,7 @@ fun ModelSheet(
     }
     AppBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text(title, modifier = Modifier.padding(horizontal = Spacing.extraLarge, vertical = Spacing.small), style = MaterialTheme.typography.titleLarge)
+        notice()
         val options = state.options
         when {
             options == null && state.error != null -> Column(
@@ -163,7 +166,7 @@ fun ModelSheet(
             else -> {
                 val current = ModelChoice(options.pickerProvider(state.provider, state.model), state.model)
                 val providerNames = options.providers.associate { it.slug to it.name.ifBlank { it.slug } }
-                val capability = options.providers.firstOrNull { it.slug == current.provider }?.capabilities?.get(current.model)
+                val capability = options.capabilityFor(current.provider, current.model)
                 val listState = rememberLazyListState()
                 val currentGroup = "provider:${current.provider}"
                 val currentKey = "$currentGroup:${current.model}"
@@ -213,16 +216,15 @@ fun ModelSheet(
                     }
                 }
                 val showReasoning = reasoning != null && capability?.reasoning != false
-                // A speed set earlier stays visible on a model without the tier, so it can be put back.
-                val showSpeed = speed != null && (capability?.fast == true || speed != "normal")
-                if (showReasoning || showSpeed) {
+                val offeredSpeed = capability.visibleSpeed(speed)
+                if (showReasoning || offeredSpeed != null) {
                     FlowRow(Modifier.padding(horizontal = Spacing.medium)) {
                         if (showReasoning) {
                             val level = reasoning.orEmpty()
                             ReasoningPicker(level, state.busy, reasoningChoices(capability, level), onReasoning)
                         }
-                        if (showSpeed) {
-                            SpeedPicker(speed.orEmpty(), state.busy, capability?.ultrafast == true, onSpeed)
+                        if (offeredSpeed != null) {
+                            SpeedPicker(offeredSpeed, state.busy, capability?.ultrafast == true, onSpeed)
                         }
                     }
                 }
@@ -338,7 +340,7 @@ private fun SpeedPicker(speed: String, busy: Boolean, offersUltrafast: Boolean, 
         }
         DropdownMenu(open, { open = false }) {
             for (choice in REPLY_SPEEDS) {
-                if (choice == "ultrafast" && !offersUltrafast && speed != choice) continue
+                if (choice == "ultrafast" && !offersUltrafast) continue
                 DropdownMenuItem(
                     text = { Text(speedLabel(choice)) },
                     leadingIcon = { RadioButton(selected = choice == speed, onClick = null) },

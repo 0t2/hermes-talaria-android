@@ -153,6 +153,8 @@
     <string name="profile_default">Par défaut</string>
     <string name="profile_change">Appuyez pour changer de profil. Chaque profil possède ses propres discussions, son modèle et sa mémoire.</string>
     <string name="model_action">Modèle</string>
+    <string name="chat_setting_scope">%1$s · Seule cette discussion change. Le bot garde ses réglages par défaut.</string>
+    <string name="chat_model_next">Le nouveau modèle sera utilisé uniquement ici dès la prochaine réponse.</string>
     <string name="model_title_chat">Modèle de cette discussion</string>
     <string name="model_title_default">Modèle par défaut</string>
     <string name="model_default_help">Utilisé pour les nouvelles discussions. Une discussion ouverte garde son modèle jusqu’à ce que vous le changiez.</string>

@@ -156,6 +156,8 @@
     <string name="profile_default">默认</string>
     <string name="profile_change">点按切换。每个配置文件有自己的对话、模型和记忆。</string>
     <string name="model_action">模型</string>
+    <string name="chat_setting_scope">%1$s · 仅应用于当前对话，其他对话和 Bot 默认设置不变。</string>
+    <string name="chat_model_next">新模型从下次回复起生效，仅应用于当前对话。</string>
     <string name="model_title_chat">这个对话的模型</string>
     <string name="model_title_default">默认模型</string>
     <string name="model_default_help">新对话会使用它。已打开的对话保持原本的模型，要在对话里另外更改。</string>

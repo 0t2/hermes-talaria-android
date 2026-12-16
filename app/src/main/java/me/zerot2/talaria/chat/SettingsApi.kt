@@ -59,6 +59,13 @@ data class ModelCapability(
     @SerialName("reasoning_efforts") val reasoningEfforts: List<String>? = null,
 )
 
+/** A tier left over from another model cannot make a route support it. */
+internal fun ModelCapability?.visibleSpeed(speed: String?): String? = when {
+    this?.fast != true || speed == null -> null
+    speed == "ultrafast" && ultrafast != true -> "normal"
+    else -> speed
+}
+
 /** Reply speeds the server understands, as `agent.service_tier` words. `normal` is the provider's own speed. */
 val REPLY_SPEEDS = listOf("normal", "fast", "ultrafast", "auto", "cold")
 
@@ -80,6 +87,11 @@ data class ModelOptions(
     val model: String = "",
     val provider: String = "",
 ) {
+    fun capabilityFor(id: String, model: String): ModelCapability? {
+        val slug = pickerProvider(id, model)
+        return providers.firstOrNull { it.slug == slug }?.capabilities?.get(model)
+    }
+
     /** The legacy model catalog can list a custom provider without the stored `custom:` prefix. */
     fun pickerProvider(id: String, model: String): String {
         if (!id.startsWith("custom:") || providers.any { it.slug == id }) return id

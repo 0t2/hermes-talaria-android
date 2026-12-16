@@ -6,8 +6,13 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+### Changed
+
+- After changing the model, thinking level or reply speed in chat, show that the change applies only to that chat.
+
 ### Fixed
 
+- Hide Fast and Ultrafast when switching to a model that does not offer them.
 - Open an interactive HTML file from chat or Files and switch between the page and its source. A wide chat can show the page alongside the conversation. A phone opens it full screen on tap.
 
 ## [0.3.0] - 2026-12-15

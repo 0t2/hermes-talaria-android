@@ -14,6 +14,7 @@ import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.Session
 import me.zerot2.talaria.chat.Profile
 import me.zerot2.talaria.chat.SettingsApi
+import me.zerot2.talaria.chat.visibleSpeed
 import me.zerot2.talaria.net.GatewayProbe
 import me.zerot2.talaria.ui.ModelPickerState
 import me.zerot2.talaria.ui.PendingModelPick
@@ -85,7 +86,7 @@ class AccountViewModel(
                     provider = names[options.provider] ?: options.provider,
                     providers = options.providers.map { it.name.ifBlank { it.slug } },
                     reasoning = defaults.reasoning,
-                    speed = defaults.speed,
+                    speed = options.capabilityFor(options.provider, options.model).visibleSpeed(defaults.speed) ?: "normal",
                 )
             } catch (_: HermesException) {
                 // The rows then show the model alone.

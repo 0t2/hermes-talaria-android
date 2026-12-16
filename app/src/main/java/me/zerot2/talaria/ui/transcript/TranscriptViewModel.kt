@@ -62,6 +62,8 @@ import me.zerot2.talaria.chat.SecretRequest
 import me.zerot2.talaria.chat.UserItem
 import me.zerot2.talaria.chat.SessionRow
 import me.zerot2.talaria.chat.SettingsApi
+import me.zerot2.talaria.chat.ModelOptions
+import me.zerot2.talaria.chat.visibleSpeed
 import me.zerot2.talaria.chat.TodoList
 import me.zerot2.talaria.chat.ToolItem
 import me.zerot2.talaria.chat.TranscriptItem
@@ -591,7 +593,7 @@ class TranscriptViewModel(
                     title = if (profile != null) state.title else update.live.title ?: state.title,
                     model = update.live.model,
                     reasoningEffort = update.live.reasoningEffort,
-                    speed = update.live.speed,
+                    speed = displaySpeed(update.live),
                     todos = update.live.todos,
                     compressing = update.live.compressing,
                     picker = state.picker?.let {
@@ -1785,12 +1787,50 @@ class TranscriptViewModel(
         draft = (if (draft.isBlank()) "" else draft.trimEnd() + "\n\n") + quoted + "\n\n"
     }
 
+    private var speedOptions: ModelOptions? = null
+    private var checkedSpeed = false
+
+    // The gateway can keep reporting the previous tier on a new model. Reuse the picker
+    // catalog and only fetch it for the header when the chat opens with a special tier.
+    private fun displaySpeed(snapshot: LiveSnapshot): String {
+        if (snapshot.speed.isBlank() || snapshot.speed == "normal") return snapshot.speed
+        if (!checkedSpeed && speedOptions == null && snapshot.model.isNotBlank()) {
+            checkedSpeed = true
+            viewModelScope.launch {
+                val options = try { settings.modelOptions() } catch (_: HermesException) { return@launch }
+                if (speedOptions == null) updateSpeedOptions(options)
+            }
+        }
+        return speedOptions?.capabilityFor(snapshot.provider, snapshot.model).visibleSpeed(snapshot.speed).orEmpty()
+    }
+
+    private fun updateSpeedOptions(options: ModelOptions) {
+        speedOptions = options
+        state = state.copy(speed = displaySpeed(live))
+    }
+
+    internal enum class ModelNotice { Model, NextReply, Reasoning, Speed }
+
+    internal var modelNotice by mutableStateOf<ModelNotice?>(null)
+        private set
+    private var hideModelNotice: Job? = null
+
+    private fun showModelNotice(notice: ModelNotice) {
+        hideModelNotice?.cancel()
+        modelNotice = notice
+        hideModelNotice = viewModelScope.launch {
+            delay(5_000)
+            modelNotice = null
+        }
+    }
+
     /** Opens the model picker and reads what can be picked. Also the retry after a failure. */
     fun openModelPicker(refresh: Boolean = false) {
         state = state.copy(picker = (state.picker ?: ModelPickerState()).copy(provider = live.provider, model = live.model, error = null))
         viewModelScope.launch {
             try {
                 val options = settings.modelOptions(refresh)
+                updateSpeedOptions(options)
                 state.picker?.let { open ->
                     // A chat that does not exist yet will start on the profile's default.
                     state = state.copy(
@@ -1819,6 +1859,7 @@ class TranscriptViewModel(
         } else {
             onApplied()
             closeModelPicker()
+            showModelNotice(if (change.deferred) ModelNotice.NextReply else ModelNotice.Model)
         }
     }
 
@@ -1826,13 +1867,20 @@ class TranscriptViewModel(
         state.picker?.let { state = state.copy(picker = it.copy(confirm = null)) }
     }
 
-    fun pickReasoning(level: String) = pickerAction { connection.setReasoning(level) }
+    fun pickReasoning(level: String) = pickerAction {
+        connection.setReasoning(level)
+        showModelNotice(ModelNotice.Reasoning)
+    }
 
-    fun pickSpeed(speed: String) = pickerAction { connection.setSpeed(speed) }
+    fun pickSpeed(speed: String) = pickerAction {
+        connection.setSpeed(speed)
+        showModelNotice(ModelNotice.Speed)
+    }
 
     private fun pickerAction(action: suspend () -> Unit) {
         val picker = state.picker ?: return
         if (picker.busy) return
+        modelNotice = null
         state = state.copy(picker = picker.copy(busy = true, error = null, confirm = null))
         viewModelScope.launch {
             val error = try {
