@@ -26,6 +26,7 @@ import me.zerot2.talaria.chat.storedRowId
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.ServerAddress
 import me.zerot2.talaria.net.newHttpClient
+import me.zerot2.talaria.ui.transcript.TranscriptHistory
 import me.zerot2.talaria.ui.transcript.TranscriptViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -69,6 +70,10 @@ class LiveDeferredBranchTest {
                 val parent = requireNotNull(first.storedId)
                 first.setActive(false)
                 val original = chats.messages(parent, 0).messages.mapNotNull { it.asSeed() }
+                // A one-row window forces a complete overlap without requiring 120 model steps.
+                val window = TranscriptHistory(chats, parent, null, "", pageSize = 1) { parent }
+                assertTrue(window.readOlder(1, null).updated)
+                val firstPage = window.oldestRow!!
                 val chat = open(parent)
                 val cut = chat.state.items.filterIsInstance<AssistantItem>().last()
                 val row = requireNotNull(storedRowId(cut.key))
@@ -89,6 +94,10 @@ class LiveDeferredBranchTest {
                     }
                 }
                 val child = requireNotNull(chat.state.branched)
+                assertNull(window.readOlder(20) { true }.error)
+                assertTrue(window.oldestRow!! < firstPage)
+                assertEquals(original.size, window.size)
+                assertTrue(!window.hasOlder)
                 assertNotEquals(parent, child)
                 assertTrue(!chat.state.running)
                 assertEquals(original, chats.messages(child, 0).messages.mapNotNull { it.asSeed() })

@@ -182,11 +182,11 @@ class ChatApi(private val api: DashboardApi, private val profile: () -> String? 
      *
      * @throws HermesException
      */
-    suspend fun messages(sessionId: String, offset: Int): MessagePage {
+    suspend fun messages(sessionId: String, offset: Int, limit: Int = MESSAGE_PAGE_SIZE): MessagePage {
         // A stored user row may include the text of an attached file, even with inline images off.
         val reply = api.getLarge(
             "/api/sessions/${pathSegment(sessionId)}/messages",
-            "limit" to MESSAGE_PAGE_SIZE.toString(),
+            "limit" to limit.toString(),
             "offset" to offset.toString(),
             "order" to "latest",
             "include_compacted" to "true",

@@ -29,6 +29,7 @@ internal class TranscriptHistory(
     private val initialId: String?,
     private val cache: DiskCache?,
     private val scope: String,
+    private val pageSize: Int = ChatApi.MESSAGE_PAGE_SIZE,
     private val attachedId: () -> String?,
 ) {
     /** A compressed chat can resolve to a newer segment when paging backwards. */
@@ -37,6 +38,8 @@ internal class TranscriptHistory(
     var hasOlder = initialId != null
         private set
     private val rows = HashMap<Long, MessageRow>()
+    // Counts rows scanned from the newest end, including overlap with earlier requests.
+    private var nextOffset = 0
     private val rebuilding = Mutex()
     private var snapshot = StoredHistory(emptyList())
     val items get() = snapshot.items
@@ -75,13 +78,28 @@ internal class TranscriptHistory(
         var error: HermesException? = null
         try {
             do {
-                val id = sessionId ?: break
                 val previous = rows.size
-                val page = api.messages(id, offset = previous)
-                if (page.sessionId.isNotEmpty()) sessionId = page.sessionId
-                // Pages can overlap when messages arrive between reads. The row id settles it.
-                page.messages.forEach { rows[it.id] = it }
-                hasOlder = page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE
+                val oldest = oldestRow
+                var lastFirst: Long? = null
+                // A long reply can shift the saved window by several complete pages.
+                // Keep the newest part with the live overlay and extend only the older end.
+                for (attempt in 1..8) {
+                    val id = sessionId ?: break
+                    val offset = nextOffset
+                    val page = api.messages(id, offset, pageSize)
+                    if (oldest != null && oldest !in rows) break // Replaced by a concurrent reload.
+                    if (page.sessionId.isNotEmpty()) sessionId = page.sessionId
+                    val first = page.messages.firstOrNull()?.id
+                    hasOlder = page.messages.size >= pageSize
+                    if (lastFirst != null && first != null && first >= lastFirst) {
+                        hasOlder = false // Server repeated a page even after the offset advanced.
+                        break
+                    }
+                    page.messages.forEach { if (oldest == null || it.id < oldest) rows[it.id] = it }
+                    nextOffset = maxOf(rows.size, offset + page.messages.size)
+                    if (rows.size > previous || !hasOlder) break
+                    lastFirst = first
+                }
                 pages++
                 if (rows.size <= previous) break
             } while (hasOlder && pages < limit && whileWanted?.invoke() == true)
@@ -94,7 +112,7 @@ internal class TranscriptHistory(
 
     /** Reconcile a reconnect or a store change with the newest page. */
     suspend fun reloadNewest(storedId: String) {
-        val page = api.messages(storedId, offset = 0)
+        val page = api.messages(storedId, offset = 0, limit = pageSize)
         sessionId = page.sessionId.ifEmpty { storedId }
         // A missed page leaves a gap. Start over from the newest page in that case.
         if (rows.isNotEmpty() && page.messages.none { it.id in rows }) rows.clear()
@@ -103,8 +121,9 @@ internal class TranscriptHistory(
         page.messages.minOfOrNull { it.id }?.let { oldest ->
             rows.keys.removeAll { it >= oldest && it !in read }
         }
-        if (rows.isEmpty()) hasOlder = page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE
+        if (rows.isEmpty()) hasOlder = page.messages.size >= pageSize
         page.messages.forEach { rows[it.id] = it }
+        nextOffset = rows.size
         reactions.keys.removeAll { storedRowId(it) in read }
         rebuild(rememberPage = true)
     }

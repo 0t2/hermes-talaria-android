@@ -66,4 +66,37 @@ class TranscriptHistoryTest {
         assertEquals(listOf("0", "$page", "$page"),
             server.seen.filter { it.path == messages }.map { it.url.queryParameter("offset") })
     }
+
+    @Test fun olderPagesMovePastNewToolRowsEvenAfterAWholePageArrives() = runBlocking {
+        for (added in listOf(30, page, page + 5, 2 * page)) {
+            val chat = TranscriptHistory(api, "K", null, "") { "K" }
+            var total = 3 * page
+            val offsets = mutableListOf<Int>()
+            server.api[messages] = { url ->
+                val offset = url.queryParameter("offset")!!.toInt()
+                offsets.add(offset)
+                val end = total - offset
+                answer(maxOf(1, end - page + 1)..end)
+            }
+            chat.readOlder(1, null)
+            total += added
+            chat.readOlder(1, null)
+            assertTrue("expected an earlier row after $added new rows", chat.oldestRow!! <= 2 * page)
+            chat.readOlder(10) { true }
+            assertFalse(chat.hasOlder)
+            assertEquals(1L, chat.oldestRow)
+            assertEquals(3 * page, chat.size)
+            assertEquals(offsets.distinct(), offsets)
+        }
+    }
+
+    @Test fun aServerIgnoringOffsetsCannotLoopForever() = runBlocking {
+        val chat = TranscriptHistory(api, "K", null, "") { "K" }
+        server.api[messages] = { answer(1..page) }
+        chat.readOlder(1, null)
+        chat.readOlder(1, null)
+        assertFalse(chat.hasOlder)
+        assertEquals(page, chat.size)
+        assertEquals(3, server.seen.count { it.path == messages })
+    }
 }
