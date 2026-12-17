@@ -6,31 +6,27 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
 ### Added
 
 - Open Camera directly from the composer, switch between photos and videos, and review or retake each capture before attaching it. Camera access is optional. Videos can include sound with microphone access.
 - Tap a draft photo to zoom or swipe through the selection before sending.
-
 - Tap the ongoing reply notification to return to a chat or choose among running replies. It shows the bot and chat title when notification details are allowed, and reports unconfirmed stop requests.
-
 - Steer a running reply directly from a waiting text message or a queued message that Hermes allows to be steered.
+- Choose Branch after reply on a saved message while Hermes is working. The new chat opens at that message once the original chat is idle. Cancel the request or leave the chat to stop waiting.
+- Preview quotes in collapsible cards above the draft and in sent messages. Removing a quote keeps the reply.
+- Edit or withdraw individual queued messages in chat. Withdrawing returns the text to the composer alongside any existing draft. Hermes moves an edited server message to the back of the queue and only offers editing for supported messages.
+- Open an interactive HTML file from chat or Files and switch between the page and its source. A wide chat can show the page alongside the conversation. A phone opens it full screen on tap.
 
 ### Changed
 
-- Keep scrolling back through earlier messages when a running reply adds a full page of tool activity.
-
-- Choose Branch after reply on a saved message while Hermes is working. The new chat opens at that message once the original chat is idle. Cancel the request or leave the chat to stop waiting.
-
 - Tap outside a photo to close its viewer. Preview available pictures directly from queued messages.
-
 - Show sent photos in a sharper grid that adapts to the number of pictures, with each visible tile opening its own photo.
-- Choose Camera in the attachment menu to take a photo or record a video.
 - Show pins beside chats and agents without a separate Pinned heading in the Agents view.
 - Sort Agents by the latest activity across their chats, keeping pinned agents first.
 - Keep pinned chats in creation order, newest first, even when older chats receive replies. Other chats still follow recent activity.
-- Preview quotes in collapsible cards above the draft and in sent messages. Removing a quote keeps the reply.
 - Clarify the Traditional Chinese labels and hints for actions during a reply.
-- Edit or withdraw individual queued messages in chat. Withdrawing returns the text to the composer alongside any existing draft. Hermes moves an edited server message to the back of the queue and only offers editing for supported messages.
 - Keep notifications in the bell and show requests in place. Running chats no longer count tool progress as unread replies.
 - See the agent and its profile with a greeting chosen for the local time of day when starting a chat.
 - Start a conversation from the chat icon beside each agent. Find new chats, groups and projects in search.
@@ -40,10 +36,10 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- Keep scrolling back through earlier messages when a running reply adds a full page of tool activity.
 - Keep agents visible below pinned chats when scrolling as the conversation history loads.
 - Keep the opening prompt and mid-reply instructions distinct when reconnecting during a tool call.
 - Hide Fast and Ultrafast when switching to a model that does not offer them.
-- Open an interactive HTML file from chat or Files and switch between the page and its source. A wide chat can show the page alongside the conversation. A phone opens it full screen on tap.
 
 ## [0.3.0] - 2026-12-15
 
@@ -230,7 +226,8 @@ The first public release.
 - App lock, layouts for large screens and foldables, keyboard shortcuts, and an offline copy of recent chats.
 - English, Traditional Chinese, Simplified Chinese, Japanese, Korean, Spanish, Portuguese, French, German and Italian.
 
-[Unreleased]: https://github.com/0t2/hermes-talaria-android/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/0t2/hermes-talaria-android/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/0t2/hermes-talaria-android/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/0t2/hermes-talaria-android/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/0t2/hermes-talaria-android/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/0t2/hermes-talaria-android/releases/tag/v0.1.0
