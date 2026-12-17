@@ -152,8 +152,22 @@ class ProjectChipsTest {
                 }
             } }
             fun firstAgent() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key.toString().startsWith("agent:") }
-            await("Initial agent below pins") { firstAgent()?.key == "agent:a" }
-            test.waitForIdleSync()
+            // The loading indicator keeps animating until the last page arrives.
+            // Wait for the initial frame with a deadline, not an idle main queue.
+            val initialFrame = AtomicReference<Boolean>()
+            test.runOnMainSync {
+                val root = activity.findViewById<android.view.View>(android.R.id.content)
+                root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                    override fun onPreDraw(): Boolean {
+                        if (firstAgent()?.key != "agent:a") return true
+                        root.viewTreeObserver.removeOnPreDrawListener(this)
+                        initialFrame.set(true)
+                        return true
+                    }
+                })
+                root.invalidate()
+            }
+            await("Initial agent below pins") { initialFrame.get() == true }
             val visible = AtomicReference<Boolean>()
             test.runOnMainSync {
                 list.dispatchRawDelta(32f)

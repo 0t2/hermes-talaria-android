@@ -665,7 +665,9 @@ class TranscriptDetailsTest {
             clickLabel(action)
             waitFor { it.text?.toString() == waiting }
             clickLabel(activity.getString(R.string.action_cancel))
-            test.waitForIdleSync()
+            // The reply spinner continues after cancellation. Wait for the
+            // request to clear without waiting for the animation to stop.
+            waitFor { state.value.pendingBranch == null && it.text?.toString() == "Still writing" }
             assertTrue(state.value.pendingBranch == null)
             press("Still writing")
             waitFor { it.text?.toString() == activity.getString(R.string.action_copy) }
@@ -785,7 +787,6 @@ class TranscriptDetailsTest {
             assertNull(current { it.contentDescription?.toString() == jump })
             test.runOnMainSync { list.requestScrollToItem(0, 420) }
             waitUntil { list.layoutInfo.visibleItemsInfo.any { it.key == reply.key && it.offset == -420 } }
-            test.waitForIdleSync()
             waitFor { it.contentDescription?.toString() == jump }
             val before = position()
             val oldHeight = list.layoutInfo.visibleItemsInfo.first { it.key == reply.key }.size
@@ -844,7 +845,6 @@ class TranscriptDetailsTest {
             assertNull(current { it.contentDescription?.toString() == jump })
             test.runOnMainSync { list.requestScrollToItem(20, 12) }
             waitUntil { list.layoutInfo.visibleItemsInfo.any { it.key == "old20" && it.offset == -12 } }
-            test.waitForIdleSync()
             waitFor { it.contentDescription?.toString() == jump }
             val baseline = bounds(waitFor { it.text?.toString() == "Previous message 22" }).top
             repeat(3) { step ->
@@ -1043,7 +1043,15 @@ class TranscriptDetailsTest {
             clickLabel(models[1])
             waitFor { it.text?.toString() == "Using ${models[1]}" }
             assertNull(current { it.text?.toString() == label })
-            clickLabel(models[0])
+            // The list follows the selected model. Bring the previous route
+            // back into view even on displays that fit just one row.
+            val query = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "Fast")
+            }
+            assertTrue(waitFor { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, query))
+            waitFor { it.isEditable && it.text?.toString() == "Fast" }
+            tap(bounds(waitFor { it.isVisibleToUser && it.text?.toString() == models[0] }))
+            waitFor { it.text?.toString() == "Using ${models[0]}" }
             waitFor { it.text?.toString() == label }
         }
     }

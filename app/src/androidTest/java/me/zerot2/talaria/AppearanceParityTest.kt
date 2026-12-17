@@ -1,5 +1,6 @@
 package me.zerot2.talaria
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Rect
@@ -184,7 +185,12 @@ class AppearanceParityTest {
         }
         val queued = WaitingMessage("one", "queued", picks)
         val second = context.getString(R.string.photo_stack_open, 2, 2, "second.jpg")
+        val automation = test.uiAutomation
+        val originalFlags = automation.serviceInfo.flags
         try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = originalFlags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
             test.runOnMainSync { activity.setContent {
                 TalariaTheme {
                     Box(Modifier.safeDrawingPadding()) {
@@ -199,8 +205,16 @@ class AppearanceParityTest {
             SystemClock.sleep(500)
             assertNotNull(find("second.jpg"))
             tapAt(bounds.centerX(), bounds.bottom - bounds.height() / 5)
-            await("Back to queue") { find(second) != null && find("second.jpg") == null }
-        } finally { test.runOnMainSync { activity.finish() } }
+            // On Android 9 the active accessibility window can be null after
+            // a dialog closes. Check both the queue and the photo across windows.
+            await("Back to queue") {
+                val roots = automation.windows.mapNotNull { it.root }.filter { it.packageName == context.packageName }
+                roots.any { findNode(it, second) != null } && roots.none { findNode(it, "second.jpg") != null }
+            }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { flags = originalFlags }
+            test.runOnMainSync { activity.finish() }
+        }
     }
 
     private fun click(label: String) {

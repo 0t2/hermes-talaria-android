@@ -63,11 +63,12 @@ def tap(n):
     shell("input", "tap", (x1+x2)//2, (y1+y2)//2)
 
 
-def scroll_to(value, *, text_contains=False):
+def scroll_to(value, *, text_contains=False, pane_x=None):
     """Scrolls down, then back up, until [value] is on screen: a page keeps where it was scrolled to,
     so what is wanted can be above as well as below."""
     # wm reports the physical size followed by any active override, in pixels.
     width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1])
+    x = width // 2 if pane_x is None else pane_x
     def visible():
         for n in tree():
             if text_contains and value in n.get("text", "") or value in (n.get("text"), n.get("content-desc")):
@@ -76,7 +77,7 @@ def scroll_to(value, *, text_contains=False):
         for _ in range(9):
             if (found := visible()) is not None:
                 return found
-            shell("input", "swipe", width // 2, low, width // 2, high, 400)
+            shell("input", "swipe", x, low, x, high, 400)
     return node(value, timeout=3, text_contains=text_contains)
 
 
@@ -86,6 +87,11 @@ def click(key):
 
 def open_history():
     click("work_search")
+    if DeviceTests.api == 28:
+        # On Pie, the blinking cursor prevents UI Automator from reaching idle.
+        # Move focus off the single-line search field before reading its actions.
+        time.sleep(1)
+        shell("input", "keyevent", "KEYCODE_TAB")
     click("feed_history")
 
 
@@ -187,20 +193,22 @@ class DeviceTests(unittest.TestCase):
         multiple = TEXT["status_running"] + " · 2"
         first = start_reply("alpha")
         tap_notice(first)
-        node("then reply alpha", text_contains=True)
+        # Tool activity can push the submitted prompt above the visible window.
+        scroll_to("then reply alpha", text_contains=True)
         click("action_back")
         node(TEXT["feed_agents"])
         second = start_reply("bravo")
         tap_notice(multiple)
         node(second)
         tap(node(first))
-        node("then reply alpha", text_contains=True)
+        node(TEXT["action_stop"])
+        scroll_to("then reply alpha", text_contains=True)
         click("action_stop")
         node(TEXT["action_send"], timeout=30)
         click("action_back")
         node(TEXT["feed_agents"])
         tap_notice(second)
-        node("then reply bravo", text_contains=True)
+        scroll_to("then reply bravo", text_contains=True)
         click("action_stop")
 
     def test_steer_waiting_message(self):
@@ -517,7 +525,7 @@ class DeviceTests(unittest.TestCase):
 
     def test_bots_and_room_creation(self):
         node(TEXT["feed_agents"])
-        node("alice")
+        scroll_to("alice")
         click("work_search")
         click("group_new")
         node(TEXT["group_create"])
@@ -528,10 +536,12 @@ class DeviceTests(unittest.TestCase):
         # On a wide window a tapped bot opens beside the list, and a long press opens a second beside the first.
         try:
             shell("wm", "size", "2560x1600")
-            node(TEXT["feed_agents"])
-            tap(node("alice"))
+            # Expanded recent chats can push the next agent below the fold.
+            left, _, right, _ = map(int, re.findall(r"\d+", node(TEXT["feed_agents"]).get("bounds")))
+            pane_x = (left + right) // 2
+            tap(scroll_to("alice", pane_x=pane_x))
             node(TEXT["action_send"])
-            x1, y1, x2, y2 = map(int, re.findall(r"\d+", node("bob").get("bounds")))
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", scroll_to("bob", pane_x=pane_x).get("bounds")))
             shell("input", "swipe", (x1 + x2) // 2, (y1 + y2) // 2, (x1 + x2) // 2, (y1 + y2) // 2, 800)
             click("chat_open_beside")
             deadline = time.monotonic() + 18
@@ -675,7 +685,24 @@ class DeviceTests(unittest.TestCase):
         open_history()
         click("action_more")
         click("chats_archived")
-        node(TEXT["chats_archived_empty"])
+        node(TEXT["chats_archived"])
+        # The QA dashboard persists across suites. A populated archive must
+        # offer restoration, never the regular list's Archive action.
+        deadline = time.monotonic() + 35
+        while time.monotonic() < deadline:
+            screen = tree()
+            if any(n.get("text") == TEXT["chats_archived_empty"] for n in screen):
+                return
+            row = next((n for n in screen if n.get("long-clickable") == "true" and
+                        any(child.get("text") for child in n.iter("node"))), None)
+            if row is not None and any(n.get("text") == TEXT["chats_archived"] for n in screen):
+                left, top, right, bottom = map(int, re.findall(r"\d+", row.get("bounds")))
+                x, y = (left + right) // 2, (top + bottom) // 2
+                shell("input", "swipe", x, y, x, y, 750)
+                scroll_to(TEXT["chat_unarchive"])
+                shell("input", "keyevent", "KEYCODE_BACK")
+                return
+        self.fail("Archive did not show its empty state or any archived chats")
 
     def test_new_project_from_chat_list(self):
         # A search action opens the project sheet: a name, a folder on the host picked on a screen of its own, and the default.
@@ -823,7 +850,8 @@ class DeviceTests(unittest.TestCase):
             width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1])
             shell("input", "swipe", width // 2, height // 4, width // 2, height * 3 // 5, 500)
             node(title, timeout=35)
-        node(prompt, timeout=35, text_contains=True)
+        # On the short Pie display pins can leave only the title visible.
+        scroll_to(prompt, text_contains=True)
         if self.api >= 36:
             launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
             node(prompt, timeout=45)
@@ -952,8 +980,9 @@ class DeviceTests(unittest.TestCase):
     def open_camera(self):
         click("action_attach")
         click("attach_capture")
-        node(TEXT["attach_camera"])
-        node(TEXT["attach_video_camera"])
+        if self.api != 28:
+            node(TEXT["attach_camera"])
+            node(TEXT["attach_video_camera"])
 
     def press_capture(self, key):
         # The mode has a text label. The shutter has an accessibility description.
@@ -994,12 +1023,28 @@ class DeviceTests(unittest.TestCase):
 
     def test_camera_photo_returns_to_the_chat(self):
         shell("pm", "grant", PACKAGE, "android.permission.CAMERA")
-        self.open_fixture()
-        tap(next(n for n in tree() if n.get("class") == "android.widget.EditText"))
-        shell("input", "text", "draftCheck")
+        if self.api == 28:
+            # Seed the draft without focusing a blinking editor on Pie.
+            launch("-a", "android.intent.action.SEND", "-t", "text/plain",
+                   "--es", "android.intent.extra.TEXT", "draftCheck", "-p", PACKAGE)
+            node(TEXT["share_title"])
+            click("chat_new")
+            node("draftCheck")
+        else:
+            self.open_fixture()
+            tap(next(n for n in tree() if n.get("class") == "android.widget.EditText"))
+            shell("input", "text", "draftCheck")
         for _ in range(2):
             self.open_camera()
-            self.press_capture("attach_camera")
+            if self.api == 28:
+                # The streaming preview on Pie prevents UI Automator from reaching
+                # idle. The dedicated 320 dpi AVD has a 48 dp navigation bar and
+                # the 74 dp shutter sits 20 dp above it. Verify the actual review.
+                width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1])
+                time.sleep(3)
+                shell("input", "tap", width // 2, height - 2 * (48 + 20 + 37))
+            else:
+                self.press_capture("attach_camera")
             node(TEXT["capture_retake"])
             click("capture_use")
             node(TEXT["action_remove_image"])
@@ -1140,7 +1185,8 @@ class DeviceTests(unittest.TestCase):
             node(TEXT["lock_title"])
             click("lock_unlock")
             confirm_pin()
-            node(TEXT["action_more"])
+            node(TEXT["feed_agents"])
+            node(TEXT["work_search"])
             click("tab_settings")
             tap(scroll_to(TEXT["settings_privacy"]))
             tap(scroll_to(TEXT["lock_setting"]))
