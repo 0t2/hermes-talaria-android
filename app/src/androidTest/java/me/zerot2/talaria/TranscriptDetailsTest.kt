@@ -1124,8 +1124,15 @@ class TranscriptDetailsTest {
     }
 
     private fun clickLabel(label: String) {
-        val node = waitFor { it.text?.toString() == label }
-        val button = generateSequence(node) { it.parent }.first { it.isClickable }
+        // The sheet can publish its new title before the previously selected row
+        // becomes clickable. Resolve both from the same accessibility snapshot.
+        var target: AccessibilityNodeInfo? = null
+        waitFor { node ->
+            if (node.text?.toString() != label) return@waitFor false
+            target = generateSequence(node) { it.parent }.firstOrNull { it.isClickable && it.isEnabled }
+            target != null
+        }
+        val button = requireNotNull(target)
         assertTrue(button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
     }
 
