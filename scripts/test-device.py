@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import secrets
 import shlex
+import struct
 import subprocess
 import sys
 import time
@@ -985,6 +986,9 @@ class DeviceTests(unittest.TestCase):
             node(TEXT["attach_video_camera"])
 
     def press_capture(self, key):
+        if self.api == 28 and key == "attach_camera":
+            self.press_pie_shutter()
+            return
         # The mode has a text label. The shutter has an accessibility description.
         deadline = time.monotonic() + 25
         while time.monotonic() < deadline:
@@ -993,6 +997,34 @@ class DeviceTests(unittest.TestCase):
                     tap(n)
                     return
         self.fail("Camera shutter unavailable: " + key)
+
+    def press_pie_shutter(self):
+        # The moving preview can keep Pie's UI Automator from reaching idle.
+        # Locate the white shutter with its black gap and white rim at 320 dpi.
+        # The emulator can ignore a tap while binding the camera. Only retry
+        # if the shutter is still there, never on the review or the draft.
+        tapped = False
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            frame = subprocess.check_output(["adb", "-s", SERIAL, "exec-out", "screencap"], timeout=10)
+            width, height, fmt = struct.unpack_from("<III", frame)
+            self.assertIn(fmt, (1, 2))  # RGBA_8888 or RGBX_8888
+            pixels = memoryview(frame)[-width * height * 4:]
+            x = width // 2
+            for y in range(height - 300, height - 120):
+                offset = (y * width + x) * 4
+                def light(dx):
+                    return pixels[offset + 4 * dx] > 230
+                if all(light(d) for d in (-71, -57, 0, 57, 71)) and not light(-64) and not light(64):
+                    shell("input", "tap", x, y)
+                    tapped = True
+                    time.sleep(4)
+                    break
+            else:
+                if tapped:
+                    return
+                time.sleep(0.5)
+        self.fail("Pie camera did not transition from the shutter to review")
 
     def test_camera_menu_and_cancel_video(self):
         for permission in ("CAMERA", "RECORD_AUDIO"):
@@ -1036,15 +1068,7 @@ class DeviceTests(unittest.TestCase):
             shell("input", "text", "draftCheck")
         for _ in range(2):
             self.open_camera()
-            if self.api == 28:
-                # The streaming preview on Pie prevents UI Automator from reaching
-                # idle. The dedicated 320 dpi AVD has a 48 dp navigation bar and
-                # the 74 dp shutter sits 20 dp above it. Verify the actual review.
-                width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1])
-                time.sleep(3)
-                shell("input", "tap", width // 2, height - 2 * (48 + 20 + 37))
-            else:
-                self.press_capture("attach_camera")
+            self.press_capture("attach_camera")
             node(TEXT["capture_retake"])
             click("capture_use")
             node(TEXT["action_remove_image"])
