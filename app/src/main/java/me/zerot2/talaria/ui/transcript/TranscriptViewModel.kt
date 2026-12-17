@@ -676,7 +676,10 @@ class TranscriptViewModel(
                 viewModelScope.launch {
                     try {
                         for (message in handOver) {
-                            connection.send(message.text, message.images.map { it.outgoing }, message.files.map { it.outgoing }, SendMode.Queue, message.shownAs)
+                            connection.send(message.text, message.images.map { it.outgoing }, message.files.map { it.outgoing },
+                                SendMode.Queue, message.shownAs) { outgoing, path ->
+                                message.images.firstOrNull { it.outgoing === outgoing }?.let { media?.remember(path, it.bitmap, storedId) }
+                            }
                             state = state.copy(waiting = state.waiting.filterNot { it.key == message.key })
                         }
                     } catch (_: HermesException) {

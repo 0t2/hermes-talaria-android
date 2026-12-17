@@ -1015,7 +1015,11 @@ class DeviceTests(unittest.TestCase):
         width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1])
         shell("input", "swipe", width // 6, height // 2, width * 5 // 6, height // 2, 300)
         node("1 of 2")
-        click("action_close")
+        # The test camera produces a 4:3 photo on a tall portrait display.
+        shell("input", "tap", width // 2, height // 2)
+        time.sleep(0.5)
+        node("1 of 2")
+        shell("input", "tap", width // 2, height * 9 // 10)
         node("draftCheck")
         for _ in range(2):
             click("action_remove_image")

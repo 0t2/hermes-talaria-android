@@ -1,6 +1,7 @@
 package me.zerot2.talaria
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -20,6 +21,10 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.atomic.AtomicReference
+import me.zerot2.talaria.chat.OutgoingImage
+import me.zerot2.talaria.ui.PickedImage
+import me.zerot2.talaria.ui.transcript.WaitingBubble
+import me.zerot2.talaria.ui.transcript.WaitingMessage
 import me.zerot2.talaria.chat.SessionRow
 import me.zerot2.talaria.ui.LocalOpenPicture
 import me.zerot2.talaria.ui.chats.ChatListActions
@@ -168,6 +173,33 @@ class AppearanceParityTest {
                 click(context.getString(R.string.photo_stack_open, 1, 1, "first.png"))
                 await("Open single photo from its placeholder") { opened.get() == images[0] }
             }
+        } finally { test.runOnMainSync { activity.finish() } }
+    }
+
+    @Test fun queuedPhotosOpenIndividuallyAndOnlyTheBackdropClosesThePreview() {
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val picks = listOf("first.jpg", "second.jpg").map {
+            PickedImage(OutgoingImage(it, byteArrayOf()), Bitmap.createBitmap(600, 100, Bitmap.Config.ARGB_8888))
+        }
+        val queued = WaitingMessage("one", "queued", picks)
+        val second = context.getString(R.string.photo_stack_open, 2, 2, "second.jpg")
+        try {
+            test.runOnMainSync { activity.setContent {
+                TalariaTheme {
+                    Box(Modifier.safeDrawingPadding()) {
+                        WaitingBubble(queued, onEdit = null, onRemove = { error("Unexpected withdrawal") })
+                    }
+                }
+            } }
+            tap(second)
+            await("Selected queued image") { find("second.jpg") != null }
+            val bounds = Rect().also(requireNotNull(find("second.jpg"))::getBoundsInScreen)
+            tapAt(bounds.centerX(), bounds.centerY())
+            SystemClock.sleep(500)
+            assertNotNull(find("second.jpg"))
+            tapAt(bounds.centerX(), bounds.bottom - bounds.height() / 5)
+            await("Back to queue") { find(second) != null && find("second.jpg") == null }
         } finally { test.runOnMainSync { activity.finish() } }
     }
 

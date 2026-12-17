@@ -11,6 +11,7 @@ import android.text.format.DateFormat
 import android.content.Context
 import me.zerot2.talaria.ui.theme.outgoingShape
 import me.zerot2.talaria.ui.theme.look
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,6 +63,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.pluralStringResource
@@ -92,6 +95,8 @@ import me.zerot2.talaria.chat.UserTag
 import me.zerot2.talaria.chat.isPastedName
 import me.zerot2.talaria.chat.pictures
 import me.zerot2.talaria.chat.storedRowId
+import me.zerot2.talaria.ui.DraftGallery
+import me.zerot2.talaria.ui.RemoteImage
 import me.zerot2.talaria.ui.ImageViewer
 import me.zerot2.talaria.ui.LocalOpenPicture
 import me.zerot2.talaria.ui.errorText
@@ -534,7 +539,7 @@ internal fun QueuedBubble(
 }
 
 @Composable
-private fun WaitingBubble(
+internal fun WaitingBubble(
     message: WaitingMessage, onEdit: (() -> Unit)?, onRemove: () -> Unit, enabled: Boolean = true, server: UserItem? = null,
     onSteer: (() -> Unit)? = null,
 ) {
@@ -550,7 +555,25 @@ private fun WaitingBubble(
                 if (text.isNotEmpty()) {
                     Text(text, Modifier.padding(end = Spacing.small), style = MaterialTheme.typography.bodyLarge, maxLines = 6, overflow = TextOverflow.Ellipsis)
                 }
-                (message.images.map { it.outgoing.name } + message.files.map { it.name } + server?.attachments.orEmpty()).forEach { name ->
+                val paths = server?.images.orEmpty()
+                if (message.images.isNotEmpty() || paths.isNotEmpty()) {
+                    var preview by remember(message.key, message.images) { mutableStateOf<Int?>(null) }
+                    preview?.let { DraftGallery(message.images, it) { preview = null } }
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = Spacing.extraSmall),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
+                        val tile = Modifier.size(56.dp).clip(MaterialTheme.shapes.medium)
+                        message.images.forEachIndexed { index, image ->
+                            Image(image.preview, stringResource(R.string.photo_stack_open, index + 1,
+                                message.images.size, image.outgoing.name), tile.clickable { preview = index },
+                                contentScale = ContentScale.Crop)
+                        }
+                        paths.forEach { path -> RemoteImage(path, tile, ContentScale.Crop) }
+                    }
+                }
+                val files = server?.attachments.orEmpty().filterIndexed { i, _ ->
+                    server?.attachmentPaths?.getOrNull(i) !in paths
+                }
+                (message.files.map { it.name } + files).forEach { name ->
                     Text(stringResource(R.string.transcript_attachment, name), style = MaterialTheme.typography.labelMedium)
                 }
                 if (message.lostAttachments > 0) {

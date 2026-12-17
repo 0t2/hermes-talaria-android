@@ -17,6 +17,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Changed
 
+- Tap outside a photo to close its viewer. Preview available pictures directly from queued messages.
+
 - Show sent photos in a sharper grid that adapts to the number of pictures, with each visible tile opening its own photo.
 - Choose Camera in the attachment menu to take a photo or record a video.
 - Show pins beside chats and agents without a separate Pinned heading in the Agents view.

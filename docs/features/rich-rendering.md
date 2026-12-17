@@ -212,7 +212,7 @@ a tap (S). Do not draw them inline unasked: nobody told the model the page would
 ### 4.6 Full-screen image viewer
 
 - **Sees:** tap a picture in a chat; it opens full screen over black. Pinch and double-tap zoom, drag
-  while zoomed, swipe sideways through the chat's pictures, swipe down or Back to close, Share and
+  while zoomed, swipe sideways through the chat's pictures, tap outside the picture or use Back to close, Share and
   Save in a top bar.
 - **Source:** the pictures already in the transcript, in order: `UserItem.images` and the image
   paths in `AssistantItem.media` (`Transcript.kt:16-34,213`). Only pages of the chat loaded so far.
@@ -442,7 +442,7 @@ formula; one that cannot be said that way (a matrix, a letter with no raised for
 keeps its source. A dollar sign that is money is told apart: a formula starts right after its dollar,
 ends right before one that no digit follows, and has a letter or a command in it. Code is not touched.
 
-Not built: swipe-down to close the picture viewer (Back and the
+Not built: swipe-down to close the picture viewer (tapping the backdrop, Back and the
 close button do); `title_preview` for a chat that starts with nothing but a paste; loading remote pictures
 in Markdown; reopening a paste that was already sent.
 

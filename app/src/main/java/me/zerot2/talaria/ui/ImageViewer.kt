@@ -36,6 +36,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -123,7 +126,7 @@ fun ImageViewer(paths: List<String>, start: Int, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(AppStyle.mediaBackdrop)) {
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { paths[it] }) { page ->
-                ViewerPage(paths[page])
+                ViewerPage(paths[page], onDismiss)
             }
             Row(
                 modifier = Modifier.fillMaxWidth().background(AppStyle.mediaBackdrop.copy(alpha = 0.45f)).systemBarsPadding().padding(horizontal = Spacing.extraSmall),
@@ -186,7 +189,7 @@ fun ImageViewer(paths: List<String>, start: Int, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun ViewerPage(path: String) {
+private fun ViewerPage(path: String, onDismiss: () -> Unit) {
     val loader = LocalMediaLoader.current
     // The copy the chat shows, until one sharp enough to zoom into has been read. false = cannot be shown.
     val picture by key(loader, path) {
@@ -201,7 +204,7 @@ private fun ViewerPage(path: String) {
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when (val shown = picture) {
-            is ImageBitmap -> ZoomPicture(shown, path.substringAfterLast('/'))
+            is ImageBitmap -> ZoomPicture(shown, path.substringAfterLast('/'), onDismiss)
             null -> CircularProgressIndicator(color = AppStyle.onMediaBackdrop)
             else -> Text(stringResource(R.string.viewer_failed), color = AppStyle.onMediaBackdrop)
         }
@@ -233,9 +236,22 @@ private fun saveToPictures(context: Context, name: String, file: RemoteFile): Bo
 }
 
 @Composable
-internal fun ZoomPicture(image: ImageBitmap, name: String) {
+internal fun ZoomPicture(image: ImageBitmap, name: String, onBackdrop: (() -> Unit)? = null) {
     val zoom = rememberZoomState(maxScale = 6f)
-    Image(image, name, Modifier.fillMaxSize().zoomable(zoom), contentScale = ContentScale.Fit)
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    Image(image, name, Modifier.fillMaxSize().onSizeChanged { viewport = it }.zoomable(zoom, onTap = { tap ->
+        if (onBackdrop != null && outsidePhoto(tap, viewport, IntSize(image.width, image.height),
+                zoom.scale, Offset(zoom.offsetX, zoom.offsetY))) onBackdrop()
+    }), contentScale = ContentScale.Fit)
+}
+
+// Image fills the pager page, but only its centered, scaled bitmap is part of the photo.
+internal fun outsidePhoto(tap: Offset, viewport: IntSize, image: IntSize, scale: Float, pan: Offset): Boolean {
+    if (viewport.width <= 0 || viewport.height <= 0) return false
+    val fit = minOf(viewport.width.toFloat() / image.width, viewport.height.toFloat() / image.height)
+    val center = Offset(viewport.width / 2f, viewport.height / 2f) + pan
+    return kotlin.math.abs(tap.x - center.x) > image.width * fit * scale / 2 ||
+        kotlin.math.abs(tap.y - center.y) > image.height * fit * scale / 2
 }
 
 /** Draft images are already on the device. Never look them up by filename on the host. */
@@ -245,7 +261,7 @@ internal fun DraftGallery(images: List<PickedImage>, start: Int, close: () -> Un
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(AppStyle.mediaBackdrop)) {
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
-                ZoomPicture(images[index].preview, images[index].outgoing.name)
+                ZoomPicture(images[index].preview, images[index].outgoing.name, close)
             }
             Row(Modifier.fillMaxWidth().background(AppStyle.mediaBackdrop.copy(alpha = .55f)).systemBarsPadding()
                 .padding(horizontal = Spacing.medium), verticalAlignment = Alignment.CenterVertically) {
