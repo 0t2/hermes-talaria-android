@@ -137,6 +137,7 @@ internal fun NavGraphBuilder.transcriptDestination(
             } else {
                 BotChat(
                     container, dash, own, route.sessionId, route.title, which,
+                    onOpenChat = { id, title -> navController.navigate(TranscriptRoute(id, title, own)) },
                     findQuery = route.findQuery,
                     onBack = { navController.popBackStack() },
                     onAddKey = { navController.navigate(ProvidersRoute(own)) },
@@ -166,6 +167,7 @@ internal fun BotChat(
     sessionId: String?,
     title: String,
     which: String,
+    onOpenChat: (String, String) -> Unit,
     findQuery: String? = null,
     onBack: () -> Unit,
     onAddKey: () -> Unit,
@@ -197,6 +199,7 @@ internal fun BotChat(
             dashboard = dash.id,
             speech = remember(dash, own) { Speech(dash.dashboard, dash.session, dash.socketHttp, botProfile) },
             viewModel = model,
+            onOpenChat = onOpenChat,
             findQuery = findQuery,
             onBack = onBack,
             onAddKey = onAddKey,

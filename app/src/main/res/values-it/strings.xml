@@ -579,6 +579,8 @@
     <string name="command_no_output">(nessun output)</string>
     <string name="command_not_here">Questo comando è riservato al terminale. In Talaria usa i pulsanti: crea una chat dall’elenco o tocca la freccia indietro per uscire.</string>
     <string name="action_branch">Crea una chat da qui</string>
+    <string name="action_branch_after">Crea una chat dopo la risposta</string>
+    <string name="branch_waiting">La nuova chat si aprirà al termine delle operazioni.</string>
     <string name="error_nothing_to_branch">Non ci sono dati salvati per avviare una chat da questo messaggio.</string>
     <string name="reaction_add">Reagisci con %1$s</string>
     <string name="reaction_remove">Rimuovi la tua reazione %1$s</string>

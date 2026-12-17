@@ -637,6 +637,42 @@ class TranscriptDetailsTest {
         }
     }
 
+    @Test fun branchAfterReplyIsOfferedOnlyOnSavedRepliesAndCanBeCancelled() {
+        val state = mutableStateOf(TranscriptState(loaded = true, link = Link.Ready, running = true,
+            items = listOf(AssistantItem("m2", "Saved reply", "", false), UserItem("m3", "Next", emptyList()),
+                AssistantItem("live", "Still writing", "", false))))
+        withTranscriptDialog({
+            TranscriptContent(
+                threadId = "saved", state = state.value, draft = "", onDraftChange = {}, picked = emptyList(), files = emptyList(),
+                onPickImages = {}, onPickFiles = {}, onCamera = null,
+                onEditPaste = { _, _ -> }, onPutBackPaste = {}, onRemoveImage = {}, onRemoveFile = {},
+                onSend = {}, onStop = {}, onApproval = { _, _ -> }, onClarify = { _, _, _ -> },
+                onSecret = { _, _ -> }, onLoadOlder = {}, onModel = {}, onUsage = {},
+                onFiles = {}, onRevealed = {}, onQuote = {}, onReact = { _, _ -> },
+                onBranch = { key -> if (key == "m2") state.value = state.value.copy(pendingBranch = 2L) },
+                onCancelBranch = { state.value = state.value.copy(pendingBranch = null) },
+                onEditWaiting = {}, onRemoveWaiting = {}, onSendWaiting = {}, onBack = {},
+            )
+        }) { activity ->
+            fun press(text: String) {
+                val node = waitFor { it.text?.toString() == text }
+                val bubble = generateSequence(node) { it.parent }.first { it.isLongClickable }
+                assertTrue(bubble.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK))
+            }
+            val action = activity.getString(R.string.action_branch_after)
+            val waiting = activity.getString(R.string.branch_waiting)
+            press("Saved reply")
+            clickLabel(action)
+            waitFor { it.text?.toString() == waiting }
+            clickLabel(activity.getString(R.string.action_cancel))
+            test.waitForIdleSync()
+            assertTrue(state.value.pendingBranch == null)
+            press("Still writing")
+            waitFor { it.text?.toString() == activity.getString(R.string.action_copy) }
+            assertTrue(current { it.text?.toString() == action } == null)
+        }
+    }
+
     @Test fun phoneBarShowsUsageBeforeTheFirstReadingAndMovesCallIntoMore() {
         val actions = AtomicInteger()
         withTranscriptDialog({

@@ -269,11 +269,15 @@ Automatic compression inside a turn needs no call: `status.update` kinds `compac
 
 ### What the user sees
 
-Message menu on an assistant message → **Branch from here**. A new chat opens holding the conversation up to and including that message. The original is untouched. Not offered while a reply runs.
+Long-press a reply and choose **Branch from here**. The new chat includes that reply and everything before it. The original chat stays intact.
+
+While Hermes is working, **Branch after reply** is available on earlier saved replies. Talaria remembers the selected row and opens the branch when the chat becomes idle. The current reply finishes in the original chat. Tap **Cancel** above the composer or leave the chat to stop waiting. Android clears the pending request when the chat screen stops.
 
 ### Protocol
 
-Stock has two ways. Neither copies tool rows.
+On a gateway that announces `session_authority`, Talaria resumes the parent on a separate socket and sends `session.mutate` with `operation: "branch"`, the current revision and generation, and `payload.through_message_id` set to the selected row. Both tested gateways refuse this mutation during a running turn with `4001 session_busy`. Talaria waits locally and sends no extra prompt.
+
+Legacy dashboards offer two ways. Neither copies tool rows.
 
 | | A. Seeded create | B. `session.branch` |
 |---|---|---|
@@ -298,17 +302,18 @@ Recommendation: **A**. It is exact. Details:
 - **Older pages not loaded.** The app holds the newest pages only. Load until `hasOlder` is false before building `messages`; show progress; refuse above a sane size.
 - **Live items.** The newest reply may exist only in the overlay. Reload the stored transcript first and build from stored rows only.
 - **The call attaches this socket to the child.** Do not adopt its runtime id in the parent's `ChatConnection`. Open the child as a normal chat by `stored_session_id`; its own connection resumes it.
-- **Retry.** A lost reply is retried with the same `idempotency_key` (valid 5 minutes while the child lives).
+- **Retry.** Only an explicit `4001 session_busy` triggers another attempt, up to three retries. A missing response could mean the child already exists.
 
 ### Where it lands
 
-- `ChatConnection.branch(messages: List<SeedMessage>): String` (returns the child's stored id; does not touch `runtimeId`).
+- `ChatConnection.branch(messages, throughRow): String` (returns the child's stored id; does not touch `runtimeId`).
 - `TranscriptViewModel.branchFrom(itemKey)`: load all pages, map rows up to the item's row id, call, emit a navigation event. `TalariaApp.kt`: navigate to the new chat. `ChatListViewModel` refreshes on `sessions.changed` (already broadcast).
 
 ### Tests
 
 - **JVM**: rows up to the chosen one are sent in order, hidden and notice rows skipped, steer rows by their display text; older pages are loaded first; the parent connection's runtime id is unchanged afterwards.
 - **Live**: branch a 3-turn chat at turn 2; `GET /api/sessions/{child}/messages` returns 4 rows; the parent is unchanged; the child's row has `parent_session_id`.
+- **LiveDeferredBranchTest** requests a branch during the next turn, cancels it and requests it again. It checks the completed parent, the exact child history and attachment to the child.
 - **Manual**: branch, send in the child, check the parent; branch from a message far up a long chat.
 
 ---

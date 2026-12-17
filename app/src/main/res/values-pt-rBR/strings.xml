@@ -575,6 +575,8 @@
     <string name="command_no_output">(sem saída)</string>
     <string name="command_not_here">Este comando é para sessões de terminal. No Talaria, use os botões: inicie um chat na lista de chats ou use a seta de voltar para sair.</string>
     <string name="action_branch">Criar uma ramificação daqui</string>
+    <string name="action_branch_after">Ramificar após a resposta</string>
+    <string name="branch_waiting">A ramificação será aberta quando a conversa estiver livre.</string>
     <string name="error_nothing_to_branch">Não há dados salvos nessa mensagem para iniciar outro chat.</string>
     <string name="reaction_add">Reagir com %1$s</string>
     <string name="reaction_remove">Remover sua reação %1$s</string>

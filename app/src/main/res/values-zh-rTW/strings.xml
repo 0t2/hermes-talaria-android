@@ -593,6 +593,8 @@
     <string name="command_no_output">（沒有輸出）</string>
     <string name="command_not_here">這個指令是給終端機工作階段用的。在 Talaria 請用對應的按鈕：從對話列表開新對話、用返回鍵離開。</string>
     <string name="action_branch">從這裡分支</string>
+    <string name="action_branch_after">回覆後分支</string>
+    <string name="branch_waiting">對話空閒後會自動開啟分支。</string>
     <string name="error_nothing_to_branch">這則訊息還沒有存下來，無法從這裡開新對話。</string>
     <string name="reaction_add">用 %1$s 回應</string>
     <string name="reaction_remove">移除你的 %1$s</string>

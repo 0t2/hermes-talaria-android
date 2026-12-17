@@ -574,6 +574,8 @@
     <string name="command_no_output">(keine Ausgabe)</string>
     <string name="command_not_here">Dieser Befehl ist für Terminalsitzungen gedacht. Verwenden Sie in Talaria die Schaltflächen: Starten Sie einen neuen Chat in der Chatliste und verlassen Sie ihn mit dem Zurückpfeil.</string>
     <string name="action_branch">Ab hier verzweigen</string>
+    <string name="action_branch_after">Nach der Antwort verzweigen</string>
+    <string name="branch_waiting">Der Zweig öffnet sich, sobald der Chat bereit ist.</string>
     <string name="error_nothing_to_branch">Für diese Nachricht ist kein Stand gespeichert, von dem ein neuer Chat abzweigen kann.</string>
     <string name="reaction_add">Mit %1$s reagieren</string>
     <string name="reaction_remove">Ihre Reaktion %1$s entfernen</string>

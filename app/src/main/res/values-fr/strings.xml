@@ -575,6 +575,8 @@
     <string name="command_no_output">(aucune sortie)</string>
     <string name="command_not_here">Cette commande est destinée au terminal. Dans Talaria, utilisez les boutons : créez une discussion depuis la liste ou quittez-la avec la flèche de retour.</string>
     <string name="action_branch">Créer une discussion à partir d’ici</string>
+    <string name="action_branch_after">Créer une branche après la réponse</string>
+    <string name="branch_waiting">La branche s’ouvrira à la fin du traitement.</string>
     <string name="error_nothing_to_branch">Aucune donnée enregistrée à ce message pour créer une nouvelle discussion.</string>
     <string name="reaction_add">Réagir avec %1$s</string>
     <string name="reaction_remove">Retirer votre réaction %1$s</string>

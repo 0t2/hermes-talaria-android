@@ -573,6 +573,8 @@
     <string name="command_no_output">（出力なし）</string>
     <string name="command_not_here">ターミナルセッション用のコマンドです。Talaria ではチャット一覧から新しいチャットを開始し、戻る矢印で退出できます。</string>
     <string name="action_branch">ここから分岐</string>
+    <string name="action_branch_after">返信後に分岐</string>
+    <string name="branch_waiting">処理が終わると分岐先が開きます。</string>
     <string name="error_nothing_to_branch">このメッセージには新しいチャットの起点にできる保存内容がありません。</string>
     <string name="reaction_add">%1$s でリアクション</string>
     <string name="reaction_remove">自分の %1$s を削除</string>

@@ -300,8 +300,9 @@ internal fun Messages(
                 marked = found != null && row.containsKey(found),
                 streaming = state.running && item is AssistantItem && item.key == newestReply,
                 canReact = item != null && state.canReact(item),
-                // Not while a reply runs: the chat is not yet what it is about to be.
-                canBranch = onBranch != null && !state.running && !state.commandRunning && state.link == Link.Ready,
+                canBranch = onBranch != null && item is AssistantItem && state.canBranch(item) &&
+                    !(state.running && item.key == newestReply),
+                branchAfter = state.running,
                 status = if (pending) state.status else null,
                 onQuote = onQuote,
                 onPinReply = onPinReply,
@@ -362,6 +363,7 @@ private fun MessageRow(
     streaming: Boolean,
     canReact: Boolean,
     canBranch: Boolean,
+    branchAfter: Boolean,
     status: String?,
     onQuote: (String) -> Unit,
     onPinReply: ((AssistantItem, ReplyPin) -> Unit)?,
@@ -400,6 +402,7 @@ private fun MessageRow(
                     onRetry = onHistory,
                     streaming = streaming,
                     onReact = if (canReact) { emoji -> onReact(item.key, emoji) } else null,
+                    branchAfter = branchAfter,
                     onBranch = if (canBranch && onBranch != null) { { onBranch(item.key) } } else null,
                 )
                 is ToolItem -> ToolCall(item)
@@ -690,6 +693,7 @@ private fun AssistantMessage(
     onRetry: (() -> Unit)?,
     onReact: ((emoji: String) -> Unit)?,
     onBranch: (() -> Unit)?,
+    branchAfter: Boolean,
     /** The reply is still being written. */
     streaming: Boolean = false,
 ) {
@@ -711,6 +715,7 @@ private fun AssistantMessage(
             mine = item.reactions.firstOrNull { it.author == "user" }?.emoji,
             onReact = onReact,
             onBranch = onBranch,
+            branchAfter = branchAfter,
             historyLabel = R.string.history_retry,
             onHistory = onRetry,
             onPin = pin?.let { { it(item, ReplyPin(item.key, item.text)) } },
@@ -824,6 +829,7 @@ private fun MessageMenu(
     onReact: ((emoji: String) -> Unit)? = null,
     /** Given when a new chat can be branched off at the message. */
     onBranch: (() -> Unit)? = null,
+    branchAfter: Boolean = false,
     onPin: (() -> Unit)? = null,
     onPinExcerpt: (() -> Unit)? = null,
     historyLabel: Int = R.string.history_edit,
@@ -886,7 +892,7 @@ private fun MessageMenu(
         )
         if (onBranch != null) {
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_branch)) },
+                text = { Text(stringResource(if (branchAfter) R.string.action_branch_after else R.string.action_branch)) },
                 onClick = {
                     onDismiss()
                     onBranch()

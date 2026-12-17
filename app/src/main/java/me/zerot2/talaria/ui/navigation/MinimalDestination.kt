@@ -230,6 +230,7 @@ private fun MinimalConversation(
                 val account = dash.session.accountScope
                 BotChat(
                     container, dash, bot.profile, id, bot.title, botChatKey(dash, id, bot.profile, null),
+                    onOpenChat = { child, title -> navController.navigate(TranscriptRoute(child, title, bot.profile, dashboardId = dash.id, dashboardAccount = account)) },
                     onBack = onLeave,
                     onAddKey = { navController.navigate(ProvidersRoute(bot.profile)) },
                     onOpenPinnedChat = { pin: PinnedConversation, reply: String? ->

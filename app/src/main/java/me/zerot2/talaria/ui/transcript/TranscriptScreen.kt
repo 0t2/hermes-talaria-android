@@ -563,7 +563,8 @@ internal fun TranscriptScreen(
         onRetry = viewModel::retryNow,
         // A bot has one chat; a branch of it would be a chat with no place in the app.
         onAgent = viewModel::controlAgent,
-        onBranch = if (onOpenChat != null && viewModel.profile == null) viewModel::branchFrom else null,
+        onBranch = if (onOpenChat != null) viewModel::branchFrom else null,
+        onCancelBranch = viewModel::cancelBranch,
         commands = viewModel.commands,
         onSlash = viewModel::loadCommands,
         onFiles = viewModel::openArtifacts,
@@ -682,6 +683,7 @@ internal fun TranscriptContent(
     onReact: (itemKey: String, emoji: String) -> Unit,
     onAgent: AgentControl? = null,
     onBranch: ((itemKey: String) -> Unit)?,
+    onCancelBranch: () -> Unit = {},
     onChangeQueued: (QueuedPrompt, String?) -> Unit = { _, _ -> },
     onSteerQueued: (QueuedPrompt) -> Unit = {},
     onSteerWaiting: (String) -> Unit = {},
@@ -878,6 +880,10 @@ internal fun TranscriptContent(
                 verticalArrangement = Arrangement.spacedBy(Spacing.small),
             ) {
                 LinkNotice(state.link, onRetry)
+                if (state.pendingBranch != null) QueueNotice(
+                    stringResource(R.string.branch_waiting), stringResource(R.string.action_cancel),
+                    enabled = true, onClick = onCancelBranch,
+                )
                 if (state.readFailed) QueueNotice(stringResource(R.string.read_failed), stringResource(R.string.action_retry),
                     enabled = true, onClick = onRetryRead)
                 if (state.running && state.pending.isEmpty()) {

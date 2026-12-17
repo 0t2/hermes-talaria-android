@@ -573,6 +573,8 @@
     <string name="command_no_output">(출력 없음)</string>
     <string name="command_not_here">터미널 세션용 명령입니다. Talaria에서는 채팅 목록에서 새 채팅을 시작하고 뒤로 화살표로 나갈 수 있습니다.</string>
     <string name="action_branch">여기서 분기</string>
+    <string name="action_branch_after">답변 후 분기</string>
+    <string name="branch_waiting">대화 처리가 끝나면 분기가 열립니다.</string>
     <string name="error_nothing_to_branch">이 메시지에는 새 채팅을 시작할 수 있는 저장 내용이 없습니다.</string>
     <string name="reaction_add">%1$s 반응 남기기</string>
     <string name="reaction_remove">내 %1$s 반응 지우기</string>

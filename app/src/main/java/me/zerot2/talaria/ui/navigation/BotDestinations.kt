@@ -342,6 +342,7 @@ internal fun BotsWorkspace(navController: NavHostController, container: AppConta
             CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
                 BotChat(
                     container, dash, profile, id, pane.title, chatKey,
+                    onOpenChat = { child, _ -> onReplace(pane.copy(id = child, fresh = null)) },
                     onBack = onClose,
                     onAddKey = { navController.navigate(ProvidersRoute(profile)) },
                     onOpenPinnedChat = { pin, reply ->

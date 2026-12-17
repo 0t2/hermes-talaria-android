@@ -141,6 +141,8 @@ data class TranscriptState(
     val notice: String = "",
     /** The stored id of a branch that was just made and is to be opened; null otherwise. */
     val branched: String? = null,
+    /** A saved cut point, never a live bubble or a message to send. */
+    val pendingBranch: Long? = null,
     /** "Files in this chat", while its sheet is open. */
     val artifacts: ArtifactsState? = null,
     /** The stored row to scroll to, once: asked for from the list of the chat's files. */
@@ -192,6 +194,11 @@ data class TranscriptState(
         if (storedRowId(item.key) != null) return true
         return !running && item.key == items.lastOrNull { it is AssistantItem }?.key
     }
+
+    fun canBranch(item: AssistantItem): Boolean =
+        link == Link.Ready && !commandRunning && pendingBranch == null &&
+            (!running || (storedRowId(item.key) != null && !item.incomplete))
+
 }
 
 /**
@@ -652,6 +659,7 @@ class TranscriptViewModel(
     fun setActive(visible: Boolean) {
         active = visible
         if (!visible) {
+            cancelBranch()
             storeChangeRead?.cancel()
             storeChangePending = false
         }
@@ -1583,7 +1591,37 @@ class TranscriptViewModel(
     fun branchFrom(itemKey: String) {
         val id = storedId ?: return
         val item = state.items.firstOrNull { it.key == itemKey } as? AssistantItem ?: return
-        if (state.running || state.commandRunning || profile != null) return
+        if (!state.canBranch(item)) return
+        if (state.running) {
+            waitForBranch(id, storedRowId(itemKey) ?: return, 0)
+        } else {
+            createBranch(id, storedRowId(itemKey) ?: liveRows[itemKey], item, 0)
+        }
+    }
+
+    private var branchWait: Job? = null
+
+    fun cancelBranch() {
+        branchWait?.cancel()
+        branchWait = null
+        if (state.pendingBranch != null) state = state.copy(pendingBranch = null)
+    }
+
+    private fun waitForBranch(id: String, row: Long, retries: Int) {
+        state = state.copy(pendingBranch = row)
+        branchWait = viewModelScope.launch {
+            // A queued turn can start immediately after the previous turn finishes.
+            do {
+                connection.state.first { it.link == Link.Ready && !it.live.running && !it.live.compressing }
+                delay(350L shl retries)
+            } while (state.running || state.link != Link.Ready || state.compressing || state.commandRunning)
+            state = state.copy(pendingBranch = null)
+            branchWait = null
+            if (active && storedId == id) createBranch(id, row, null, retries)
+        }
+    }
+
+    private fun createBranch(id: String, row: Long?, item: AssistantItem?, retries: Int) {
         state = state.copy(commandRunning = true)
         act(onDone = { state = state.copy(commandRunning = false) }) {
             // Every stored message, read afresh: what is held may be one page of many, and the
@@ -1594,16 +1632,24 @@ class TranscriptViewModel(
                 val known = all.size
                 page.messages.forEach { all[it.id] = it }
             } while (page.messages.size >= ChatApi.MESSAGE_PAGE_SIZE && all.size > known)
-            val upTo = storedRowId(itemKey) ?: liveRows[itemKey] ?: withContext(Dispatchers.Default) {
+            val upTo = row ?: withContext(Dispatchers.Default) {
                 // A message seen live has no row id: it is the newest stored one that reads the same.
                 buildTranscript(all.values.toList())
-                    .lastOrNull { it is AssistantItem && it.text == item.text }?.let { storedRowId(it.key) }
+                    .lastOrNull { it is AssistantItem && it.text == item?.text }?.let { storedRowId(it.key) }
             }
-            val seeds = if (upTo == null) emptyList() else branchSeeds(all.values.toList(), upTo)
-            state = if (seeds.isEmpty()) {
-                state.copy(actionError = NothingToBranch())
-            } else {
-                state.copy(branched = connection.branch(seeds, upTo))
+            if (!active || storedId != id) return@act
+            val seeds = if (upTo == null || upTo !in all) emptyList() else branchSeeds(all.values.toList(), upTo)
+            if (seeds.isEmpty() || upTo == null) {
+                state = state.copy(actionError = NothingToBranch())
+                return@act
+            }
+            try {
+                val child = connection.branch(seeds, upTo)
+                if (active && storedId == id) state = state.copy(branched = child)
+            } catch (e: RpcException) {
+                // A lost response might already have created a child. Retry only an explicit refusal.
+                if (e.code != 4001 || e.message != "session_busy" || retries >= 3) throw e
+                if (active && storedId == id) waitForBranch(id, upTo, retries + 1)
             }
         }
     }

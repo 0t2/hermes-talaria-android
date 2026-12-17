@@ -17,6 +17,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Changed
 
+- Choose Branch after reply on a saved message while Hermes is working. The new chat opens at that message once the original chat is idle. Cancel the request or leave the chat to stop waiting.
+
 - Tap outside a photo to close its viewer. Preview available pictures directly from queued messages.
 
 - Show sent photos in a sharper grid that adapts to the number of pictures, with each visible tile opening its own photo.

@@ -1335,6 +1335,13 @@ class ViewModelTest {
         val fresh = chat.state.items.last().key
         onMain { chat.branchFrom(fresh) }
         Thread.sleep(100)
+        assertNull(chat.state.pendingBranch)
+        onMain {
+            chat.branchFrom("m124")
+            assertEquals(124L, chat.state.pendingBranch)
+            chat.cancelBranch()
+            assertNull(chat.state.pendingBranch)
+        }
         assertEquals("no branch while a reply is being written", 1, gateway.calls("session.create").size)
         gateway.event("message.complete", "S1", """{"text":"Fresh answer.","status":"complete"}""")
         waitUntil("the reply ended") { !chat.state.running }
@@ -1347,7 +1354,16 @@ class ViewModelTest {
         val second = gateway.calls("session.create").last()["messages"] as JsonArray
         assertEquals(125, second.size)
         assertEquals("""{"role":"assistant","content":"Fresh answer."}""", second.last().toString())
-        chat.setActive(false)
+
+        onMain { chat.branchOpened() }
+        gateway.event("message.start", "S1", """{"turn_id":"T2"}""")
+        waitUntil("another turn is running") { chat.state.running }
+        onMain {
+            chat.branchFrom("m124")
+            assertEquals(124L, chat.state.pendingBranch)
+            chat.setActive(false)
+            assertNull(chat.state.pendingBranch)
+        }
     }
 
     @Test

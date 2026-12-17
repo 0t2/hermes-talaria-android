@@ -582,6 +582,8 @@
     <string name="command_no_output">(no output)</string>
     <string name="command_not_here">This command is for a terminal session. In Talaria, use the buttons for it: a new chat from the chat list, the back arrow to leave.</string>
     <string name="action_branch">Branch from here</string>
+    <string name="action_branch_after">Branch after reply</string>
+    <string name="branch_waiting">The branch will open when this chat is idle.</string>
     <string name="error_nothing_to_branch">There is nothing saved at that message to start a new chat from.</string>
     <string name="reaction_add">React with %1$s</string>
     <string name="reaction_remove">Remove your %1$s</string>

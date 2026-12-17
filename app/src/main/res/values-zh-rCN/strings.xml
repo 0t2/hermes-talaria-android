@@ -576,6 +576,8 @@
     <string name="command_no_output">（没有输出）</string>
     <string name="command_not_here">这个命令是给终端会话用的。在 Talaria 请用对应的按钮：从对话列表开新对话、用返回键离开。</string>
     <string name="action_branch">从这里分支</string>
+    <string name="action_branch_after">回复后分支</string>
+    <string name="branch_waiting">对话空闲后会自动打开分支。</string>
     <string name="error_nothing_to_branch">这条消息还没有存下来，无法从这里开新对话。</string>
     <string name="reaction_add">用 %1$s 响应</string>
     <string name="reaction_remove">移除你的 %1$s</string>
