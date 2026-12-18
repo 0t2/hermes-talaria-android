@@ -660,15 +660,17 @@ class LiveTranscript {
 
             "tool.complete" -> {
                 val id = payload.string("tool_id") ?: return false
-                val result = payload["result"]?.takeIf { it !is JsonNull }?.let(::resultText)
-                    ?: payload.string("result_text") ?: payload.string("summary").orEmpty()
+                val index = items.indexOfFirst { it.key == "t$id" }
+                val name = (items.getOrNull(index) as? ToolItem)?.name?.takeIf { it.isNotEmpty() }
+                    ?: payload.string("name").orEmpty()
+                val result = (payload["result"]?.takeIf { it !is JsonNull }?.let(::pretty)
+                    ?: payload.string("result_text") ?: payload.string("summary").orEmpty()).clip(toolResultLimit(name))
                 // The task tool's result carries the list as it now is.
                 takeTodos(payload)
                 val details = payload.detailFields("duration_s", "inline_diff", "labels", "image_path")
-                val index = items.indexOfFirst { it.key == "t$id" }
                 if (index >= 0) {
                     val tool = items[index] as ToolItem
-                    items[index] = tool.copy(result = result, running = false, details = tool.details + details)
+                    items[index] = tool.copy(name = name, result = result, running = false, details = tool.details + details)
                 } else {
                     open = -1
                     items += ToolItem(
@@ -1270,8 +1272,6 @@ class LiveTranscript {
             "secret" -> SecretRequest(id, "secret", params.string("env_var").orEmpty(), params.string("prompt").orEmpty())
             else -> null
         }
-
-        private fun resultText(result: JsonElement): String = pretty(result).clip(MAX_TOOL_TEXT)
 
         private fun JsonObject.labelText(): String {
             val first = (this["labels"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return ""

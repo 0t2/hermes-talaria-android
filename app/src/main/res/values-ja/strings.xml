@@ -168,6 +168,8 @@
     <string name="prompt_expand">全文を表示</string>
     <string name="prompt_collapse">折りたたむ</string>
     <string name="clarify_answer">回答</string>
+    <string name="clarify_skipped">スキップ済み</string>
+    <string name="clarify_unanswered">未回答</string>
     <string name="clarify_other_answer">または別の回答を入力</string>
     <string name="clarify_submit">回答を送信</string>
     <string name="clarify_skip">スキップ</string>

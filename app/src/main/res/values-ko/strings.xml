@@ -168,6 +168,8 @@
     <string name="prompt_expand">전체 보기</string>
     <string name="prompt_collapse">접기</string>
     <string name="clarify_answer">내 답변</string>
+    <string name="clarify_skipped">건너뜀</string>
+    <string name="clarify_unanswered">답변 없음</string>
     <string name="clarify_other_answer">또는 다른 답변 입력</string>
     <string name="clarify_submit">답변 보내기</string>
     <string name="clarify_skip">건너뛰기</string>

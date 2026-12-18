@@ -864,6 +864,27 @@ class DeviceTests(unittest.TestCase):
         open_history()
         node("QA cross-client " + chat[-8:], timeout=35)
 
+    def test_clarification_cards(self):
+        chat = self.cross_client("create", "clarify")
+        self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")
+        launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+        node("1. Pick targets?", timeout=45)
+        node("• Web", text_contains=True)
+        node("• Android", text_contains=True)
+        node("2. Any notes?")
+        node(TEXT["clarify_skipped"])
+        # Swipe inside the transcript, above the composer and any dashboard banner.
+        pane = next(n for n in tree() if n.get("scrollable") == "true"
+                    and any(child.get("text") == "2. Any notes?" for child in n.iter()))
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", pane.get("bounds")))
+        x = (x1 + x2) // 2
+        click("reply_details")
+        for _ in range(6):
+            if any("choices_offered" in n.get("text", "") for n in tree()):
+                return
+            shell("input", "swipe", x, y2 - (y2 - y1) // 6, x, y1 + (y2 - y1) // 8, 300)
+        node("choices_offered", text_contains=True)
+
     def test_reply_commands_keep_the_draft(self):
         chat = self.cross_client("create", "commands")
         self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")

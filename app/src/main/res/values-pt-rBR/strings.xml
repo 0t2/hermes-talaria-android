@@ -168,6 +168,8 @@
     <string name="prompt_expand">Mostrar texto completo</string>
     <string name="prompt_collapse">Mostrar menos</string>
     <string name="clarify_answer">Sua resposta</string>
+    <string name="clarify_skipped">Ignorada</string>
+    <string name="clarify_unanswered">Sem resposta</string>
     <string name="clarify_other_answer">Ou digite outra resposta</string>
     <string name="clarify_submit">Enviar resposta</string>
     <string name="clarify_skip">Pular</string>

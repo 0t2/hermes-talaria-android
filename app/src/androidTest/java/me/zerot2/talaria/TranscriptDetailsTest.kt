@@ -1250,6 +1250,21 @@ class TranscriptDetailsTest {
     @Test fun zerot2SheetKeepsCollapseVisible() = checkDetails(AppAppearance.ZeroT2)
     @Test fun airySheetKeepsCollapseVisible() = checkDetails(AppAppearance.Airy)
 
+    @Test fun completedClarificationShowsAnswerBeforeRawDetails() {
+        val result = """{"responses":[{"question":"Which colour?","status":"answered","user_response":"Blue"}]}"""
+        val tool = ToolItem("tool", "clarify", "", "", "Raw arguments", result)
+        val state = TranscriptState(loaded = true, items = listOf(tool))
+        withTranscriptDialog({
+            Box(Modifier.safeDrawingPadding()) { Messages(state, {}, {}, { _, _ -> }, null, {}, {}, {}) }
+        }) {
+            waitFor { it.text?.toString() == "Which colour?" }
+            waitFor { it.text?.toString() == "Blue" }
+            assertTrue(current { it.text?.toString() == "Raw arguments" } == null)
+            clickLabel(it.getString(R.string.reply_details))
+            waitFor { it.text?.toString() == "Raw arguments" }
+        }
+    }
+
     @Test fun materialShowsToolsAndAStreamingReplyWithoutASpeakerGutter() {
         val context = test.targetContext
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java)

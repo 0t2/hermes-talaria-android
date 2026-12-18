@@ -45,6 +45,19 @@ if mode == "create":
     db.create_session(stored, "desktop")
     db.set_session_title(stored, "QA cross-client " + stored[-8:])
     db.append_message(stored, "user", words)
+    if fixture == ["clarify"]:
+        from tools.clarify_tool import _normalize_questions, _result
+
+        questions = [{"question": "Pick targets?", "choices": ["Android", "Web", "Other"], "multi_select": True},
+                     {"question": "Any notes?"}]
+        rows, error = _normalize_questions(questions)
+        assert not error
+        result = _result(rows, {"outcome": "submitted", "answers": {"q0": ["Web", "Android"], "q1": None}})
+        db.append_message(stored, "assistant", "", tool_calls=[{
+            "id": "qa-clarify", "type": "function",
+            "function": {"name": "clarify", "arguments": json.dumps({"questions": questions})},
+        }])
+        db.append_message(stored, "tool", result, tool_call_id="qa-clarify", tool_name="clarify")
     db.append_message(stored, "assistant", reply)
     db.close()
     print(stored)

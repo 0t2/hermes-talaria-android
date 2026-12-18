@@ -174,7 +174,9 @@ data class ToolItem(
     val running: Boolean = false,
     val risk: ToolOutputRisk? = null,
     val details: Map<String, String> = emptyMap(),
-) : TranscriptItem
+) : TranscriptItem {
+    internal val clarification = if (name == "clarify" && !running && result != null) parseClarification(result) else null
+}
 
 /** A system event in the timeline (model switched, background task finished, ...), not a message. */
 data class NoticeItem(
@@ -196,6 +198,38 @@ private val FAILED_KINDS = setOf("failed_turn", "content_refused")
 private val FAILED_FINISH_REASONS = setOf("error", "agent_error", "content_filter")
 
 internal const val MAX_TOOL_TEXT = 8_000
+
+// Multiple questions and their offered choices can exceed the ordinary tool preview.
+internal fun toolResultLimit(name: String?) = if (name == "clarify") 64_000 else MAX_TOOL_TEXT
+
+internal data class ClarificationAnswer(val question: String, val answers: List<String>, val skipped: Boolean)
+
+/** Each recorded response carries its own question. Leave incomplete or unknown results in tool details. */
+private fun parseClarification(text: String): List<ClarificationAnswer>? {
+    val rows = (parseJson(text) as? JsonObject)?.get("responses") as? JsonArray ?: return null
+    if (rows.isEmpty()) return null
+    return rows.map { element ->
+        val row = element as? JsonObject ?: return null
+        val question = row.string("question")?.takeIf { it.isNotBlank() } ?: return null
+        val value = row["user_response"]
+        val status = row.string("status")
+        val answers = when (status) {
+            "answered" -> {
+                val values = value as? JsonArray ?: listOf(value)
+                if (values.isEmpty()) return null
+                values.map {
+                    (it as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: return null
+                }
+            }
+            "skipped", "unanswered" -> {
+                if (value != null && value !is JsonNull) return null
+                emptyList()
+            }
+            else -> return null
+        }
+        ClarificationAnswer(question, answers, status == "skipped")
+    }
+}
 private const val MAX_SUMMARY = 160
 
 /**
@@ -275,8 +309,9 @@ fun buildTranscript(rows: Collection<MessageRow>): List<TranscriptItem> {
             }
 
             "tool" -> {
-                val result = prettyIfJson(row.content.asText()).clip(MAX_TOOL_TEXT)
                 val index = row.toolCallId?.let(toolIndex::get)
+                val name = index?.let { (items[it] as ToolItem).name } ?: row.toolName
+                val result = prettyIfJson(row.content.asText()).clip(toolResultLimit(name))
                 if (index != null) {
                     items[index] = (items[index] as ToolItem).copy(result = result)
                 } else {

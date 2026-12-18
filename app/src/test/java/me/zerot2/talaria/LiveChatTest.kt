@@ -341,6 +341,9 @@ class LiveChatTest {
         state = chat.await("the answered turn is complete") { it.idle() && it.live.pending.isEmpty() }
         assertTrue((state.live.items.last() as AssistantItem).text.contains("blue", ignoreCase = true))
 
+        val recorded = state.live.items.filterIsInstance<ToolItem>().last { it.name == "clarify" }.clarification
+        assertEquals(listOf("blue"), recorded?.single()?.answers)
+
         println("Chat step: sudo")
         // A command with sudo asks for the host's password. It is declined here: the server keeps
         // a password that was typed for as long as it runs and would not ask a second time.

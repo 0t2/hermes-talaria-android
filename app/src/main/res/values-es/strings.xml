@@ -168,6 +168,8 @@
     <string name="prompt_expand">Ver texto completo</string>
     <string name="prompt_collapse">Ver menos</string>
     <string name="clarify_answer">Tu respuesta</string>
+    <string name="clarify_skipped">Omitida</string>
+    <string name="clarify_unanswered">Sin respuesta</string>
     <string name="clarify_other_answer">O escribe otra respuesta</string>
     <string name="clarify_submit">Enviar respuesta</string>
     <string name="clarify_skip">Omitir</string>

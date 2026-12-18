@@ -176,6 +176,8 @@
     <string name="prompt_expand">Show full text</string>
     <string name="prompt_collapse">Show less</string>
     <string name="clarify_answer">Your answer</string>
+    <string name="clarify_skipped">Skipped</string>
+    <string name="clarify_unanswered">Unanswered</string>
     <string name="clarify_other_answer">Or type another answer</string>
     <string name="clarify_submit">Send answer</string>
     <string name="clarify_skip">Skip</string>

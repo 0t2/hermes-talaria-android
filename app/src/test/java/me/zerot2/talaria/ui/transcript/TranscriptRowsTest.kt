@@ -44,6 +44,29 @@ class TranscriptRowsTest {
         assertThrows(IndexOutOfBoundsException::class.java) { combined[flat.size] }
     }
 
+    @Test fun answeredClarificationsStayVisibleBetweenToolGroups() {
+        val card = task.copy(key = "qa", name = "clarify", result = """{"responses":[
+            {"question":"Where?","status":"answered","user_response":["Web","Android"]},
+            {"question":"When?","status":"skipped","user_response":null},
+            {"question":"Why?","status":"unanswered"}
+        ]}""")
+        val rows = transcriptRows(listOf(user, task, card, terminal, reply))
+        assertEquals(listOf(user, null, card, reply), rows.map { it.message })
+        assertEquals(listOf(task), rows[1].details)
+        assertEquals(listOf(terminal, reply), rows.last().details)
+        val answers = requireNotNull(card.clarification)
+        assertEquals(listOf("Where?", "When?", "Why?"), answers.map { it.question })
+        assertEquals(listOf("Web", "Android"), answers.first().answers)
+        assertTrue(answers[1].skipped)
+        assertFalse(answers[2].skipped)
+        assertNull(card.copy(name = "terminal").clarification)
+        assertNull(card.copy(running = true).clarification)
+        for (result in listOf("{}", card.result!!.dropLast(1), card.result.replace("null", "false"),
+            card.result.replace("unanswered", "unknown"), card.result.replace("Android", ""))) {
+            assertEquals(TranscriptDetail.Tools, card.copy(result = result).detailKind)
+        }
+    }
+
     @Test fun consecutiveDetailsShareTheReplyRowButOpenSeparately() {
         val lastCommand = terminal.copy(key = "t4")
         val rows = transcriptRows(listOf(user, thought, task, terminal, child, lastCommand, reply))

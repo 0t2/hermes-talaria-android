@@ -10,6 +10,17 @@ import org.junit.Test
 class TranscriptTest {
     private fun rows(json: String): List<MessageRow> = HermesJson.decodeFromString<MessagePage>("""{"messages":$json}""").messages
 
+    @Test fun recordedAnswerSurvivesLoadingTheCallOnAnEarlierPage() {
+        val answer = "x".repeat(8100)
+        val result = """{"id":12,"role":"tool","tool_name":"clarify","tool_call_id":"q",
+            "content":"{\"responses\":[{\"question\":\"What?\",\"status\":\"answered\",\"user_response\":\"$answer\"}]}"}"""
+        val call = """{"id":11,"role":"assistant","content":null,"tool_calls":[{"id":"q","function":{"name":"clarify","arguments":"{}"}}]}"""
+        for (page in listOf("[$result]", "[$call,$result]")) {
+            val tool = buildTranscript(rows(page)).single() as ToolItem
+            assertEquals(listOf(answer), tool.clarification?.single()?.answers)
+        }
+    }
+
     /** Rows as the test container returned them for a chat with one terminal call (trimmed to the fields that matter). */
     private val recorded = """[
       {"id": 9, "session_id": "s", "role": "user", "content": "Use your terminal tool to run: rm -rf /tmp/x", "timestamp": 1795941622.9, "tool_calls": null, "active": 1, "compacted": 0},

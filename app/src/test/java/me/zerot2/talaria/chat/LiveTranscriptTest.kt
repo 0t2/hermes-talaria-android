@@ -133,6 +133,14 @@ class LiveTranscriptTest {
         assertEquals(1L, usage.calls)
     }
 
+    @Test fun completedClarificationsKeepLongAnswersWhenOnlyTheStartNamesTheTool() {
+        val answer = "a".repeat(8100)
+        event("tool.start", """{"tool_id":"one","name":"clarify"}""")
+        assertNull((items.last() as ToolItem).clarification)
+        event("tool.complete", """{"tool_id":"one","result":{"responses":[{"question":"Why?","status":"answered","user_response":"$answer"}]}}""")
+        assertEquals(listOf(answer), (items.last() as ToolItem).clarification?.single()?.answers)
+    }
+
     @Test fun optionalWireFieldsRemainAttachedToTheirOwningCards() {
         event("tool.start", """{"tool_id":"one","name":"worker","args_text":"plain argument","preview":"Fetch"}""")
         event("tool.progress", """{"tool_id":"one","progress":2,"total":3}""")

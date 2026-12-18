@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ import kotlin.math.roundToInt
 import me.zerot2.talaria.R
 import me.zerot2.talaria.chat.AgentItem
 import me.zerot2.talaria.chat.TodoList
+import me.zerot2.talaria.chat.ClarificationAnswer
 import me.zerot2.talaria.chat.ToolItem
 import me.zerot2.talaria.chat.looksLikePath
 import me.zerot2.talaria.ui.files.LocalOpenPath
@@ -135,18 +137,53 @@ internal fun TaskStrip(todos: TodoList) {
 }
 
 @Composable
+private fun RecordedAnswer(row: ClarificationAnswer, number: Int?) {
+    val answered = row.answers.isNotEmpty()
+    Column(Modifier.fillMaxWidth().padding(Spacing.medium), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+        SelectionContainer {
+            Text((number?.let { "$it. " } ?: "") + row.question, style = MaterialTheme.typography.titleSmall)
+        }
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = if (answered) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Column(Modifier.fillMaxWidth().padding(Spacing.small), verticalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
+                val label = when {
+                    answered -> R.string.clarify_answer
+                    row.skipped -> R.string.clarify_skipped
+                    else -> R.string.clarify_unanswered
+                }
+                Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
+                if (answered) SelectionContainer {
+                    Text(
+                        if (row.answers.size == 1) row.answers.first() else row.answers.joinToString("\n• ", prefix = "• "),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
 internal fun ToolCall(item: ToolItem) {
+    val responses = item.clarification
     var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (responses == null) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.medium,
     ) {
         Column {
+            responses?.forEachIndexed { index, row ->
+                RecordedAnswer(row, if (responses.size > 1) index + 1 else null)
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { expanded = !expanded }
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = Spacing.medium, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -159,10 +196,11 @@ internal fun ToolCall(item: ToolItem) {
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = item.label.ifEmpty { item.name.ifEmpty { stringResource(R.string.transcript_tool) } },
+                        text = if (responses != null) stringResource(R.string.reply_details)
+                        else item.label.ifEmpty { item.name.ifEmpty { stringResource(R.string.transcript_tool) } },
                         style = MaterialTheme.typography.labelLarge,
                     )
-                    if (item.summary.isNotEmpty()) {
+                    if (responses == null && item.summary.isNotEmpty()) {
                         Text(
                             text = item.summary,
                             style = MaterialTheme.typography.bodySmall,

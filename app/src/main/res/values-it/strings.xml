@@ -172,6 +172,8 @@
     <string name="prompt_expand">Mostra tutto</string>
     <string name="prompt_collapse">Mostra meno</string>
     <string name="clarify_answer">La tua risposta</string>
+    <string name="clarify_skipped">Saltata</string>
+    <string name="clarify_unanswered">Senza risposta</string>
     <string name="clarify_other_answer">Oppure scrivi un’altra risposta</string>
     <string name="clarify_submit">Invia risposta</string>
     <string name="clarify_skip">Salta</string>
