@@ -177,6 +177,7 @@
     <string name="receipt_job_resumed">已恢复计划任务</string>
     <string name="receipt_job_removed">已删除计划任务</string>
     <string name="receipt_scheduler_offline">网关离线，计划任务暂时无法执行。</string>
+    <string name="notice_view_task">查看工单</string>
     <string name="receipt_task_created">已创建工单</string>
     <string name="receipt_waiting_on_task">等待前置工单</string>
     <string name="receipt_memory_saved">已保存记忆</string>

@@ -8,6 +8,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Open the original Hermes task from a Kanban notification in chat.
+
 - Review schedule changes, new board tasks and memory updates in chat. Open a job or task from its card.
 - Review each clarification question alongside your answer, with the original tool details a tap away.
 - Agent rows show the latest chat activity beside the conversation count, even when collapsed.

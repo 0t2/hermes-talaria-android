@@ -52,6 +52,9 @@ import me.zerot2.talaria.chat.ModelProvider
 import me.zerot2.talaria.ui.ModelPickerState
 import me.zerot2.talaria.ui.ModelSheet
 import me.zerot2.talaria.chat.UserItem
+import me.zerot2.talaria.chat.NoticeItem
+import me.zerot2.talaria.chat.ToolReceipt
+import me.zerot2.talaria.ui.transcript.LocalOpenReceipt
 import me.zerot2.talaria.chat.ToolItem
 import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.groups.Member
@@ -1268,6 +1271,22 @@ class TranscriptDetailsTest {
     @Test fun scrolledDetailsCloseInOneTapWithoutMovingTheReply() = checkDetails(AppAppearance.Material)
     @Test fun zerot2SheetKeepsCollapseVisible() = checkDetails(AppAppearance.ZeroT2)
     @Test fun airySheetKeepsCollapseVisible() = checkDetails(AppAppearance.Airy)
+
+    @Test fun internalNoticeOpensItsOwnBoardAndTask() {
+        val notice = NoticeItem("n", "internal_notification", "[kanban] Task t_1234 blocked; needs attention.\nBoard: ops")
+        val state = TranscriptState(loaded = true, items = listOf(notice))
+        val opened = mutableStateOf<ToolReceipt?>(null)
+        withTranscriptDialog({
+            CompositionLocalProvider(LocalOpenReceipt provides { opened.value = it }) {
+                Box(Modifier.safeDrawingPadding()) { Messages(state, {}, {}, { _, _ -> }, null, {}, {}, {}) }
+            }
+        }) { activity ->
+            clickLabel(activity.getString(R.string.notice_view_task))
+            test.waitForIdleSync()
+            val task = opened.value as ToolReceipt.Task
+            assertTrue(task.board == "ops" && task.id == "t_1234")
+        }
+    }
 
     @Test fun stagedMemoryShowsScopeWithoutRevealingContent() {
         val tool = ToolItem("tool", "memory", "", "private", """{"target":"user","action":"add","content":"private"}""",

@@ -10,6 +10,18 @@ import org.junit.Test
 class TranscriptTest {
     private fun rows(json: String): List<MessageRow> = HermesJson.decodeFromString<MessagePage>("""{"messages":$json}""").messages
 
+    @Test fun onlyInternalKanbanNoticesWithOneSafeBoardLinkToTasks() {
+        val header = "[kanban] Task t_1234 blocked; needs attention."
+        val notice = NoticeItem("n", "internal_notification", "$header\r\nTitle: Review\r\nBoard: ops-2\r\n\r\nCheck result.")
+        assertEquals("t_1234", notice.kanbanTask()?.id)
+        assertEquals("ops-2", notice.kanbanTask()?.board)
+        assertNull(notice.copy(kind = "process_complete").kanbanTask())
+        assertNull(notice.copy(detail = header).kanbanTask())
+        assertNull(notice.copy(detail = notice.detail + "\n Board: default").kanbanTask())
+        assertNull(notice.copy(detail = notice.detail.replace("ops-2", "../ops")).kanbanTask())
+        assertNull(notice.copy(detail = notice.detail.replace("t_1234", "t_1/2")).kanbanTask())
+    }
+
     @Test fun recordedAnswerSurvivesLoadingTheCallOnAnEarlierPage() {
         val answer = "x".repeat(8100)
         val result = """{"id":12,"role":"tool","tool_name":"clarify","tool_call_id":"q",

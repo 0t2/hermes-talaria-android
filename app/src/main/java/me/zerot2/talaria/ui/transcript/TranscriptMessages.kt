@@ -85,6 +85,7 @@ import me.zerot2.talaria.chat.AgentItem
 import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.Link
 import me.zerot2.talaria.chat.NoticeItem
+import me.zerot2.talaria.chat.kanbanTask
 import me.zerot2.talaria.chat.BACKGROUND_NOTICES
 import me.zerot2.talaria.chat.FailureHint
 import me.zerot2.talaria.chat.TurnFailure
@@ -988,6 +989,13 @@ private fun NotificationCard(item: NoticeItem, label: String) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else if (expanded) {
             ReplyBody(item.detail, item.key, body)
+            val open = LocalOpenReceipt.current
+            val task = remember(item) { item.kanbanTask() }
+            if (open != null && task != null) {
+                TextButton(onClick = { open(task) }, modifier = Modifier.padding(horizontal = Spacing.small)) {
+                    Text(stringResource(R.string.notice_view_task))
+                }
+            }
         }
     }
 }

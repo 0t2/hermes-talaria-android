@@ -194,6 +194,7 @@
     <string name="receipt_job_resumed">已恢復排程</string>
     <string name="receipt_job_removed">已刪除排程</string>
     <string name="receipt_scheduler_offline">Gateway 離線，排程暫時無法執行。</string>
+    <string name="notice_view_task">查看工單</string>
     <string name="receipt_task_created">已建立工單</string>
     <string name="receipt_waiting_on_task">等待前置工單</string>
     <string name="receipt_memory_saved">已儲存記憶</string>

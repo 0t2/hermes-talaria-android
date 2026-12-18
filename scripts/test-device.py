@@ -864,6 +864,16 @@ class DeviceTests(unittest.TestCase):
         open_history()
         node("QA cross-client " + chat[-8:], timeout=35)
 
+    def test_task_notice_opens_original_and_returns_to_chat(self):
+        chat = self.cross_client("create", "task-notice")
+        self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")
+        launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+        tap(node(TEXT["notice_view_task"], timeout=45))
+        node("Notes from the original task")
+        shell("input", "keyevent", "KEYCODE_BACK")
+        node(TEXT["notice_view_task"])
+        node("Review digest", text_contains=True)
+
     def test_chat_receipts(self):
         for kind, labels in [
             ("job", ["receipt_job_created", "Daily digest", "0 8 * * *", "cron_deliver_local", "web_open"]),

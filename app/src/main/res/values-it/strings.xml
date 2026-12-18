@@ -178,6 +178,7 @@
     <string name="receipt_job_resumed">Pianificazione ripresa</string>
     <string name="receipt_job_removed">Pianificazione eliminata</string>
     <string name="receipt_scheduler_offline">Gateway offline. Impossibile eseguire la pianificazione.</string>
+    <string name="notice_view_task">Vedi attività</string>
     <string name="receipt_task_created">Attività creata</string>
     <string name="receipt_waiting_on_task">In attesa di</string>
     <string name="receipt_memory_saved">Memoria salvata</string>

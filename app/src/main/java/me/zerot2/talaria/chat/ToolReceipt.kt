@@ -19,6 +19,16 @@ internal sealed interface ToolReceipt {
 }
 
 private val receiptId = Regex("[a-zA-Z0-9_-]{1,128}")
+private val taskHeader = Regex("""^\[kanban] Task (t_[a-zA-Z0-9_-]{1,126})(?=\s|$)""")
+
+internal fun NoticeItem.kanbanTask(): ToolReceipt.Task? {
+    if (kind != "internal_notification") return null
+    val id = taskHeader.find(detail.trimStart())?.groupValues?.get(1) ?: return null
+    val board = detail.lineSequence().map { it.trim() }.filter { it.startsWith("Board:") }
+        .singleOrNull()?.substringAfter(':')?.trim()?.takeIf(receiptId::matches) ?: return null
+    return ToolReceipt.Task(id, board, id, null, null, null)
+}
+
 private fun JsonObject.field(key: String) = string(key)?.trim()?.takeIf { it.isNotEmpty() }
 private fun JsonObject.flag(key: String) = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.let { bool(key) }
 

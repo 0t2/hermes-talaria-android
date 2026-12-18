@@ -182,6 +182,7 @@
     <string name="receipt_job_resumed">Job resumed</string>
     <string name="receipt_job_removed">Job removed</string>
     <string name="receipt_scheduler_offline">Gateway offline. The schedule cannot run.</string>
+    <string name="notice_view_task">View task</string>
     <string name="receipt_task_created">Task created</string>
     <string name="receipt_waiting_on_task">Waiting on</string>
     <string name="receipt_memory_saved">Memory saved</string>

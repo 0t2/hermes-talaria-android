@@ -9,6 +9,8 @@ import me.zerot2.talaria.auth.Session
 import me.zerot2.talaria.auth.SessionState
 import me.zerot2.talaria.auth.SignInFlow
 import me.zerot2.talaria.chat.ChatApi
+import me.zerot2.talaria.chat.NoticeItem
+import me.zerot2.talaria.chat.kanbanTask
 import me.zerot2.talaria.chat.SettingsApi
 import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.net.DashboardApi
@@ -223,7 +225,12 @@ class LiveDashboardTest {
             println("Board '$board' columns: ${columns.map { "${it.name}(${it.tasks.size})" }}")
             val task = columns.flatMap { it.tasks }.first { it.title == "Talaria live test task" }
             ops.commentOnTask(board, task.id, "A comment from the test.")
-            val detail = ops.task(board, task.id)
+            // Use the live task and board in a notification without blocking a worker.
+            val notice = NoticeItem("n", "internal_notification",
+                "[kanban] Task ${task.id} blocked; needs attention.\nTitle: ${task.title}\nBoard: $board")
+            val target = requireNotNull(notice.kanbanTask())
+            val detail = ops.task(requireNotNull(target.board), target.id)
+            assertEquals(task.id, detail.task.id)
             assertEquals("Created by the app's test.", detail.task.body)
             assertEquals(listOf("A comment from the test."), detail.comments.map { it.body })
             // The server decides which moves are allowed and says why not; the app shows its words.

@@ -9,6 +9,18 @@ import requests
 from websockets.sync.client import connect
 
 base = "http://127.0.0.1:9119"
+
+
+def dashboard():
+    http = requests.Session()
+    http.post(base + "/auth/password-login", json={
+        "provider": "basic",
+        "username": os.environ["HERMES_DASHBOARD_BASIC_AUTH_USERNAME"],
+        "password": os.environ["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"],
+    }, timeout=10).raise_for_status()
+    return http
+
+
 mode = sys.argv[1]
 if mode == "create":
     from hermes_state import SessionDB
@@ -45,6 +57,16 @@ if mode == "create":
     db.create_session(stored, "desktop")
     db.set_session_title(stored, "QA cross-client " + stored[-8:])
     db.append_message(stored, "user", words)
+    if fixture == ["task-notice"]:
+        http = dashboard()
+        url = base + "/api/plugins/kanban"
+        board = http.get(url + "/boards", timeout=10).json()["current"]
+        created = http.post(url + "/tasks", params={"board": board}, timeout=10,
+                            json={"title": "Review digest", "body": "Notes from the original task", "priority": 1})
+        created.raise_for_status()
+        task = created.json()["task"]["id"]
+        text = f"[kanban] Task {task} blocked; needs attention.\nTitle: Review digest\nBoard: {board}"
+        db.append_message(stored, "user", text, display_kind="internal_notification")
     if fixture and fixture[0] == "receipt":
         from cron.job_args import _format_job
         from tools.kanban_tools import _ok
@@ -80,12 +102,7 @@ if mode == "create":
     print(stored)
     raise SystemExit(0)
 
-http = requests.Session()
-http.post(base + "/auth/password-login", json={
-    "provider": "basic",
-    "username": os.environ["HERMES_DASHBOARD_BASIC_AUTH_USERNAME"],
-    "password": os.environ["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"],
-}, timeout=10).raise_for_status()
+http = dashboard()
 ticket = http.post(base + "/api/auth/ws-ticket", timeout=10)
 ticket.raise_for_status()
 
