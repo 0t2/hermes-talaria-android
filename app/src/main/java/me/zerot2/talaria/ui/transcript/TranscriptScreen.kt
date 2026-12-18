@@ -1088,15 +1088,11 @@ internal fun TranscriptContent(
                         "/env" -> stringResource(R.string.environment_quick)
                         else -> commands?.commands?.find { it.name.equals(command, true) }?.description.orEmpty()
                     }
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                        Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.primaryContainer) {
-                            Text(command, Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Text(description, style = MaterialTheme.typography.bodySmall, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    if (description.isNotBlank()) Text(
+                        description, Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 } else if (typingCommand && !hasAttachments) {
                     val local = listOf(
                         SlashCommand("/env", stringResource(R.string.environment_quick), "Talaria", false),

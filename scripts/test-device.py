@@ -916,9 +916,14 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["host_restart_confirm"])
         click("action_cancel")
         self.assertNotEqual("/restart", draft())
+        def model_labels():
+            return sum(n.get("text") == "/model" and n.get("class") != "android.widget.EditText" for n in tree())
+
+        before = model_labels()
         pick("/model")
         self.assertEqual("/model", draft())
-        node("/model")  # Exact match badge, separate from the editable draft.
+        # The highlight belongs to the editable draft, without a second command label.
+        self.assertEqual(before, model_labels())
         pick("/compact")
         self.assertEqual("/model", draft())
         pick("/restart")

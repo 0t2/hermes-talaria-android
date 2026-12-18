@@ -1,5 +1,7 @@
 package me.zerot2.talaria.ui.transcript
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import me.zerot2.talaria.chat.AgentItem
 import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.ToolItem
@@ -15,6 +17,18 @@ class TranscriptRowsTest {
     private val terminal = task.copy(key = "t3", name = "terminal")
     private val child = AgentItem("a1", "Look up a file", "completed")
     private val reply = AssistantItem("m4", "Answer", "Second thought", false)
+
+    @Test fun commandBadgePreservesTheAliasTextArgumentsAndCursorPositions() {
+        val text = AnnotatedString("  /Q　hello /tmp/file")
+        val result = commandHighlight(SpanStyle()).filter(text)
+        assertEquals(text.text, result.text.text)
+        val badge = result.text.spanStyles.single()
+        assertEquals("/Q", text.text.substring(badge.start, badge.end))
+        for (offset in 0..text.length) {
+            assertEquals(offset, result.offsetMapping.originalToTransformed(offset))
+            assertEquals(offset, result.offsetMapping.transformedToOriginal(offset))
+        }
+    }
 
     @Test fun groupingOnlyTheLiveTurnGivesTheSameRowsEvenWithTrailingToolsAndQueuedMessages() {
         val earlier = listOf(user, reply, task)

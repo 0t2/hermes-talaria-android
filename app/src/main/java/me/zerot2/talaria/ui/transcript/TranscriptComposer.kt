@@ -54,7 +54,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -219,6 +225,12 @@ internal fun Composer(
     }
     val parts = remember(draft) { splitQuotes(draft, composing = true) }
     val (value, change) = draftEditor(parts.body) { onDraftChange(parts.compose(it)) }
+    val colors = MaterialTheme.colorScheme
+    val highlight = remember(command, colors) {
+        if (!command) VisualTransformation.None else commandHighlight(
+            SpanStyle(color = colors.onPrimaryContainer, background = colors.primaryContainer, fontWeight = FontWeight.SemiBold),
+        )
+    }
     QuoteCards(parts, onDraftChange)
     val dropTarget = Modifier.attachmentDropTarget(onDropFiles)
     ComposerFrame(unified, modifier = dropTarget) {
@@ -264,6 +276,7 @@ internal fun Composer(
         if (unified) {
             InlineDraftField(
                 draft = value,
+                highlight = highlight,
                 onDraftChange = change,
                 hint = stringResource(R.string.composer_hint),
                 modifier = Modifier.weight(1f).focusRequester(field),
@@ -271,6 +284,7 @@ internal fun Composer(
         } else {
             OutlinedTextField(
                 value = value,
+                visualTransformation = highlight,
                 onValueChange = change,
                 modifier = Modifier.weight(1f).focusRequester(field),
                 placeholder = { Text(stringResource(R.string.composer_hint)) },
@@ -354,11 +368,29 @@ internal fun InlineDraftField(draft: String, onDraftChange: (String) -> Unit, hi
     InlineDraftField(value, change, hint, modifier)
 }
 
+/** Highlight the spelling in the draft, including aliases, without changing any cursor offsets. */
+internal fun commandHighlight(style: SpanStyle) = VisualTransformation { text ->
+    val start = text.indexOfFirst { !it.isWhitespace() }
+    val styled = if (start < 0 || text[start] != '/') text else {
+        var end = start
+        while (end < text.length && !text[end].isWhitespace()) end++
+        AnnotatedString.Builder(text).apply { addStyle(style, start, end) }.toAnnotatedString()
+    }
+    TransformedText(styled, OffsetMapping.Identity)
+}
+
 @Composable
-private fun InlineDraftField(draft: TextFieldValue, onDraftChange: (TextFieldValue) -> Unit, hint: String, modifier: Modifier) {
+private fun InlineDraftField(
+    draft: TextFieldValue,
+    onDraftChange: (TextFieldValue) -> Unit,
+    hint: String,
+    modifier: Modifier,
+    highlight: VisualTransformation = VisualTransformation.None,
+) {
     val textStyle = MaterialTheme.typography.bodyLarge
     BasicTextField(
         value = draft,
+        visualTransformation = highlight,
         onValueChange = onDraftChange,
         modifier = modifier,
         textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
