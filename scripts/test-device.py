@@ -212,6 +212,56 @@ class DeviceTests(unittest.TestCase):
         scroll_to("then reply bravo", text_contains=True)
         click("action_stop")
 
+    def test_reopen_while_a_steered_turn_is_running(self):
+        chat = self.cross_client("create")
+        self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")
+
+        def open_chat():
+            launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+
+        def type_message(words):
+            tap(next(n for n in tree() if n.get("class") == "android.widget.EditText"))
+            shell("input", "text", words.replace(" ", "%s"))
+            click("action_send")
+
+        open_chat()
+        node("Initial reply", timeout=35)
+        opening = "Use your terminal tool to run exactly sleep 70 then reply bravo"
+        type_message(opening)
+        node(TEXT["action_stop"])
+        type_message("7keepbravo")
+        click("send_steer")
+        node(TEXT["tag_steered"])
+        click("action_back")
+        node(TEXT["feed_agents"])
+        open_chat()
+        node(TEXT["action_stop"], timeout=35)
+
+        def one_message(fragment):
+            # A tool or the saved reading position can put either bubble outside the viewport.
+            scroll_to(fragment, text_contains=True)
+            visible = [n.get("text", "").lower() for n in tree()]
+            self.assertEqual(sum(fragment in text for text in visible), 1)
+
+        try:
+            one_message("sleep 70 then reply bravo")
+            # The saved position can leave only the top edge of the follow-up
+            # visible. A centre swipe would start on the floating jump button.
+            jump = next((n for n in tree() if n.get("content-desc") == TEXT["chat_back_to_bottom"]), None)
+            if jump is not None:
+                tap(jump)
+            node(TEXT["tag_steered"])
+            one_message("7keepbravo")
+            node(TEXT["action_stop"])
+            tap(next(n for n in tree() if n.get("class") == "android.widget.EditText"))
+            shell("input", "text", "a")
+            node(TEXT["action_send"])
+            shell("input", "keyevent", "KEYCODE_DEL")
+            node(TEXT["action_stop"])
+        finally:
+            click("action_stop")
+            node(TEXT["action_send"], timeout=90)
+
     def test_steer_waiting_message(self):
         def field():
             return next(n for n in tree() if n.get("class") == "android.widget.EditText")
@@ -227,6 +277,14 @@ class DeviceTests(unittest.TestCase):
         enter("Use your terminal tool to run exactly sleep 65 then reply OK")
         node(TEXT["action_stop"])
         enter("queuecheck")
+        click("send_queue")
+        node(TEXT["waiting_label"])
+        click("queue_withdraw")
+        node("queuecheck", text_contains=True)
+        shell("input", "text", "z")
+        self.assertEqual(field().get("text", "").lower(), "queuecheckz")
+        shell("input", "keyevent", "KEYCODE_DEL")
+        click("action_send")
         click("send_queue")
         node(TEXT["waiting_label"])
         tap(field())
@@ -835,6 +893,21 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["files_download"])
         shell("input", "keyevent", "KEYCODE_BACK")
         node("Large PDF fixture")
+
+    def test_open_unread_reply_at_start(self):
+        chat = self.cross_client("create", "reading")
+        self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")
+        def enter():
+            launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+        enter()
+        node("Opening paragraph", text_contains=True)
+        tap(node(TEXT["chat_back_to_bottom"]))
+        node("Closing paragraph", text_contains=True)
+        shell("input", "keyevent", "KEYCODE_BACK")
+        node(TEXT["feed_agents"])
+        enter()
+        node("Closing paragraph", text_contains=True)
+        self.assertFalse(any(n.get("content-desc") == TEXT["chat_back_to_bottom"] for n in tree()))
 
     def test_large_attachment_uses_the_chat_list_summary(self):
         chat = self.cross_client("create", "large")

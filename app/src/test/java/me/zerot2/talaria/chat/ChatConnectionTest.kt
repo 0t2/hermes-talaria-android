@@ -1819,6 +1819,8 @@ class ChatConnectionTest {
             val live = chat.await("resumed") { it.link == Link.Ready }.live
             assertTrue(live.running)
             assertTrue(live.queueByKey.isEmpty())
+            assertEquals("First", live.resumedInputs.single().text)
+            assertEquals(UserTag.Steered, live.resumedInputs.single().tag)
             assertTrue(live.items.none { it is UserItem })
         }
     }

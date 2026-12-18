@@ -100,6 +100,7 @@ data class TranscriptState(
     /** False until the stored transcript has been read (at once for a new chat). */
     val loaded: Boolean = false,
     val loadingOlder: Boolean = false,
+    val cachedHistory: Boolean = false,
     /** Reading stored messages failed. [items] still holds what was read before. */
     val error: Throwable? = null,
     /** The chat's title, or empty while it has none. */
@@ -632,7 +633,7 @@ class TranscriptViewModel(
             }
             viewModelScope.launch {
                 // What this chat looked like last time, until the server answers.
-                if (history.restore()) state = state.copy(items = merged(), loaded = true)
+                if (history.restore()) state = state.copy(items = merged(), loaded = true, cachedHistory = true)
             }
         }
         loadOlder()
@@ -747,7 +748,7 @@ class TranscriptViewModel(
         loading = viewModelScope.launch {
             val read = history.readOlder(MAX_WHOLE_PAGES, whileWanted)
             if (read.updated) {
-                state = state.copy(items = merged(), loaded = true)
+                state = state.copy(items = merged(), loaded = true, cachedHistory = false)
                 markSeen(historyLoaded = true)
                 firstRead.complete(Unit)
             }

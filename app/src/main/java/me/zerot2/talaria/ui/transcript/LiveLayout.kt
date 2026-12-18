@@ -12,7 +12,7 @@ import me.zerot2.talaria.chat.UserTag
 import me.zerot2.talaria.chat.splitAttachments
 
 /** Built alongside a REST transcript. A replay can hide the end of it without changing these positions. */
-internal class StoredHistory(val items: List<TranscriptItem>) {
+internal class StoredHistory(val items: List<TranscriptItem>, val unfinished: Boolean = true) {
     val positions: Map<String, Int>
     val newestRow: Long
 
@@ -41,24 +41,57 @@ internal fun layOver(
 ): List<TranscriptItem> {
     val stored = history.items
     var liveItems = live.items
-    if (liveItems.isEmpty() && reactions.isEmpty()) return stored
+    val inputs = live.resumedInputs
+    if (liveItems.isEmpty() && inputs.isEmpty() && reactions.isEmpty()) return stored
     var shown = stored
-    if (liveItems.isNotEmpty() && live.coversOpenTurn) {
+    val replaying = liveItems.isNotEmpty() && live.coversOpenTurn
+    if (replaying || inputs.isNotEmpty()) {
         // The reply in progress is shown from the live side in full; the part of it the
         // server has stored so far follows the message it answers. That is usually the last
         // stored user message, but a steered or waiting message is stored after it.
-        val asked = live.openPrompt?.let { splitAttachments(it).text }
+        val opener = inputs.firstOrNull { it.tag == UserTag.None }
+        val asked = opener?.text ?: live.openPrompt?.let { splitAttachments(it).text }
         // Legacy gateways also persist the waiting prompt as an ordinary user row.
         val waiting = liveItems.filterIsInstance<UserItem>().lastOrNull { it.tag == UserTag.Queued }
         val end = if (waiting != null && (shown.lastOrNull() as? UserItem)?.text == waiting.text &&
             (shown.last() as UserItem).tag == UserTag.None) shown.size - 1 else shown.size
-        val prompt = shown.subList(0, end).indexOfLast {
-            it is UserItem && it.tag != UserTag.Steered && isStoredMessage(it) && (asked == null || it.text == asked)
+        // Never replace an earlier finished answer just because the question was repeated.
+        val last = shown.subList(0, end).indexOfLast {
+            it is UserItem && it.tag != UserTag.Steered && isStoredMessage(it)
         }
-        if (prompt >= 0) {
-            liveItems = replayWithSteers(shown.subList(prompt + 1, shown.size), liveItems)
-            shown = shown.subList(0, prompt + 1)
+        val prompt = when {
+            last < 0 || (inputs.isNotEmpty() && live.running && !history.unfinished) -> -1
+            asked != null && (shown[last] as UserItem).text != asked -> -1
+            else -> last
         }
+        // The page may start mid-turn, after the opening row. Count only the steers
+        // from this turn, not identical text from an earlier completed exchange.
+        val tail = when {
+            prompt >= 0 -> shown.subList(prompt + 1, shown.size)
+            last < 0 && history.unfinished -> shown
+            else -> emptyList()
+        }
+        val replaceTail = replaying && prompt >= 0
+        if (inputs.isEmpty()) {
+            if (replaceTail) liveItems = replayWithSteers(tail, liveItems)
+        } else {
+            val storedSteers = tail.filterIsInstance<UserItem>().filter { it.tag == UserTag.Steered }
+                .map { it.text }.toMutableList()
+            val split = live.resumedAfter.coerceIn(0, liveItems.size)
+            val replay = liveItems.subList(0, split)
+            val later = liveItems.subList(split, liveItems.size)
+            liveItems = buildList {
+                if (opener != null && prompt < 0) add(opener)
+                // Place saved steers at their tool boundaries before adding the missing
+                // occurrences. A later identical follow-up must not consume one of them.
+                addAll(if (replaceTail) replayWithSteers(tail, replay) else replay)
+                for (item in inputs) {
+                    if (item.tag == UserTag.Steered && !storedSteers.remove(item.text)) add(item)
+                }
+                addAll(later)
+            }
+        }
+        if (replaceTail) shown = shown.subList(0, prompt + 1)
     }
     val slots = standingFor(history, shown, liveItems, live.traces)
     if (slots.isEmpty() && reactions.isEmpty()) return joined(shown, liveItems)

@@ -39,6 +39,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +54,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -214,6 +217,7 @@ internal fun Composer(
         return
     }
     val parts = remember(draft) { splitQuotes(draft, composing = true) }
+    val (value, change) = draftEditor(parts.body) { onDraftChange(parts.compose(it)) }
     QuoteCards(parts, onDraftChange)
     val dropTarget = Modifier.attachmentDropTarget(onDropFiles)
     ComposerFrame(unified, modifier = dropTarget) {
@@ -258,15 +262,15 @@ internal fun Composer(
         }
         if (unified) {
             InlineDraftField(
-                draft = parts.body,
-                onDraftChange = { onDraftChange(parts.compose(it)) },
+                draft = value,
+                onDraftChange = change,
                 hint = stringResource(R.string.composer_hint),
                 modifier = Modifier.weight(1f).focusRequester(field),
             )
         } else {
             OutlinedTextField(
-                value = parts.body,
-                onValueChange = { onDraftChange(parts.compose(it)) },
+                value = value,
+                onValueChange = change,
                 modifier = Modifier.weight(1f).focusRequester(field),
                 placeholder = { Text(stringResource(R.string.composer_hint)) },
                 maxLines = 6,
@@ -330,7 +334,27 @@ internal fun Composer(
 }
 
 @Composable
+private fun draftEditor(body: String, onDraftChange: (String) -> Unit): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
+    // Keep the IME selection and composing range for edits. A returned queue entry
+    // changes the draft outside the field, so place the caret after the entire body.
+    var editing by remember { mutableStateOf(TextFieldValue()) }
+    val value = if (editing.text == body) editing else TextFieldValue(body, TextRange(body.length))
+    SideEffect { if (editing != value) editing = value }
+    val change: (TextFieldValue) -> Unit = {
+        editing = it
+        if (it.text != body) onDraftChange(it.text)
+    }
+    return value to change
+}
+
+@Composable
 internal fun InlineDraftField(draft: String, onDraftChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+    val (value, change) = draftEditor(draft, onDraftChange)
+    InlineDraftField(value, change, hint, modifier)
+}
+
+@Composable
+private fun InlineDraftField(draft: TextFieldValue, onDraftChange: (TextFieldValue) -> Unit, hint: String, modifier: Modifier) {
     val textStyle = MaterialTheme.typography.bodyLarge
     BasicTextField(
         value = draft,
@@ -346,7 +370,7 @@ internal fun InlineDraftField(draft: String, onDraftChange: (String) -> Unit, hi
                     .padding(start = 2.dp, end = Spacing.small, top = Spacing.small, bottom = Spacing.small),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (draft.isEmpty()) {
+                if (draft.text.isEmpty()) {
                     Text(hint, style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 input()

@@ -872,6 +872,7 @@ class ChatConnection(
         })
         if (receipt.string("status") != "started" || receipt.string("admission_id") != input.id) throw HistoryChanged()
         if (current === socket && runtime == runtimeId && turn == generation && live.isRunning) {
+            prefixKey(replayEpoch)?.let { prefixes.accepted(it, turn, input.text) }
             live.confirmSteer(key, input, after)
             publish()
         }
@@ -1140,6 +1141,9 @@ class ChatConnection(
                 }
             }
         }
+        val key = prefixKey(epoch)
+        if (!running || !live.isRunning) key?.let(prefixes::forgetSteers)
+        else if (reloaded) live.restoreInputs(snapshot, key?.let { prefixes.acceptedFor(it, generation) }.orEmpty())
         if (socket.hello.sessionAuthority) live.applyServerQueue(snapshot)
         if (socket.hello.sessionAuthority && reloaded) {
             for (row in (snapshot["pending"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
@@ -1750,6 +1754,8 @@ class ChatConnection(
      */
     private suspend fun correct(socket: GatewaySocket, way: SendMode, text: String, onSent: () -> Unit = {}): UserTag? {
         val steer = way == SendMode.Steer
+        val turn = generation
+        val key = prefixKey(replayEpoch)
         val result = try {
             socket.chatCall(
                 if (steer) "session.steer" else "session.redirect",
@@ -1776,7 +1782,12 @@ class ChatConnection(
         return when (result.string("status")) {
             "redirected" -> UserTag.Redirected
             // For a steer this is "accepted"; for a redirect it means "held for the next turn".
-            "queued" -> if (steer) UserTag.Steered else UserTag.Queued
+            "queued" -> if (steer) {
+                if (key != null && socket === this.socket && turn == generation && live.isRunning) {
+                    prefixes.accepted(key, turn, text)
+                }
+                UserTag.Steered
+            } else UserTag.Queued
             else -> null
         }
     }
@@ -1864,6 +1875,7 @@ class ChatConnection(
                         publish()
                     }
                 } else publish()
+                if (turnEnded) prefixKey(replayEpoch)?.let(prefixes::forgetSteers)
                 if (turnEnded && reloadAtTurnEnd) {
                     val covered = live.keys()
                     val stored = storedId

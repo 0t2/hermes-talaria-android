@@ -19,6 +19,39 @@ class LiveTranscriptTest {
 
     private val items get() = live.snapshot().items
 
+    @Test fun resumedInputsBelongToTheCurrentVisibleTurn() {
+        live.restoreInputs(json("""{"execution_generation":7,"pending":[
+            {"status":"started","admission_id":"a","text":"Start","execution_generation":7},
+            {"status":"started","admission_id":"b","text":"Again","execution_generation":7,"steering":true},
+            {"status":"started","admission_id":"b","text":"Again","execution_generation":7,"steering":true},
+            {"status":"started","admission_id":"c","text":"Old","execution_generation":6},
+            {"status":"started","admission_id":"d","text":"Hidden","execution_generation":7,"display_kind":"hidden"},
+            {"status":"started","admission_id":"e","text":"Job","execution_generation":7,"automation":true},
+            {"status":"queued","admission_id":"f","text":"Waiting","execution_generation":7}
+        ]}"""), listOf("Again", "Again"))
+        val inputs = live.snapshot().resumedInputs
+        assertEquals(listOf("Start", "Again", "Again"), inputs.map { it.text })
+        assertEquals(listOf(UserTag.None, UserTag.Steered, UserTag.Steered), inputs.map { it.tag })
+        live.remove(emptySet())
+        assertTrue(live.snapshot().resumedInputs.isEmpty())
+        live.restoreInputs(json("""{"inflight":{"user":"Hi","corrections":["Change"]}}"""), listOf("Change"))
+        assertEquals(listOf("Hi", "Change"), live.snapshot().resumedInputs.map { it.text })
+    }
+
+    @Test fun acceptedSteersAreScopedToOneLoginChatEpochAndGeneration() {
+        val cache = ReplyPrefixes()
+        val key = ReplyPrefixes.Key("profile", "stored", "runtime", "epoch")
+        cache.accepted(key, 7, "Repeat")
+        cache.accepted(key, 7, "Repeat")
+        assertTrue(cache.acceptedFor(key.copy(profile = "other"), 7).isEmpty())
+        assertTrue(cache.acceptedFor(key.copy(epoch = "next"), 7).isEmpty())
+        assertEquals(listOf("Repeat", "Repeat"), cache.acceptedFor(key, 7))
+        assertTrue(cache.acceptedFor(key, 8).isEmpty())
+        cache.accepted(key, 8, "Later")
+        cache.clear()
+        assertTrue(cache.acceptedFor(key, 8).isEmpty())
+    }
+
     @Test fun previewFilesBelongToTheChatHostAndReplayCannotOpenAPane() {
         assertEquals("/workspace/one two.HTML", GatewayPreview("file:///workspace/one%20two.HTML", "").file)
         assertEquals("./folder/demo.htm", GatewayPreview("./folder/demo.htm", "").file)

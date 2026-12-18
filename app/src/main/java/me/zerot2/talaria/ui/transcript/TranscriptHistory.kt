@@ -63,7 +63,7 @@ internal class TranscriptHistory(
         val id = initialId ?: return false
         val remembered = cache?.read(scope, "chat:$id", ListSerializer(MessageRow.serializer())) ?: return false
         if (rows.isNotEmpty()) return false
-        val preview = withContext(Dispatchers.Default) { StoredHistory(buildTranscript(remembered)) }
+        val preview = withContext(Dispatchers.Default) { StoredHistory(buildTranscript(remembered), stopsInsideATurn(remembered)) }
         if (rows.isNotEmpty()) return false
         snapshot = preview
         return true
@@ -144,7 +144,7 @@ internal class TranscriptHistory(
     // An older page and a refresh can arrive together. Build and cache them in arrival order.
     private suspend fun rebuild(rememberPage: Boolean) = rebuilding.withLock {
         val captured = rows.values.toList()
-        snapshot = withContext(Dispatchers.Default) { StoredHistory(buildTranscript(captured)) }
+        snapshot = withContext(Dispatchers.Default) { StoredHistory(buildTranscript(captured), stopsInsideATurn(captured)) }
         if (rememberPage && cache != null) {
             val newest = captured.sortedBy { it.id }.takeLast(ChatApi.MESSAGE_PAGE_SIZE)
             for (id in setOfNotNull(initialId, attachedId())) {

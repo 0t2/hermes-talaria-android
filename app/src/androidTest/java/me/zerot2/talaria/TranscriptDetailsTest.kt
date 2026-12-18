@@ -63,6 +63,7 @@ import me.zerot2.talaria.ui.components.LocalOpenBotDetails
 import me.zerot2.talaria.ui.theme.AppAppearance
 import me.zerot2.talaria.ui.theme.TalariaTheme
 import me.zerot2.talaria.ui.transcript.Messages
+import me.zerot2.talaria.ui.transcript.ReadingKey
 import me.zerot2.talaria.ui.transcript.UsageButton
 import me.zerot2.talaria.ui.transcript.PromptTimelineDialog
 import me.zerot2.talaria.ui.transcript.PromptTimelineState
@@ -708,6 +709,31 @@ class TranscriptDetailsTest {
         }
     }
 
+    @Test fun openingALongReplyStartsAtItsTextAndKeepsTheJumpButton() {
+        val reply = AssistantItem("m2", "One line of text.\n".repeat(150), "", false)
+        val state = mutableStateOf(TranscriptState(loaded = true, running = true, items = listOf(reply)))
+        val list = androidx.compose.foundation.lazy.LazyListState()
+        val key = ReadingKey("qa", "reader", "default", System.nanoTime().toString())
+        withTranscriptDialog({
+            Box(Modifier.safeDrawingPadding()) {
+                Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}, listState = list, readingKey = key)
+            }
+        }) {
+            val jump = test.targetContext.getString(R.string.chat_back_to_bottom)
+            val deadline = SystemClock.uptimeMillis() + 5000
+            while (!list.canScrollForward && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50)
+            assertTrue("The opening should leave more text below: ${list.firstVisibleItemScrollOffset}, ${list.layoutInfo.visibleItemsInfo.map { it.size }}", list.canScrollForward)
+            waitFor { it.contentDescription?.toString() == jump }
+            test.runOnMainSync { state.value = state.value.copy(items = listOf(reply.copy(text = reply.text + "More"))) }
+            test.waitForIdleSync()
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+            tap(bounds(waitFor { it.contentDescription?.toString() == jump }))
+            val end = SystemClock.uptimeMillis() + 5000
+            while (list.canScrollForward && SystemClock.uptimeMillis() < end) SystemClock.sleep(50)
+            assertTrue(!list.canScrollForward)
+        }
+    }
+
     @Test fun readingInsideALongReplySurvivesStreamingAndCompletion() {
         val reply = AssistantItem("answer", "One line of text.\n".repeat(150), "", false)
         val state = mutableStateOf(TranscriptState(loaded = true, running = true, items = listOf(reply)))
@@ -904,6 +930,41 @@ class TranscriptDetailsTest {
         assertEquals(listOf("補充", "改做", "排隊", "停止"), actions)
         assertEquals("已" + actions[0], context.getString(R.string.tag_steered))
         assertEquals("已" + actions[1], context.getString(R.string.tag_redirected))
+    }
+
+    @Test fun returnedDraftPlacesCaretAtEnd() {
+        val draft = mutableStateOf("Draft")
+        withTranscriptDialog({
+            me.zerot2.talaria.ui.transcript.Composer(
+                draft = draft.value, onDraftChange = { draft.value = it }, hasAttachments = false,
+                onPickImages = {}, onPickFiles = {}, onCamera = null,
+                blockSend = false, ready = true, running = true, onSend = {}, onStop = {},
+            )
+        }) {
+            tap(bounds(waitFor { it.isEditable && it.text?.toString() == "Draft" }))
+            val restored = "Draft\nReturned message"
+            test.runOnMainSync { draft.value = restored }
+            waitFor { it.isEditable && it.text?.toString() == restored &&
+                it.textSelectionStart == restored.length && it.textSelectionEnd == restored.length }
+        }
+    }
+
+    @Test fun runningComposerSwitchesBetweenStopAndSend() {
+        val draft = mutableStateOf("")
+        withTranscriptDialog({
+            me.zerot2.talaria.ui.transcript.Composer(
+                draft = draft.value, onDraftChange = { draft.value = it }, hasAttachments = false,
+                onPickImages = {}, onPickFiles = {}, onCamera = null,
+                blockSend = false, ready = true, running = true, onSend = {}, onStop = {},
+            )
+        }) {
+            fun action(label: Int) = waitFor { it.contentDescription?.toString() == test.targetContext.getString(label) }
+            action(R.string.action_stop)
+            test.runOnMainSync { draft.value = "Follow up" }
+            action(R.string.action_send)
+            test.runOnMainSync { draft.value = "  " }
+            action(R.string.action_stop)
+        }
     }
 
     @Test fun pausedComposerKeepsTheStopTargetDisabledEvenWithADraft() {

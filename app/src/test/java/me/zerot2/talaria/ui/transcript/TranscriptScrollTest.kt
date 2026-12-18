@@ -7,6 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TranscriptScrollTest {
+    @Test fun openLatestTextOrRestoreAnUnchangedReply() {
+        val answer = AssistantItem("m2", "Long answer", "", false)
+        val rows = transcriptRows(listOf(prompt, answer, answer.copy(key = "m3", text = "", reasoning = "thinking")))
+        assertTrue(rows.readingTarget(null, 1) == ReadingTarget(2, 0))
+        assertTrue(rows.readingTarget(ReadingPlace("m2", "m2", 321), 0) == ReadingTarget(1, 321))
+        assertTrue(rows.readingTarget(ReadingPlace("m2", null), 0) == null)
+        assertTrue(rows.readingTarget(ReadingPlace("m1", null), 0) == ReadingTarget(1, 0))
+        assertTrue(transcriptRows(listOf(answer, prompt)).readingTarget(null, 0) == null)
+    }
+
     @Test fun movingUpEvenASingleLinePausesFollowingUntilTheBottom() {
         assertTrue(scrollAction(true, false, false, false) == ScrollAction.Follow)
         assertTrue(scrollAction(true, true, false, false) == ScrollAction.Wait)

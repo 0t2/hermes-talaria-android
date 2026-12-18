@@ -127,6 +127,9 @@ data class LiveSnapshot(
     /** What is known of where the messages seen live are stored, by item key. */
     val traces: Map<String, StoredTrace> = emptyMap(),
     val queueByKey: Map<String, QueuedPrompt> = emptyMap(),
+    /** Inputs from a running resume, until their corresponding history rows are visible. */
+    val resumedInputs: List<UserItem> = emptyList(),
+    val resumedAfter: Int = 0,
 )
 
 /**
@@ -217,6 +220,8 @@ class LiveTranscript {
     private var todos: TodoList? = null
     private var compressing = false
     private var openPrompt: String? = null
+    private var resumedInputs = emptyList<UserItem>()
+    private var resumedAfter = 0
     private var preview: GatewayPreview? = null
 
     /** Messages waiting for the running reply to end. They stay last on screen, after whatever the reply still adds. */
@@ -259,7 +264,7 @@ class LiveTranscript {
         flushOpen()
         return LiveSnapshot(
             items + queued, running, status, pending.toList(), title, model, provider, reasoningEffort, coversOpenTurn,
-            usage?.withModel(model, provider), todos, compressing, openPrompt, preview, speed, queueHeld, lost, traces.toMap(), queueByKey,
+            usage?.withModel(model, provider), todos, compressing, openPrompt, preview, speed, queueHeld, lost, traces.toMap(), queueByKey, resumedInputs, resumedAfter,
         )
     }
 
@@ -367,6 +372,8 @@ class LiveTranscript {
             traces.clear()
             coversOpenTurn = false
             openPrompt = null
+            resumedInputs = emptyList()
+            resumedAfter = 0
         }
         if (clearItems || !running) {
             turnUsers.clear()
@@ -389,6 +396,8 @@ class LiveTranscript {
         drop(keys)
         coversOpenTurn = false
         openPrompt = null
+        resumedInputs = emptyList()
+        resumedAfter = 0
     }
 
     private fun drop(keys: Set<String>) {
@@ -492,6 +501,46 @@ class LiveTranscript {
     /** The message the reply in progress answers, from the server's snapshot on attaching. */
     fun setOpenPrompt(text: String?) {
         openPrompt = text
+    }
+
+    // A full replay contains assistant steps but no user bubbles. The opening
+    // admission and steers may still be absent from the REST page on re-entry.
+    internal fun restoreInputs(snapshot: JsonObject, local: List<String>) {
+        val inflight = (snapshot["inflight"] as? JsonObject)?.takeIf {
+            it.string("display_kind").isNullOrEmpty() && it.bool("automation") != true
+        }
+        val started = (snapshot["pending"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter {
+            it.string("status") == "started" && !it.string("admission_id").isNullOrBlank() &&
+                it.bool("automation") != true && it.string("display_kind").orEmpty() in setOf("", "steer") &&
+                (snapshot["execution_generation"] == null || it["execution_generation"] == snapshot["execution_generation"])
+        }.distinctBy { it.string("admission_id") }
+        val (steers, prompts) = started.partition { it.bool("steering") == true || it.string("display_kind") == "steer" }
+        val prompt = prompts.firstOrNull()?.string("text") ?: inflight?.takeIf {
+            (snapshot["pending"] as? JsonArray).orEmpty().isEmpty()
+        }?.string("user")
+        if (!prompt.isNullOrBlank()) openPrompt = prompt
+
+        // Reconcile by occurrence. Sending the same correction twice is intentional.
+        val words = steers.mapNotNull { it.string("text") }.toMutableList()
+        fun merge(texts: List<String>) {
+            val unmatched = words.toMutableList()
+            for (text in texts) if (!unmatched.remove(text)) words += text
+        }
+        merge((inflight?.get("corrections") as? JsonArray).orEmpty().mapNotNull {
+            (it as? JsonPrimitive)?.takeIf { part -> part.isString }?.content
+        })
+        merge(local)
+        resumedAfter = items.size
+        resumedInputs = buildList {
+            fun addInput(raw: String, tag: UserTag) {
+                val message = splitAttachments(raw.trim())
+                if (message.text.isBlank() && message.names.isEmpty()) return
+                add(UserItem("resumed:${nextKey()}", message.text, message.names, message.images, tag,
+                    attachmentPaths = message.paths))
+            }
+            if (!prompt.isNullOrBlank()) addInput(prompt, UserTag.None)
+            for (text in words) addInput(text, UserTag.Steered)
+        }
     }
 
     /** The turn of the waiting messages has come: they join the conversation as ordinary messages. */

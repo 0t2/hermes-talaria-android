@@ -58,6 +58,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -175,6 +177,7 @@ internal fun Messages(
     onSteerQueued: (QueuedPrompt) -> Unit = {},
     onSteerWaiting: (String) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    readingKey: ReadingKey? = null,
 ) {
     // A user's message closes all preceding tool groups. Reuse those turns while the last
     // reply streams. A page, reaction or receipt that changes the prefix rebuilds it.
@@ -210,7 +213,35 @@ internal fun Messages(
             LaunchedEffect(key) { openDetail = null }
         }
     }
-    var paused by rememberReadingPause(listState)
+    val targeted = found != null || state.reveal != null || state.historyTarget != null
+    val opening = remember {
+        if (readingKey != null && !targeted) rows.readingTarget(ReadingPlaces[readingKey], beforeMessages) else null
+    }
+    var paused by rememberReadingPause(listState, opening)
+    val reply by rememberUpdatedState(remember(rows) { rows.latestReply() })
+    val cachedReply = remember { if (state.cachedHistory) reply else null }
+    var waitingForFresh by rememberSaveable { mutableStateOf(state.cachedHistory && !targeted) }
+    // A cached preview may predate the reply. Don't reposition after a gesture or explicit navigation.
+    LaunchedEffect(state.cachedHistory, readingKey, targeted) {
+        val key = readingKey ?: return@LaunchedEffect
+        if (targeted) waitingForFresh = false
+        if (state.cachedHistory) {
+            snapshotFlow { listState.isScrollInProgress }.collect { if (it) waitingForFresh = false }
+        }
+        if (waitingForFresh && reply != cachedReply && !listState.isScrollInProgress) {
+            rows.readingTarget(null, beforeMessages)?.let {
+                paused = true
+                listState.scrollToItem(it.index)
+            }
+        }
+        waitingForFresh = false
+        snapshotFlow {
+            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+            if (first == null || listState.isScrollInProgress || first.key in listOf("older", "older-error")) null
+            else if (!listState.canScrollForward) ReadingPlace(reply, null)
+            else ReadingPlace(reply, first.key as? String, listState.firstVisibleItemScrollOffset)
+        }.collect { if (it != null) ReadingPlaces[key] = it }
+    }
     val nearOldest by remember(listState) {
         derivedStateOf {
             listState.firstVisibleItemIndex < 8 && (paused || !listState.canScrollForward)

@@ -465,6 +465,7 @@ internal fun TranscriptScreen(
         },
         textScale = preferences.transcriptScale,
         threadId = viewModel.storedId,
+        readingKey = chatId?.let { ReadingKey(dashboard, viewModel.pinAccount, pinProfile, it) },
         onVoice = { reader.stop(); voice = true },
         onReadAloud = { item -> reader.read(speech, item.text) },
         readAloudControls = { ReadAloudControls(reader) },
@@ -632,6 +633,7 @@ internal fun TranscriptContent(
     /** How large the messages' text is drawn, as a factor on the system's text size. */
     textScale: Float = 1f,
     threadId: String? = null,
+    readingKey: ReadingKey? = null,
     onBotDetails: (() -> Unit)? = null,
     state: TranscriptState,
     draft: String,
@@ -1106,7 +1108,7 @@ internal fun TranscriptContent(
                     // On top of the system's text size, never in place of it.
                     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textScale)) {
                         Messages(state, onLoadOlder, onQuote, onReact, onBranch, onEditWaiting, onRemoveWaiting, onSendWaiting, onRevealed, found, onAgent, onPinReply = onPinReply, onHistoryAction = onHistoryAction, onFindQuote = onFindQuote, onReadAloud = onReadAloud, onChangeQueued = onChangeQueued,
-                            onSteerQueued = onSteerQueued, onSteerWaiting = onSteerWaiting)
+                            onSteerQueued = onSteerQueued, onSteerWaiting = onSteerWaiting, readingKey = readingKey)
                     }
                 }
             }

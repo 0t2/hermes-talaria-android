@@ -29,6 +29,23 @@ class LiveLayoutTest {
 
     private val earlier = listOf(user("m2", "Original", 10.0), reply("m3", "Original reply", 11.0))
 
+    @Test fun reenteringBeforeHistoryCatchesUpKeepsBothInputsOnce() {
+        val start = user("resumed1", "Original")
+        val steer = user("resumed2", "More", tag = UserTag.Steered)
+        val replay = listOf(tool("tc"), reply("live", "Updated"))
+        val live = LiveSnapshot(items = replay, running = true, coversOpenTurn = true,
+            resumedInputs = listOf(start, steer), resumedAfter = 1)
+        val previous = StoredHistory(earlier, unfinished = false)
+        assertEquals(earlier + listOf(start, steer), layOver(previous, live.copy(items = emptyList())))
+        assertEquals(earlier + listOf(start, replay[0], steer, replay[1]), layOver(previous, live))
+        val saved = earlier + listOf(start.copy(key = "m4"), replay[0], steer.copy(key = "m6"))
+        assertEquals(saved + replay[1], layOver(StoredHistory(saved), live))
+        val repeated = live.copy(resumedInputs = listOf(start, steer, steer.copy(key = "again")))
+        val result = layOver(StoredHistory(saved), repeated)
+        assertEquals(2, result.filterIsInstance<UserItem>().count { it.tag == UserTag.Steered })
+        assertEquals(saved, layOver(StoredHistory(saved), live.copy(items = emptyList(), coversOpenTurn = false)))
+    }
+
     @Test fun aTurnTheReceiptNamedTakesTheStoredPlacesOnce() {
         val stored = earlier + listOf(user("m4", "Hello there", 20.0), reply("m5", "Looking.", 21.0), tool("tc1"),
             reply("m7", "Done", 22.0).copy(reactions = listOf(Reaction("👍"))))

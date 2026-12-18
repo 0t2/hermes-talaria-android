@@ -19,6 +19,8 @@ if mode == "create":
     if fixture == ["large"]:
         words = f"Read the attached notes {stored[-8:]}\n@file:notes.txt\n\n--- Attached Context ---\n" + "x" * (4_200 * 1024)
     reply = "Initial reply"
+    if fixture == ["reading"]:
+        reply = "Opening paragraph\n\n" + "A long answer for reading.\n\n" * 75 + "Closing paragraph"
     if fixture == ["documents"]:
         plan = Path("/opt/data/talaria-qa-preview.md")
         table = Path("/opt/data/talaria-qa-preview.csv")

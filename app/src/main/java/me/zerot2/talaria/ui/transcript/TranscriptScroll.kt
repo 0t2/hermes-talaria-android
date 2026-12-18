@@ -11,8 +11,41 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.launch
+import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.UserItem
+import me.zerot2.talaria.chat.UserTag
 import kotlin.math.exp
+
+internal data class ReadingKey(val dashboard: String, val account: String, val profile: String, val chat: String)
+
+// Process-local. A null row means the reader reached the end.
+internal data class ReadingPlace(val reply: String?, val row: String?, val offset: Int = 0)
+internal object ReadingPlaces : LinkedHashMap<ReadingKey, ReadingPlace>(64, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ReadingKey, ReadingPlace>) = size > 128
+}
+
+internal fun List<TranscriptRow>.latestReply(): String? {
+    for (row in asReversed()) {
+        when (val message = row.message) {
+            is UserItem -> if (message.tag == UserTag.None || message.tag == UserTag.Redirected) return null
+            is AssistantItem -> if (message.text.isNotBlank()) return row.key
+            else -> Unit
+        }
+    }
+    return null
+}
+
+internal data class ReadingTarget(val index: Int, val offset: Int)
+
+internal fun List<TranscriptRow>.readingTarget(saved: ReadingPlace?, before: Int): ReadingTarget? {
+    val reply = latestReply()
+    if (saved != null && saved.reply == reply) {
+        val key = saved.row ?: return null
+        val index = indexOfFirst { it.key == key }
+        if (index >= 0) return ReadingTarget(before + index, saved.offset)
+    }
+    return reply?.let { ReadingTarget(before + indexOfLast { it.key == reply }, 0) }
+}
 
 /** Changes that the reader initiated. Incoming text, tools and stored receipts are not requests. */
 internal data class TranscriptScrollRequest(val prompt: String?, val waiting: Int, val command: String?) {
@@ -58,9 +91,16 @@ internal data class ReadingAnchor(
 }
 
 @Composable
-internal fun rememberReadingPause(list: LazyListState): MutableState<Boolean> {
+internal fun rememberReadingPause(list: LazyListState, initial: ReadingTarget? = null): MutableState<Boolean> {
     val paused = rememberSaveable { mutableStateOf(false) }
+    var placed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(list) {
+        var opening = !placed && initial != null
+        if (opening && initial != null) {
+            paused.value = true
+            list.scrollToItem(initial.index, initial.offset)
+        }
+        placed = true
         var automatic by mutableStateOf(false)
         var previous: ReadingAnchor? = null
         snapshotFlow {
@@ -74,6 +114,10 @@ internal fun rememberReadingPause(list: LazyListState): MutableState<Boolean> {
             if (anchor.count == 0) return@collect
             val before = previous
             previous = anchor
+            // Streaming Markdown can initially measure just a line before growing
+            // to its full height. That temporary bottom isn't a request to follow.
+            if (anchor.moving || !holding) opening = false
+            if (opening && anchor.atBottom) return@collect
             val left = anchor.leftBottom(before)
             val action = scrollAction(!anchor.atBottom, anchor.moving || left, left, holding, following)
             when (action) {

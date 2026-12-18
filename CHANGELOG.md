@@ -6,6 +6,15 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the opening message and accepted follow-ups visible when returning to a running reply.
+- Put the cursor at the end of the draft when withdrawing a queued message.
+
+### Changed
+
+- Open a new reply at its first line. Returning to the same reply restores your reading position in this app session.
+
 ## [0.4.0] - 2026-12-17
 
 ### Added
