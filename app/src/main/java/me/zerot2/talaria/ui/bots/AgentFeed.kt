@@ -47,18 +47,22 @@ internal data class Topic(val bot: Bot, val row: SessionRow, val activity: ChatA
 internal val topicOrder = compareBy<Topic, SessionRow>(chatListOrder) { it.row }
     .thenBy { if (it.row.pinned) it.bot.profile else "" }
 
-/** Rank agents by all their visible conversations, including pins and the fixed Bot Chat.
- * A chat pin changes only the chat list. Only a bot pin moves the agent into the pinned section. */
-internal fun agentsByActivity(bots: List<Bot>, topics: List<Topic>): List<Bot> {
-    val newest = mutableMapOf<String, Double>()
+/** Includes pinned topics and the fixed chat, even when the agent is folded or filtered. */
+internal fun agentActivityTimes(bots: List<Bot>, topics: List<Topic>): Map<String, Double> {
+    val newest = bots.associateTo(mutableMapOf()) { bot ->
+        val fixed = bot.chat?.takeIf { it.messageCount > 0 }
+        bot.profile to maxOf(fixed?.lastActive ?: 0.0, fixed?.startedAt ?: 0.0)
+    }
     for ((bot, row) in topics) {
         newest[bot.profile] = maxOf(newest[bot.profile] ?: 0.0, row.lastActive ?: row.startedAt)
     }
+    return newest
+}
+
+// A chat pin changes only the chat list. Only a bot pin moves the agent into the pinned section.
+internal fun agentsByActivity(bots: List<Bot>, newest: Map<String, Double>): List<Bot> {
     return bots.sortedWith(compareByDescending<Bot> { it.pinned }
-        .thenByDescending { bot ->
-            val fixed = bot.chat?.takeIf { it.messageCount > 0 }
-            maxOf(newest[bot.profile] ?: 0.0, fixed?.lastActive ?: 0.0, fixed?.startedAt ?: 0.0)
-        }
+        .thenByDescending { newest[it.profile] ?: 0.0 }
         .thenBy { it.title.lowercase() }
         .thenBy { it.profile })
 }

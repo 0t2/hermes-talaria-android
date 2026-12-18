@@ -43,6 +43,8 @@ import me.zerot2.talaria.chat.INLINE_ATTACHMENT_BYTES
 import me.zerot2.talaria.chat.ChatConnection
 import me.zerot2.talaria.chat.ClarifyRequest
 import me.zerot2.talaria.chat.CommandCatalog
+import me.zerot2.talaria.chat.ReplyCommand
+import me.zerot2.talaria.chat.replyCommand
 import me.zerot2.talaria.chat.CommandResult
 import me.zerot2.talaria.chat.CompressOutcome
 import me.zerot2.talaria.chat.ContextUsage
@@ -256,6 +258,7 @@ data class CommandOutput(
     val warning: String = "",
     /** The command is one this app does not run; [text] is empty and the screen says why. */
     val notHere: Boolean = false,
+    val restartUnavailable: Boolean = false,
 )
 
 /** The usage sheet: what the chat used, and the way to compress it. */
@@ -325,13 +328,13 @@ class TranscriptViewModel(
             keepUnsent()
         }
 
-    /** The slash commands this chat offers; null until read, which happens when a `/` is first typed. */
+    /** The slash commands this chat offers; used by reply links and the composer. */
     var commands by mutableStateOf<CommandCatalog?>(null)
         private set
     private var commandsAsked = false
     private var outputs = 0
 
-    /** Reads the slash commands once. Called when the message being written starts with `/`. */
+    /** Reads the slash commands once the chat is connected. */
     fun loadCommands() {
         if (commandsAsked || state.link != Link.Ready) return
         commandsAsked = true
@@ -1104,6 +1107,8 @@ class TranscriptViewModel(
             (name == "/queue" || name == "/q") && argument.isNotEmpty() ->
                 if (state.running) hold(WaitingMessage(nextWaitingKey(), argument)) else sendText(argument, SendMode.Auto)
             name == "/steer" && argument.isNotEmpty() -> sendText(argument, SendMode.Steer)
+            replyCommand(name, commands) == ReplyCommand.RestartUnavailable ->
+                addOutput(CommandOutput(nextOutputKey(), line, "", notHere = true, restartUnavailable = true))
             name in TERMINAL_ONLY -> addOutput(CommandOutput(nextOutputKey(), line, "", notHere = true))
             else -> {
                 state = state.copy(commandRunning = true, notice = "")

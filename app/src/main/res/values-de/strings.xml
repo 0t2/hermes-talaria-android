@@ -580,6 +580,9 @@
     <string name="command_running">Befehl wird ausgeführt…</string>
     <string name="command_output_title">%1$s · Befehlsausgabe, außerhalb des Gesprächs</string>
     <string name="command_no_output">(keine Ausgabe)</string>
+    <string name="restart_unavailable">Dieser Chat unterstützt /restart nicht. Ein Gateway-Neustart in den Einstellungen unterbricht laufende Antworten.</string>
+    <string name="command_unavailable">Dieser Befehl ist in diesem Chat nicht verfügbar.</string>
+    <string name="command_draft">Sende oder entferne zuerst den Entwurf und die Anhänge.</string>
     <string name="command_not_here">Dieser Befehl ist für Terminalsitzungen gedacht. Verwenden Sie in Talaria die Schaltflächen: Starten Sie einen neuen Chat in der Chatliste und verlassen Sie ihn mit dem Zurückpfeil.</string>
     <string name="action_branch">Ab hier verzweigen</string>
     <string name="action_branch_after">Nach der Antwort verzweigen</string>

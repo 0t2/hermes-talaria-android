@@ -671,6 +671,19 @@ class DeviceTests(unittest.TestCase):
         node(title)
         self.assertFalse(any(row.get("content-desc") == TEXT["action_send"] for row in tree()))
 
+    def test_agent_activity_survives_collapse(self):
+        title = "QA cross-client " + self.cross_client("create")[-8:]
+        self.restart_at_home()
+        node(title, timeout=35)
+        activity = " · " + TEXT["time_just_now"]
+        node(activity, text_contains=True)
+        click("action_collapse")
+        try:
+            node(TEXT["feed_topics"])
+            node(activity, text_contains=True)
+        finally:
+            click("feed_topics")
+
     def test_agents_default_open_and_remember_a_folded_group(self):
         node(TEXT["action_collapse"])
         self.assertFalse(any(n.get("text") == TEXT["chat_unread"] for n in tree()))
@@ -850,6 +863,25 @@ class DeviceTests(unittest.TestCase):
         # Check the exact title in History, just as a user looking up the topic would.
         open_history()
         node("QA cross-client " + chat[-8:], timeout=35)
+
+    def test_reply_commands_keep_the_draft(self):
+        chat = self.cross_client("create", "commands")
+        self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")
+        launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+
+        def pick(label):
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", node(label, text_contains=True, timeout=45).get("bounds")))
+            shell("input", "tap", x1 + min(32, (x2 - x1) // 2), (y1 + y2) // 2)
+
+        def draft():
+            return next(n.get("text", "").strip() for n in tree() if n.get("class") == "android.widget.EditText")
+
+        pick("/restart")
+        self.assertNotEqual("/restart", draft())
+        pick("/model")
+        self.assertEqual("/model", draft())
+        pick("/compact")
+        self.assertEqual("/model", draft())
 
     def test_preview_chat_documents_without_downloading(self):
         chat = self.cross_client("create", "documents")

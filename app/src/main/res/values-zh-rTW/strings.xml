@@ -599,6 +599,9 @@
     <string name="command_running">正在執行指令…</string>
     <string name="command_output_title">%1$s · 指令輸出，不屬於對話內容</string>
     <string name="command_no_output">（沒有輸出）</string>
+    <string name="restart_unavailable">這個對話不支援 /restart。從設定重啟 Gateway 會中斷進行中的回覆。</string>
+    <string name="command_unavailable">這個對話不支援此指令。</string>
+    <string name="command_draft">請先送出或清除草稿及附件。</string>
     <string name="command_not_here">這個指令是給終端機工作階段用的。在 Talaria 請用對應的按鈕：從對話列表開新對話、用返回鍵離開。</string>
     <string name="action_branch">從這裡分支</string>
     <string name="action_branch_after">回覆後分支</string>

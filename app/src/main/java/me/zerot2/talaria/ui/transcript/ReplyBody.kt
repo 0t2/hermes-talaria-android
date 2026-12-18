@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import me.zerot2.talaria.chat.CommandCatalog
 import me.zerot2.talaria.chat.linkPaths
 import me.zerot2.talaria.ui.files.LocalOpenPath
 import androidx.compose.runtime.remember
@@ -15,6 +17,9 @@ import me.zerot2.talaria.chat.ReplySegment
 import me.zerot2.talaria.chat.inlineMathAsText
 import me.zerot2.talaria.chat.inlineTagsAsMarkdown
 import me.zerot2.talaria.chat.replySegments
+
+internal class ReplyCommands(val catalog: CommandCatalog?, val pick: (String) -> Unit)
+internal val LocalReplyCommands = compositionLocalOf<ReplyCommands?> { null }
 
 /**
  * The text of a reply, drawn: Markdown, and between it the parts Markdown has no word for:
@@ -28,6 +33,7 @@ fun ReplyBody(text: String, key: String, modifier: Modifier = Modifier, streamin
     val segments = remember(text, streaming) { replySegments(text, streaming) }
     // Where files can be opened, a path in the text is a link to the file, and a link that is a path opens it.
     val openPath = LocalOpenPath.current
+    val catalog = LocalReplyCommands.current?.catalog
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
         var next = 0
         while (next < segments.size) {
@@ -35,8 +41,8 @@ fun ReplyBody(text: String, key: String, modifier: Modifier = Modifier, streamin
             val segment = segments[index]
             when (segment) {
                 is ReplySegment.Markdown -> GuardedMarkdown(
-                    text = remember(segment.text, openPath != null) {
-                        inlineMathAsText(inlineTagsAsMarkdown(segment.text)).let { if (openPath != null) linkPaths(it) else it }
+                    text = remember(segment.text, openPath != null, catalog) {
+                        inlineMathAsText(inlineTagsAsMarkdown(segment.text)).let { if (openPath != null) linkPaths(it, catalog) else it }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     streaming = streaming && index == segments.lastIndex,

@@ -582,6 +582,9 @@
     <string name="command_running">正在运行命令…</string>
     <string name="command_output_title">%1$s · 命令输出，不属于对话内容</string>
     <string name="command_no_output">（没有输出）</string>
+    <string name="restart_unavailable">当前对话不支持 /restart。从设置重启 Gateway 会中断正在进行的回复。</string>
+    <string name="command_unavailable">当前对话不支持此命令。</string>
+    <string name="command_draft">请先发送或清除草稿和附件。</string>
     <string name="command_not_here">这个命令是给终端会话用的。在 Talaria 请用对应的按钮：从对话列表开新对话、用返回键离开。</string>
     <string name="action_branch">从这里分支</string>
     <string name="action_branch_after">回复后分支</string>

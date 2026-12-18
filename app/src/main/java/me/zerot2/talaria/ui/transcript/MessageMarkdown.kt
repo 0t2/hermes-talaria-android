@@ -47,6 +47,7 @@ import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.rememberMarkdownState
+import me.zerot2.talaria.chat.COMMAND_SCHEME
 import me.zerot2.talaria.chat.pathOfLink
 import me.zerot2.talaria.ui.theme.AppAppearance
 import me.zerot2.talaria.ui.theme.ClassicFinish
@@ -126,7 +127,7 @@ fun MessageMarkdown(
                 }.toAnnotatedString()
                 val blocked = rendered.getLinkAnnotations(0, rendered.length).filter { link ->
                     val url = (link.item as? LinkAnnotation.Url)?.url
-                    url != null && !isWebLink(url) && !(allowPaths && pathOfLink(url) != null)
+                    url != null && !isWebLink(url) && !(allowPaths && (pathOfLink(url) != null || url.startsWith(COMMAND_SCHEME)))
                 }
                 if (blocked.isEmpty()) return@markdownAnnotator false
                 append(rendered.flatMapAnnotations { if (it in blocked) emptyList() else listOf(it) })

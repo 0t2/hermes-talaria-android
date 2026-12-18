@@ -27,9 +27,13 @@ class AgentFeedTest {
         val agents = listOf(bob, carol, alice, pinned)
         val latest = Topic(alice, first.copy(lastActive = 50.0))
         val older = Topic(carol, first.copy(startedAt = 10.0, lastActive = null))
-        assertEquals(listOf(pinned, alice, bob, carol), agentsByActivity(agents, listOf(older, latest)))
+        val before = agentActivityTimes(agents, listOf(older, latest))
+        assertEquals(mapOf("alice" to 50.0, "bob" to 20.0, "carol" to 10.0, "pinned" to 0.0), before)
+        assertEquals(listOf(pinned, alice, bob, carol), agentsByActivity(agents, before))
         val updated = older.copy(row = older.row.copy(pinned = true, lastActive = 60.0))
-        assertEquals(listOf(pinned, carol, alice, bob), agentsByActivity(agents, listOf(updated, latest)))
+        val after = agentActivityTimes(agents, listOf(updated, latest))
+        assertEquals(60.0, after.getValue("carol"), 0.0)
+        assertEquals(listOf(pinned, carol, alice, bob), agentsByActivity(agents, after))
     }
 
     @Test fun onlyUnpinnedChatsMoveWhenTheServerReturnsANewActivityOrder() {

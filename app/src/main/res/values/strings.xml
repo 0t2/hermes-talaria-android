@@ -588,6 +588,9 @@
     <string name="command_running">Running the command…</string>
     <string name="command_output_title">%1$s · command output, not part of the conversation</string>
     <string name="command_no_output">(no output)</string>
+    <string name="restart_unavailable">This chat cannot restart the gateway. Restarting in Settings interrupts active replies.</string>
+    <string name="command_unavailable">This command is unavailable in this chat.</string>
+    <string name="command_draft">Send or clear your draft and attachments first.</string>
     <string name="command_not_here">This command is for a terminal session. In Talaria, use the buttons for it: a new chat from the chat list, the back arrow to leave.</string>
     <string name="action_branch">Branch from here</string>
     <string name="action_branch_after">Branch after reply</string>

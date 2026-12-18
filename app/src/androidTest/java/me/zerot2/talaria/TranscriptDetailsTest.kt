@@ -58,6 +58,8 @@ import me.zerot2.talaria.groups.Member
 import me.zerot2.talaria.ops.TextFile
 import me.zerot2.talaria.ui.files.DocumentPreview
 import me.zerot2.talaria.ui.files.LocalOpenPath
+import me.zerot2.talaria.ui.transcript.LocalReplyCommands
+import me.zerot2.talaria.ui.transcript.ReplyCommands
 import me.zerot2.talaria.ui.groups.RoomMemberName
 import me.zerot2.talaria.ui.components.LocalOpenBotDetails
 import me.zerot2.talaria.ui.theme.AppAppearance
@@ -309,6 +311,27 @@ class TranscriptDetailsTest {
             tap(bounds(waitFor { it.contentDescription?.toString() == label }))
             test.waitForIdleSync()
             assertEquals(2, taps.get())
+        }
+    }
+
+    @Test fun replyCommandsAreSeparateFromFiles() {
+        val command = AtomicReference<String>()
+        val file = AtomicReference<String>()
+        withTranscriptDialog({
+            CompositionLocalProvider(LocalOpenPath provides file::set, LocalReplyCommands provides ReplyCommands(null, command::set)) {
+                ReplyBody("`/model`\n\n`/restart`\n\n`/tmp/report.md`", key = "commands", modifier = Modifier.safeDrawingPadding())
+            }
+        }) {
+            for (label in listOf("/model", "/restart", "/tmp/report.md")) {
+                val area = bounds(waitFor { it.text?.contains(label) == true })
+                area.right = minOf(area.right, area.left + 48)
+                tap(area)
+                test.waitForIdleSync()
+                if (label != "/tmp/report.md") {
+                    assertEquals(label, command.get())
+                    assertNull(file.get())
+                } else assertEquals(label, file.get())
+            }
         }
     }
 

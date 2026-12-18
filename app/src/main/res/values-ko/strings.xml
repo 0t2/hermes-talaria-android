@@ -579,6 +579,9 @@
     <string name="command_running">명령 실행 중…</string>
     <string name="command_output_title">%1$s · 명령 출력(대화에는 포함되지 않음)</string>
     <string name="command_no_output">(출력 없음)</string>
+    <string name="restart_unavailable">이 채팅에서는 /restart를 사용할 수 없습니다. 설정에서 Gateway를 다시 시작하면 진행 중인 응답이 중단됩니다.</string>
+    <string name="command_unavailable">이 채팅에서는 이 명령을 사용할 수 없습니다.</string>
+    <string name="command_draft">먼저 초안과 첨부 파일을 보내거나 삭제하세요.</string>
     <string name="command_not_here">터미널 세션용 명령입니다. Talaria에서는 채팅 목록에서 새 채팅을 시작하고 뒤로 화살표로 나갈 수 있습니다.</string>
     <string name="action_branch">여기서 분기</string>
     <string name="action_branch_after">답변 후 분기</string>

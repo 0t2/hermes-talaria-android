@@ -11,6 +11,26 @@ class CommandsTest {
     private fun json(text: String) = HermesJson.decodeFromString<JsonObject>(text)
 
     @Test
+    fun replyCommandsDistinguishCatalogEntriesFromPaths() {
+        val catalog = parseCatalog(json("""{"commands":{"/restart":{"desktop":"messaging"},"/window":{"desktop":"hidden"}},"categories":[{"pairs":[["/usage","Usage"]]}],"canon":{"/stats":"/usage"}}"""))
+        assertEquals(ReplyCommand.RestartUnavailable, replyCommand("/restart", catalog))
+        assertEquals(ReplyCommand.Unavailable, replyCommand("/window", catalog))
+        assertEquals(ReplyCommand.Draft, replyCommand("/stats", catalog))
+        assertEquals(ReplyCommand.Draft, replyCommand("/model", null))
+        val links = linkPaths("`/restart` `/usage` `/tmp` `/restart/log.txt` [file](/usage)", catalog)
+        assertTrue(links.contains("(talaria-command:/restart)"))
+        assertTrue(links.contains("(talaria-command:/usage)"))
+        assertTrue(links.contains("(talaria-path:%2Ftmp)"))
+        assertTrue(links.contains("(talaria-path:%2Frestart%2Flog.txt)"))
+        assertTrue(links.endsWith("[file](/usage)"))
+        assertEquals(null, replyCommand("/usage\n/delete", catalog))
+        assertEquals(null, replyCommand("/model token", catalog))
+        assertEquals(null, replyCommand("/tmp", catalog))
+        val supported = parseCatalog(json("""{"categories":[{"pairs":[["/restart","Restart"]]}]}"""))
+        assertEquals(ReplyCommand.Draft, replyCommand("/restart", supported))
+    }
+
+    @Test
     fun retiredNamesHaveTheServerNoticeBeforeAliasExpansion() {
         val catalog = parseCatalog(json("""{"canon":{"/old":"/new"},"retired":{"/old":"Use /current"}}"""))
         assertEquals("Use /current", catalog.retirementNotice("/OLD"))

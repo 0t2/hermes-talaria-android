@@ -109,6 +109,8 @@ import me.zerot2.talaria.chat.ApprovalRequest
 import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.ClarifyRequest
 import me.zerot2.talaria.chat.CommandCatalog
+import me.zerot2.talaria.chat.ReplyCommand
+import me.zerot2.talaria.chat.replyCommand
 import me.zerot2.talaria.chat.ContextUsage
 import me.zerot2.talaria.chat.ExportWords
 import me.zerot2.talaria.chat.Link
@@ -438,7 +440,25 @@ internal fun TranscriptScreen(
             viewModel::revealTimelinePrompt, viewModel::closePromptTimeline)
     }
     val media = rememberSessionMedia(chatId, viewModel.media ?: LocalMediaLoader.current)
+    LaunchedEffect(viewModel, viewModel.state.link) { viewModel.loadCommands() }
+    val replyCommands = remember(viewModel, viewModel.commands, context) {
+        ReplyCommands(viewModel.commands) { name ->
+            val hint = when (replyCommand(name, viewModel.commands)) {
+                ReplyCommand.RestartUnavailable -> R.string.restart_unavailable
+                ReplyCommand.Unavailable -> R.string.command_unavailable
+                ReplyCommand.Draft -> if (viewModel.draft.isNotBlank() || viewModel.picked.isNotEmpty() ||
+                    viewModel.pickedFiles.isNotEmpty() || viewModel.hostFiles.isNotEmpty()) R.string.command_draft
+                else {
+                    viewModel.onDraftChange("$name ")
+                    null
+                }
+                null -> null
+            }
+            if (hint != null) android.widget.Toast.makeText(context, hint, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     CompositionLocalProvider(LocalMediaLoader provides media, LocalReportSession provides chatId, LocalChatSurfaces provides surfaces,
+        LocalReplyCommands provides replyCommands,
         LocalPreviewPrompt provides viewModel::sendPreviewPrompt, LocalOpenPath provides { path: String ->
             gatewayFile = null
             opened = path

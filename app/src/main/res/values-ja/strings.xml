@@ -579,6 +579,9 @@
     <string name="command_running">コマンドを実行中…</string>
     <string name="command_output_title">%1$s · コマンド出力（会話には含まれません）</string>
     <string name="command_no_output">（出力なし）</string>
+    <string name="restart_unavailable">このチャットでは /restart を使えません。設定から Gateway を再起動すると、進行中の返信が中断されます。</string>
+    <string name="command_unavailable">このチャットではこのコマンドを使えません。</string>
+    <string name="command_draft">先に下書きと添付ファイルを送信するか削除してください。</string>
     <string name="command_not_here">ターミナルセッション用のコマンドです。Talaria ではチャット一覧から新しいチャットを開始し、戻る矢印で退出できます。</string>
     <string name="action_branch">ここから分岐</string>
     <string name="action_branch_after">返信後に分岐</string>

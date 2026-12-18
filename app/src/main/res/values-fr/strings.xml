@@ -581,6 +581,9 @@
     <string name="command_running">Exécution de la commande…</string>
     <string name="command_output_title">%1$s · sortie de commande, hors discussion</string>
     <string name="command_no_output">(aucune sortie)</string>
+    <string name="restart_unavailable">Ce chat ne prend pas en charge /restart. Redémarrer la passerelle dans les paramètres interrompt les réponses en cours.</string>
+    <string name="command_unavailable">Cette commande est indisponible dans ce chat.</string>
+    <string name="command_draft">Envoyez ou supprimez d’abord le brouillon et les pièces jointes.</string>
     <string name="command_not_here">Cette commande est destinée au terminal. Dans Talaria, utilisez les boutons : créez une discussion depuis la liste ou quittez-la avec la flèche de retour.</string>
     <string name="action_branch">Créer une discussion à partir d’ici</string>
     <string name="action_branch_after">Créer une branche après la réponse</string>

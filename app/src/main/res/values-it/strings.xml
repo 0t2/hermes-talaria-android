@@ -585,6 +585,9 @@
     <string name="command_running">Esecuzione del comando…</string>
     <string name="command_output_title">%1$s · output del comando, escluso dalla conversazione</string>
     <string name="command_no_output">(nessun output)</string>
+    <string name="restart_unavailable">Questa chat non supporta /restart. Riavviare il gateway dalle impostazioni interrompe le risposte in corso.</string>
+    <string name="command_unavailable">Questo comando non è disponibile in questa chat.</string>
+    <string name="command_draft">Prima invia o rimuovi la bozza e gli allegati.</string>
     <string name="command_not_here">Questo comando è riservato al terminale. In Talaria usa i pulsanti: crea una chat dall’elenco o tocca la freccia indietro per uscire.</string>
     <string name="action_branch">Crea una chat da qui</string>
     <string name="action_branch_after">Crea una chat dopo la risposta</string>

@@ -25,6 +25,7 @@ class CommandCatalog(
     val commands: List<SlashCommand>,
     private val aliases: Map<String, String>,
     private val retired: Map<String, String> = emptyMap(),
+    private val unavailable: Set<String> = emptySet(),
 ) {
     private val skills = commands.filter { it.skill }.mapTo(HashSet()) { it.name }
 
@@ -39,7 +40,29 @@ class CommandCatalog(
 
     fun isSkill(name: String): Boolean = canonical(name) in skills || name in skills
 
+    private val offered = commands.mapTo(HashSet()) { it.name.lowercase() }
+
+    internal fun replyCommand(name: String): ReplyCommand? = when {
+        name in offered -> ReplyCommand.Draft
+        name in NOT_HERE || name in unavailable -> ReplyCommand.Unavailable
+        else -> null
+    }
+
     fun retirementNotice(name: String): String? = retired[name.lowercase()]
+}
+
+internal enum class ReplyCommand { Draft, RestartUnavailable, Unavailable }
+
+// Match standalone command names only. Paths and links with arguments never supply a draft.
+private val COMMAND_NAME = Regex("/[A-Za-z0-9_-]+")
+internal fun replyCommand(text: String, catalog: CommandCatalog?): ReplyCommand? {
+    if (!COMMAND_NAME.matches(text)) return null
+    val name = catalog?.canonical(text) ?: text.lowercase()
+    return when (name) {
+        "/model", "/compact", "/compress", "/stop", "/env", "/queue", "/q", "/steer" -> ReplyCommand.Draft
+        "/restart" -> if (catalog?.replyCommand(name) == ReplyCommand.Draft) ReplyCommand.Draft else ReplyCommand.RestartUnavailable
+        else -> catalog?.replyCommand(name)
+    }
 }
 
 /** Commands that only make sense in a terminal, or that this app does in its own way. Never offered. */
@@ -80,7 +103,8 @@ fun parseCatalog(result: JsonObject): CommandCatalog {
     val retired = (result["retired"] as? JsonObject).orEmpty().mapNotNull { (name, value) ->
         (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }?.let { name.lowercase() to it }
     }.toMap()
-    return CommandCatalog(listed.distinctBy { it.name } + skills, aliases, retired)
+    val unavailable = details.keys.filterNot(::forThisClient).mapTo(HashSet()) { it.lowercase() }
+    return CommandCatalog(listed.distinctBy { it.name } + skills, aliases, retired, unavailable)
 }
 
 /** What running a command came to. */

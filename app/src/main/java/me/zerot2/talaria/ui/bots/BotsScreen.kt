@@ -277,10 +277,11 @@ internal fun BotsContent(
                 // A hairline between bots where the appearance has one between chats, and a bot that comes or goes is seen to.
                 val dividers = appearance.hasRowDividers
                 val now = rememberFeedTime()
+                val newest = agentActivityTimes(state.bots, allTopics)
                 val sections = when {
                     recent -> emptyList()
                     feed == null -> botSections(state.bots, now, query)
-                    else -> agentsByActivity(state.bots, allTopics)
+                    else -> agentsByActivity(state.bots, newest)
                         .filter { it.profile in hits || filter == null && it.matches(query) }
                         .groupBy { if (it.pinned) BotSection.Pinned else BotSection.Others }.toList().sortedBy { it.first.ordinal }
                 }
@@ -406,6 +407,7 @@ internal fun BotsContent(
                                     unread = fixedUnread(bot) || hiddenUnread,
                                     activity = fixedActivity(bot),
                                     topicCount = count,
+                                    activityTime = newest[bot.profile]?.takeIf { it > 0 }?.let { relativeTime(it, (now * 1000).toLong()) },
                                     onClick = { query = null; onOpen(bot) }, onManage = { onManage(bot) }, onPin = { onPin(bot, !bot.pinned) },
                                     onHide = { onHide(bot, true) },
                                     onOpenBeside = onOpenBeside?.let { beside -> { beside(bot) } },
@@ -648,6 +650,7 @@ private fun BotRow(
     preview: String? = null,
     previewLoading: Boolean = false,
     topicCount: Int? = null,
+    activityTime: String? = null,
     unread: Boolean = false,
     activity: ChatActivity? = null,
     onClick: () -> Unit,
@@ -736,7 +739,8 @@ private fun BotRow(
             val line = preview ?: chat?.preview?.ifBlank { null } ?: bot.description.ifBlank { stringResource(R.string.bots_no_chat) }
             val status = activity?.let { stringResource(it.label()) }
             if (topicCount != null) Text(
-                status ?: pluralStringResource(R.plurals.host_usage_model_chats, topicCount, topicCount),
+                listOfNotNull(status ?: pluralStringResource(R.plurals.host_usage_model_chats, topicCount, topicCount),
+                    activityTime).joinToString(" · "),
                 maxLines = 1, style = MaterialTheme.typography.bodySmall,
                 color = if (status != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             ) else if (previewLoading && status == null) PlaceholderLine(.75f) else Text(

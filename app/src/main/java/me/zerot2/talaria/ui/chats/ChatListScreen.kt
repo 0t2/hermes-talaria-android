@@ -1159,9 +1159,8 @@ private fun daySections(rows: List<SessionRow>): List<Pair<Int, List<SessionRow>
 }
 
 @Composable
-fun relativeTime(epochSeconds: Double): String {
+fun relativeTime(epochSeconds: Double, now: Long = System.currentTimeMillis()): String {
     if (epochSeconds <= 0) return ""
-    val now = System.currentTimeMillis()
     // Within a minute either way. Times ahead of now ("in 3 hr.") are formatted below like past ones.
     if (kotlin.math.abs(now - epochSeconds * 1000) < DateUtils.MINUTE_IN_MILLIS) return stringResource(R.string.time_just_now)
     return DateUtils.getRelativeTimeSpanString(

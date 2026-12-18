@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
 import me.zerot2.talaria.R
+import me.zerot2.talaria.chat.COMMAND_SCHEME
 import me.zerot2.talaria.chat.pathOfLink
 import me.zerot2.talaria.ui.theme.AppStyle
 
@@ -51,9 +52,14 @@ internal fun GuardedMarkdown(
         }
     }
     var asked by remember { mutableStateOf<String?>(null) }
-    val guard = remember(openPath, open, preferences) {
+    val commands = LocalReplyCommands.current
+    val guard = remember(openPath, open, preferences, commands) {
         object : UriHandler {
             override fun openUri(uri: String) {
+                if (openPath != null && uri.startsWith(COMMAND_SCHEME)) {
+                    commands?.pick?.invoke(uri.removePrefix(COMMAND_SCHEME))
+                    return
+                }
                 val path = if (openPath != null) pathOfLink(uri) else null
                 if (path != null) openPath?.invoke(path)
                 else if (isWebLink(uri)) {

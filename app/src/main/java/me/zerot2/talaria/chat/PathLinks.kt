@@ -5,6 +5,7 @@ import java.net.URLEncoder
 
 /** The scheme of the links the app makes out of file paths in a reply. Never sent anywhere: a tap on one opens the file. */
 const val PATH_SCHEME = "talaria-path:"
+internal const val COMMAND_SCHEME = "talaria-command:"
 
 /**
  * Whether a piece of a reply names a file or folder on the Hermes host.
@@ -39,7 +40,7 @@ fun looksLikePath(text: String, inCode: Boolean): Boolean {
  * backticks, and paths in running text. Code blocks, links that are links already and web
  * addresses are left as they are.
  */
-fun linkPaths(markdown: String): String {
+fun linkPaths(markdown: String, catalog: CommandCatalog? = null): String {
     if ('/' !in markdown) return markdown
     var fence: String? = null
     return markdown.split('\n').joinToString("\n") { line ->
@@ -55,19 +56,24 @@ fun linkPaths(markdown: String): String {
                 line
             }
             '/' !in line || line.startsWith("    ") -> line
-            else -> linkLine(line)
+            else -> linkLine(line, catalog)
         }
     }
 }
 
-private fun linkLine(line: String): String {
+private fun linkLine(line: String, catalog: CommandCatalog?): String {
     val out = StringBuilder()
     var at = 0
     // What must not be touched, or is decided as a whole: code, links, web addresses.
     for (span in PROTECTED.findAll(line)) {
         out.append(linkBare(line.substring(at, span.range.first)))
         val code = span.groups[1]?.value
-        out.append(if (code != null && looksLikePath(code, inCode = true)) "[`$code`](${pathLink(code)})" else span.value)
+        out.append(when {
+            code == null -> span.value
+            replyCommand(code, catalog) != null -> "[`$code`]($COMMAND_SCHEME$code)"
+            looksLikePath(code, inCode = true) -> "[`$code`](${pathLink(code)})"
+            else -> span.value
+        })
         at = span.range.last + 1
     }
     return out.append(linkBare(line.substring(at))).toString()

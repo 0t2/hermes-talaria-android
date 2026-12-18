@@ -21,6 +21,8 @@ if mode == "create":
     reply = "Initial reply"
     if fixture == ["reading"]:
         reply = "Opening paragraph\n\n" + "A long answer for reading.\n\n" * 75 + "Closing paragraph"
+    if fixture == ["commands"]:
+        reply = "`/restart`\n\n`/model`\n\n`/compact`"
     if fixture == ["documents"]:
         plan = Path("/opt/data/talaria-qa-preview.md")
         table = Path("/opt/data/talaria-qa-preview.csv")
