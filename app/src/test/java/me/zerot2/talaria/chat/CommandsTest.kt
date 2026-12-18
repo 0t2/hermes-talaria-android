@@ -11,9 +11,23 @@ class CommandsTest {
     private fun json(text: String) = HermesJson.decodeFromString<JsonObject>(text)
 
     @Test
+    fun onlyCompleteCommandsGetABadgeAndRun() {
+        val catalog = parseCatalog(json("""{"pairs":[["/usage","Usage"],["/pdf","Read"],["/window","Desktop"]],"skills":{"/pdf":{}},"canon":{"/u":"/usage"},"commands":{"/window":{"desktop":"settings"}}}"""))
+        for (text in listOf("/", "//note", "/v1/limits： 還剩多少？", "/tmp", "/restart/log", "/us", "/window", "/notfound arg")) {
+            assertEquals(text, null, typedCommand(text, catalog))
+        }
+        assertEquals(null, typedCommand("/usage", null))
+        assertEquals("/usage", typedCommand(" /U today", catalog))
+        assertEquals("/pdf", typedCommand("/pdf /tmp/file", catalog))
+        assertEquals("/restart", typedCommand("/restart", null))
+        assertEquals("/model", typedCommand("/model provider/model", null))
+        assertEquals("/steer", typedCommand("/steer /v1/limits", null))
+    }
+
+    @Test
     fun replyCommandsDistinguishCatalogEntriesFromPaths() {
         val catalog = parseCatalog(json("""{"commands":{"/restart":{"desktop":"messaging"},"/window":{"desktop":"hidden"}},"categories":[{"pairs":[["/usage","Usage"]]}],"canon":{"/stats":"/usage"}}"""))
-        assertEquals(ReplyCommand.RestartUnavailable, replyCommand("/restart", catalog))
+        assertEquals(ReplyCommand.Restart, replyCommand("/restart", catalog))
         assertEquals(ReplyCommand.Unavailable, replyCommand("/window", catalog))
         assertEquals(ReplyCommand.Draft, replyCommand("/stats", catalog))
         assertEquals(ReplyCommand.Draft, replyCommand("/model", null))
@@ -27,7 +41,9 @@ class CommandsTest {
         assertEquals(null, replyCommand("/model token", catalog))
         assertEquals(null, replyCommand("/tmp", catalog))
         val supported = parseCatalog(json("""{"categories":[{"pairs":[["/restart","Restart"]]}]}"""))
-        assertEquals(ReplyCommand.Draft, replyCommand("/restart", supported))
+        assertEquals(ReplyCommand.Restart, replyCommand("/restart", supported))
+        assertEquals(ReplyCommand.Restart, replyCommand("/RESTART", null))
+        assertEquals(null, replyCommand("/restart --force", catalog))
     }
 
     @Test

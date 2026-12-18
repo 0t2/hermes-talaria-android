@@ -11,11 +11,12 @@ Every change a user would notice is listed here, newest first. The format follow
 - Review schedule changes, new board tasks and memory updates in chat. Open a job or task from its card.
 - Review each clarification question alongside your answer, with the original tool details a tap away.
 - Agent rows show the latest chat activity beside the conversation count, even when collapsed.
-- Tap a slash command in a reply to put it in an empty draft. Unavailable commands such as `/restart` explain the limitation.
+- Tap a slash command in a reply to put it in an empty draft. Use `/restart` in a chat to restart the gateway after a confirmation warning.
 - Follow reply phases, elapsed time and tool calls in the silent notification. Optional Hermes Mobile progress can also arrive over UnifiedPush.
 
 ### Fixed
 
+- Show a badge for recognized slash commands. Send unknown names and paths like `/v1/limits` as ordinary text.
 - Keep the opening message and accepted follow-ups visible when returning to a running reply.
 - Put the cursor at the end of the draft when withdrawing a queued message.
 

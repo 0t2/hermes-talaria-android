@@ -43,8 +43,7 @@ import me.zerot2.talaria.chat.INLINE_ATTACHMENT_BYTES
 import me.zerot2.talaria.chat.ChatConnection
 import me.zerot2.talaria.chat.ClarifyRequest
 import me.zerot2.talaria.chat.CommandCatalog
-import me.zerot2.talaria.chat.ReplyCommand
-import me.zerot2.talaria.chat.replyCommand
+import me.zerot2.talaria.chat.typedCommand
 import me.zerot2.talaria.chat.CommandResult
 import me.zerot2.talaria.chat.CompressOutcome
 import me.zerot2.talaria.chat.ContextUsage
@@ -258,7 +257,6 @@ data class CommandOutput(
     val warning: String = "",
     /** The command is one this app does not run; [text] is empty and the screen says why. */
     val notHere: Boolean = false,
-    val restartUnavailable: Boolean = false,
 )
 
 /** The usage sheet: what the chat used, and the way to compress it. */
@@ -1036,6 +1034,19 @@ class TranscriptViewModel(
         draft = if (draft.isBlank()) text else "${draft.trimEnd()}\n$text"
     }
 
+    // A tap on a reply must leave an unrelated draft intact. Only a typed command is consumed.
+    var restartFromDraft by mutableStateOf<Boolean?>(null)
+        private set
+
+    fun askRestart(typed: Boolean = false) {
+        restartFromDraft = typed
+    }
+
+    fun finishRestart(confirmed: Boolean) {
+        if (confirmed && restartFromDraft == true && draft.trim().equals("/restart", ignoreCase = true)) draft = ""
+        restartFromDraft = null
+    }
+
     /** @param mode what to do with it when a reply is running; ignored otherwise */
     fun send(mode: SendMode = SendMode.Auto) {
         if (state.composerPaused || preparingVideo || importingFiles || state.commandRunning) return
@@ -1050,8 +1061,14 @@ class TranscriptViewModel(
         val sendingFiles = pickedFiles
         val onHost = hostFiles
         if ((typed.isEmpty() && sending.isEmpty() && sendingFiles.isEmpty() && onHost.isEmpty()) || state.link != Link.Ready) return
-        // A message that starts with a slash and carries nothing else is a command.
-        if (typed.startsWith("/") && typed.length > 1 && !typed.startsWith("//") && sending.isEmpty() && sendingFiles.isEmpty() && onHost.isEmpty()) {
+        val command = typedCommand(typed, commands)
+        if (command == "/restart") {
+            if (typed.equals("/restart", ignoreCase = true) && sending.isEmpty() && sendingFiles.isEmpty() && onHost.isEmpty()) {
+                askRestart(typed = true)
+            } else addOutput(CommandOutput(nextOutputKey(), "/restart", "", notHere = true))
+            return
+        }
+        if (command != null && sending.isEmpty() && sendingFiles.isEmpty() && onHost.isEmpty()) {
             draft = ""
             runCommand(typed)
             return
@@ -1091,12 +1108,13 @@ class TranscriptViewModel(
      * in the command's place, or text to put back into the field.
      */
     private fun runCommand(line: String) {
-        commands?.retirementNotice(line.substringBefore(' '))?.let { notice ->
+        val typed = line.takeWhile { !it.isWhitespace() }
+        commands?.retirementNotice(typed)?.let { notice ->
             addOutput(CommandOutput(nextOutputKey(), line, notice))
             return
         }
-        val name = (commands?.canonical(line.substringBefore(' ')) ?: line.substringBefore(' ').lowercase())
-        val argument = line.substringAfter(' ', "").trim()
+        val name = commands?.canonical(typed) ?: typed.lowercase()
+        val argument = line.drop(typed.length).trim()
         when {
             name == "/stop" -> stop()
             name == "/model" && argument.isEmpty() -> openModelPicker()
@@ -1107,8 +1125,6 @@ class TranscriptViewModel(
             (name == "/queue" || name == "/q") && argument.isNotEmpty() ->
                 if (state.running) hold(WaitingMessage(nextWaitingKey(), argument)) else sendText(argument, SendMode.Auto)
             name == "/steer" && argument.isNotEmpty() -> sendText(argument, SendMode.Steer)
-            replyCommand(name, commands) == ReplyCommand.RestartUnavailable ->
-                addOutput(CommandOutput(nextOutputKey(), line, "", notHere = true, restartUnavailable = true))
             name in TERMINAL_ONLY -> addOutput(CommandOutput(nextOutputKey(), line, "", notHere = true))
             else -> {
                 state = state.copy(commandRunning = true, notice = "")

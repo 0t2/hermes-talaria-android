@@ -183,6 +183,7 @@ internal fun Composer(
     ready: Boolean,
     running: Boolean,
     paused: Boolean = false,
+    command: Boolean = false,
     onSend: (SendMode) -> Unit,
     onEnvironment: () -> Unit = {},
     onStop: () -> Unit,
@@ -295,7 +296,7 @@ internal fun Composer(
                     stop = false,
                     onClick = {
                         when {
-                            !running || environmentCommand(parts.body) != null -> onSend(SendMode.Auto)
+                            !running || command || environmentCommand(parts.body) != null -> onSend(SendMode.Auto)
                             // Pictures and files can only wait their turn.
                             hasAttachments -> onSend(SendMode.Queue)
                             // A reply is running: the user says what the message is for.

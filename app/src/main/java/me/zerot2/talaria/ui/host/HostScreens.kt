@@ -146,26 +146,29 @@ fun HostStatusScreen(viewModel: HostStatusViewModel, onBack: () -> Unit) {
             }
         }
     }
-    if (confirming) {
-        val busy = viewModel.status?.activeAgents ?: 0
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text(stringResource(R.string.host_restart_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
-                    Text(stringResource(R.string.host_restart_body))
-                    if (busy > 0) Text(pluralStringResource(R.plurals.host_restart_busy, busy, busy), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirming = false
-                    viewModel.restartGateway()
-                }) { Text(stringResource(R.string.host_restart_confirm), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
-    }
+    if (confirming) RestartConfirmation(
+        busy = viewModel.status?.activeAgents ?: 0,
+        dismiss = { confirming = false },
+        confirm = { confirming = false; viewModel.restartGateway() },
+    )
+}
+
+@Composable
+internal fun RestartConfirmation(busy: Int, dismiss: () -> Unit, confirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.host_restart_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+                Text(stringResource(R.string.host_restart_body))
+                if (busy > 0) Text(pluralStringResource(R.plurals.host_restart_busy, busy, busy), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = confirm) { Text(stringResource(R.string.host_restart_confirm), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
 }
 
 @Composable

@@ -912,10 +912,18 @@ class DeviceTests(unittest.TestCase):
             return next(n.get("text", "").strip() for n in tree() if n.get("class") == "android.widget.EditText")
 
         pick("/restart")
+        node(TEXT["host_restart_title"])
+        node(TEXT["host_restart_confirm"])
+        click("action_cancel")
         self.assertNotEqual("/restart", draft())
         pick("/model")
         self.assertEqual("/model", draft())
+        node("/model")  # Exact match badge, separate from the editable draft.
         pick("/compact")
+        self.assertEqual("/model", draft())
+        pick("/restart")
+        node(TEXT["host_restart_title"])
+        click("action_cancel")
         self.assertEqual("/model", draft())
 
     def test_preview_chat_documents_without_downloading(self):

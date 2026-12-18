@@ -108,9 +108,15 @@ import me.zerot2.talaria.ui.theme.LocalAppearance
 import me.zerot2.talaria.chat.ApprovalRequest
 import me.zerot2.talaria.chat.AssistantItem
 import me.zerot2.talaria.chat.ClarifyRequest
+import me.zerot2.talaria.ops.HostApi
+import me.zerot2.talaria.ui.host.GatewayRestart
+import me.zerot2.talaria.ui.host.HostStatusViewModel
+import me.zerot2.talaria.ui.host.RestartConfirmation
+import me.zerot2.talaria.chat.SlashCommand
 import me.zerot2.talaria.chat.CommandCatalog
 import me.zerot2.talaria.chat.ReplyCommand
 import me.zerot2.talaria.chat.replyCommand
+import me.zerot2.talaria.chat.typedCommand
 import me.zerot2.talaria.chat.ContextUsage
 import me.zerot2.talaria.chat.ExportWords
 import me.zerot2.talaria.chat.Link
@@ -441,10 +447,11 @@ internal fun TranscriptScreen(
     }
     val media = rememberSessionMedia(chatId, viewModel.media ?: LocalMediaLoader.current)
     LaunchedEffect(viewModel, viewModel.state.link) { viewModel.loadCommands() }
+    ChatRestart(dashboard, viewModel)
     val replyCommands = remember(viewModel, viewModel.commands, context) {
         ReplyCommands(viewModel.commands) { name ->
             val hint = when (replyCommand(name, viewModel.commands)) {
-                ReplyCommand.RestartUnavailable -> R.string.restart_unavailable
+                ReplyCommand.Restart -> { viewModel.askRestart(); null }
                 ReplyCommand.Unavailable -> R.string.command_unavailable
                 ReplyCommand.Draft -> if (viewModel.draft.isNotBlank() || viewModel.picked.isNotEmpty() ||
                     viewModel.pickedFiles.isNotEmpty() || viewModel.hostFiles.isNotEmpty()) R.string.command_draft
@@ -1073,11 +1080,31 @@ internal fun TranscriptContent(
                         Text(stringResource(R.string.command_running), style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                if (typingCommand && commands != null) {
-                    val matches = commands.matching(draft).filterNot { it.name.equals("/env", ignoreCase = true) }
-                    val local = if ("/env".startsWith(draft, ignoreCase = true)) {
-                        listOf(me.zerot2.talaria.chat.SlashCommand("/env", stringResource(R.string.environment_quick), "Talaria", false))
-                    } else emptyList()
+                val hasAttachments = picked.isNotEmpty() || files.isNotEmpty() || hostFiles.isNotEmpty()
+                val command = if (state.composerPaused || hasAttachments) null else typedCommand(draft, commands)
+                if (command != null) {
+                    val description = when (command) {
+                        "/restart" -> stringResource(R.string.host_restart)
+                        "/env" -> stringResource(R.string.environment_quick)
+                        else -> commands?.commands?.find { it.name.equals(command, true) }?.description.orEmpty()
+                    }
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                        Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.primaryContainer) {
+                            Text(command, Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(description, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else if (typingCommand && !hasAttachments) {
+                    val local = listOf(
+                        SlashCommand("/env", stringResource(R.string.environment_quick), "Talaria", false),
+                        SlashCommand("/restart", stringResource(R.string.host_restart), "Talaria", false),
+                    ).filter { it.name.startsWith(draft, ignoreCase = true) }
+                    val matches = commands?.matching(draft).orEmpty().filterNot {
+                        it.name.equals("/env", true) || it.name.equals("/restart", true)
+                    }
                     SlashMenu(local + matches, onPick = { onDraftChange(it.name + " ") })
                 }
                 state.todos?.let { TaskStrip(it) }
@@ -1085,7 +1112,8 @@ internal fun TranscriptContent(
                 Composer(
                     draft = draft,
                     onDraftChange = onDraftChange,
-                    hasAttachments = picked.isNotEmpty() || files.isNotEmpty() || hostFiles.isNotEmpty(),
+                    hasAttachments = hasAttachments,
+                    command = command != null,
                     onPickImages = onPickImages,
                     onPickFiles = onPickFiles,
                     onCamera = onCamera,
@@ -1280,5 +1308,50 @@ private fun BarChip(onClick: () -> Unit, enabled: Boolean, content: @Composable 
         Box(Modifier.heightIn(min = 32.dp).padding(horizontal = Spacing.medium), contentAlignment = Alignment.Center) {
             ProvideTextStyle(MaterialTheme.typography.labelLarge, content)
         }
+    }
+}
+
+// Use the dashboard owning this chat, even when a combined list opened a different account.
+@Composable
+private fun ChatRestart(dashboard: String, chat: TranscriptViewModel) {
+    val app = LocalContext.current.applicationContext as TalariaApplication
+    val container = app.container
+    val dash = remember(chat) { container.dashboards.byId(dashboard) } ?: return
+    val account = remember(chat) { dash.session.accountScope }
+    val host = androidx.lifecycle.viewmodel.compose.viewModel<HostStatusViewModel>(key = "restart:$dashboard:$account") {
+        HostStatusViewModel(HostApi(dash.dashboard), dash.session::gatewayRestarted, container.appScope)
+    }
+    val stage = host.restart?.stage
+    LaunchedEffect(stage) {
+        val message = when (stage) {
+            GatewayRestart.Stage.Asking -> R.string.host_restart_asking
+            GatewayRestart.Stage.Back -> R.string.host_restart_back
+            GatewayRestart.Stage.Failed -> R.string.host_restart_not_started
+            GatewayRestart.Stage.Late -> R.string.host_restart_late
+            else -> return@LaunchedEffect
+        }
+        android.widget.Toast.makeText(app, message, android.widget.Toast.LENGTH_LONG).show()
+    }
+    if (chat.restartFromDraft != null) {
+        fun ready() = chat.state.link == Link.Ready && dash.session.accountScope == account &&
+            container.dashboards.byId(dashboard) === dash && host.restart?.busy != true
+        if (!ready()) {
+            LaunchedEffect(chat) {
+                chat.finishRestart(false)
+                val message = if (host.restart?.busy == true) R.string.host_restart_running else R.string.command_unavailable
+                android.widget.Toast.makeText(app, message, android.widget.Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        LaunchedEffect(host) { host.refresh() }
+        RestartConfirmation(
+            busy = host.status?.activeAgents ?: 0,
+            dismiss = { chat.finishRestart(false) },
+            confirm = {
+                val confirmed = chat.restartFromDraft != null && ready()
+                chat.finishRestart(confirmed)
+                if (confirmed) host.restartGateway()
+            },
+        )
     }
 }

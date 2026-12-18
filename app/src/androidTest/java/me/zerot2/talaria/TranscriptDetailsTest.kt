@@ -314,6 +314,25 @@ class TranscriptDetailsTest {
         }
     }
 
+    @Test fun gatewayRestartRequiresExplicitConfirmation() {
+        val actions = java.util.concurrent.CopyOnWriteArrayList<String>()
+        withTranscriptDialog({
+            me.zerot2.talaria.ui.host.RestartConfirmation(
+                busy = 1, dismiss = { actions.add("cancel") }, confirm = { actions.add("confirm") },
+            )
+        }) { activity ->
+            fun press(id: Int) = tap(bounds(waitFor { it.text?.toString() == activity.getString(id) }))
+            waitFor { it.text?.toString() == activity.getString(R.string.host_restart_body) }
+            assertTrue(actions.isEmpty())
+            press(R.string.action_cancel)
+            test.waitForIdleSync()
+            assertEquals(listOf("cancel"), actions.toList())
+            press(R.string.host_restart_confirm)
+            test.waitForIdleSync()
+            assertEquals(listOf("cancel", "confirm"), actions.toList())
+        }
+    }
+
     @Test fun replyCommandsAreSeparateFromFiles() {
         val command = AtomicReference<String>()
         val file = AtomicReference<String>()

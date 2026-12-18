@@ -256,7 +256,7 @@ class LiveChatTest {
         println("Commands: ${catalog.commands.size} offered (${catalog.commands.count { it.skill }} skills); first few ${catalog.commands.take(6).map { it.name }}")
         assertTrue("/usage" in catalog.commands.map { it.name })
         assertEquals(me.zerot2.talaria.chat.ReplyCommand.Draft, me.zerot2.talaria.chat.replyCommand("/usage", catalog))
-        assertEquals(me.zerot2.talaria.chat.ReplyCommand.RestartUnavailable, me.zerot2.talaria.chat.replyCommand("/restart", catalog))
+        assertEquals(me.zerot2.talaria.chat.ReplyCommand.Restart, me.zerot2.talaria.chat.replyCommand("/restart", catalog))
         val printed = chat.runCommand("/usage") { catalog.isSkill(it) }
         println("/usage -> ${printed::class.simpleName}: ${(printed as? me.zerot2.talaria.chat.CommandResult.Output)?.text?.replace("\n", " | ")?.take(160)}")
         assertTrue(printed is me.zerot2.talaria.chat.CommandResult.Output && printed.text.isNotBlank())

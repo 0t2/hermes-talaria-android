@@ -596,7 +596,6 @@
     <string name="command_running">Executando o comando…</string>
     <string name="command_output_title">%1$s · saída do comando, fora da conversa</string>
     <string name="command_no_output">(sem saída)</string>
-    <string name="restart_unavailable">Este chat não aceita /restart. Reiniciar o gateway nas configurações interrompe as respostas em andamento.</string>
     <string name="command_unavailable">Este comando não está disponível neste chat.</string>
     <string name="command_draft">Envie ou descarte o rascunho e os anexos primeiro.</string>
     <string name="command_not_here">Este comando é para sessões de terminal. No Talaria, use os botões: inicie um chat na lista de chats ou use a seta de voltar para sair.</string>

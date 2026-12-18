@@ -51,17 +51,27 @@ class CommandCatalog(
     fun retirementNotice(name: String): String? = retired[name.lowercase()]
 }
 
-internal enum class ReplyCommand { Draft, RestartUnavailable, Unavailable }
+internal enum class ReplyCommand { Draft, Restart, Unavailable }
+
+/** Share exact draft matching between the badge and Send. An unknown slash word is prose. */
+internal fun typedCommand(line: String, catalog: CommandCatalog?): String? {
+    val typed = line.trimStart().takeWhile { !it.isWhitespace() }
+    if (!typed.startsWith("/") || typed.length == 1 || typed.indexOf('/', 1) >= 0) return null
+    if (typed.equals("/restart", true)) return "/restart"
+    val name = catalog?.canonical(typed) ?: typed.lowercase()
+    return name.takeIf { it in LOCAL_COMMANDS || catalog?.replyCommand(it) == ReplyCommand.Draft }
+}
+
+private val LOCAL_COMMANDS = setOf("/model", "/compact", "/compress", "/stop", "/env", "/queue", "/q", "/steer")
 
 // Match standalone command names only. Paths and links with arguments never supply a draft.
 private val COMMAND_NAME = Regex("/[A-Za-z0-9_-]+")
 internal fun replyCommand(text: String, catalog: CommandCatalog?): ReplyCommand? {
     if (!COMMAND_NAME.matches(text)) return null
-    val name = catalog?.canonical(text) ?: text.lowercase()
-    return when (name) {
-        "/model", "/compact", "/compress", "/stop", "/env", "/queue", "/q", "/steer" -> ReplyCommand.Draft
-        "/restart" -> if (catalog?.replyCommand(name) == ReplyCommand.Draft) ReplyCommand.Draft else ReplyCommand.RestartUnavailable
-        else -> catalog?.replyCommand(name)
+    return when (typedCommand(text, catalog)) {
+        "/restart" -> ReplyCommand.Restart
+        null -> catalog?.replyCommand(catalog.canonical(text))
+        else -> ReplyCommand.Draft
     }
 }
 
@@ -94,7 +104,10 @@ fun parseCatalog(result: JsonObject): CommandCatalog {
     }
     // Skills are only in the flat list. The ones used most come first.
     val descriptions = pairs(result).toMap()
-    val skills = skillInfo.keys
+    for ((name, description) in descriptions) {
+        if (forThisClient(name) && name !in skillInfo) listed += SlashCommand(name, description, "", skill = false)
+    }
+    val skills = skillInfo.keys.filter(::forThisClient)
         .sortedByDescending { ((skillInfo[it] as? JsonObject)?.get("usage") as? JsonPrimitive)?.longOrNull ?: 0 }
         .map { SlashCommand(it, descriptions[it].orEmpty(), "", skill = true) }
     val aliases = (result["canon"] as? JsonObject).orEmpty().mapNotNull { (alias, target) ->

@@ -830,7 +830,6 @@ private fun CommandOutputCard(output: CommandOutput) {
             SelectionContainer {
                 Text(
                     text = when {
-                        output.restartUnavailable -> stringResource(R.string.restart_unavailable)
                         output.notHere -> stringResource(R.string.command_not_here)
                         output.text.isBlank() -> stringResource(R.string.command_no_output)
                         else -> output.text.trimEnd()
