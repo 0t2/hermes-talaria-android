@@ -8,6 +8,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Show the inbox profile on scheduled reports and in unread and recent notifications.
+
 - Open the original Hermes task from a Kanban notification in chat.
 
 - Review schedule changes, new board tasks and memory updates in chat. Open a job or task from its card.

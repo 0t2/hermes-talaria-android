@@ -55,6 +55,7 @@ import me.zerot2.talaria.ui.errorText
 internal fun ScheduledInboxPanel(
     service: me.zerot2.talaria.management.InboxService,
     dashboardHistory: suspend (String) -> String?,
+    profile: String?,
     open: String? = null,
     loadAtOnce: Boolean = false,
     fill: Boolean = false,
@@ -125,7 +126,7 @@ internal fun ScheduledInboxPanel(
             LazyColumn(if (fill) Modifier.weight(1f, fill = false) else Modifier.heightIn(max = 480.dp),
                 verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
                 items(rows, key = { it.sessionId }) { entry ->
-                    InboxReport(entry, prefs.expandedReports || entry.sessionId == open, { id -> service.report(id, dashboardHistory) }, busy = busy,
+                    InboxReport(entry, profile, prefs.expandedReports || entry.sessionId == open, { id -> service.report(id, dashboardHistory) }, busy = busy,
                         onLoaded = { if (entry.sessionId == open && entry.unread && entry.running != true) refresh(entry.sessionId, true) },
                         onJob = openJob,
                         onOpen = { openChat(entry.sessionId, entry.title) },
@@ -169,7 +170,7 @@ internal fun ScheduledInboxScreen(
 
 @Composable
 private fun InboxReport(
-    entry: InboxEntry, defaultExpanded: Boolean, report: suspend (String) -> String?,
+    entry: InboxEntry, profile: String?, defaultExpanded: Boolean, report: suspend (String) -> String?,
     onLoaded: () -> Unit, busy: Boolean, onJob: ((String) -> Unit)?, onOpen: () -> Unit, onMark: () -> Unit,
 ) {
     var expanded by rememberSaveable(entry.sessionId, defaultExpanded) { mutableStateOf(defaultExpanded) }
@@ -185,8 +186,15 @@ private fun InboxReport(
             }
             val status = entry.running?.let { stringResource(if (it) R.string.inbox_running else R.string.inbox_finished) }
             val detail = listOfNotNull(delivered, status).joinToString(" · ")
-            if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Text(me.zerot2.talaria.management.reportProfileLabel(profile),
+                        Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
+                }
+                if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             key(entry.sessionId, entry.deliveredAt, entry.running, entry.preview) {
                 var loaded by remember { mutableStateOf(false) }
                 var body by remember { mutableStateOf<String?>(null) }

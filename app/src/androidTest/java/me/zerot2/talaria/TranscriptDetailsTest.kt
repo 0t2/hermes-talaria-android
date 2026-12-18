@@ -89,7 +89,7 @@ import org.junit.Test
 internal fun BellRows(rows: List<AttentionItem>, onOpen: (AttentionItem) -> Unit, onRead: (AttentionItem) -> Unit) {
     androidx.compose.foundation.layout.Column {
         for (item in rows) androidx.compose.runtime.key(item.profile, item.target) {
-            NotificationRow(item.kind, item.title, item.text, item.owner, null, waiting = true,
+            NotificationRow(item.kind, item.title, item.text, item.owner, null, waiting = true, profile = item.profile,
                 onOpen = { onOpen(item) }, onRead = if (item.kind == NoteKind.Request) null else ({ onRead(item) }))
         }
     }
@@ -163,6 +163,7 @@ class TranscriptDetailsTest {
             assertTrue("drag opened the request", opened.get() == 0)
             gesture("Ready draft", 0.2f)
             assertTrue(rows.size == 3)
+            waitFor { it.text?.contains("@default") == true }
             gesture("Daily report", 0f)
             tap(bounds(waitFor { it.text?.toString() == test.targetContext.getString(R.string.notify_action_read) }))
             test.uiAutomation.waitForIdle(450, 3000)

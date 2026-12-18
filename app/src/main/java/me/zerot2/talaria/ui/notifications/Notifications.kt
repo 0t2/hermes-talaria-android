@@ -243,7 +243,7 @@ private fun NoteKind.label(): String = stringResource(
  */
 @Composable
 internal fun NotificationRow(
-    kind: NoteKind, title: String, text: String, owner: String, at: Long?, waiting: Boolean,
+    kind: NoteKind, title: String, text: String, owner: String, at: Long?, waiting: Boolean, profile: String?,
     onOpen: () -> Unit, onRead: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -281,7 +281,8 @@ internal fun NotificationRow(
                     color = if (waiting) scheme.onSurface else scheme.onSurfaceVariant,
                 )
                 // A request without words of its own still says what it is.
-                val words = listOf(owner, text.ifBlank { if (kind == NoteKind.Request) about else "" }).filter { it.isNotBlank() }.joinToString(" · ")
+                val source = if (kind == NoteKind.Report) me.zerot2.talaria.management.reportProfileLabel(profile) else owner
+                val words = listOf(source, text.ifBlank { if (kind == NoteKind.Request) about else "" }).filter { it.isNotBlank() }.joinToString(" · ")
                 if (words.isNotEmpty()) {
                     Text(words.replace('\n', ' '), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                 }
@@ -366,7 +367,7 @@ internal fun NotificationsScreen(
                     items(rows, key = { "w:${it.kind}:${it.profile}:${it.target}" }) { item ->
                         Box(Modifier.animateItem()) {
                             NotificationRow(
-                                item.kind, item.title, item.text, item.owner, item.at?.let { (it * 1000).toLong() }, waiting = true,
+                                item.kind, item.title, item.text, item.owner, item.at?.let { (it * 1000).toLong() }, waiting = true, profile = item.profile,
                                 onOpen = {
                                     viewModel.opening(item)
                                     onOpen(item.kind, item.profile, item.target, item.title, false)
@@ -384,7 +385,7 @@ internal fun NotificationsScreen(
                     }
                     items(recent, key = { "r:${it.subject}" }) { note ->
                         NotificationRow(
-                            note.kind, note.title, note.text, owner = "", at = note.at, waiting = false,
+                            note.kind, note.title, note.text, owner = "", at = note.at, waiting = false, profile = note.profile,
                             onOpen = { onOpen(note.kind, noteProfile(note), note.target, note.title, note.room) },
                         )
                     }

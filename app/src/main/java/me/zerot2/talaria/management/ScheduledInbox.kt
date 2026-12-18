@@ -7,6 +7,9 @@ import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.gateway.GatewaySocket
 import okhttp3.OkHttpClient
 
+/** A missing profile denotes the host inbox, not the bot currently selected in chat. */
+internal fun reportProfileLabel(profile: String?) = "@" + (profile?.takeIf { it.isNotBlank() } ?: "default")
+
 internal data class InboxEntry(
     val sessionId: String, val jobId: String?, val title: String, val preview: String?,
     val deliveredAt: Double?, val running: Boolean?, val unread: Boolean,

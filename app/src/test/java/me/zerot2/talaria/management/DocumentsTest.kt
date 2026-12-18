@@ -13,6 +13,12 @@ class DocumentsTest {
     private val fixture = SignedInFixture()
     private val documents = Documents(fixture.api, "work")
 
+    @Test fun reportLabelsUseTheInboxNameEvenForHostNotifications() {
+        assertEquals("@default", reportProfileLabel(null))
+        assertEquals("@default", reportProfileLabel(""))
+        assertEquals("@ops-2", reportProfileLabel("ops-2"))
+    }
+
     @Test fun scheduledInboxUsesBoundProfileAndServerLimit() = runBlocking {
         val gateway = me.zerot2.talaria.chat.FakeGateway()
         fixture.dashboard.gateway = gateway

@@ -97,7 +97,7 @@ class ProjectChipsTest {
                             FeedHeader(actions, null, {}, {})
                         }
                     } else ScheduledInboxScreen("Alice", emptyList(), {}, { open.value = null }, { open.value = null }) {
-                        ScheduledInboxPanel(service, { null }, open = id, fill = true, openChat = { _, _ -> })
+                        ScheduledInboxPanel(service, { null }, profile = "alice", open = id, fill = true, openChat = { _, _ -> })
                     }
                 }
             } }
@@ -111,6 +111,7 @@ class ProjectChipsTest {
             await("Recent chats") { !grouped.value && find(badge) != null }
             click(badge)
             await("The intended run alone") { readId.get() == "older" && find("Full report older") != null }
+            assertTrue(find("@alice") != null)
             assertTrue(find("Full report latest") == null && find("Preview latest") == null)
             test.runOnMainSync { open.value = "absent" }
             await("An unavailable report has its own message") { find(context.getString(R.string.report_missing)) != null }

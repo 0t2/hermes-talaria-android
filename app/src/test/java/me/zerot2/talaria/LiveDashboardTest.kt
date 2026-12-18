@@ -67,6 +67,7 @@ class LiveDashboardTest {
                 val owners = dash.reports.unread.value.orEmpty().map { it.profile }
                 for (item in named.items.filter { it.kind == me.zerot2.talaria.notify.NoteKind.Report }) {
                     assertTrue(item.profile != null && item.profile in owners)
+                    assertEquals("@${item.profile}", me.zerot2.talaria.management.reportProfileLabel(item.profile))
                     assertEquals(me.zerot2.talaria.ui.InboxRoute(item.profile, item.target),
                         me.zerot2.talaria.ui.notifications.attentionRoute(item.kind, item.profile, item.target, item.title, false))
                 }

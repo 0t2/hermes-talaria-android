@@ -322,6 +322,7 @@ private fun ReportInbox(dash: Dashboard, name: String?, asked: String?, open: St
         onStopOrDispose { dash.reports.showing(scope, false) }
     }
     ScheduledInboxPanel(
+        profile = name,
         service = remember(dash, name) { ScheduledInbox(dash.session, dash.socketHttp, name) },
         dashboardHistory = remember(dash, name) { me.zerot2.talaria.chat.ChatApi(dash.dashboard) { name } }::scheduledReport,
         open = open,
