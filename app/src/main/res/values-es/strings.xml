@@ -392,6 +392,14 @@
     <string name="notify_channel_requests">Requiere tu respuesta</string>
     <string name="notify_channel_requests_about">Cuando el agente te espera: permitir un comando o responder una pregunta.</string>
     <string name="notify_stop_failed">No se pudo confirmar la detención. Revisa el chat.</string>
+    <string name="progress_thinking">Pensando</string>
+    <string name="progress_tool">Usando herramientas</string>
+    <string name="progress_writing">Redactando</string>
+    <string name="progress_waiting">En espera</string>
+    <string name="progress_title">Progreso en vivo</string>
+    <string name="progress_hint">Mostrar en silencio el progreso de Hermes Mobile en este dispositivo.</string>
+    <string name="progress_calls">Usos de herramientas: %1$d</string>
+    <string name="progress_active">Chats activos: %1$d</string>
     <string name="notify_watching">Esperando a que Hermes termine de responder</string>
     <string name="notify_reply_done">Hermes ha respondido.</string>
     <string name="notify_needs_answer">Hermes espera tu respuesta.</string>

@@ -400,6 +400,14 @@
     <string name="notify_channel_requests">Needs your answer</string>
     <string name="notify_channel_requests_about">When the agent waits for you: a command to allow or a question to answer.</string>
     <string name="notify_stop_failed">Could not confirm the stop request. Check the chat.</string>
+    <string name="progress_thinking">Thinking</string>
+    <string name="progress_tool">Using tools</string>
+    <string name="progress_writing">Writing reply</string>
+    <string name="progress_waiting">Waiting for input</string>
+    <string name="progress_title">Live progress</string>
+    <string name="progress_hint">Show silent progress updates from Hermes Mobile on this device.</string>
+    <string name="progress_calls">Tool calls: %1$d</string>
+    <string name="progress_active">Active chats: %1$d</string>
     <string name="notify_watching">Waiting for Hermes to finish replying</string>
     <string name="notify_reply_done">Hermes has replied.</string>
     <string name="notify_needs_answer">Hermes is waiting for your answer.</string>

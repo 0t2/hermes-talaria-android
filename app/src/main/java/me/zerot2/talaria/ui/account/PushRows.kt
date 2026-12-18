@@ -148,6 +148,15 @@ internal fun PushRows(push: Push, dash: Dashboard) {
     ) { on ->
         if (on) confirming = true else scope.launch { push.turnOff(dash.id) }
     }
+    val supportsActivity = ((plugin as? PluginState.Known)?.host as? PushHost.Ready)?.activity == true
+    if (setup.enabled && (supportsActivity || setup.activity)) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.progress_title),
+            summary = stringResource(R.string.progress_hint),
+            checked = setup.activity,
+            enabled = !busy,
+        ) { on -> scope.launch { push.setActivity(dash.id, on) } }
+    }
     if (setup.enabled && (setup.problem != null || setup.elsewhere.isNotEmpty())) {
         SettingsRow(
             title = stringResource(R.string.push_pair_again),

@@ -72,6 +72,18 @@ class NotifyPairerTest {
         }
     }
 
+    @Test fun changingProgressOnlyUpdatesTheDevice() = runBlocking<Unit> {
+        plugins()
+        val pairing = pairer.pair("work", phone)
+        asked.clear()
+        pairer.updateDevice("work", PushDestination(phone.device, phone.endpoint, phone.p256dh, phone.auth, activity = true))
+        assertEquals(listOf("PUT device"), asked)
+        assertEquals("true", registered.last()["activity"]?.jsonPrimitive?.content)
+        pairer.updateDevice("work", phone)
+        assertNull(registered.last()["activity"])
+        assertEquals(Held.Yes, pairer.holds("work", pairing, phone.device))
+    }
+
     @Test fun theHostSaysWhichOfTheTwoPluginsIsMissing() = runBlocking<Unit> {
         assertEquals(PushHost.NoConnector, pairer.host())
         plugins()

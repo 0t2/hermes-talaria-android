@@ -85,6 +85,31 @@ class PushTest {
         return push.state.value!!.dashboards.getValue(on.id)
     }
 
+    @Test
+    fun activityRequiresExplicitAgreementAndKeepsLegacyRegistrationUnchanged() = runBlocking {
+        dashboards.restore()
+        val on = dashboards.signIn(server.address, server.username, server.password)
+        val pairer = NotifyPairer(PushApi(on.dashboard), NotifyApi(on.dashboard))
+        val plain = PushDestination("phone", endpoint, "public", "auth")
+        val opted = PushDestination("phone", endpoint, "public", "auth", activity = true)
+        assertTrue(pairer.mark(plain) != pairer.mark(opted))
+        assertTrue(!(pairer.host() as PushHost.Ready).activity)
+        val api = NotifyApi(on.dashboard)
+        var body = ""
+        server.routes["$agent/devices/phone"] = {
+            body = it.body.utf8()
+            FakeDashboard.json(200, "{}")
+        }
+        api.register("default", plain)
+        assertTrue("activity" !in body)
+        server.api["$agent/status"] = {
+            FakeDashboard.json(200, """{"protocol":1,"activity":true,"relay_url":"$relay","relay":{"listening":true}}""")
+        }
+        assertTrue((pairer.host() as PushHost.Ready).activity)
+        api.register("default", opted)
+        assertTrue("\"activity\":true" in body)
+    }
+
     private fun pluginRequests() = server.seen.filter { it.path.startsWith("/api/plugins/") }.map { it.method to it.path }
 
     @Test

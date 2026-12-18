@@ -185,8 +185,13 @@ class DeviceTests(unittest.TestCase):
         def tap_notice(label):
             shell("cmd", "statusbar", "expand-notifications")
             try:
-                notice = node(label, timeout=30, text_contains=True)
-                tap(notice)
+                # A one-second chronometer keeps uiautomator dump waiting for an idle shade.
+                result = shell("am", "instrument", "-w", "-r", "-e", "title", label,
+                               PACKAGE + ".test/me.zerot2.talaria.NotificationProbe")
+                position = re.search(r"notice=(\d+),(\d+)", result)
+                checks = re.findall(r"(?:shade|counter|titleFound)=true", result)
+                self.assertIsNotNone(position, f"Expected a visible watch title and tool count, found {checks}")
+                shell("input", "tap", *position.groups())
                 node(TEXT["status_running"] if label == multiple else TEXT["action_stop"], timeout=30)
             finally:
                 shell("cmd", "statusbar", "collapse")

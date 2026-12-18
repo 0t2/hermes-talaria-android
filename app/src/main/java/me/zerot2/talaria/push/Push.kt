@@ -26,6 +26,7 @@ import me.zerot2.talaria.auth.SessionState
 import me.zerot2.talaria.integration.RecentChats
 import me.zerot2.talaria.integration.label
 import me.zerot2.talaria.notify.ChatNotifications
+import me.zerot2.talaria.notify.ReplyProgress
 import me.zerot2.talaria.notify.ScheduledReports
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.PushService
@@ -116,7 +117,15 @@ class Push internal constructor(
         val endpoint = endpoint ?: return null
         val p256dh = p256dh ?: return null
         val auth = auth ?: return null
-        return if (device.isEmpty()) null else PushDestination(device, endpoint, p256dh, auth)
+        return if (device.isEmpty()) null else PushDestination(device, endpoint, p256dh, auth, activity)
+    }
+
+    suspend fun setActivity(id: String, enabled: Boolean) {
+        val setup = change(id) { current ->
+            if (current?.enabled == true) current.copy(activity = enabled, checkedAtMillis = 0) else current
+        }
+        if (!enabled) withContext(Dispatchers.Main.immediate) { ReplyProgress.forget(app, id) }
+        if (setup?.enabled == true) sync(id, verify = true)
     }
 
     /** The distributor apps installed, by package name. */
@@ -177,6 +186,7 @@ class Push internal constructor(
         if (setup?.enabled == true) distributorClient.unregister(id)
         // The phone keeps its name on this Hermes for the next time.
         change(id) { it?.let { PushSetup(device = it.device) } }
+        if (setup?.activity == true) withContext(Dispatchers.Main.immediate) { ReplyProgress.forget(app, id) }
     }
 
     /**
@@ -242,7 +252,10 @@ class Push internal constructor(
                     val known = pairings[profile]
                     if (verify && known != null) {
                         val held = api.holds(profile, known, setup.device)
-                        if (held != Held.Yes) pairings = pairings - profile
+                        if (held == Held.Yes && known.registration != mark) {
+                            api.updateDevice(profile, destination)
+                            pairings = pairings + (profile to known.copy(registration = mark))
+                        } else if (held != Held.Yes) pairings = pairings - profile
                         // What is gone is made again below; what sends elsewhere is left to that.
                         if (held == Held.Elsewhere) elsewhere = elsewhere + profile
                     }
@@ -258,7 +271,7 @@ class Push internal constructor(
             change(id) { now ->
                 // Turned off, or given another endpoint, while Hermes was asked: that turn's own sync has the last word.
                 if (now?.enabled != true || now.device != setup.device || now.endpoint != setup.endpoint ||
-                    now.p256dh != setup.p256dh || now.auth != setup.auth) now
+                    now.p256dh != setup.p256dh || now.auth != setup.auth || now.activity != setup.activity) now
                 else now.copy(pairings = pairings, elsewhere = elsewhere, problem = problem, checkedAtMillis = System.currentTimeMillis())
             }
         }
@@ -315,6 +328,17 @@ class Push internal constructor(
             return@launch
         }
         val setup = kept().dashboards[instance]?.takeIf { it.enabled } ?: return@launch
+        if (ReplyProgress.isSnapshot(content)) {
+            if (!setup.activity || setup.pairings.isEmpty()) return@launch
+            withTimeoutOrNull(LOAD_MILLIS) { dashboards.state.first { it !is DashboardsState.Loading } }
+            withContext(Dispatchers.Main.immediate) {
+                if (state.value?.dashboards?.get(instance)?.activity == true &&
+                    dashboards.byId(instance)?.session?.state?.value is SessionState.SignedIn &&
+                    dashboards.record(instance)?.notify == true
+                ) ReplyProgress.receive(app, instance, content)
+            }
+            return@launch
+        }
         val recipient = privateReminder(content)
         val preview = if (recipient == null) openPush(content, setup.pairings.values) else null
         if (preview == null && recipient == null) {

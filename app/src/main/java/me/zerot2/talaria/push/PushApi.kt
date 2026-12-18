@@ -47,6 +47,7 @@ internal class NotifyStatus(
     /** Whether the plugin also sends to `http://` endpoints (a push server of one's own without TLS). */
     @SerialName("allow_http_endpoints") val allowHttp: Boolean = false,
     val devices: List<NotifyDevice> = emptyList(),
+    val activity: Boolean = false,
 )
 
 /**
@@ -129,6 +130,7 @@ internal class NotifyApi(private val api: DashboardApi) {
             put("endpoint", device.endpoint)
             put("p256dh", device.p256dh)
             put("auth", device.auth)
+            if (device.activity) put("activity", true)
         }).ok()
     }
 
@@ -159,7 +161,7 @@ private fun Reply.ok(): Reply = if (status in 200..299) this else throw failure(
  * @param p256dh the registration's public key, unpadded base64url
  * @param auth the registration's auth secret, unpadded base64url
  */
-internal class PushDestination(val device: String, val endpoint: String, val p256dh: String, val auth: String)
+internal class PushDestination(val device: String, val endpoint: String, val p256dh: String, val auth: String, val activity: Boolean = false)
 
 /** What the Hermes behind a dashboard has for real-time notifications. */
 sealed interface PushHost {
@@ -178,7 +180,7 @@ sealed interface PushHost {
      * @param restartNeeded Hermes is to be restarted to finish the plugin's update
      * @param profiles every Hermes profile, by name
      */
-    data class Ready(val version: String, val listening: Boolean, val restartNeeded: Boolean, val profiles: List<String>) : PushHost
+    data class Ready(val version: String, val listening: Boolean, val restartNeeded: Boolean, val profiles: List<String>, val activity: Boolean = false) : PushHost
 }
 
 /** Whether a profile still sends this phone its notifications. */
@@ -218,6 +220,9 @@ internal interface PushPairer {
      */
     suspend fun pair(profile: String, destination: PushDestination): PushPairing
 
+    /** Change only this device's options, leaving the profile's shared connector pairing alone. */
+    suspend fun updateDevice(profile: String, destination: PushDestination)
+
     /** @throws HermesException */
     suspend fun holds(profile: String, pairing: PushPairing, device: String): Held
 
@@ -241,12 +246,14 @@ internal class NotifyPairer(private val connector: PushApi, private val notify: 
         val setup = connector.setup() ?: return PushHost.NoConnector
         val status = notify.status(DEFAULT_PROFILE) ?: return PushHost.NoNotify
         if (status.protocol != PROTOCOL) return PushHost.Mismatch(status.version, newer = status.protocol > PROTOCOL)
-        return PushHost.Ready(status.version, status.relay.listening, status.relay.restartNeeded, setup.profiles)
+        return PushHost.Ready(status.version, status.relay.listening, status.relay.restartNeeded, setup.profiles,
+            activity = status.activity && status.relay.listening && !status.relay.restartNeeded)
     }
 
     override fun mark(destination: PushDestination): String =
         MessageDigest.getInstance("SHA-256")
-            .digest(listOf(destination.device, destination.endpoint, destination.p256dh, destination.auth).joinToString("\n").encodeToByteArray())
+            .digest(listOf(destination.device, destination.endpoint, destination.p256dh, destination.auth).joinToString("\n")
+                .let { if (destination.activity) "$it\nactivity" else it }.encodeToByteArray())
             .joinToString("") { "%02x".format(it) }
 
     override suspend fun pair(profile: String, destination: PushDestination): PushPairing {
@@ -274,6 +281,10 @@ internal class NotifyPairer(private val connector: PushApi, private val notify: 
             notify.remove(profile, device)
         } catch (_: HermesException) {
         }
+    }
+
+    override suspend fun updateDevice(profile: String, destination: PushDestination) {
+        notify.register(profile, destination)
     }
 
     override suspend fun holds(profile: String, pairing: PushPairing, device: String): Held {

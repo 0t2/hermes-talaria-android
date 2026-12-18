@@ -395,6 +395,14 @@
     <string name="notify_channel_requests">需要你处理</string>
     <string name="notify_channel_requests_about">agent 在等你：需要你允许命令，或回答问题。</string>
     <string name="notify_stop_failed">无法确认回复是否已停止，请打开对话查看。</string>
+    <string name="progress_thinking">思考中</string>
+    <string name="progress_tool">执行工具</string>
+    <string name="progress_writing">撰写回复</string>
+    <string name="progress_waiting">等待确认</string>
+    <string name="progress_title">实时进度</string>
+    <string name="progress_hint">在此设备上静默显示 Hermes Mobile 发来的执行进度。</string>
+    <string name="progress_calls">工具 %1$d 次</string>
+    <string name="progress_active">%1$d 个对话进行中</string>
     <string name="notify_watching">正在等 Hermes 回复完成</string>
     <string name="notify_reply_done">Hermes 已回复。</string>
     <string name="notify_needs_answer">Hermes 正在等你的回答。</string>

@@ -299,6 +299,7 @@ object ChatNotifications {
                 manager.cancel(shown.tag, shown.id)
             }
         }
+        ReplyProgress.dismiss(context)
         ReplyWatchService.refreshNotification(context)
         // The list of recent notifications shows no more than a notification would.
         (context.applicationContext as? TalariaApplication)?.container

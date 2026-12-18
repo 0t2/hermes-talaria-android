@@ -1,4 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- AGP configures the first instrumentation element as the normal test runner. -->
+    <instrumentation android:name="androidx.test.runner.AndroidJUnitRunner"
+        android:targetPackage="me.zerot2.talaria.debug" />
+    <!-- Run against the test package so inspecting the shade leaves the watched chat running. -->
+    <instrumentation android:name="me.zerot2.talaria.NotificationProbe"
+        android:targetPackage="me.zerot2.talaria.debug.test" />
     <!-- A separate UID for the shell-driven share test. Never included in the app. -->
     <application>
         <activity android:name="me.zerot2.talaria.ShareFixture" android:exported="true"

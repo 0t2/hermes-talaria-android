@@ -67,6 +67,7 @@ data class PushSetup(
     val elsewhere: Set<String> = emptySet(),
     val problem: PushProblem? = null,
     val checkedAtMillis: Long = 0,
+    val activity: Boolean = false,
 ) {
     // The endpoint is where anyone could send this phone a message: not for a log.
     override fun toString(): String = "PushSetup(enabled=$enabled, registered=${endpoint != null}, paired=${pairings.keys}, problem=$problem)"

@@ -392,6 +392,14 @@
     <string name="notify_channel_requests">対応が必要</string>
     <string name="notify_channel_requests_about">エージェントがあなたを待っているとき：コマンドの許可や質問への回答。</string>
     <string name="notify_stop_failed">停止を確認できませんでした。チャットを確認してください。</string>
+    <string name="progress_thinking">思考中</string>
+    <string name="progress_tool">ツール実行中</string>
+    <string name="progress_writing">返信を作成中</string>
+    <string name="progress_waiting">確認待ち</string>
+    <string name="progress_title">リアルタイムの進捗</string>
+    <string name="progress_hint">この端末に Hermes Mobile の進捗をサイレント表示します。</string>
+    <string name="progress_calls">ツール %1$d 回</string>
+    <string name="progress_active">進行中のチャット %1$d 件</string>
     <string name="notify_watching">Hermes の返信の完了を待っています</string>
     <string name="notify_reply_done">Hermes から返信が届きました。</string>
     <string name="notify_needs_answer">Hermes が回答を待っています。</string>

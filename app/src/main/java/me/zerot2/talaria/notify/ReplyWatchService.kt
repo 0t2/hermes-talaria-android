@@ -66,7 +66,11 @@ import me.zerot2.talaria.groups.parseState
 class ReplyWatchService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private data class Target(val dashboard: String, val chat: String, val profile: String)
-    private data class Watch(val job: Job, var entry: WatchedChat)
+    private data class Watch(
+        val job: Job, var entry: WatchedChat,
+        val since: Long = System.currentTimeMillis(),
+        var progress: Progress? = null,
+    )
     private val watching = linkedMapOf<Target, Watch>()
 
     /** The connections of the chats being followed, to stop a reply from the notification. */
@@ -87,6 +91,7 @@ class ReplyWatchService : Service() {
         val profile = intent?.getStringExtra(ChatNotifications.EXTRA_PROFILE)
         val id = if (on != null && chat != null) Target(on, chat, profile.orEmpty()) else null
         val room = intent?.getBooleanExtra(ChatNotifications.EXTRA_ROOM, false) == true
+        if (watching.isEmpty()) ReplyProgress.dismiss(this)
         // A service started as "foreground" must show its notification at once, whatever it then does.
         try {
             ServiceCompat.startForeground(
@@ -268,6 +273,14 @@ class ReplyWatchService : Service() {
             val state = withTimeoutOrNull(MAX_WATCH_MILLIS) {
                 connection.state.transformLatest<LiveState, LiveState?> { now ->
                     showTitle(watchedTitle(profile, title, now.live.title))
+                    val watch = watching[target]
+                    if (watch != null && connections[target] === connection) {
+                        val progress = if (now.link == Link.Ready) now.live.progress(watch.since) else null
+                        if (watch.progress != progress) {
+                            watch.progress = progress
+                            updateOngoing()
+                        }
+                    }
                     val link = now.link
                     if (link is Link.Offline && !link.final) {
                         delay(OFFLINE_GIVE_UP_MILLIS)
@@ -387,6 +400,7 @@ class ReplyWatchService : Service() {
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setSilent(true)
+        if (!hidden) builder.showProgress(this, watching.values.mapNotNull { it.progress })
         // With one reply followed, it can be stopped from here. With several it would not be clear which.
         watching.keys.singleOrNull()?.takeIf { !it.chat.startsWith(ROOM_PREFIX) && !ChatNotifications.locks(this) }?.let { key ->
             builder.addAction(
@@ -406,7 +420,9 @@ class ReplyWatchService : Service() {
 
     private fun updateOngoing() {
         currentReplies = watching.values.map { it.entry }
-        if (watching.isNotEmpty()) getSystemService(NotificationManager::class.java).notify(ONGOING_ID, ongoing())
+        if (watching.isNotEmpty()) {
+            getSystemService(NotificationManager::class.java).notify(ONGOING_ID, ongoing())
+        }
     }
 
     companion object {

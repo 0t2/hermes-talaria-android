@@ -6,6 +6,10 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+### Added
+
+- Follow reply phases, elapsed time and tool calls in the silent notification. Optional Hermes Mobile progress can also arrive over UnifiedPush.
+
 ### Fixed
 
 - Keep the opening message and accepted follow-ups visible when returning to a running reply.

@@ -22,10 +22,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import me.zerot2.talaria.notify.Phase
+import me.zerot2.talaria.notify.Progress
+import me.zerot2.talaria.notify.showProgress
 
 class NotificationSetupTest {
     private val test = InstrumentationRegistry.getInstrumentation()
     private val context = test.targetContext
+    @Test
+    fun silentProgressShowsChronometerAndToolPhase() {
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val channel = me.zerot2.talaria.notify.ChatNotifications.CHANNEL_WATCHING
+        val builder = androidx.core.app.NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification).setSilent(true).setOnlyAlertOnce(true)
+        builder.showProgress(context, listOf(Progress(Phase.Tool, 2, 1000)))
+        val notification = builder.build()
+        assertEquals(1000L, notification.`when`)
+        assertTrue(notification.extras.getBoolean(android.app.Notification.EXTRA_SHOW_CHRONOMETER))
+        assertTrue(notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString().orEmpty().contains(context.getString(R.string.progress_tool)))
+        assertTrue(notification.flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        if (Build.VERSION.SDK_INT >= 26) assertTrue((manager.getNotificationChannel(channel)?.importance ?: 0) <= android.app.NotificationManager.IMPORTANCE_LOW)
+    }
+
     private val fixtureLabel = "Notification setup fixture"
 
     @Test
