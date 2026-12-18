@@ -24,7 +24,7 @@ USERNAME = "HERMES_DASHBOARD_BASIC_AUTH_USERNAME"
 PASSWORD = "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"
 MAIN = PACKAGE + "/me.zerot2.talaria.MainActivity"
 TEXT = {s.get("name"): (s.text or "").replace("\\'", "'")
-        for filename in ("strings.xml", "dashboard_chat.xml", "environment_settings.xml", "host_status.xml", "work.xml", "session_diagnostics.xml")
+        for filename in ("strings.xml", "dashboard_chat.xml", "environment_settings.xml", "host_status.xml", "work.xml", "reports.xml", "scheduled_inbox_details.xml", "session_diagnostics.xml")
         for s in ET.parse(ROOT / "app/src/main/res/values" / filename).getroot().findall("string")}
 
 
@@ -632,6 +632,16 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["credentials_password"])
         node(TEXT["environment_pick"])
         click("action_close")
+
+    def test_scheduled_inbox_has_its_own_tab(self):
+        click("tab_inbox")
+        node(TEXT["reports_expanded_by_default"])
+        click("feed_routines")
+        node(TEXT["cron_title"])
+        click("tab_inbox")
+        node(TEXT["reports_expanded_by_default"])
+        click("tab_chats")
+        node(TEXT["feed_agents"])
 
     def test_account_and_dashboard(self):
         click("tab_settings")

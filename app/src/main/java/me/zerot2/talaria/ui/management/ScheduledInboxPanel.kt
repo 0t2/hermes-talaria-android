@@ -160,7 +160,7 @@ internal fun ScheduledInboxScreen(
             if (onAll == null && others.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 others.forEachIndexed { index, (name, count) ->
-                    AssistChip(onClick = { onOther(index) }, label = { Text(stringResource(R.string.reports_inbox_other, name, count)) })
+                    AssistChip(onClick = { onOther(index) }, label = { Text(if (count > 0) stringResource(R.string.reports_inbox_other, name, count) else name) })
                 }
             }
             panel()

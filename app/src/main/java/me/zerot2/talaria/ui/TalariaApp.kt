@@ -47,6 +47,7 @@ import me.zerot2.talaria.ui.navigation.ChatWorkspace
 import me.zerot2.talaria.ui.navigation.ChatDashboardContent
 import me.zerot2.talaria.ui.navigation.HomeFrame
 import me.zerot2.talaria.ui.navigation.LocalHiddenTabs
+import me.zerot2.talaria.ui.navigation.LocalInboxUnread
 import me.zerot2.talaria.ui.navigation.LocalMinimalMode
 import me.zerot2.talaria.ui.navigation.LocalInterfacePending
 import me.zerot2.talaria.ui.navigation.minimalDestination
@@ -278,6 +279,7 @@ fun TalariaApp(
 
     CompositionLocalProvider(
         LocalChatKeys provides chatKeys,
+        LocalInboxUnread provides (active?.reports?.unread?.collectAsStateWithLifecycle()?.value?.any { it.count > 0 } == true),
         LocalHiddenTabs provides if (container.preferences.boardTab) emptySet() else setOf(HomeTab.Board),
         LocalMinimalMode provides minimal,
         LocalInterfacePending provides (chosen != applied),

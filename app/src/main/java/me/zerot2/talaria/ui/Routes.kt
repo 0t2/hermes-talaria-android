@@ -69,6 +69,7 @@ internal data class ProjectFolderRoute(val profile: String?)
 internal data object BotsRoute
 
 @Serializable internal data object FilesHomeRoute
+@Serializable internal data object InboxHomeRoute
 @Serializable internal data object RoutinesHomeRoute
 
 @Serializable

@@ -155,17 +155,33 @@ internal fun NavGraphBuilder.operationsDestinations(
             BlueprintScreen(remember(dash, name) { Blueprints(dash.dashboard, name) }) { navController.popBackStack() }
         }
     }
-    composable<InboxRoute> { entry ->
-        val route = entry.toRoute<InboxRoute>()
-        ForProfile(container, route.profile) { dash, name, _ ->
+    @Composable
+    fun InboxContent(route: InboxRoute, switchProfile: ((String?) -> Unit)? = null) {
+        ForProfile(container, route.profile) { dash, name, own ->
             val unread by dash.reports.unread.collectAsState()
             var focused by rememberSaveable(route) { mutableStateOf(route.report) }
-            val others = unread.orEmpty().filter { it.profile != route.profile && it.count > 0 }
+            // The tab also offers bots with no unread reports, even before the first notification scan.
+            val profiles = if (switchProfile != null) {
+                val roster = rosterViewModel(dash, includeRooms = false)
+                LifecycleStartEffect(roster) {
+                    roster.setActive(true)
+                    onStopOrDispose { roster.setActive(false) }
+                }
+                val counts = unread.orEmpty().associateBy { it.profile ?: own }
+                roster.state.bots.filter { it.profile in roster.state.rosterProfiles }.map { bot ->
+                    counts[bot.profile] ?: me.zerot2.talaria.notify.InboxUnread(bot.profile, bot.title, 0)
+                }
+            } else unread.orEmpty()
+            val others = profiles.filter { (it.profile ?: own) != (name ?: own) && (switchProfile != null || it.count > 0) }
             ScheduledInboxScreen(
-                owner = unread?.firstOrNull { it.profile == route.profile }?.title?.ifBlank { null } ?: name,
+                owner = profiles.firstOrNull { (it.profile ?: own) == (name ?: own) }?.title?.ifBlank { null } ?: name,
                 onAll = if (focused != null) ({ focused = null }) else null,
                 others = others.map { (it.title.ifBlank { it.profile } ?: stringResource(R.string.profile_title)) to it.count },
-                onOther = { navController.navigate(InboxRoute(others[it].profile)) { launchSingleTop = true } },
+                onOther = {
+                    val profile = others[it].profile
+                    if (switchProfile != null) switchProfile(profile)
+                    else navController.navigate(InboxRoute(profile)) { launchSingleTop = true }
+                },
                 onBack = { navController.popBackStack() },
             ) {
                 key(route) {
@@ -176,6 +192,13 @@ internal fun NavGraphBuilder.operationsDestinations(
                     }
                 }
             }
+        }
+    }
+    composable<InboxRoute> { entry -> InboxContent(entry.toRoute<InboxRoute>()) }
+    composable<me.zerot2.talaria.ui.InboxHomeRoute> {
+        HomeFrame(HomeTab.Inbox, openTab) {
+            var profile by rememberSaveable(profileInUse) { mutableStateOf(profileInUse.ifEmpty { null }) }
+            InboxContent(InboxRoute(profile)) { profile = it }
         }
     }
     composable<NotificationsRoute> { entry ->
@@ -216,7 +239,7 @@ internal fun NavGraphBuilder.operationsDestinations(
         }
     }
     @Composable
-    fun RoutinesContent(route: CronRoute) {
+    fun RoutinesContent(route: CronRoute, home: Boolean = false) {
         DashboardContent(container) { dash ->
             val owner = route.profile
             val unread by dash.reports.unread.collectAsState()
@@ -230,7 +253,7 @@ internal fun NavGraphBuilder.operationsDestinations(
             CronScreen(
                 initialJobId = route.jobId, initialCreate = route.create,
                 initialOwner = owner,
-                unreadReports = unread?.sumOf { it.count },
+                unreadReports = if (home) null else unread?.sumOf { it.count },
                 onInbox = { navController.navigate(InboxRoute(owner)) },
                 changes = remember(dash, owner, schedules) {
                     Management(dash.dashboard, dash.session, dash.socketHttp, owner)
@@ -246,7 +269,7 @@ internal fun NavGraphBuilder.operationsDestinations(
     }
     composable<CronRoute> { entry -> RoutinesContent(entry.toRoute<CronRoute>()) }
     composable<me.zerot2.talaria.ui.RoutinesHomeRoute> {
-        HomeFrame(HomeTab.Routines, openTab) { RoutinesContent(CronRoute(profileInUse.ifEmpty { null })) }
+        HomeFrame(HomeTab.Routines, openTab) { RoutinesContent(CronRoute(profileInUse.ifEmpty { null }), home = true) }
     }
     composable<BoardRoute> {
         HomeFrame(HomeTab.Board, openTab) { DashboardContent(container) { dash ->

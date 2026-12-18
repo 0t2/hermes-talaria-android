@@ -48,7 +48,10 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -68,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import me.zerot2.talaria.R
 import me.zerot2.talaria.ui.AccountRoute
 import me.zerot2.talaria.ui.BoardRoute
+import me.zerot2.talaria.ui.InboxHomeRoute
 import me.zerot2.talaria.ui.FilesHomeRoute
 import me.zerot2.talaria.ui.RoutinesHomeRoute
 import me.zerot2.talaria.ui.ChatsRoute
@@ -75,15 +79,22 @@ import me.zerot2.talaria.ui.ChatsRoute
 /** The top-level screens of a signed-in dashboard, in the order they are shown. */
 internal enum class HomeTab(@StringRes val label: Int, @DrawableRes val icon: Int, val route: Any, @StringRes val shortLabel: Int = label) {
     Chats(R.string.tab_chats, R.drawable.ic_chat, ChatsRoute, R.string.nav_short_chats),
+    Inbox(R.string.tab_inbox, R.drawable.ic_inbox, InboxHomeRoute),
     Files(R.string.files_title, R.drawable.ic_folder, FilesHomeRoute),
     Routines(R.string.feed_routines, R.drawable.ic_schedule, RoutinesHomeRoute),
     Board(R.string.board_title, R.drawable.ic_board, BoardRoute),
     Settings(R.string.tab_settings, R.drawable.ic_settings_outline, AccountRoute),
 }
 
+internal val LocalInboxUnread = compositionLocalOf { false }
+
 @Composable
-private fun HomeTabIcon(tab: HomeTab) {
-    Icon(painterResource(tab.icon), contentDescription = null)
+private fun HomeTabIcon(tab: HomeTab, tint: Color = LocalContentColor.current) {
+    if (tab == HomeTab.Inbox && LocalInboxUnread.current) {
+        BadgedBox(badge = { Badge() }) {
+            Icon(painterResource(tab.icon), contentDescription = null, tint = tint)
+        }
+    } else Icon(painterResource(tab.icon), contentDescription = null, tint = tint)
 }
 
 /** Prefer the full name, switching to the local short name when it would wrap in the tab. */
@@ -127,7 +138,7 @@ private fun TabButton(tab: HomeTab, selected: Boolean, pill: Color, tint: Color,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(width = 56.dp, height = 32.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(painterResource(tab.icon), contentDescription = null, tint = tint)
+                HomeTabIcon(tab, tint)
             }
             Text(stringResource(tab.shortLabel), style = MaterialTheme.typography.labelSmall, color = tint,
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
