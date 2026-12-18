@@ -20,6 +20,14 @@ internal data class InboxPage(val items: List<InboxEntry>, val unreadCount: Int?
         else listOfNotNull(items.firstOrNull { it.sessionId == open })
 }
 
+/** Session IDs are only unique inside their profile. A null filter means all visible inboxes. */
+internal fun Map<String, InboxPage>.reportsFor(filter: String?): List<Pair<String, InboxEntry>> =
+    flatMap { (name, page) ->
+        if (filter == null || filter == name) page.rows(null).map { name to it } else emptyList()
+    }.sortedByDescending { it.second.deliveredAt }
+
+internal val InboxPage.unreadTotal get() = unreadCount ?: items.count { it.unread }
+
 internal interface InboxService {
     suspend fun list(limit: Int): InboxPage
     suspend fun mark(id: String, read: Boolean)

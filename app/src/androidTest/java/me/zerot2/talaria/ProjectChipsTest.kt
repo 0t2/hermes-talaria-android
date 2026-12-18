@@ -56,6 +56,37 @@ class ProjectChipsTest {
     private val found = ChatProject("auto:/work/blog", "blog", path = "/work/blog", isAuto = true, sessionCount = 1)
     private val none = ChatProject("__no_project__", "Home", isNoProject = true, sessionCount = 1)
 
+    @Test fun inboxFilterHidesRepeatedOwnerUntilExpanded() {
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val automation = test.uiAutomation
+        val flags = automation.serviceInfo.flags
+        val all = mutableStateOf(true)
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            test.runOnMainSync { activity.setContent {
+                TalariaTheme {
+                    androidx.compose.material3.Surface(Modifier.statusBarsPadding()) {
+                        me.zerot2.talaria.ui.management.InboxReport(
+                            InboxEntry("run", "same", "Daily", "Summary", 100.0, false, true),
+                            "alice", false, { "Alice report" }, {}, false, null, {}, {}, showSource = all.value,
+                        )
+                    }
+                }
+            } }
+            await("Owner in combined inbox") { find("@alice") != null }
+            test.runOnMainSync { all.value = false }
+            await("Filtered preview") { find("@alice") == null && find("Summary") != null }
+            click(context.getString(R.string.report_more))
+            await("Expanded owner") { find("@alice") != null && find("Alice report") != null }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
+            test.runOnMainSync { activity.finish() }
+        }
+    }
+
     @Test fun bellOnEitherFeedOpensOnlyTheChosenRunAndClearsTheNumberWhenRead() {
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity

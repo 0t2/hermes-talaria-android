@@ -13,6 +13,17 @@ class DocumentsTest {
     private val fixture = SignedInFixture()
     private val documents = Documents(fixture.api, "work")
 
+    @Test fun allInboxesKeepEqualIdsSeparateAndUseDeliveryOrder() {
+        val run = InboxEntry("same", "job", "Daily", null, 12.0, false, true)
+        val pages = mapOf(
+            "alice" to InboxPage(listOf(run, run), 7),
+            "bob" to InboxPage(listOf(run.copy(deliveredAt = null, sessionId = "old"), run.copy(deliveredAt = 17.0)), null),
+        )
+        assertEquals(listOf("bob", "alice", "bob"), pages.reportsFor(null).map { it.first })
+        assertEquals(listOf("alice" to run), pages.reportsFor("alice"))
+        assertEquals(9, pages.values.sumOf { it.unreadTotal })
+    }
+
     @Test fun reportLabelsUseTheInboxNameEvenForHostNotifications() {
         assertEquals("@default", reportProfileLabel(null))
         assertEquals("@default", reportProfileLabel(""))

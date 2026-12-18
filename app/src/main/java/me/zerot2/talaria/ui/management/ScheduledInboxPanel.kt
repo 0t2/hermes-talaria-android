@@ -169,9 +169,10 @@ internal fun ScheduledInboxScreen(
 }
 
 @Composable
-private fun InboxReport(
+internal fun InboxReport(
     entry: InboxEntry, profile: String?, defaultExpanded: Boolean, report: suspend (String) -> String?,
     onLoaded: () -> Unit, busy: Boolean, onJob: ((String) -> Unit)?, onOpen: () -> Unit, onMark: () -> Unit,
+    showSource: Boolean = true, avatar: (@Composable () -> Unit)? = null,
 ) {
     var expanded by rememberSaveable(entry.sessionId, defaultExpanded) { mutableStateOf(defaultExpanded) }
     OutlinedCard(Modifier.fillMaxWidth()) {
@@ -188,7 +189,8 @@ private fun InboxReport(
             val detail = listOfNotNull(delivered, status).joinToString(" · ")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                if (showSource) avatar?.invoke()
+                if (showSource || expanded) Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Text(me.zerot2.talaria.management.reportProfileLabel(profile),
                         Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
                 }

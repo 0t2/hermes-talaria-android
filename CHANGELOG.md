@@ -8,6 +8,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- See scheduled reports from all visible bots in delivery order. Filter the inbox by bot without switching chats or routines.
+
 - Open the report inbox next to Chats on phones and tablets. Switch bots without changing the active chat.
 
 - Show the inbox profile on scheduled reports and in unread and recent notifications.

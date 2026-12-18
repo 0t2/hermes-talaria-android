@@ -1,4 +1,5 @@
 <resources>
+    <string name="inbox_all_bots">Todos os bots</string>
     <string name="tab_inbox">Entrada</string>
     <string name="inbox_unread_total">Não lidas: %1$d</string>
     <string name="inbox_running">Em execução</string>

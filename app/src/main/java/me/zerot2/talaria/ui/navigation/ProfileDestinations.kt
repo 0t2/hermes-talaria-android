@@ -81,11 +81,7 @@ internal fun ForProfile(
         result.fold(
             onSuccess = { own ->
                 val name = asked ?: own.takeIf { it.isNotBlank() && it != "custom" }
-                val files = remember(dash, name) {
-                    FileAccess(FilesApi(dash.dashboard) { name }, dash.fileCache, dash.session.dataScope(name.orEmpty()))
-                }
-                val media = remember(dash, name) { MediaLoader(dash, name) }
-                CompositionLocalProvider(LocalFiles provides files, LocalMediaLoader provides media) { content(dash, name, own) }
+                ProfileResources(dash, name) { content(dash, name, own) }
             },
             onFailure = { error ->
                 Surface(Modifier.fillMaxSize()) {
@@ -162,4 +158,14 @@ internal fun NavGraphBuilder.profileDestinations(
             )
         }
     }
+}
+
+/** Embedded reports resolve their files and media on the dashboard that owns the run. */
+@Composable
+internal fun ProfileResources(dash: Dashboard, name: String?, content: @Composable () -> Unit) {
+    val files = remember(dash, name) {
+        FileAccess(FilesApi(dash.dashboard) { name }, dash.fileCache, dash.session.dataScope(name.orEmpty()))
+    }
+    val media = remember(dash, name) { MediaLoader(dash, name) }
+    CompositionLocalProvider(LocalFiles provides files, LocalMediaLoader provides media) { content() }
 }

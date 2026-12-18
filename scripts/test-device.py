@@ -636,10 +636,15 @@ class DeviceTests(unittest.TestCase):
     def test_scheduled_inbox_has_its_own_tab(self):
         click("tab_inbox")
         node(TEXT["reports_expanded_by_default"])
+        click("inbox_all_bots")
+        node("@default", text_contains=True)
+        tap(node("@default", text_contains=True))
+        node(TEXT["action_refresh"])
         click("feed_routines")
         node(TEXT["cron_title"])
         click("tab_inbox")
         node(TEXT["reports_expanded_by_default"])
+        node(TEXT["inbox_all_bots"])
         click("tab_chats")
         node(TEXT["feed_agents"])
 

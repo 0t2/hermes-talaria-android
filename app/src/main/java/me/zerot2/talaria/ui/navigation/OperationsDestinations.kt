@@ -155,33 +155,18 @@ internal fun NavGraphBuilder.operationsDestinations(
             BlueprintScreen(remember(dash, name) { Blueprints(dash.dashboard, name) }) { navController.popBackStack() }
         }
     }
-    @Composable
-    fun InboxContent(route: InboxRoute, switchProfile: ((String?) -> Unit)? = null) {
+    composable<InboxRoute> { entry ->
+        val route = entry.toRoute<InboxRoute>()
         ForProfile(container, route.profile) { dash, name, own ->
             val unread by dash.reports.unread.collectAsState()
             var focused by rememberSaveable(route) { mutableStateOf(route.report) }
-            // The tab also offers bots with no unread reports, even before the first notification scan.
-            val profiles = if (switchProfile != null) {
-                val roster = rosterViewModel(dash, includeRooms = false)
-                LifecycleStartEffect(roster) {
-                    roster.setActive(true)
-                    onStopOrDispose { roster.setActive(false) }
-                }
-                val counts = unread.orEmpty().associateBy { it.profile ?: own }
-                roster.state.bots.filter { it.profile in roster.state.rosterProfiles }.map { bot ->
-                    counts[bot.profile] ?: me.zerot2.talaria.notify.InboxUnread(bot.profile, bot.title, 0)
-                }
-            } else unread.orEmpty()
-            val others = profiles.filter { (it.profile ?: own) != (name ?: own) && (switchProfile != null || it.count > 0) }
+            val profiles = unread.orEmpty()
+            val others = profiles.filter { (it.profile ?: own) != (name ?: own) && it.count > 0 }
             ScheduledInboxScreen(
                 owner = profiles.firstOrNull { (it.profile ?: own) == (name ?: own) }?.title?.ifBlank { null } ?: name,
                 onAll = if (focused != null) ({ focused = null }) else null,
                 others = others.map { (it.title.ifBlank { it.profile } ?: stringResource(R.string.profile_title)) to it.count },
-                onOther = {
-                    val profile = others[it].profile
-                    if (switchProfile != null) switchProfile(profile)
-                    else navController.navigate(InboxRoute(profile)) { launchSingleTop = true }
-                },
+                onOther = { navController.navigate(InboxRoute(others[it].profile)) { launchSingleTop = true } },
                 onBack = { navController.popBackStack() },
             ) {
                 key(route) {
@@ -194,11 +179,24 @@ internal fun NavGraphBuilder.operationsDestinations(
             }
         }
     }
-    composable<InboxRoute> { entry -> InboxContent(entry.toRoute<InboxRoute>()) }
     composable<me.zerot2.talaria.ui.InboxHomeRoute> {
         HomeFrame(HomeTab.Inbox, openTab) {
-            var profile by rememberSaveable(profileInUse) { mutableStateOf(profileInUse.ifEmpty { null }) }
-            InboxContent(InboxRoute(profile)) { profile = it }
+            ForProfile(container, profileInUse.ifEmpty { null }) { dash, name, own ->
+                val roster = rosterViewModel(dash, includeRooms = false)
+                LifecycleStartEffect(roster) {
+                    roster.setActive(true)
+                    onStopOrDispose { roster.setActive(false) }
+                }
+                val state = roster.state
+                val bots = state.bots.filter { it.profile in state.rosterProfiles }.toMutableList()
+                if (name != null && bots.none { it.profile == name }) bots.add(0, me.zerot2.talaria.bots.Bot(name, name))
+                me.zerot2.talaria.ui.management.ReportHome(
+                    dash, bots, roster.avatars, own.takeIf { profileInUse.isEmpty() },
+                    onBack = { navController.popBackStack() },
+                    onJob = { profile, id -> navController.navigate(CronRoute(profile, id)) },
+                    onChat = { profile, entry -> navController.navigate(TranscriptRoute(entry.sessionId, entry.title, profile)) },
+                )
+            }
         }
     }
     composable<NotificationsRoute> { entry ->

@@ -1,4 +1,5 @@
 <resources>
+    <string name="inbox_all_bots">全部 Bot</string>
     <string name="tab_inbox">收件箱</string>
     <string name="inbox_unread_total">未读 %1$d 笔</string>
     <string name="inbox_running">运行中</string>
