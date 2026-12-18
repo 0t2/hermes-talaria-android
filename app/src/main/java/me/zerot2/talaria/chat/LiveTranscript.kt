@@ -670,7 +670,10 @@ class LiveTranscript {
                 val details = payload.detailFields("duration_s", "inline_diff", "labels", "image_path")
                 if (index >= 0) {
                     val tool = items[index] as ToolItem
-                    items[index] = tool.copy(name = name, result = result, running = false, details = tool.details + details)
+                    val arguments = tool.arguments.ifBlank {
+                        payload["args"]?.takeIf { it !is JsonNull }?.let(::pretty).orEmpty().clip(MAX_TOOL_TEXT)
+                    }
+                    items[index] = tool.copy(name = name, arguments = arguments, result = result, running = false, details = tool.details + details)
                 } else {
                     open = -1
                     items += ToolItem(

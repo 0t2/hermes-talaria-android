@@ -864,6 +864,20 @@ class DeviceTests(unittest.TestCase):
         open_history()
         node("QA cross-client " + chat[-8:], timeout=35)
 
+    def test_chat_receipts(self):
+        for kind, labels in [
+            ("job", ["receipt_job_created", "Daily digest", "0 8 * * *", "cron_deliver_local", "web_open"]),
+            ("task", ["receipt_task_created", "Review digest", "t_1233", "writer", "web_open"]),
+            ("memory", ["receipt_memory_pending", "receipt_memory_user", "action_edit"]),
+        ]:
+            chat = self.cross_client("create", "receipt", kind)
+            self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")
+            launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+            node(TEXT[labels[0]], timeout=45)
+            for label in labels[1:]:
+                node(TEXT.get(label, label))
+            self.assertFalse(any("private text" in n.get("text", "") for n in tree()))
+
     def test_clarification_cards(self):
         chat = self.cross_client("create", "clarify")
         self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")

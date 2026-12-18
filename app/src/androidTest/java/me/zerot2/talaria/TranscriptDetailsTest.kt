@@ -1250,6 +1250,21 @@ class TranscriptDetailsTest {
     @Test fun zerot2SheetKeepsCollapseVisible() = checkDetails(AppAppearance.ZeroT2)
     @Test fun airySheetKeepsCollapseVisible() = checkDetails(AppAppearance.Airy)
 
+    @Test fun stagedMemoryShowsScopeWithoutRevealingContent() {
+        val tool = ToolItem("tool", "memory", "", "private", """{"target":"user","action":"add","content":"private"}""",
+            """{"success":true,"staged":true,"pending_id":"abc"}""")
+        val state = TranscriptState(loaded = true, items = listOf(tool))
+        withTranscriptDialog({
+            Box(Modifier.safeDrawingPadding()) { Messages(state, {}, {}, { _, _ -> }, null, {}, {}, {}) }
+        }) { activity ->
+            waitFor { it.text?.toString() == activity.getString(R.string.receipt_memory_pending) }
+            waitFor { it.text?.toString() == activity.getString(R.string.receipt_memory_user) }
+            assertTrue(current { it.text?.toString()?.contains("private") == true } == null)
+            clickLabel(activity.getString(R.string.reply_details))
+            waitFor { it.text?.toString()?.contains("private") == true }
+        }
+    }
+
     @Test fun completedClarificationShowsAnswerBeforeRawDetails() {
         val result = """{"responses":[{"question":"Which colour?","status":"answered","user_response":"Blue"}]}"""
         val tool = ToolItem("tool", "clarify", "", "", "Raw arguments", result)

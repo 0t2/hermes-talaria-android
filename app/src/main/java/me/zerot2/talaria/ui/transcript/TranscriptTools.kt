@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,6 +41,10 @@ import me.zerot2.talaria.chat.AgentItem
 import me.zerot2.talaria.chat.TodoList
 import me.zerot2.talaria.chat.ClarificationAnswer
 import me.zerot2.talaria.chat.ToolItem
+import me.zerot2.talaria.chat.ToolReceipt
+import me.zerot2.talaria.ops.isoToEpochSeconds
+import me.zerot2.talaria.ui.more.cronLocalTime
+import me.zerot2.talaria.ui.more.statusLabel
 import me.zerot2.talaria.chat.looksLikePath
 import me.zerot2.talaria.ui.files.LocalOpenPath
 import me.zerot2.talaria.ui.theme.AppStyle
@@ -166,16 +171,91 @@ private fun RecordedAnswer(row: ClarificationAnswer, number: Int?) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
+internal val LocalOpenReceipt = staticCompositionLocalOf<((ToolReceipt) -> Unit)?> { null }
+
+@Composable
+private fun ReceiptCard(receipt: ToolReceipt) {
+    val open = LocalOpenReceipt.current
+    val (icon, heading) = when (receipt) {
+        is ToolReceipt.Job -> R.drawable.ic_schedule to when (receipt.action) {
+            "create" -> R.string.receipt_job_created
+            "pause" -> R.string.receipt_job_suspended
+            "resume" -> R.string.receipt_job_resumed
+            "remove" -> R.string.receipt_job_removed
+            else -> R.string.receipt_job_updated
+        }
+        is ToolReceipt.Task -> R.drawable.ic_board to R.string.receipt_task_created
+        is ToolReceipt.Memory -> (if (receipt.pending) R.drawable.ic_schedule else R.drawable.ic_check) to when {
+            receipt.pending -> R.string.receipt_memory_pending
+            receipt.unchanged -> R.string.receipt_memory_unchanged
+            else -> R.string.receipt_memory_saved
+        }
+    }
+    val canOpen = receipt is ToolReceipt.Task || (receipt is ToolReceipt.Job && receipt.action != "remove")
+    Column(Modifier.fillMaxWidth().padding(Spacing.medium), verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(heading), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            if (canOpen && open != null) TextButton(onClick = { open(receipt) }) { Text(stringResource(R.string.web_open)) }
+        }
+        when (receipt) {
+            is ToolReceipt.Job -> {
+                Text(receipt.name, style = MaterialTheme.typography.titleMedium)
+                receipt.schedule?.let { ReceiptField(R.string.cron_schedule, it) }
+                if (receipt.offline) Text(stringResource(R.string.receipt_scheduler_offline), color = MaterialTheme.colorScheme.error)
+                else if (receipt.paused && receipt.action != "pause") Text(stringResource(R.string.cron_state_paused))
+                else isoToEpochSeconds(receipt.next)?.let { Text(stringResource(R.string.cron_next, cronLocalTime(it))) }
+                val targets = receipt.delivery.map {
+                    when {
+                        it == "local" -> stringResource(R.string.cron_deliver_local)
+                        it == "inbox" -> stringResource(R.string.notify_channel_reports)
+                        it.startsWith("bot-chat:") -> stringResource(R.string.cron_deliver_bot, it.removePrefix("bot-chat:"))
+                        else -> it
+                    }
+                }
+                if (targets.isNotEmpty()) ReceiptField(R.string.cron_deliver, targets.joinToString(", "))
+            }
+            is ToolReceipt.Task -> {
+                Text(receipt.title, style = MaterialTheme.typography.titleMedium)
+                Text(listOfNotNull(receipt.board, receipt.id, receipt.status?.let { statusLabel(it) }).joinToString(" · "))
+                receipt.assignee?.let { ReceiptField(R.string.board_assignee, it) }
+                receipt.waitingOn?.let { ReceiptField(R.string.receipt_waiting_on_task, it) }
+            }
+            is ToolReceipt.Memory -> {
+                val actions = receipt.actions.map { (type, count) ->
+                    val label = when (type) {
+                        "add" -> R.string.files_add
+                        "patch" -> R.string.action_edit
+                        else -> R.string.action_remove
+                    }
+                    stringResource(label) + if (count > 1) " × $count" else ""
+                }
+                ReceiptField(if (receipt.user) R.string.receipt_memory_user else R.string.receipt_memory_agent, actions.joinToString(" · "))
+            }
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+private fun ReceiptField(label: Int, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+        Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, Modifier.weight(2f), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
 @Composable
 internal fun ToolCall(item: ToolItem) {
     val responses = item.clarification
     var expanded by rememberSaveable(item.key) { mutableStateOf(false) }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = if (responses == null) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (!item.inline) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.medium,
     ) {
         Column {
+            item.receipt?.let { ReceiptCard(it) }
             responses?.forEachIndexed { index, row ->
                 RecordedAnswer(row, if (responses.size > 1) index + 1 else null)
             }
@@ -196,11 +276,11 @@ internal fun ToolCall(item: ToolItem) {
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = if (responses != null) stringResource(R.string.reply_details)
+                        text = if (item.inline) stringResource(R.string.reply_details)
                         else item.label.ifEmpty { item.name.ifEmpty { stringResource(R.string.transcript_tool) } },
                         style = MaterialTheme.typography.labelLarge,
                     )
-                    if (responses == null && item.summary.isNotEmpty()) {
+                    if (!item.inline && item.summary.isNotEmpty()) {
                         Text(
                             text = item.summary,
                             style = MaterialTheme.typography.bodySmall,

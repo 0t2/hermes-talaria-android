@@ -45,6 +45,23 @@ if mode == "create":
     db.create_session(stored, "desktop")
     db.set_session_title(stored, "QA cross-client " + stored[-8:])
     db.append_message(stored, "user", words)
+    if fixture and fixture[0] == "receipt":
+        from cron.job_args import _format_job
+        from tools.kanban_tools import _ok
+
+        job = _format_job({"id": "qa_job", "name": "Daily digest", "schedule_display": "0 8 * * *",
+                           "deliver": "local", "next_run_at": "2031-01-02T08:00:00+08:00"})
+        name, args, result = {
+            "job": ("cronjob_manage", {"action": "create"}, json.dumps({"success": True, "job": job})),
+            "task": ("kanban_create", {"title": "Review digest", "assignee": "writer", "board": "ops"},
+                     _ok(task_id="t_1234", status="todo", gated=True, gated_by="t_1233")),
+            "memory": ("memory", {"target": "user", "operations": [{"action": "patch", "content": "private text"}]},
+                       json.dumps({"success": True, "staged": True, "pending_id": "qa_pending"})),
+        }[fixture[1]]
+        db.append_message(stored, "assistant", "", tool_calls=[{
+            "id": "qa-write", "type": "function", "function": {"name": name, "arguments": json.dumps(args)},
+        }])
+        db.append_message(stored, "tool", result, tool_call_id="qa-write", tool_name=name)
     if fixture == ["clarify"]:
         from tools.clarify_tool import _normalize_questions, _result
 

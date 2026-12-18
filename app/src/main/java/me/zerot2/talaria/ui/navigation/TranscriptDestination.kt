@@ -1,6 +1,13 @@
 package me.zerot2.talaria.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import me.zerot2.talaria.chat.ToolReceipt
+import me.zerot2.talaria.ui.BoardRoute
+import me.zerot2.talaria.ui.BoardTaskRoute
+import me.zerot2.talaria.ui.CronRoute
+import me.zerot2.talaria.ui.transcript.LocalOpenReceipt
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -102,7 +109,25 @@ internal fun NavGraphBuilder.transcriptDestination(
                   navController.navigate(WorkspaceRoute(profileInUse.ifEmpty { null }, route.cwd, pick = true))
               }
           }
-          CompositionLocalProvider(LocalNewChatStart provides newChatStart) {
+          // Operations screens use the active dashboard. A combined chat can belong to another one.
+          val scope = rememberCoroutineScope()
+          val receiptAccount = dash.session.accountScope
+          fun stillHere() = container.active === dash && dash.session.accountScope == receiptAccount &&
+              navController.currentBackStackEntry == entry
+          val openReceipt: ((ToolReceipt) -> Unit)? = if (container.active !== dash) null else { receipt ->
+              if (stillHere()) when (receipt) {
+                  is ToolReceipt.Job -> navController.navigate(CronRoute((own ?: profileInUse).ifEmpty { null }, receipt.id))
+                  is ToolReceipt.Task -> scope.launch {
+                      val board = receipt.board ?: try { dash.ops.boards()?.second } catch (_: HermesException) { null }
+                      if (stillHere()) {
+                          if (board == null) navController.navigate(BoardRoute)
+                          else navController.navigate(BoardTaskRoute(board, receipt.id))
+                      }
+                  }
+                  is ToolReceipt.Memory -> Unit
+              }
+          }
+          CompositionLocalProvider(LocalNewChatStart provides newChatStart, LocalOpenReceipt provides openReceipt) {
             // By the chat, not by the place in the stack: a notification, a link or a share for another chat
             // takes this place, and must get that chat's own state, never this one's.
             val which = botChatKey(dash, route.sessionId, route.profile, route.fresh)

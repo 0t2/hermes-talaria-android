@@ -175,7 +175,9 @@ data class ToolItem(
     val risk: ToolOutputRisk? = null,
     val details: Map<String, String> = emptyMap(),
 ) : TranscriptItem {
+    internal val receipt = receipt()
     internal val clarification = if (name == "clarify" && !running && result != null) parseClarification(result) else null
+    internal val inline get() = receipt != null || clarification != null
 }
 
 /** A system event in the timeline (model switched, background task finished, ...), not a message. */
@@ -449,7 +451,7 @@ internal fun prettyIfJson(text: String): String {
     return parseJson(trimmed)?.let(::pretty) ?: trimmed
 }
 
-private fun parseJson(text: String): JsonElement? =
+internal fun parseJson(text: String): JsonElement? =
     try {
         Json.parseToJsonElement(text)
     } catch (_: SerializationException) {

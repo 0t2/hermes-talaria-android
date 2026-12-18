@@ -365,7 +365,7 @@ private fun CronJobSummary(job: CronJob, busy: Boolean) {
 
 /** Use the app language for the date and the device preference for the clock. */
 @Composable
-private fun cronLocalTime(seconds: Double): String {
+internal fun cronLocalTime(seconds: Double): String {
     val locale = LocalConfiguration.current.locales[0]
     val use24Hours = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
     val zone = android.icu.util.TimeZone.getDefault()

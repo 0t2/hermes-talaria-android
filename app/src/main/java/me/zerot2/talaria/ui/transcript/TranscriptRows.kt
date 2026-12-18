@@ -56,8 +56,7 @@ internal val TranscriptItem.detailKind: TranscriptDetail?
     get() = when (this) {
         is AssistantItem -> if (reasoning.isNotEmpty()) TranscriptDetail.Thinking else null
         is AgentItem -> TranscriptDetail.Delegation
-        is ToolItem -> when (name) {
-            "clarify" -> if (clarification != null) null else TranscriptDetail.Tools
+        is ToolItem -> if (inline) null else when (name) {
             "delegate_task" -> TranscriptDetail.Delegation
             "terminal" -> TranscriptDetail.Terminal
             else -> TranscriptDetail.Tools
@@ -104,7 +103,7 @@ internal fun transcriptRows(items: List<TranscriptItem>): List<TranscriptRow> {
     }
 
     for (item in items) {
-        if (item is UserItem || (item is ToolItem && item.clarification != null)) finishTurn()
+        if (item is UserItem || (item is ToolItem && item.inline)) finishTurn()
         if (item.detailKind != null) {
             pending += item
             if (item !is AssistantItem || (item.text.isEmpty() && item.media.isEmpty() && !item.failed && item.reactions.isEmpty())) continue

@@ -133,6 +133,24 @@ class LiveTranscriptTest {
         assertEquals(1L, usage.calls)
     }
 
+    @Test fun receiptsUseTheCompletedCallAndNeverTreatStagedMemoryAsSaved() {
+        event("tool.start", """{"tool_id":"j","name":"cronjob_manage"}""")
+        assertNull((items.last() as ToolItem).receipt)
+        event("tool.complete", """{"tool_id":"j","args":{"action":"pause"},"result":{"success":true,
+            "job":{"job_id":"job_1","name":"Daily","next_run_at":"2026-10-10T12:34:00Z","deliver":["local","inbox"]}}}""")
+        val job = (items.last() as ToolItem).receipt as ToolReceipt.Job
+        assertTrue(job.paused)
+        assertNull(job.next)
+        assertEquals(listOf("local", "inbox"), job.delivery)
+        event("tool.complete", """{"tool_id":"m","name":"memory","args":{"target":"user","operations":[
+            {"action":"patch","content":"private"},{"action":"patch"},{"action":"remove"}]},
+            "result":{"success":true,"staged":true,"pending_id":"123"}}""")
+        val memory = (items.last() as ToolItem).receipt as ToolReceipt.Memory
+        assertTrue(memory.pending)
+        assertEquals(mapOf("patch" to 2, "remove" to 1), memory.actions)
+        assertFalse(memory.toString().contains("private"))
+    }
+
     @Test fun completedClarificationsKeepLongAnswersWhenOnlyTheStartNamesTheTool() {
         val answer = "a".repeat(8100)
         event("tool.start", """{"tool_id":"one","name":"clarify"}""")

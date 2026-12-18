@@ -44,6 +44,19 @@ class TranscriptRowsTest {
         assertThrows(IndexOutOfBoundsException::class.java) { combined[flat.size] }
     }
 
+    @Test fun receiptsAreInlineOnlyForRecognizedWriteResults() {
+        val card = task.copy(name = "kanban_create", arguments = """{"title":"Report","board":"ops","assignee":"bot"}""",
+            result = """{"ok":true,"task_id":"t_1","status":"todo","gated":true,"gated_by":"t_2"}""")
+        assertEquals(card, transcriptRows(listOf(card, terminal, reply)).first().message)
+        assertEquals("t_2", (card.receipt as me.zerot2.talaria.chat.ToolReceipt.Task).waitingOn)
+        for (other in listOf(card.copy(result = """{"ok":false}"""), card.copy(result = "{"),
+            card.copy(name = "kanban_list"), card.copy(result = """{"ok":true,"task_id":".."}"""),
+            card.copy(name = "cronjob_manage", arguments = """{"action":"list"}""", result = """{"success":true,"jobs":[]}"""),
+            card.copy(name = "memory", arguments = """{"target":"user","action":"add"}""", result = """{"success":true}"""))) {
+            assertEquals(TranscriptDetail.Tools, other.detailKind)
+        }
+    }
+
     @Test fun answeredClarificationsStayVisibleBetweenToolGroups() {
         val card = task.copy(key = "qa", name = "clarify", result = """{"responses":[
             {"question":"Where?","status":"answered","user_response":["Web","Android"]},
