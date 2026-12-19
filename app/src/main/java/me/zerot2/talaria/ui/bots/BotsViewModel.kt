@@ -129,6 +129,7 @@ class BotsViewModel(
 ) : ViewModel() {
     /** Where the Bots tab is scrolled to, kept with the roster so that coming back from another tab finds the same place. */
     val listState = LazyListState()
+    internal val feedState = AgentFeedState()
 
     var state by mutableStateOf(BotsState())
         private set

@@ -159,16 +159,29 @@ internal fun rememberFeedTime(): Double {
     return time
 }
 
+/** Keep the rows that determine each agent's height with the roster's scroll position. */
+internal class AgentFeedState {
+    val pages = mutableStateMapOf<String, TopicPage?>()
+    val limits = mutableStateMapOf<String, Int>()
+
+    fun retainProfiles(profiles: Set<String>) {
+        pages.keys.retainAll(profiles)
+        limits.keys.retainAll(profiles)
+    }
+}
+
 @Composable
-internal fun rememberTopics(dash: Dashboard, bots: List<Bot>, refresh: Int): Map<String, TopicPage?> {
+internal fun RefreshTopics(dash: Dashboard, bots: List<Bot>, refresh: Int, feedState: AgentFeedState) {
     val profiles = bots.map { it.profile }.sorted()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val pages = remember(dash, dash.session.accountScope, profiles) { mutableStateMapOf<String, TopicPage?>() }
-    LaunchedEffect(pages, lifecycle, refresh) {
+    val pages = feedState.pages
+    LaunchedEffect(feedState, dash, profiles, lifecycle, refresh) {
+        feedState.retainProfiles(profiles.toSet())
         if (profiles.isEmpty()) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val limit = Semaphore(3)
             val lastRead = mutableMapOf<String, Long>()
+            val foldersRead = mutableSetOf<String>()
             while (isActive) {
                 val now = android.os.SystemClock.elapsedRealtime()
                 profiles.filter { profile -> lastRead[profile]?.let { now - it >= 30_000 } != false }.map { profile ->
@@ -220,7 +233,7 @@ internal fun rememberTopics(dash: Dashboard, bots: List<Bot>, refresh: Int): Map
                         // Project metadata is optional. Only ask for new pages, after activity is available.
                         for (profile in profiles) {
                             val page = pages[profile] ?: continue
-                            if (page.rows.isEmpty() || page.folders != null) continue
+                            if (page.rows.isEmpty() || (page.folders != null && profile in foldersRead)) continue
                             val folders = try {
                                 val result = socket.call("projects.tree", buildJsonObject {
                                     put("profile", profile)
@@ -232,6 +245,7 @@ internal fun rememberTopics(dash: Dashboard, bots: List<Bot>, refresh: Int): Map
                                 null
                             }
                             pages[profile] = page.copy(folders = folders.orEmpty())
+                            foldersRead.add(profile)
                         }
                     } finally { socket.close() }
                 } catch (e: Exception) {
@@ -242,7 +256,6 @@ internal fun rememberTopics(dash: Dashboard, bots: List<Bot>, refresh: Int): Map
             }
         }
     }
-    return pages
 }
 
 @Composable

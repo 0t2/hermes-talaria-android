@@ -26,6 +26,11 @@ import me.zerot2.talaria.management.InboxService
 import me.zerot2.talaria.ui.management.ScheduledInboxPanel
 import me.zerot2.talaria.ui.management.ScheduledInboxScreen
 import me.zerot2.talaria.bots.Bot
+import me.zerot2.talaria.ui.bots.AgentFeedState
+import me.zerot2.talaria.ui.bots.BOTS_CACHE_KEY
+import me.zerot2.talaria.ui.bots.BotsScreen
+import me.zerot2.talaria.ui.bots.BotsViewModel
+import me.zerot2.talaria.ui.navigation.rosterViewModel
 import me.zerot2.talaria.ui.bots.BotsContent
 import me.zerot2.talaria.ui.bots.BotsState
 import me.zerot2.talaria.ui.bots.TopicPage
@@ -156,6 +161,83 @@ class ProjectChipsTest {
         }
     }
 
+    @Test fun returningToAgentsKeepsTheSameGroupAndScrollOffset() {
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val saved = Saved(id = "agent-return")
+        val store = object : SavedStore {
+            override fun read() = saved
+            override fun write(saved: Saved) = Unit
+        }
+        val folder = java.io.File(context.cacheDir, saved.id)
+        val dash = Dashboard(saved, store, me.zerot2.talaria.net.newHttpClient(), folder, folder)
+        val feed = FeedActions(dash, true, {}, 0, false, {}, {}, {}, { _, _ -> })
+        val bots = (1..5).map { Bot("p$it", "Agent $it") }
+        val history = bots.associate { bot ->
+            bot.profile to TopicPage(List(6) {
+                SessionRow("${bot.profile}-$it", title = "Chat ${bot.profile} $it", startedAt = 100.0 - it,
+                    pinned = bot == bots.first() && it < 2)
+            }, emptyMap(), false)
+        }
+        val host = object : androidx.lifecycle.LifecycleOwner {
+            override val lifecycle = androidx.lifecycle.LifecycleRegistry(this)
+        }
+        val showing = mutableStateOf(true)
+        val current = AtomicReference<BotsViewModel>()
+        try {
+            kotlinx.coroutines.runBlocking {
+                dash.cache.write(dash.session.dataScope, BOTS_CACHE_KEY, kotlinx.serialization.builtins.ListSerializer(Bot.serializer()), bots)
+            }
+            test.runOnMainSync {
+                // Provide the history ourselves and prevent a live refresh from racing the first frame.
+                host.lifecycle.currentState = androidx.lifecycle.Lifecycle.State.CREATED
+                activity.setContent {
+                    TalariaTheme {
+                        if (showing.value) androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.lifecycle.compose.LocalLifecycleOwner provides host
+                        ) {
+                            val model = rosterViewModel(dash)
+                            androidx.compose.runtime.DisposableEffect(model) {
+                                current.set(model)
+                                onDispose { current.set(null) }
+                            }
+                            BotsScreen(feed = feed, viewModel = model, onOpen = { _, _ -> }, onOpenRoom = {})
+                        }
+                    }
+                }
+            }
+            await("Roster loaded") { current.get()?.state?.loaded == true }
+            val model = current.get()
+            val scroll = model.listState
+            fun position() = scroll.layoutInfo.visibleItemsInfo.firstOrNull()?.let { it.key to it.offset }
+            test.runOnMainSync { model.feedState.pages.putAll(history) }
+            await("Pins loaded") { scroll.layoutInfo.totalItemsCount == 8 }
+            fun roundTrip(index: Int, key: String) {
+                test.runOnMainSync { scroll.requestScrollToItem(index, 37) }
+                await("Scrolled to $key") { position() == (key to -37) }
+                val oldLayout = scroll.layoutInfo
+                test.runOnMainSync { showing.value = false }
+                await("Left for chat") { current.get() == null }
+                test.runOnMainSync { showing.value = true }
+                await("Feed redrawn") { current.get() != null && scroll.layoutInfo !== oldLayout }
+                test.waitForIdleSync()
+                assertEquals("Same history after returning from chat", key to -37, position())
+            }
+            roundTrip(4, "agent:p2")
+            // Without pins even a group several screens down can have a small item index.
+            test.runOnMainSync {
+                val first = history.getValue("p1")
+                model.feedState.pages["p1"] = first.copy(rows = first.rows.map { it.copy(pinned = false) })
+                model.feedState.limits["p1"] = 13
+            }
+            await("Pins removed") { scroll.layoutInfo.totalItemsCount == 6 }
+            roundTrip(2, "agent:p2")
+            assertEquals(13, model.feedState.limits["p1"])
+        } finally {
+            test.runOnMainSync { activity.finish() }
+        }
+    }
+
     @Test fun agentIsVisibleImmediatelyBelowPinsWhenLateHistoryReordersTheFeed() {
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
@@ -171,7 +253,7 @@ class ProjectChipsTest {
         fun page(time: Double, pins: Int = 0) = TopicPage(
             List(pins + 3) { SessionRow("id$it", title = "Chat $it", startedAt = time - it, pinned = it < pins) },
             emptyMap(), false)
-        val pages = mutableStateOf(mapOf("a" to page(20.0, 5), "b" to page(10.0)))
+        val feedState = AgentFeedState().apply { pages.putAll(mapOf("a" to page(20.0, 5), "b" to page(10.0))) }
         val list = androidx.compose.foundation.lazy.LazyListState()
         val portrait = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply {
             eraseColor(Color.MAGENTA)
@@ -179,7 +261,7 @@ class ProjectChipsTest {
         try {
             test.runOnMainSync { activity.setContent {
                 TalariaTheme {
-                    BotsContent(feed = feed, state = BotsState(loaded = true, bots = bots), pages = pages.value,
+                    BotsContent(feed = feed, state = BotsState(loaded = true, bots = bots), feedState = feedState,
                         avatars = mapOf("c" to portrait), listState = list, onOpen = {}, onOpenRoom = {}, onDismissError = {})
                 }
             } }
@@ -216,7 +298,7 @@ class ProjectChipsTest {
                         return true
                     }
                 })
-                pages.value = pages.value + ("c" to page(30.0))
+                feedState.pages["c"] = page(30.0)
             }
             await("Late agent is laid out") { visible.get() != null }
             assertTrue("Agent was laid out below the pins but drawn off screen", visible.get())

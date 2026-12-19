@@ -13,6 +13,16 @@ class AgentFeedTest {
     private val alice = Bot("alice", "Alice", chat = BotChat("fixed"))
     private val first = SessionRow("a", title = "Design", lastActive = 5.0, unread = true)
 
+    @Test fun rosterChangesKeepOnlyVisibleAgentsPagesAndExpansionLimits() {
+        val state = AgentFeedState()
+        val page = TopicPage(listOf(first), emptyMap(), false)
+        state.pages.putAll(mapOf("alice" to page, "bob" to null, "carol" to page))
+        state.limits.putAll(mapOf("alice" to 13, "carol" to 23))
+        state.retainProfiles(setOf("alice", "dan"))
+        assertEquals(mapOf("alice" to page), state.pages.toMap())
+        assertEquals(mapOf("alice" to 13), state.limits.toMap())
+    }
+
     @Test fun hidesCanonicalAndArchivedRowsWithoutHidingOtherAgentsTopics() {
         val rows = listOf(first, first, SessionRow("fixed"), SessionRow("old", title = "Bot Chat"),
             SessionRow("b", archived = true), SessionRow("new", startedAt = 8.0))

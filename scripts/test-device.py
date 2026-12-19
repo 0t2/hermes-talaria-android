@@ -686,6 +686,31 @@ class DeviceTests(unittest.TestCase):
         node(title)
         self.assertFalse(any(row.get("content-desc") == TEXT["action_send"] for row in tree()))
 
+    def test_returning_from_a_chat_keeps_the_scrolled_agent_in_place(self):
+        # One agent is a single list item even when its topics fill the screen.
+        titles = ["QA cross-client " + self.cross_client("create")[-8:] for _ in range(6)]
+        old_size = re.search(r"Override size: (\d+x\d+)", shell("wm", "size"))
+        try:
+            shell("wm", "size", "720x1100")
+            self.restart_at_home()
+            node([titles[-1], TEXT["chat_pinned"]], timeout=35)
+            first = scroll_to(titles[-1])
+            left, top, right, bottom = map(int, re.findall(r"\d+", first.get("bounds")))
+            x, y = (left + right) // 2, (top + bottom) // 2
+            shell("input", "swipe", x, y, x, y - 180, 500)
+            rows = [n for n in tree() if n.get("text") in titles]
+            self.assertTrue(rows, "Expected a recent chat after scrolling")
+            self.assertFalse(any(n.get("text") == titles[-1] and n.get("bounds") == first.get("bounds") for n in rows))
+            row = rows[len(rows) // 2]
+            before = row.get("bounds")
+            tap(row)
+            node("Initial reply", timeout=35)
+            click("action_back")
+            node(TEXT["feed_agents"])
+            self.assertEqual(before, node(row.get("text")).get("bounds"))
+        finally:
+            shell("wm", "size", old_size[1] if old_size else "reset")
+
     def test_agent_activity_survives_collapse(self):
         title = "QA cross-client " + self.cross_client("create")[-8:]
         self.restart_at_home()

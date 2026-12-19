@@ -24,6 +24,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- Keep your scroll position and expanded topics when returning to Agents from a chat.
+
 - Show a badge for recognized slash commands. Send unknown names and paths like `/v1/limits` as ordinary text.
 - Keep the opening message and accepted follow-ups visible when returning to a running reply.
 - Put the cursor at the end of the draft when withdrawing a queued message.

@@ -118,9 +118,10 @@ internal fun BotsScreen(
         onStopOrDispose { viewModel.setActive(false) }
     }
     var reload by remember { mutableStateOf(0) }
+    if (feed != null) RefreshTopics(feed.dash, viewModel.state.bots, reload, viewModel.feedState)
     BotsContent(
         feed = feed,
-        pages = if (feed == null) emptyMap() else rememberTopics(feed.dash, viewModel.state.bots, reload),
+        feedState = viewModel.feedState,
         onReload = { reload++ },
         onBack = onBack,
         state = viewModel.state,
@@ -153,7 +154,7 @@ internal fun BotsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BotsContent(
-    pages: Map<String, TopicPage?> = emptyMap(),
+    feedState: AgentFeedState = remember { AgentFeedState() },
     onReload: () -> Unit = {},
     feed: FeedActions? = null,
     onBack: (() -> Unit)? = null,
@@ -188,7 +189,8 @@ internal fun BotsContent(
     val prefs = remember(context) { context.getSharedPreferences("chat-layout", 0) }
     val scope = "folded:" + feed?.dash?.id + ":" + feed?.dash?.session?.accountScope
     var folded by remember(scope) { mutableStateOf(prefs.getStringSet(scope, emptySet()).orEmpty()) }
-    var limits by remember(scope) { mutableStateOf(emptyMap<String, Int>()) }
+    val pages = feedState.pages
+    val limits = feedState.limits
     var menuTopic by remember(feed?.dash, feed?.dash?.session?.accountScope) { mutableStateOf<Topic?>(null) }
     if (feed != null) TopicActions(feed, menuTopic, { menuTopic = null }, onReload, onPin, onManage)
     val recent = feed?.grouped == false
@@ -303,7 +305,12 @@ internal fun BotsContent(
                 // Group chats get a heading of their own only once there are some.
                 val showGroups = groups.supported && rooms.isNotEmpty() && filter == null
                 val top = sections.firstOrNull()?.first?.name ?: "groups".takeIf { showGroups }
-                LaunchedEffect(top) { if (listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0) }
+                // A single agent can fill several screens. Re-entering the feed is not a section change.
+                var previousTop by remember { mutableStateOf(top) }
+                LaunchedEffect(top) {
+                    if ((feed == null || previousTop != top) && listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
+                    previousTop = top
+                }
                 // The search button sits on whichever heading comes first.
                 var firstHeading = true
                 fun takeSearch(): (@Composable () -> Unit)? = search?.takeIf { firstHeading }.also { firstHeading = false }
@@ -428,7 +435,7 @@ internal fun BotsContent(
                                     }
                                     if (shown.size < rows.size || page?.more == true) {
                                         TextButton(onClick = {
-                                            if (shown.size < rows.size) limits = limits + (bot.profile to limit + 10)
+                                            if (shown.size < rows.size) limits[bot.profile] = limit + 10
                                             else feed.more(bot)
                                         }, modifier = Modifier.padding(start = 54.dp)) { Text(stringResource(R.string.action_expand)) }
                                     }
