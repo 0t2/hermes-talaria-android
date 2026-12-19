@@ -35,6 +35,26 @@ if mode == "create":
         reply = "Opening paragraph\n\n" + "A long answer for reading.\n\n" * 75 + "Closing paragraph"
     if fixture == ["commands"]:
         reply = "`/restart`\n\n`/model`\n\n`/compact`"
+    if fixture == ["html-diagram"]:
+        page = Path("/opt/data/talaria-qa-flow.html")
+        page.write_text("""<!doctype html><meta charset="utf-8">
+            <p id="legend">Project stages</p>
+            <script src="https://cdn.example.org/mermaid.min.js"></script>
+            <pre class="mermaid">flowchart TD
+              A[Plan] --> B{Review}
+              B -- Yes --> C[Deliver]:::team
+              B -- No --> A
+              classDef team fill:#10b981
+            </pre>
+            <script>
+              new MutationObserver(function (_, observer) {
+                if (document.querySelectorAll('.mermaid svg .node').length === 3) {
+                  observer.disconnect();
+                  document.getElementById('legend').textContent = 'Three stages drawn';
+                }
+              }).observe(document.body, {subtree:true, childList:true});
+            </script>""", encoding="utf-8")
+        reply = f'::preview{{file="{page}"}}'
     if fixture == ["documents"]:
         plan = Path("/opt/data/talaria-qa-preview.md")
         table = Path("/opt/data/talaria-qa-preview.csv")

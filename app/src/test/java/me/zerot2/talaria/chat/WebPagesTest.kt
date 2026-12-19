@@ -1,6 +1,7 @@
 package me.zerot2.talaria.chat
 
 import java.net.InetAddress
+import me.zerot2.talaria.ui.transcript.diagramSources
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -12,6 +13,16 @@ import org.junit.Test
 
 class WebPagesTest {
     private val theme = PageTheme(dark = true, foreground = "#eeeeee", mutedForeground = "#aaaaaa", accent = "#88aaff", border = "#444444", card = "#222222")
+
+    @Test fun diagramsKeepTheAgentPolicyAndBoundUntrustedSourceText() {
+        val page = agentPage("<pre class='mermaid'>flowchart TD\nA --> B</pre>", theme)
+        assertTrue("script-src 'unsafe-inline';" in page && "connect-src 'none'" in page)
+        assertFalse(ASSET_HOST in page || "TalariaPreview" in page)
+        assertEquals(listOf("A --> B"), diagramSources("""["A --> B", "", "${"x".repeat(20001)}"]"""))
+        assertEquals(12, diagramSources(List(14) { "\"graph TD\"" }.joinToString(",", "[", "]")).size)
+        assertTrue(diagramSources("null").isEmpty())
+        assertTrue(diagramSources("""{"invalid":0}""").isEmpty())
+    }
 
     @Test
     fun anAgentsPageGetsThePolicyTheThemeAndARefusingHermesBeforeItsOwnContent() {

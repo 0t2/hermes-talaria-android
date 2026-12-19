@@ -629,6 +629,9 @@
     <string name="code_copied">コピーしました</string>
     <string name="web_tap_to_draw">タップして開く</string>
     <string name="web_copy_source">ソースをコピー</string>
+    <string name="web_fit_diagram">図全体を表示</string>
+    <string name="web_fit_width">幅に合わせる</string>
+    <string name="web_diagram_unsupported">この WebView では図を描画できません。</string>
     <string name="web_diagram_failed">図を描画できませんでした。</string>
     <string name="web_diagram">図</string>
     <string name="web_formula">数式</string>

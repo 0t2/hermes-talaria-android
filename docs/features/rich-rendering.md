@@ -154,6 +154,14 @@ alternate text, or a copied sentence loses its formula.
 
 ### 4.4 HTML the agent writes
 
+**Diagrams inside HTML.** After the document finishes loading, Talaria looks for undrawn Mermaid
+blocks in the page, including Mermaid code fences converted to HTML and plain preformatted flowcharts.
+It keeps the legend and other HTML in place. The same sandbox draws the diagram using the bundled
+library when the page has no renderer. The WebView keeps its null origin and network policy. Existing
+SVGs are left alone. The first 12 eligible blocks of up to 20,000 characters each are handled. Failed
+diagrams keep their source and an explanation. Interactive viewers offer fit, source and copy controls.
+
+
 **`::preview` (stock).**
 - **Text convention:** `::preview{file="path.html"}`, by the prompt "alone on its own line"
   (`prompt_builder.py:693-694`). Desktop's grammar (`apps/desktop/src/lib/transcript-directives.ts:64-71,175`):

@@ -632,6 +632,9 @@
     <string name="code_copied">已复制</string>
     <string name="web_tap_to_draw">点按打开</string>
     <string name="web_copy_source">复制源代码</string>
+    <string name="web_fit_diagram">显示全图</string>
+    <string name="web_fit_width">适应宽度</string>
+    <string name="web_diagram_unsupported">当前的 WebView 无法绘制此图。</string>
     <string name="web_diagram_failed">无法画出这张图。</string>
     <string name="web_diagram">图表</string>
     <string name="web_formula">公式</string>

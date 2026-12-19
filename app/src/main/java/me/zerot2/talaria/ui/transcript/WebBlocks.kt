@@ -56,6 +56,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -151,7 +152,6 @@ internal fun webViewUsable(context: android.content.Context): Boolean =
         false
     }
 
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun SandboxedWeb(
     content: WebContent,
@@ -174,12 +174,71 @@ private fun SandboxedWeb(
         )
         return
     }
-    val dashboard = LocalWindowDashboard.current ?: (application as? TalariaApplication)?.container?.active
     val measured by rememberUpdatedState(onMeasured)
-    val gone by rememberUpdatedState(onGone)
+    var web by remember { mutableStateOf<WebView?>(null) }
+    var load by remember(content) { mutableIntStateOf(0) }
+    var diagrams by remember(content, load) { mutableStateOf(emptyList<String>()) }
+    val page = web
+    // Check readiness in composition. An effect launched for load 0 can otherwise see load 1,
+    // claim the diagram nodes, and get cancelled before it draws them.
+    if (page != null && !content.own && load > 0) {
+        LaunchedEffect(page, content, load) { diagrams = page.drawHtmlDiagrams() }
+    }
+    Column(modifier) {
+        if (interactive && page != null && diagrams.isNotEmpty()) {
+            key(content, load) { HtmlDiagramControls(page, diagrams) }
+        }
+        SandboxedView(
+            modifier = Modifier.fillMaxWidth().weight(1f), content = content, interactive = interactive,
+            onPrompt = onPrompt, onView = { web = it; onView?.invoke(it) }, onGone = onGone,
+            onLoaded = { load++ },
+        )
+    }
+    LaunchedEffect(page, content) {
+        val view = page
+        if (view == null) return@LaunchedEffect
+        // Asked a few times: pictures arrive, a diagram takes a moment to draw.
+        for (wait in listOf(120L, 250L, 500L, 800L, 1_200L, 2_000L, 3_000L, 4_000L, 8_000L)) {
+            delay(wait)
+            var answer: Measured? = null
+            var answered = false
+            view.evaluateJavascript(MEASURE) { reply ->
+                answer = parseMeasured(reply)
+                answered = true
+            }
+            var waited = 0
+            while (!answered && waited++ < 40) delay(25)
+            val result = answer ?: continue
+            measured(result)
+            if (content.own && result.done) {
+                if (onPicture != null && result.error.isEmpty() && result.height > 0f) {
+                    // Once the card has taken the page's height. A picture with nothing on it is not used.
+                    delay(350)
+                    if (view.width > 0 && view.height > 0) {
+                        val picture = createBitmap(view.width, view.height)
+                        view.draw(Canvas(picture))
+                        if (hasInk(picture)) onPicture(picture)
+                    }
+                }
+                break
+            }
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun SandboxedView(
+    modifier: Modifier, content: WebContent, interactive: Boolean,
+    onPrompt: ((String, JavaScriptReplyProxy) -> Unit)?, onView: (WebView?) -> Unit,
+    onGone: () -> Unit, onLoaded: () -> Unit,
+) {
+    val application = LocalContext.current.applicationContext
+    val dashboard = LocalWindowDashboard.current ?: (application as? TalariaApplication)?.container?.active
     val prompt by rememberUpdatedState(onPrompt)
     val mounted by rememberUpdatedState(onView)
-    var web by remember { mutableStateOf<WebView?>(null) }
+    val gone by rememberUpdatedState(onGone)
+    val loaded by rememberUpdatedState(onLoaded)
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -218,7 +277,6 @@ private fun SandboxedWeb(
                         WebSettingsCompat.setAlgorithmicDarkeningAllowed(this, false)
                     }
                 }
-                web = this
             }
         },
         update = { view ->
@@ -227,52 +285,21 @@ private fun SandboxedWeb(
                 view.tag = content
                 view.settings.blockNetworkLoads = !content.own && content.allowedHosts.isEmpty()
                 val signedIn = dashboard?.session?.state?.value as? SessionState.SignedIn
-                view.webViewClient = SandboxClient(content, dashboardHost = signedIn?.server?.host) {
-                    mounted?.invoke(null)
+                view.webViewClient = SandboxClient(content, signedIn?.server?.host, onLoaded = { loaded() }) {
+                    mounted(null)
                     gone()
                 }
                 // A page of the agent's has no address at all, and so no origin, cookies or storage of its own.
                 view.loadDataWithBaseURL(if (content.own) "https://$ASSET_HOST/" else null, content.html, "text/html", "utf-8", null)
-                mounted?.invoke(view)
+                mounted(view)
             }
         },
         onRelease = { view ->
-            web = null
-            mounted?.invoke(null)
+            mounted(null)
             view.stopLoading()
             view.destroy()
         },
     )
-    val view = web
-    LaunchedEffect(view, content) {
-        if (view == null) return@LaunchedEffect
-        // Asked a few times: pictures arrive, a diagram takes a moment to draw.
-        for (wait in listOf(120L, 250L, 500L, 800L, 1_200L, 2_000L, 3_000L, 4_000L, 8_000L)) {
-            delay(wait)
-            var answer: Measured? = null
-            var answered = false
-            view.evaluateJavascript(MEASURE) { reply ->
-                answer = parseMeasured(reply)
-                answered = true
-            }
-            var waited = 0
-            while (!answered && waited++ < 40) delay(25)
-            val result = answer ?: continue
-            measured(result)
-            if (content.own && result.done) {
-                if (onPicture != null && result.error.isEmpty() && result.height > 0f) {
-                    // Once the card has taken the page's height. A picture with nothing on it is not used.
-                    delay(350)
-                    if (view.width > 0 && view.height > 0) {
-                        val picture = createBitmap(view.width, view.height)
-                        view.draw(Canvas(picture))
-                        if (hasInk(picture)) onPicture(picture)
-                    }
-                }
-                break
-            }
-        }
-    }
 }
 
 /** Whether anything was drawn: a WebView asked for its picture too early hands back an empty one. */
@@ -308,8 +335,13 @@ private fun parseMeasured(reply: String?): Measured? = try {
 internal class SandboxClient(
     private val content: WebContent,
     private val dashboardHost: String?,
+    private val onLoaded: () -> Unit = {},
     private val onGone: () -> Unit,
 ) : WebViewClient() {
+    override fun onPageFinished(view: WebView, url: String?) {
+        if (!content.own && view.tag === content) onLoaded()
+    }
+
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val address = request.url.toString()
         val displayed = view.url
@@ -423,7 +455,7 @@ private enum class Drawing { Working, Shown, Failed }
  * @param onFailed the page could not be drawn: the caller shows something else in its place
  */
 @Composable
-private fun WebCard(content: WebContent, cap: Dp, onOpen: () -> Unit, onFailed: () -> Unit) {
+internal fun WebCard(content: WebContent, cap: Dp, onOpen: () -> Unit, onFailed: () -> Unit) {
     // The page's text holds the theme; the width decides how it was laid out.
     val pictureKey = PictureKey(content.html, LocalWindowInfo.current.containerSize.width)
     var picture by remember(pictureKey) { mutableStateOf(if (content.own) pictures.get(pictureKey) else null) }
@@ -695,7 +727,7 @@ internal fun WebPageDialog(title: String, content: WebContent, source: String?, 
 fun MermaidBlock(source: String) {
     var failed by rememberSaveable(source) { mutableStateOf(false) }
     // A diagram this long is somebody's data dump, not a diagram.
-    if (failed || source.length > 20_000) {
+    if (failed || source.length > MAX_DIAGRAM_LENGTH) {
         Column {
             if (failed) {
                 Text(

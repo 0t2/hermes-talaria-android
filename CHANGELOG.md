@@ -8,6 +8,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Draw Mermaid diagrams offline in HTML previews and files. Fit a diagram to the screen or its width, and view or copy its source.
+
 - See scheduled reports from all visible bots in delivery order. Filter the inbox by bot without switching chats or routines.
 
 - Open the report inbox next to Chats on phones and tablets. Switch bots without changing the active chat.

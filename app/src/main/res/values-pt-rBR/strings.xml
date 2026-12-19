@@ -633,6 +633,9 @@
     <string name="code_copied">Copiado</string>
     <string name="web_tap_to_draw">Toque para abrir</string>
     <string name="web_copy_source">Copiar código-fonte</string>
+    <string name="web_fit_diagram">Ver diagrama inteiro</string>
+    <string name="web_fit_width">Ajustar à largura</string>
+    <string name="web_diagram_unsupported">Este WebView não consegue desenhar o diagrama.</string>
     <string name="web_diagram_failed">Não foi possível desenhar este diagrama.</string>
     <string name="web_diagram">Diagrama</string>
     <string name="web_formula">Fórmula</string>

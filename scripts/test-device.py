@@ -981,6 +981,24 @@ class DeviceTests(unittest.TestCase):
         click("action_cancel")
         self.assertEqual("/model", draft())
 
+    def test_html_diagram_in_the_reply_and_full_screen(self):
+        chat = self.cross_client("create", "html-diagram")
+        launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+        result = TEXT["web_diagram_unsupported"] if self.api == 28 else "Three stages drawn"
+        # The inline card intercepts touches, so the WebView's text is not exposed there.
+        node("talaria-qa-flow.html", timeout=45)
+        click("web_open")
+        node(TEXT["web_copy_source"], timeout=35)
+        node(result, timeout=35)
+        if self.api != 28:
+            click("web_fit_diagram")
+            click("web_fit_width")
+            click("files_show_source")
+            node("flowchart TD", text_contains=True)
+            click("files_preview")
+        click("action_close")
+        node("talaria-qa-flow.html")
+
     def test_preview_chat_documents_without_downloading(self):
         chat = self.cross_client("create", "documents")
         self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")

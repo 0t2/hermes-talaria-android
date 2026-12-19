@@ -639,6 +639,9 @@
     <string name="code_copied">Copied</string>
     <string name="web_tap_to_draw">Tap to open</string>
     <string name="web_copy_source">Copy source</string>
+    <string name="web_fit_diagram">Fit diagram</string>
+    <string name="web_fit_width">Fit width</string>
+    <string name="web_diagram_unsupported">This WebView cannot draw the diagram.</string>
     <string name="web_diagram_failed">Could not draw this diagram.</string>
     <string name="web_diagram">Diagram</string>
     <string name="web_formula">Formula</string>

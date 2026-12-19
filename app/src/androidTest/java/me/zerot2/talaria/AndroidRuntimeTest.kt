@@ -7,6 +7,11 @@ import android.net.Uri
 import android.os.Build
 import android.annotation.SuppressLint
 import android.webkit.WebView
+import androidx.activity.compose.setContent
+import androidx.compose.ui.unit.dp
+import androidx.core.view.allViews
+import me.zerot2.talaria.ui.transcript.WebCard
+import me.zerot2.talaria.ui.theme.TalariaTheme
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.content.FileProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,6 +30,10 @@ import me.zerot2.talaria.ui.MediaLoader
 import okhttp3.OkHttpClient
 import me.zerot2.talaria.chat.ASSET_HOST
 import me.zerot2.talaria.chat.PageTheme
+import me.zerot2.talaria.chat.agentPage
+import me.zerot2.talaria.ui.transcript.drawHtmlDiagrams
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
 import me.zerot2.talaria.chat.mathPage
 import me.zerot2.talaria.chat.mermaidPage
 import me.zerot2.talaria.integration.Launch
@@ -423,6 +432,96 @@ class AndroidRuntimeTest {
             "Array.from(document.querySelectorAll('#out svg .node')).length === 2 && document.querySelector('#out svg').textContent.includes('Beta')")
     }
 
+    @Test
+    @SuppressLint("SetJavaScriptEnabled")
+    fun htmlDiagramsRenderOfflineWithoutReplacingTheLegendOrExistingSvg() {
+        val html = agentPage("""
+            <p id="legend">Legend</p>
+            <script src="https://cdn.example.org/mermaid.min.js"></script>
+            <pre class="mermaid">flowchart TD
+              A[規劃&lt;br/&gt;方向] --&gt; B[實作]:::team
+              classDef team fill:#10b981</pre>
+            <div class="mermaid">invalid diagram</div>
+            <pre><code class="language-mermaid">sequenceDiagram
+              Alice-&gt;&gt;Bob: Ready</code></pre>
+            <pre class="mermaid"><svg id="original"></svg></pre>
+            <pre id="snippet">print(123)</pre>
+        """.trimIndent(), theme)
+        val ready = CompletableFuture<Unit>()
+        lateinit var view: WebView
+        instrumentation.runOnMainSync {
+            view = WebView(instrumentation.targetContext)
+            view.settings.javaScriptEnabled = true
+            view.settings.allowFileAccess = false
+            view.settings.blockNetworkLoads = true
+            val content = WebContent(html, own = false)
+            view.tag = content
+            view.webViewClient = SandboxClient(content, null, onLoaded = { ready.complete(Unit) }) {}
+            view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+        }
+        try {
+            ready.get(20, TimeUnit.SECONDS)
+            val sources = runBlocking(Dispatchers.Main) { view.drawHtmlDiagrams() }
+            assertEquals(3, sources.size)
+            assertTrue(sources.first().contains("方向] --> B"))
+            val old = WebView.getCurrentWebViewPackage()?.versionName?.startsWith("66.") == true
+            val condition = if (old) {
+                "document.querySelectorAll('[data-talaria-chart=failed] pre').length === 3"
+            } else {
+                "document.querySelectorAll('[data-talaria-chart=drawn] > svg').length === 2 && " +
+                    "document.querySelectorAll('.mermaid svg .node').length === 2 && " +
+                    "document.querySelector('[data-talaria-chart=failed] pre').textContent === 'invalid diagram'"
+            }
+            checkDom(view, "document.getElementById('legend').textContent === 'Legend' && " +
+                "document.getElementById('original') !== null && document.getElementById('snippet').textContent === 'print(123)' && " +
+                "window.origin === 'null' && " + condition)
+        } finally {
+            instrumentation.runOnMainSync { view.destroy() }
+        }
+    }
+
+    @Test
+    fun inlineHtmlCardDrawsFlowchartAndKeepsPageOffline() {
+        val context = instrumentation.targetContext
+        val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val html = agentPage("""
+            <p>Legend</p>
+            <script src="https://cdn.example.org/mermaid.min.js"></script>
+            <pre class="mermaid">flowchart TD
+              A[Plan] --> B{Review}
+              B -- Yes --> C[Deliver]:::team
+              B -- No --> A
+              classDef team fill:#10b981
+            </pre>
+        """.trimIndent(), theme)
+        val content = WebContent(html, own = false)
+        try {
+            instrumentation.runOnMainSync {
+                activity.setContent { TalariaTheme { WebCard(content, 440.dp, {}, {}) } }
+            }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+            var page: WebView? = null
+            while (page == null && System.nanoTime() < deadline) {
+                instrumentation.runOnMainSync {
+                    page = activity.window.decorView.allViews.filterIsInstance<WebView>().firstOrNull { it.tag === content }
+                }
+                if (page == null) Thread.sleep(80)
+            }
+            val view = checkNotNull(page)
+            instrumentation.runOnMainSync { assertTrue(view.settings.blockNetworkLoads) }
+            if (WebView.getCurrentWebViewPackage()?.versionName?.startsWith("66.") == true) {
+                checkDom(view, "document.querySelector('[data-talaria-chart=failed] pre') !== null")
+            } else {
+                checkDom(view, "document.querySelectorAll('.mermaid svg .node').length === 3 && " +
+                    "document.querySelector('.mermaid svg').getBoundingClientRect().width > 0 && " +
+                    "getComputedStyle(document.querySelector('.mermaid pre')).display === 'none'")
+            }
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun rendered(html: String, condition: String) {
         lateinit var view: WebView
@@ -434,16 +533,20 @@ class AndroidRuntimeTest {
             view.loadDataWithBaseURL("https://$ASSET_HOST/", html, "text/html", "utf-8", null)
         }
         try {
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
-            while (System.nanoTime() < deadline) {
-                val value = CompletableFuture<String>()
-                instrumentation.runOnMainSync { view.evaluateJavascript(condition) { value.complete(it) } }
-                if (value.get(5, TimeUnit.SECONDS) == "true") return
-                Thread.sleep(150)
-            }
-            fail("Android WebView did not render the expected DOM: $condition")
+            checkDom(view, condition)
         } finally {
             instrumentation.runOnMainSync { view.destroy() }
         }
+    }
+
+    private fun checkDom(view: WebView, condition: String) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+        while (System.nanoTime() < deadline) {
+            val value = CompletableFuture<String>()
+            instrumentation.runOnMainSync { view.evaluateJavascript(condition) { value.complete(it) } }
+            if (value.get(5, TimeUnit.SECONDS) == "true") return
+            Thread.sleep(150)
+        }
+        fail("Android WebView did not render the expected DOM: $condition")
     }
 }

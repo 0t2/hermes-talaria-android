@@ -629,6 +629,9 @@
     <string name="code_copied">복사했습니다</string>
     <string name="web_tap_to_draw">탭하여 열기</string>
     <string name="web_copy_source">소스 복사</string>
+    <string name="web_fit_diagram">전체 보기</string>
+    <string name="web_fit_width">너비에 맞추기</string>
+    <string name="web_diagram_unsupported">이 WebView에서는 다이어그램을 그릴 수 없습니다.</string>
     <string name="web_diagram_failed">다이어그램을 그릴 수 없습니다.</string>
     <string name="web_diagram">다이어그램</string>
     <string name="web_formula">수식</string>
