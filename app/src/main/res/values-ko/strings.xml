@@ -1485,6 +1485,10 @@
     <string name="notifications_mark_all">모두 읽음으로 표시</string>
     <string name="notifications_empty">기다리는 항목이 없습니다.</string>
     <string name="notifications_partial">일부를 지금 읽을 수 없습니다.</string>
+    <string name="topics_refreshing">주제 다시 불러오는 중…</string>
+    <string name="topics_connecting">다시 연결하는 중…</string>
+    <string name="topics_updated">주제를 업데이트했습니다</string>
+    <string name="topics_still_partial">일부 주제를 아직 업데이트할 수 없습니다.</string>
     <string name="notifications_see_all">%1$d개 모두 보기</string>
     <string name="notifications_unread">읽지 않은 알림</string>
     <string name="notifications_review">확인</string>

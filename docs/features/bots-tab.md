@@ -20,6 +20,11 @@ below, tested in `BotListTest`. The protocol is in [../api/06-bots-groups.md](..
 - **Back to the top.** Tapping the Bots tab while it is open scrolls back to the top.
 - **Its place is kept.** The list's scroll position lives in the roster's view model, which outlives the
   tab, so a visit to another tab comes back to the same place. The chat list keeps its place the same way.
+  In Agents, the same model keeps the topic rows and expanded counts while a chat is open. On return
+  the rows can be laid out at their previous height while fresh history loads.
+- **Retrying topics.** After a partial read, tapping Retry shows progress while `GET /api/sessions`
+  reloads history and the gateway reconnects for `session.active_list`. A successful retry briefly
+  confirms the update. A partial result keeps the available rows and offers another attempt.
 - **New group chat.** The button in the bottom corner starts a group chat, like the chat list's
   new-chat button. It is hidden when the server cannot make group chats. The Group chats heading
   appears only once a group chat exists.

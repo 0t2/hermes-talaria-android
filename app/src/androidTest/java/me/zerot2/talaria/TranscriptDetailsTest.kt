@@ -755,6 +755,29 @@ class TranscriptDetailsTest {
         }
     }
 
+    @Test fun openingAShortReplyKeepsFollowingTheNextStoredTurn() {
+        val items = listOf(UserItem("m1", "First prompt", emptyList()), AssistantItem("m2", "Short reply", "", false))
+        val state = mutableStateOf(TranscriptState(loaded = true, items = items))
+        val list = androidx.compose.foundation.lazy.LazyListState()
+        val key = ReadingKey("qa", "reader", "default", System.nanoTime().toString())
+        withTranscriptDialog({
+            Box(Modifier.safeDrawingPadding()) {
+                Messages(state.value, {}, {}, { _, _ -> }, null, {}, {}, {}, listState = list, readingKey = key)
+            }
+        }) {
+            waitFor { it.text?.toString() == "Short reply" }
+            assertTrue(!list.canScrollForward)
+            test.runOnMainSync {
+                state.value = state.value.copy(items = items + UserItem("m3", "From another client", emptyList()) +
+                    AssistantItem("m4", "Paragraph\n\n".repeat(60) + "End of reply", "", false))
+            }
+            waitFor { it.text?.toString() == "End of reply" && it.isVisibleToUser }
+            val end = SystemClock.uptimeMillis() + 5000
+            while (list.canScrollForward && SystemClock.uptimeMillis() < end) SystemClock.sleep(50)
+            assertTrue(!list.canScrollForward)
+        }
+    }
+
     @Test fun openingALongReplyStartsAtItsTextAndKeepsTheJumpButton() {
         val reply = AssistantItem("m2", "One line of text.\n".repeat(150), "", false)
         val state = mutableStateOf(TranscriptState(loaded = true, running = true, items = listOf(reply)))

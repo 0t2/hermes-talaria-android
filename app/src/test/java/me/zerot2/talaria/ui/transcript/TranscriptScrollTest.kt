@@ -7,6 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TranscriptScrollTest {
+    @Test fun aDifferentPromptReleasesTheOpeningHoldOnlyAtTheBottom() {
+        val initial = ReadingAnchor(0, 0, 2, atBottom = true, moving = false, turn = "m1")
+        val next = initial.copy(count = 4, atBottom = false, turn = "m3")
+        assertTrue(next.nextTurnAtBottom(initial))
+        assertFalse(next.nextTurnAtBottom(initial.copy(atBottom = false)))
+        assertFalse(next.copy(moving = true).nextTurnAtBottom(initial))
+        assertFalse(next.copy(turn = "m1").nextTurnAtBottom(initial))
+        assertFalse(next.nextTurnAtBottom(null))
+    }
+
     @Test fun openLatestTextOrRestoreAnUnchangedReply() {
         val answer = AssistantItem("m2", "Long answer", "", false)
         val rows = transcriptRows(listOf(prompt, answer, answer.copy(key = "m3", text = "", reasoning = "thinking")))

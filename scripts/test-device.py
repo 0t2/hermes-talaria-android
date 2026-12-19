@@ -64,7 +64,7 @@ def tap(n):
     shell("input", "tap", (x1+x2)//2, (y1+y2)//2)
 
 
-def scroll_to(value, *, text_contains=False, pane_x=None):
+def scroll_to(value, *, text_contains=False, pane_x=None, older_first=False):
     """Scrolls down, then back up, until [value] is on screen: a page keeps where it was scrolled to,
     so what is wanted can be above as well as below."""
     # wm reports the physical size followed by any active override, in pixels.
@@ -74,7 +74,10 @@ def scroll_to(value, *, text_contains=False, pane_x=None):
         for n in tree():
             if text_contains and value in n.get("text", "") or value in (n.get("text"), n.get("content-desc")):
                 return n
-    for low, high in ((height * 4 // 5, height // 3), (height // 3, height * 4 // 5)):
+    directions = [(height * 4 // 5, height // 3), (height // 3, height * 4 // 5)]
+    if older_first:
+        directions.reverse()
+    for low, high in directions:
         for _ in range(9):
             if (found := visible()) is not None:
                 return found
@@ -167,16 +170,25 @@ class DeviceTests(unittest.TestCase):
         launch("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", MAIN)
         node(TEXT["feed_agents"])
 
+    def type_prompt(self, words):
+        # Verify the synthetic keystrokes before sending anything to the QA server.
+        tap(next(n for n in tree() if n.get("class") == "android.widget.EditText"))
+        # Give the IME a chance to settle before injecting a burst of key events.
+        node(TEXT["action_attach"])
+        for part in re.findall(r"\S+ *", words):
+            shell("input", "text", part.replace(" ", "%s"))
+        self.assertTrue(any(n.get("class") == "android.widget.EditText" and n.get("text") == words
+                            for n in tree()), "The QA prompt did not reach the composer intact")
+        click("action_send")
+
     def test_tap_active_reply_notification(self):
         def start_reply(marker):
             chat = self.cross_client("create")
             launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
             title = "QA cross-client " + chat[-8:]
             node("Initial reply", timeout=35)
-            tap(next(n for n in tree() if n.get("class") == "android.widget.EditText"))
             message = "Use your terminal tool to run exactly sleep 150 then reply " + marker
-            shell("input", "text", message.replace(" ", "%s"))
-            click("action_send")
+            self.type_prompt(message)
             node(TEXT["action_stop"])
             click("action_back")
             node(TEXT["feed_agents"])
@@ -224,17 +236,12 @@ class DeviceTests(unittest.TestCase):
         def open_chat():
             launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
 
-        def type_message(words):
-            tap(next(n for n in tree() if n.get("class") == "android.widget.EditText"))
-            shell("input", "text", words.replace(" ", "%s"))
-            click("action_send")
-
         open_chat()
         node("Initial reply", timeout=35)
         opening = "Use your terminal tool to run exactly sleep 70 then reply bravo"
-        type_message(opening)
+        self.type_prompt(opening)
         node(TEXT["action_stop"])
-        type_message("7keepbravo")
+        self.type_prompt("7keepbravo")
         click("send_steer")
         node(TEXT["tag_steered"])
         click("action_back")
@@ -242,14 +249,14 @@ class DeviceTests(unittest.TestCase):
         open_chat()
         node(TEXT["action_stop"], timeout=35)
 
-        def one_message(fragment):
+        def one_message(fragment, older_first=False):
             # A tool or the saved reading position can put either bubble outside the viewport.
-            scroll_to(fragment, text_contains=True)
+            scroll_to(fragment, text_contains=True, older_first=older_first)
             visible = [n.get("text", "").lower() for n in tree()]
             self.assertEqual(sum(fragment in text for text in visible), 1)
 
         try:
-            one_message("sleep 70 then reply bravo")
+            one_message("sleep 70 then reply bravo", older_first=True)
             # The saved position can leave only the top edge of the follow-up
             # visible. A centre swipe would start on the floating jump button.
             jump = next((n for n in tree() if n.get("content-desc") == TEXT["chat_back_to_bottom"]), None)
@@ -365,16 +372,15 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["notifications_title"])
 
     def test_chat_environment_shortcuts_require_https(self):
-        self.open_fixture()
+        # Keep the rendering fixture read-only even if command interception regresses.
+        chat = self.cross_client("create")
+        launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+        node("Initial reply", timeout=35)
         click("action_attach")
         click("environment_quick")
         node(TEXT["environment_https"])
         click("action_close")
-        field = next(n for n in tree() if n.get("class") == "android.widget.EditText")
-        tap(field)
-        shell("input", "keycombination", "113", "29")
-        shell("input", "text", "/env%sTalaria_QA_Name")
-        click("action_send")
+        self.type_prompt("/env Talaria_QA_Name")
         node(TEXT["environment_https"])
         click("action_close")
         node(TEXT["action_attach"])
@@ -686,6 +692,39 @@ class DeviceTests(unittest.TestCase):
         node(title)
         self.assertFalse(any(row.get("content-desc") == TEXT["action_send"] for row in tree()))
 
+    def test_topic_retry_reports_failure_and_recovers_after_reconnecting(self):
+        # Only disconnect this test emulator from its own loopback QA dashboard.
+        port = {"talaria-qa": "9139", "talaria-qa-0236": "9239"}[QA_CONTAINER]
+        self.assertEqual(QA_URL, "http://127.0.0.1:" + port)
+        endpoint = "tcp:" + port
+        button = TEXT["feed_topics"] + " · " + TEXT["action_retry"]
+        title = "QA cross-client " + self.cross_client("create")[-8:]
+        self.restart_at_home()
+        node(title, timeout=35)
+        adb("reverse", "--remove", endpoint)
+        try:
+            self.restart_at_home()
+            tap(node(button, timeout=35))
+            node(TEXT["topics_still_partial"], timeout=35)
+        finally:
+            adb("reverse", endpoint, endpoint)
+        # The roster reconnects independently. Its error banner above Retry can
+        # disappear between the accessibility dump and the coordinate tap.
+        banner = TEXT["chats_stale"].split("%1$s")[0]
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            screen = tree()
+            if any(n.get("text", "").startswith(banner) for n in screen):
+                continue
+            retry = next((n for n in screen if n.get("text") == button), None)
+            if retry is not None:
+                tap(retry)
+                break
+        else:
+            self.fail("The roster did not reconnect with the topic retry button visible")
+        node(title, timeout=35)
+        self.assertFalse(any(n.get("text") in (button, TEXT["topics_still_partial"]) for n in tree()))
+
     def test_returning_from_a_chat_keeps_the_scrolled_agent_in_place(self):
         # One agent is a single list item even when its topics fill the screen.
         titles = ["QA cross-client " + self.cross_client("create")[-8:] for _ in range(6)]
@@ -902,7 +941,7 @@ class DeviceTests(unittest.TestCase):
         # A phone deep link returns to the agent feed, where this topic may be collapsed.
         # Check the exact title in History, just as a user looking up the topic would.
         open_history()
-        node("QA cross-client " + chat[-8:], timeout=35)
+        scroll_to("QA cross-client " + chat[-8:])
 
     def test_task_notice_opens_original_and_returns_to_chat(self):
         chat = self.cross_client("create", "task-notice")
@@ -1076,8 +1115,9 @@ class DeviceTests(unittest.TestCase):
             # shows its previous rows after the restart.
             width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1])
             shell("input", "swipe", width // 2, height // 4, width // 2, height * 3 // 5, 500)
-            node(title, timeout=35)
-        # On the short Pie display pins can leave only the title visible.
+            # Pinned chats may fill the first screen even after the refresh.
+            scroll_to(title)
+        # The summary may be farther down than the title.
         scroll_to(prompt, text_contains=True)
         if self.api >= 36:
             launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)

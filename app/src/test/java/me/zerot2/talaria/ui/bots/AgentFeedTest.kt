@@ -10,6 +10,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AgentFeedTest {
+    @Test fun manualRetryIgnoresDuplicateTapsPollingAndLateResults() {
+        val retry = TopicRetry()
+        retry.progress(0, RetryPhase.Updated)
+        assertEquals(RetryPhase.Idle, retry.phase)
+        retry.start()
+        val first = retry.request
+        retry.start()
+        assertEquals(first, retry.request)
+        assertEquals(RetryPhase.Loading, retry.phase)
+        retry.progress(first, RetryPhase.Connecting)
+        assertTrue(retry.busy)
+        retry.progress(first, RetryPhase.Partial)
+        assertFalse(retry.busy)
+        retry.start()
+        retry.progress(first, RetryPhase.Updated)
+        assertTrue(retry.busy)
+        retry.progress(retry.request, RetryPhase.Updated)
+        retry.progress(retry.request, RetryPhase.Connecting)
+        assertEquals(RetryPhase.Updated, retry.phase)
+        retry.dismiss()
+        assertEquals(RetryPhase.Idle, retry.phase)
+    }
+
     private val alice = Bot("alice", "Alice", chat = BotChat("fixed"))
     private val first = SessionRow("a", title = "Design", lastActive = 5.0, unread = true)
 

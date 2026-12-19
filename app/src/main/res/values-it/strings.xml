@@ -1521,6 +1521,10 @@
     <string name="notifications_mark_all">Segna tutto come letto</string>
     <string name="notifications_empty">Niente ti sta aspettando.</string>
     <string name="notifications_partial">Una parte non è stata letta in questo momento.</string>
+    <string name="topics_refreshing">Ricaricamento degli argomenti…</string>
+    <string name="topics_connecting">Riconnessione…</string>
+    <string name="topics_updated">Argomenti aggiornati</string>
+    <string name="topics_still_partial">Non è ancora possibile aggiornare alcuni argomenti.</string>
     <string name="notifications_see_all">Vedi tutte e %1$d</string>
     <string name="notifications_unread">Notifiche non lette</string>
     <string name="notifications_review">Esamina</string>

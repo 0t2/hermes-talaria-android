@@ -7,6 +7,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -82,7 +83,13 @@ internal fun followStep(remaining: Int, elapsedMs: Float): Float {
 
 internal data class ReadingAnchor(
     val index: Int, val offset: Int, val count: Int, val atBottom: Boolean, val moving: Boolean,
+    val turn: String? = null,
 ) {
+    // A short opening reply already fits. A new prompt from another client ends
+    // the initial hold, but remeasuring the same Markdown or reading history does not.
+    fun nextTurnAtBottom(previous: ReadingAnchor?): Boolean =
+        previous?.atBottom == true && !moving && turn != null && turn != previous.turn
+
     // A drag, fling, or a discrete jump towards history pauses following. An older
     // page being prepended changes the indices but keeps the same visible key.
     fun leftBottom(previous: ReadingAnchor?): Boolean = !atBottom && (moving ||
@@ -91,7 +98,8 @@ internal data class ReadingAnchor(
 }
 
 @Composable
-internal fun rememberReadingPause(list: LazyListState, initial: ReadingTarget? = null): MutableState<Boolean> {
+internal fun rememberReadingPause(list: LazyListState, initial: ReadingTarget?, turn: String?): MutableState<Boolean> {
+    val currentTurn by rememberUpdatedState(turn)
     val paused = rememberSaveable { mutableStateOf(false) }
     var placed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(list) {
@@ -108,7 +116,7 @@ internal fun rememberReadingPause(list: LazyListState, initial: ReadingTarget? =
             val layout = list.layoutInfo
             val first = layout.visibleItemsInfo.firstOrNull()
             val anchor = ReadingAnchor(first?.index ?: 0, -(first?.offset ?: 0), layout.totalItemsCount,
-                !list.canScrollForward, list.isScrollInProgress)
+                !list.canScrollForward, list.isScrollInProgress, currentTurn)
             Triple(anchor, automatic, paused.value)
         }.collect { (anchor, following, holding) ->
             if (anchor.count == 0) return@collect
@@ -116,6 +124,10 @@ internal fun rememberReadingPause(list: LazyListState, initial: ReadingTarget? =
             previous = anchor
             // Streaming Markdown can initially measure just a line before growing
             // to its full height. That temporary bottom isn't a request to follow.
+            if (opening && anchor.nextTurnAtBottom(before)) {
+                opening = false
+                paused.value = false
+            }
             if (anchor.moving || !holding) opening = false
             if (opening && anchor.atBottom) return@collect
             val left = anchor.leftBottom(before)

@@ -218,7 +218,8 @@ internal fun Messages(
     val opening = remember {
         if (readingKey != null && !targeted) rows.readingTarget(ReadingPlaces[readingKey], beforeMessages) else null
     }
-    var paused by rememberReadingPause(listState, opening)
+    val turn = (latest.firstOrNull() as? UserItem)?.key
+    var paused by rememberReadingPause(listState, opening, turn)
     val reply by rememberUpdatedState(remember(rows) { rows.latestReply() })
     val cachedReply = remember { if (state.cachedHistory) reply else null }
     var waitingForFresh by rememberSaveable { mutableStateOf(state.cachedHistory && !targeted) }

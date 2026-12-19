@@ -170,15 +170,45 @@ internal class AgentFeedState {
     }
 }
 
+internal enum class RetryPhase { Idle, Loading, Connecting, Updated, Partial }
+
+/** Only explicit retries show progress. Polling must never restart a completed retry. */
+internal class TopicRetry {
+    var request by mutableIntStateOf(0)
+        private set
+    var phase by mutableStateOf(RetryPhase.Idle)
+        private set
+    val busy get() = phase == RetryPhase.Loading || phase == RetryPhase.Connecting
+
+    fun start() {
+        if (busy) return
+        phase = RetryPhase.Loading
+        request++
+    }
+
+    fun progress(id: Int, next: RetryPhase) {
+        if (id == request && busy) phase = next
+    }
+
+    fun dismiss() {
+        if (!busy) phase = RetryPhase.Idle
+    }
+}
+
 @Composable
-internal fun RefreshTopics(dash: Dashboard, bots: List<Bot>, refresh: Int, feedState: AgentFeedState) {
+internal fun RefreshTopics(dash: Dashboard, bots: List<Bot>, refresh: Int, feedState: AgentFeedState, retry: TopicRetry) {
     val profiles = bots.map { it.profile }.sorted()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val pages = feedState.pages
-    LaunchedEffect(feedState, dash, profiles, lifecycle, refresh) {
+    val request = retry.request
+    LaunchedEffect(feedState, dash, profiles, lifecycle, refresh, request) {
         feedState.retainProfiles(profiles.toSet())
-        if (profiles.isEmpty()) return@LaunchedEffect
+        if (profiles.isEmpty()) {
+            retry.progress(request, RetryPhase.Idle)
+            return@LaunchedEffect
+        }
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            retry.progress(request, RetryPhase.Loading)
             val limit = Semaphore(3)
             val lastRead = mutableMapOf<String, Long>()
             val foldersRead = mutableSetOf<String>()
@@ -208,6 +238,7 @@ internal fun RefreshTopics(dash: Dashboard, bots: List<Bot>, refresh: Int, feedS
                     }
                 }.joinAll()
                 // One short-lived socket for all profiles. A missing status must not hide history.
+                retry.progress(request, RetryPhase.Connecting)
                 var completed = false
                 try {
                     val socket = dash.session.withTicket { server, ticket -> me.zerot2.talaria.gateway.GatewaySocket.open(dash.socketHttp, server, ticket) }
@@ -230,6 +261,7 @@ internal fun RefreshTopics(dash: Dashboard, bots: List<Bot>, refresh: Int, feedS
                                 completed = true
                             }
                         }
+                        retry.progress(request, if (pages.values.any { it == null || it.stale }) RetryPhase.Partial else RetryPhase.Updated)
                         // Project metadata is optional. Only ask for new pages, after activity is available.
                         for (profile in profiles) {
                             val page = pages[profile] ?: continue
@@ -251,6 +283,7 @@ internal fun RefreshTopics(dash: Dashboard, bots: List<Bot>, refresh: Int, feedS
                 } catch (e: Exception) {
                     currentCoroutineContext().ensureActive()
                     for (profile in profiles) pages[profile] = pages[profile]?.copy(checking = emptySet(), stale = true)
+                    retry.progress(request, RetryPhase.Partial)
                 }
                 if (!completed) delay(if (pages.values.any { !it?.activity.isNullOrEmpty() }) 6_000 else 30_000)
             }

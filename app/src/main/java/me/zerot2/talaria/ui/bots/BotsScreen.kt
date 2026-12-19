@@ -15,6 +15,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import me.zerot2.talaria.chat.ChatActivity
@@ -118,9 +120,11 @@ internal fun BotsScreen(
         onStopOrDispose { viewModel.setActive(false) }
     }
     var reload by remember { mutableStateOf(0) }
-    if (feed != null) RefreshTopics(feed.dash, viewModel.state.bots, reload, viewModel.feedState)
+    val retry = remember(viewModel) { TopicRetry() }
+    if (feed != null) RefreshTopics(feed.dash, viewModel.state.bots, reload, viewModel.feedState, retry)
     BotsContent(
         feed = feed,
+        retry = retry,
         feedState = viewModel.feedState,
         onReload = { reload++ },
         onBack = onBack,
@@ -151,10 +155,36 @@ internal fun BotsScreen(
     )
 }
 
+@Composable
+internal fun TopicRetryStatus(retry: TopicRetry) {
+    val label = when (retry.phase) {
+        RetryPhase.Loading -> R.string.topics_refreshing
+        RetryPhase.Connecting -> R.string.topics_connecting
+        RetryPhase.Updated -> R.string.topics_updated
+        RetryPhase.Partial -> R.string.topics_still_partial
+        RetryPhase.Idle -> R.string.notifications_partial
+    }
+    Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+        if (retry.busy || retry.phase == RetryPhase.Updated) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (retry.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Text(stringResource(label), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            }
+        } else {
+            Text(stringResource(label), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = retry::start, modifier = Modifier.padding(start = 4.dp)) {
+                Text(stringResource(R.string.feed_topics) + " · " + stringResource(R.string.action_retry))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BotsContent(
     feedState: AgentFeedState = remember { AgentFeedState() },
+    retry: TopicRetry = remember { TopicRetry() },
     onReload: () -> Unit = {},
     feed: FeedActions? = null,
     onBack: (() -> Unit)? = null,
@@ -190,6 +220,13 @@ internal fun BotsContent(
     val scope = "folded:" + feed?.dash?.id + ":" + feed?.dash?.session?.accountScope
     var folded by remember(scope) { mutableStateOf(prefs.getStringSet(scope, emptySet()).orEmpty()) }
     val pages = feedState.pages
+    val partial = pages.values.any { it == null || it.stale }
+    LaunchedEffect(retry.phase, partial) {
+        if (retry.phase == RetryPhase.Updated) {
+            kotlinx.coroutines.delay(2_000)
+            retry.dismiss()
+        } else if (!partial && retry.phase == RetryPhase.Partial) retry.dismiss()
+    }
     val limits = feedState.limits
     var menuTopic by remember(feed?.dash, feed?.dash?.session?.accountScope) { mutableStateOf<Topic?>(null) }
     if (feed != null) TopicActions(feed, menuTopic, { menuTopic = null }, onReload, onPin, onManage)
@@ -358,9 +395,8 @@ internal fun BotsContent(
                         val ordered = (if (recent) topics + fixed else topics.filter { it.row.pinned })
                             .sortedWith(topicOrder)
                         if (pages.size < state.bots.size) item("loading-topics") { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                        if (pages.values.any { it == null || it.stale }) item("retry-topics") {
-                            Text(stringResource(R.string.notifications_partial), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = onReload) { Text(stringResource(R.string.feed_topics) + " · " + stringResource(R.string.action_retry)) }
+                        if (partial || retry.busy || retry.phase == RetryPhase.Updated) item("retry-topics") {
+                            TopicRetryStatus(retry)
                         }
                         items(ordered, key = { "topic:${it.bot.profile.length}:${it.bot.profile}:${it.row.id}" }) { topic ->
                             TopicRow(topic, nested = false, dash = feed.dash, avatar = avatars[topic.bot.profile], onMenu = { menuTopic = it }) {

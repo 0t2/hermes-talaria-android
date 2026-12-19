@@ -8,6 +8,10 @@ Out of scope: voice; the session-authority dialect; anything not served by a sto
 
 ## Stored history and connection recovery
 
+Opening a reply holds its first line in place while Markdown loads. If the reply fits and the reader
+is still at the bottom, a new prompt arriving from another client resumes automatic scrolling.
+Scrolling up into history keeps the reader's position.
+
 The gateway's `sessions.changed` broadcast carries no author or chat ID. An open chat picks up stored changes after a brief settle. During a reply, it holds the notice until the reply has ended and the link is ready. A successful reconnect read covers any notice already held when that read began. Messages from another client that only reach this view through REST are included in these reads. A reconnect reconciles stored history before replaying the live turn. Android's default-network callback interrupts the retry back-off, and the retry notice can be tapped.
 
 Find, Share chat and Branch load the remaining pages in one operation and publish the assembled transcript together. The Chats list refreshes its loaded range and follows up when a change arrives while the range is being read. Hermes 1.0.0 tags each page of `GET /api/sessions` with an `ETag` and answers an unchanged one with a bare `304`: `ChatApi.sessions` sends the tag of the page it last read for the same query (`DashboardApi.getRevalidating`, in memory for the sign-in) and reuses that page, so a refresh with nothing new moves no JSON. 0.23.6 sends no tag and is read in full as before.

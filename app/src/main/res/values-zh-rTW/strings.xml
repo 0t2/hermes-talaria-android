@@ -1507,6 +1507,10 @@
     <string name="notifications_mark_all">全部標為已讀</string>
     <string name="notifications_empty">沒有等你處理的事。</string>
     <string name="notifications_partial">有一部分暫時讀不到。</string>
+    <string name="topics_refreshing">正在重新載入話題…</string>
+    <string name="topics_connecting">正在重新連線…</string>
+    <string name="topics_updated">話題已更新</string>
+    <string name="topics_still_partial">部分話題仍無法更新。</string>
     <string name="notifications_see_all">查看全部 %1$d 則</string>
     <string name="notifications_unread">未讀通知</string>
     <string name="notifications_review">處理</string>

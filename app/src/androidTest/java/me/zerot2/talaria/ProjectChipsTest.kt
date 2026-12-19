@@ -34,6 +34,9 @@ import me.zerot2.talaria.ui.navigation.rosterViewModel
 import me.zerot2.talaria.ui.bots.BotsContent
 import me.zerot2.talaria.ui.bots.BotsState
 import me.zerot2.talaria.ui.bots.TopicPage
+import me.zerot2.talaria.ui.bots.RetryPhase
+import me.zerot2.talaria.ui.bots.TopicRetry
+import me.zerot2.talaria.ui.bots.TopicRetryStatus
 import me.zerot2.talaria.ui.bots.FeedHeader
 import me.zerot2.talaria.ui.bots.FeedActions
 import me.zerot2.talaria.ui.chats.ChatFilter
@@ -155,6 +158,42 @@ class ProjectChipsTest {
             test.runOnMainSync { count.value = 0 }
             click(context.getString(R.string.action_back))
             await("No stale number") { find(context.getString(R.string.notifications_title)) != null && find(badge) == null }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
+            test.runOnMainSync { activity.finish() }
+        }
+    }
+
+    @Test fun topicRetryShowsProgressThenOffersAnotherAttemptOrConfirmsSuccess() {
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val retry = TopicRetry()
+        val button = context.getString(R.string.feed_topics) + " · " + context.getString(R.string.action_retry)
+        fun expect(label: Int) = await(context.getString(label)) { find(context.getString(label)) != null }
+        fun advance(phase: RetryPhase) = test.runOnMainSync { retry.progress(retry.request, phase) }
+        val automation = test.uiAutomation
+        val flags = automation.serviceInfo.flags
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            test.runOnMainSync { activity.setContent {
+                TalariaTheme {
+                    androidx.compose.foundation.layout.Box(Modifier.statusBarsPadding()) { TopicRetryStatus(retry) }
+                }
+            } }
+            click(button)
+            expect(R.string.topics_refreshing)
+            assertTrue(clickable(button) == null)
+            advance(RetryPhase.Connecting)
+            expect(R.string.topics_connecting)
+            advance(RetryPhase.Partial)
+            expect(R.string.topics_still_partial)
+            click(button)
+            expect(R.string.topics_refreshing)
+            advance(RetryPhase.Updated)
+            expect(R.string.topics_updated)
+            assertTrue(clickable(button) == null)
         } finally {
             automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
             test.runOnMainSync { activity.finish() }
