@@ -40,8 +40,8 @@ android {
         // Keep API 36 behavior until local Dashboard access and trusted proxies are verified on Android 17.
         //noinspection OldTargetApi
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 
     if (releaseKey != null) {

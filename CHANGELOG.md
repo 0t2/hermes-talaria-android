@@ -6,18 +6,16 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
 ### Added
 
 - Draw Mermaid diagrams offline in HTML previews and files. Fit a diagram to the screen or its width, and view or copy its source.
-
+- See when Agents is reloading topics or reconnecting and whether the retry succeeded.
 - See scheduled reports from all visible bots in delivery order. Filter the inbox by bot without switching chats or routines.
-
 - Open the report inbox next to Chats on phones and tablets. Switch bots without changing the active chat.
-
 - Show the inbox profile on scheduled reports and in unread and recent notifications.
-
 - Open the original Hermes task from a Kanban notification in chat.
-
 - Review schedule changes, new board tasks and memory updates in chat. Open a job or task from its card.
 - Review each clarification question alongside your answer, with the original tool details a tap away.
 - Agent rows show the latest chat activity beside the conversation count, even when collapsed.
@@ -27,7 +25,7 @@ Every change a user would notice is listed here, newest first. The format follow
 ### Fixed
 
 - Keep your scroll position and expanded topics when returning to Agents from a chat.
-
+- Keep following new messages from another client after opening a short reply at the bottom of a chat.
 - Show a badge for recognized slash commands. Send unknown names and paths like `/v1/limits` as ordinary text.
 - Keep the opening message and accepted follow-ups visible when returning to a running reply.
 - Put the cursor at the end of the draft when withdrawing a queued message.
@@ -256,7 +254,8 @@ The first public release.
 - App lock, layouts for large screens and foldables, keyboard shortcuts, and an offline copy of recent chats.
 - English, Traditional Chinese, Simplified Chinese, Japanese, Korean, Spanish, Portuguese, French, German and Italian.
 
-[Unreleased]: https://github.com/0t2/hermes-talaria-android/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/0t2/hermes-talaria-android/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/0t2/hermes-talaria-android/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/0t2/hermes-talaria-android/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/0t2/hermes-talaria-android/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/0t2/hermes-talaria-android/compare/v0.1.0...v0.2.0
