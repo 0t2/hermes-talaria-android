@@ -1,6 +1,9 @@
 package me.zerot2.talaria.ui.transcript
 
 import me.zerot2.talaria.chat.QueuedPrompt
+import me.zerot2.talaria.chat.GatewayPreview
+import me.zerot2.talaria.chat.PreviewBookmark
+import me.zerot2.talaria.chat.isWebPage
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -111,7 +114,7 @@ data class TranscriptState(
     val running: Boolean = false,
     /** A transient line from the agent, such as "waiting for model response…". */
     val status: String = "",
-    val gatewayPreview: me.zerot2.talaria.chat.GatewayPreview? = null,
+    val gatewayPreview: GatewayPreview? = null,
     /** What the agent is waiting for the user to answer, oldest first. */
     val pending: List<PendingRequest> = emptyList(),
     val answerSettling: Boolean = false,
@@ -363,6 +366,7 @@ class TranscriptViewModel(
 
     /** The id the chat was opened with: what the cache entry is filed under. */
     private val initialId = sessionId
+    private var rememberedPreview: PreviewBookmark? = null
     private val history = TranscriptHistory(api, initialId, cache, scope) { connection.storedId }
     private var live = LiveSnapshot()
 
@@ -593,6 +597,9 @@ class TranscriptViewModel(
                         answerGuard = null
                     }
                 }
+                if (live.preview != update.live.preview || live.closedPreview != update.live.closedPreview) {
+                    rememberPreview(update.live)
+                }
                 live = update.live
                 if (usageChanged) updateUsage(live.usage)
                 state = state.copy(
@@ -600,7 +607,7 @@ class TranscriptViewModel(
                     link = update.link,
                     running = update.live.running,
                     status = update.live.status,
-                    gatewayPreview = update.live.preview,
+                    gatewayPreview = previewOffer(),
                     pending = update.live.pending,
                     answerSettling = settling,
                     queueByKey = update.live.queueByKey,
@@ -627,6 +634,11 @@ class TranscriptViewModel(
         }
         if (initialId != null) {
             viewModelScope.launch {
+                val saved = cache?.read(scope, "preview:$initialId", PreviewBookmark.serializer())
+                if (saved != null && rememberedPreview == null && live.preview == null && live.closedPreview == null) {
+                    rememberedPreview = saved
+                    state = state.copy(gatewayPreview = previewOffer())
+                }
                 val context = cache?.read(scope, "context:$initialId", ContextUsage.serializer())
                 if (context != null && state.lastContextUsage == null) {
                     state = state.copy(lastContextUsage = context)
@@ -634,10 +646,37 @@ class TranscriptViewModel(
             }
             viewModelScope.launch {
                 // What this chat looked like last time, until the server answers.
-                if (history.restore()) state = state.copy(items = merged(), loaded = true, cachedHistory = true)
+                if (history.restore()) state = state.copy(items = merged(), gatewayPreview = previewOffer(), loaded = true, cachedHistory = true)
             }
         }
         loadOlder()
+    }
+
+    private fun previewOffer(): GatewayPreview? {
+        live.preview?.let { return it }
+        val stored = history.preview
+        val saved = rememberedPreview
+        val page = stored ?: saved ?: return null
+        if (saved?.closed == true && page.path == saved.path) return null
+        val close = live.closedPreview
+        if (close != null && (close.isEmpty() || GatewayPreview(close, "").file == page.path)) return null
+        return page.offer()
+    }
+
+    private fun rememberPreview(next: LiveSnapshot) {
+        val closed = next.closedPreview
+        val bookmark = if (closed != null) {
+            val path = state.gatewayPreview?.file ?: return
+            if (closed.isNotEmpty() && GatewayPreview(closed, "").file != path) return
+            PreviewBookmark(path, closed = true)
+        } else {
+            val path = next.preview?.file?.takeIf(::isWebPage) ?: return
+            PreviewBookmark(path)
+        }
+        rememberedPreview = bookmark
+        for (id in setOfNotNull(initialId, storedId)) {
+            cache?.keep(scope, "preview:$id", PreviewBookmark.serializer(), bookmark)
+        }
     }
 
     private fun updateUsage(usage: UsageSnapshot?) {
@@ -749,7 +788,7 @@ class TranscriptViewModel(
         loading = viewModelScope.launch {
             val read = history.readOlder(MAX_WHOLE_PAGES, whileWanted)
             if (read.updated) {
-                state = state.copy(items = merged(), loaded = true, cachedHistory = false)
+                state = state.copy(items = merged(), gatewayPreview = previewOffer(), loaded = true, cachedHistory = false)
                 markSeen(historyLoaded = true)
                 firstRead.complete(Unit)
             }
@@ -2103,7 +2142,7 @@ class TranscriptViewModel(
         try {
             history.reloadNewest(storedId)
             settleReplyPins(allowRead = false)
-            state = state.copy(items = merged(), loaded = true, error = null)
+            state = state.copy(items = merged(), gatewayPreview = previewOffer(), loaded = true, error = null)
             markSeen(historyLoaded = true)
             firstRead.complete(Unit)
             true

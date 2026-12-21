@@ -557,7 +557,10 @@ internal fun GatewayPreviewLink(preview: GatewayPreview, onFile: (String) -> Uni
             } catch (_: ActivityNotFoundException) { }
         } else if (file != null) onFile(file)
     }) {
-        Text(listOfNotNull(preview.label.takeIf(String::isNotBlank), external?.host ?: file).distinct().joinToString(" · "),
+        val text = if (file != null && me.zerot2.talaria.chat.isWebPage(file)) {
+            listOfNotNull(stringResource(R.string.files_preview), preview.label.takeIf(String::isNotBlank), file.substringAfterLast('/'))
+        } else listOfNotNull(preview.label.takeIf(String::isNotBlank), external?.host ?: file)
+        Text(text.distinct().joinToString(" · "),
             maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

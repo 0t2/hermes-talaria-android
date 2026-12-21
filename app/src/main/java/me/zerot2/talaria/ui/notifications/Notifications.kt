@@ -64,6 +64,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.zerot2.talaria.R
 import me.zerot2.talaria.auth.Dashboard
+import me.zerot2.talaria.notify.collectInbox
 import me.zerot2.talaria.notify.readChatReply
 import me.zerot2.talaria.gateway.GatewaySocket
 import me.zerot2.talaria.management.ScheduledInbox
@@ -99,6 +100,7 @@ internal class AttentionViewModel(
     credentials: me.zerot2.talaria.notify.CredentialRequests? = null,
     private val account: String = "",
     private val credentialLabel: String = "",
+    private val collect: suspend (String, String?, Boolean) -> List<AttentionItem> = { _, _, _ -> emptyList() },
 ) : ViewModel() {
     private var server by mutableStateOf(AttentionState())
     private var targets by mutableStateOf(emptyList<me.zerot2.talaria.notify.CredentialTarget>())
@@ -179,11 +181,44 @@ internal class AttentionViewModel(
     var failed by mutableStateOf<List<AttentionItem>>(emptyList())
         private set
 
+    private var preparing by mutableStateOf(false)
+    private var writing by mutableStateOf(false)
+    val busy get() = preparing || writing
+    var revision by mutableStateOf(0)
+        private set
+    var batchMessage by mutableStateOf<Int?>(null)
+    var pending by mutableStateOf<List<AttentionItem>?>(null)
+    var pendingLabel by mutableStateOf("")
+    fun prepare(own: String, filter: String?, reportsOnly: Boolean, label: String) {
+        if (busy || !isCurrent()) return
+        preparing = true
+        batchMessage = null
+        viewModelScope.launch {
+            try {
+                val items = collect(own, filter, reportsOnly)
+                if (!isCurrent()) return@launch
+                val readable = Attention(items).withCredentials(targets, account, selected, credentialLabel)
+                    .items.filterNot { it.kind == NoteKind.Request }
+                if (readable.isEmpty()) batchMessage = R.string.inbox_none
+                else {
+                    pendingLabel = label
+                    pending = readable
+                }
+            } catch (e: Exception) {
+                if (!isAttentionFailure(e)) throw e
+                batchMessage = R.string.read_failed
+            } finally { preparing = false }
+        }
+    }
+
     /** Marks [items] read on the server where that can be said; a request is answered in its chat, not here. */
     fun markRead(items: List<AttentionItem>) {
         if (!isCurrent()) return
-        val marked = items.filter { it.kind != NoteKind.Request && it !in acknowledged && marking.add(it) }
+        val marked = Attention(items).withCredentials(targets, account, selected, credentialLabel)
+            .items.filter { it.kind != NoteKind.Request && it !in acknowledged && marking.add(it) }
         if (marked.isEmpty()) return
+        writing = true
+        batchMessage = null
         failed = failed - marked.toSet()
         // Gone from the list at once; the next read says what the server made of it.
         server.attention?.let { now -> server = server.copy(attention = now.copy(items = now.items - marked.toSet())) }
@@ -202,6 +237,8 @@ internal class AttentionViewModel(
             // A refresh that started before PATCH completed may still carry the old unread flag.
             reading?.join()
             marking.removeAll(marked.toSet())
+            writing = marking.isNotEmpty()
+            revision++
             if (!isCurrent()) return@launch
             failed = (failed + failures).distinct()
             if (failures.isNotEmpty()) server.attention?.let { now ->
@@ -340,11 +377,37 @@ internal fun NotificationsScreen(
     tab: InboxTab,
     onTab: (InboxTab) -> Unit,
     own: String,
-    reports: @Composable () -> Unit,
+    profiles: List<String>,
+    initialFilter: String?,
+    reports: @Composable (String?, (String?) -> Unit, Int) -> Unit,
     onOpen: (kind: NoteKind, profile: String?, target: String, title: String, room: Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
     val saved = rememberSaveableStateHolder()
+    var overviewFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var reportFilter by rememberSaveable { mutableStateOf(initialFilter) }
+    val filter = if (tab == InboxTab.Reports) reportFilter else overviewFilter
+    val recent = recentNotes(notes, dashboard, viewModel.state.attention, viewModel.selected).filter { !it.room || it.roomSeen }
+    var clear by remember { mutableStateOf<List<Note>?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
+    val label = if (filter == null) stringResource(R.string.notifications_mark_all)
+        else stringResource(R.string.inbox_bot_read, "@$filter")
+    val pending = viewModel.pending
+    val clearing = clear
+    if (pending != null || clearing != null) {
+        fun dismiss() { viewModel.pending = null; clear = null }
+        AlertDialog(onDismissRequest = { dismiss() },
+            title = { Text(if (pending != null) viewModel.pendingLabel else stringResource(R.string.notifications_clear_recent)) },
+            text = { Text(if (pending != null) stringResource(R.string.inbox_batch_confirm, pending.size)
+                else stringResource(R.string.inbox_clear_confirm)) },
+            dismissButton = { TextButton(onClick = { dismiss() }) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { TextButton(onClick = {
+                dismiss()
+                if (pending != null) viewModel.markRead(pending) else clearing?.let(viewModel::clear)
+            }) { Text(stringResource(R.string.action_ok)) } })
+    }
+    LaunchedEffect(tab, filter) { viewModel.batchMessage = null }
     Scaffold(topBar = {
         Column {
             BackBar(stringResource(R.string.tab_inbox), onBack) {
@@ -352,18 +415,53 @@ internal fun NotificationsScreen(
                     Icon(painterResource(R.drawable.ic_lock_outline), stringResource(R.string.private_inbox), Modifier.size(20.dp))
                     Text(stringResource(R.string.inbox_private))
                 }
+                Box {
+                    IconButton(enabled = !viewModel.busy, onClick = { menu = true }) {
+                        Icon(painterResource(R.drawable.ic_more), stringResource(R.string.action_more))
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (tab != InboxTab.Recent) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.inbox_filter)) },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_expand), null) },
+                                onClick = { menu = false; choosing = true })
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text(label) },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_check), null) },
+                                onClick = { menu = false; viewModel.prepare(own, filter, tab == InboxTab.Reports, label) })
+                        } else {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.notifications_clear_recent)) },
+                                enabled = recent.isNotEmpty(), onClick = { menu = false; clear = recent })
+                        }
+                    }
+                    DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                        (listOf(null) + profiles).forEach { name ->
+                            DropdownMenuItem(text = { Text(name?.let { "@$it" } ?: stringResource(R.string.inbox_all_bots)) },
+                                onClick = {
+                                    choosing = false
+                                    if (tab == InboxTab.Reports) reportFilter = name else overviewFilter = name
+                                })
+                        }
+                    }
+                }
             }
             SecondaryTabRow(selectedTabIndex = tab.ordinal) {
                 InboxTab.entries.forEach { page ->
                     Tab(selected = page == tab, onClick = { onTab(page) }, text = { Text(stringResource(page.label)) })
                 }
             }
+            if (viewModel.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            viewModel.batchMessage?.let { Text(stringResource(it), Modifier.padding(Spacing.small)) }
+            if (viewModel.failed.isNotEmpty()) {
+                TextButton(enabled = !viewModel.busy, onClick = { viewModel.markRead(viewModel.failed) }) {
+                    Text(stringResource(R.string.read_failed) + " (" + viewModel.failed.size + ") · " + stringResource(R.string.action_retry))
+                }
+            }
         }
     }) { inner ->
         Box(Modifier.padding(inner)) {
             saved.SaveableStateProvider(tab.name) {
-                if (tab == InboxTab.Reports) reports()
-                else AttentionList(viewModel, dashboard, notes, own, tab == InboxTab.Recent, onOpen)
+                if (tab == InboxTab.Reports) reports(reportFilter, { reportFilter = it }, viewModel.revision)
+                else AttentionList(viewModel, dashboard, notes, own, tab == InboxTab.Recent, overviewFilter, { choosing = true }, onOpen)
             }
         }
     }
@@ -373,60 +471,26 @@ internal fun NotificationsScreen(
 @Composable
 private fun AttentionList(
     viewModel: AttentionViewModel, dashboard: String, notes: List<Note>, own: String, history: Boolean,
+    filter: String?, choose: () -> Unit,
     onOpen: (NoteKind, String?, String, String, Boolean) -> Unit,
 ) {
     val state = viewModel.state
     val all = state.attention?.items.orEmpty()
-    var filter by rememberSaveable { mutableStateOf<String?>(null) }
     fun profile(item: AttentionItem) = (item.profile ?: if (item.kind == NoteKind.Report) own else viewModel.selected).orEmpty().ifEmpty { own }
     val waiting = if (history) emptyList() else all.filter { filter == null || profile(it) == filter }
     val recent = recentNotes(notes, dashboard, state.attention, viewModel.selected)
         .filter { if (history) !it.room || it.roomSeen else it.room && !it.roomSeen && filter == null }
-    val readable = waiting.filter { it.kind != NoteKind.Request }
-    var confirm by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var prompt by remember { mutableStateOf("") }
-    val resources = LocalResources.current
-    confirm?.let { action ->
-        AlertDialog(onDismissRequest = { confirm = null }, text = { Text(prompt) },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.action_cancel)) } },
-            confirmButton = { TextButton(onClick = { confirm = null; action() }) { Text(stringResource(R.string.action_ok)) } })
-    }
     Column {
-        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.small), verticalAlignment = Alignment.CenterVertically) {
-            if (history) {
-                Text(stringResource(R.string.inbox_retention), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                TextButton(enabled = recent.isNotEmpty(), onClick = {
-                    prompt = resources.getString(R.string.inbox_clear_confirm)
-                    confirm = { viewModel.clear(recent) }
-                }) { Text(stringResource(R.string.notifications_clear_recent)) }
-            } else {
-                var menu by remember { mutableStateOf(false) }
-                val label = stringResource(R.string.inbox_all_bots)
-                Box(Modifier.weight(1f)) {
-                    TextButton(onClick = { menu = true }) {
-                        Text(filter?.let { "@$it" } ?: label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Icon(painterResource(R.drawable.ic_expand), null)
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        (listOf(null) + all.map(::profile).distinct().sorted()).forEach { name ->
-                            DropdownMenuItem(text = { Text(name?.let { "@$it" } ?: label) },
-                                onClick = { filter = name; menu = false })
-                        }
-                    }
-                }
-                if (readable.isNotEmpty()) TextButton(onClick = {
-                    prompt = resources.getString(R.string.inbox_batch_confirm, readable.size)
-                    confirm = { viewModel.markRead(readable) }
-                }) { Text(stringResource(R.string.inbox_batch, readable.size)) }
+        if (history) {
+            Text(stringResource(R.string.inbox_retention), Modifier.padding(Spacing.small), style = MaterialTheme.typography.bodySmall)
+        } else {
+            TextButton(onClick = choose, modifier = Modifier.padding(horizontal = Spacing.small)) {
+                Text(filter?.let { "@$it" } ?: stringResource(R.string.inbox_all_bots), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(painterResource(R.drawable.ic_expand), null)
             }
         }
         PullToRefreshBox(isRefreshing = state.refreshing && state.attention != null, onRefresh = { viewModel.refresh() }, modifier = Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize()) {
-                if (!history && viewModel.failed.isNotEmpty()) item(key = "retry-read") {
-                    TextButton(onClick = { viewModel.markRead(viewModel.failed) }) {
-                        Text(stringResource(R.string.read_failed) + " (" + viewModel.failed.size + ") · " + stringResource(R.string.action_retry))
-                    }
-                }
                 if (state.error != null || state.attention?.partial == true) item(key = "partial") {
                     Text(
                         stringResource(R.string.notifications_partial) + state.attention?.unavailable.orEmpty().joinToString("") { " @$it" },
@@ -508,6 +572,7 @@ internal fun attentionViewModel(
             account = session.accountScope,
             credentialLabel = context.getString(R.string.credentials_pending),
             isCurrent = { session.dataScope == scope },
+            collect = { own, filter, reports -> dash.collectInbox(own, filter, reports) },
             load = { readAttention(dash, untitled, changeSocket = it) },
             sawBot = { profile, id -> roster.readOwnChat(profile, id, null) },
             forget = { container.notificationLog.remove(it) },

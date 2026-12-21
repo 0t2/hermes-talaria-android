@@ -9,6 +9,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AttentionTest {
+    @Test fun batchReadsPastPinsAndOmitsRequestsAndRunningReplies() = kotlinx.coroutines.runBlocking {
+        val offsets = mutableListOf<Int>()
+        val pin = SessionRow("pin", unread = true)
+        val chats = allInboxChats { offset ->
+            offsets += offset
+            val page = when (offset) {
+                0 -> List(100) { SessionRow("first-$it") } + pin
+                100 -> List(100) { SessionRow("second-$it") } + pin
+                else -> listOf(pin, SessionRow("old", unread = true), SessionRow("request", unread = true), SessionRow("running", unread = true))
+            }
+            me.zerot2.talaria.chat.SessionPage(page, 204)
+        }
+        assertEquals(listOf(0, 100, 200), offsets)
+        assertEquals(1, chats.count { it.id == "pin" })
+        val items = attention(emptyList(), chats, setOf("request"), emptyList(), emptyMap(), null, running = setOf("running"))
+        assertEquals(setOf("pin", "old"), items.filter { it.kind == NoteKind.Reply }.map { it.target }.toSet())
+    }
+
     @Test fun openingAChatMatchesOnlyItsProfileAndNeverARequestOrReport() {
         val shared = SessionRow("same", title = "Unread", unread = true)
         val items = attention(emptyList(), listOf(shared), setOf("same"),

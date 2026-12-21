@@ -67,6 +67,32 @@ class ReadAttentionTest {
         folder.deleteRecursively()
     }
 
+    @Test fun batchUsesTheWholeReportWindowAndOnlyTheChosenProfile() = runBlocking {
+        val reads = java.util.concurrent.CopyOnWriteArrayList<String>()
+        gateway.handler = { method, params ->
+            when (method) {
+                "profiles.list" -> roster
+                "inbox.list" -> {
+                    reads += "reports:" + params.profile() + ":" + params["limit"]
+                    inbox("old")
+                }
+                "session.active_list" -> """{"sessions":[{"session_key":"pending","status":"waiting"}]}"""
+                else -> "{}"
+            }
+        }
+        server.api["/api/sessions"] = { url ->
+            reads += "chats:" + url.queryParameter("profile")
+            FakeDashboard.json(200, chats(chat("pending", "Needs input"), chat("done", "Ready")))
+        }
+        val reports = dash.collectInbox("default", "alice", reportsOnly = true)
+        assertEquals(listOf("reports:alice:200"), reads)
+        assertEquals("old", reports.single().target)
+        val all = dash.collectInbox("default", null, reportsOnly = false)
+        assertEquals(2, all.count { it.target == "old" })
+        assertEquals(2, all.count { it.target == "done" })
+        assertFalse(all.any { it.target == "pending" })
+    }
+
     @Test
     fun openingAReplyClearsOnlyThatChatForItsOwner() = runBlocking {
         quietGateway()

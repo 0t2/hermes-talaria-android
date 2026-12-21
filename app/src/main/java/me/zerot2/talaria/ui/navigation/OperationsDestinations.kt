@@ -203,9 +203,11 @@ internal fun NavGraphBuilder.operationsDestinations(
                 tab = tab,
                 onTab = { entry.savedStateHandle[INBOX_TAB] = it },
                 own = own,
-                reports = {
+                profiles = bots.map { it.profile }.distinct(),
+                initialFilter = filter,
+                reports = { reportFilter, onFilter, revision ->
                     me.zerot2.talaria.ui.management.ReportHome(
-                        dash, bots, roster.avatars, own.takeIf { profileInUse.isEmpty() }, filter,
+                        dash, bots, roster.avatars, own.takeIf { profileInUse.isEmpty() }, reportFilter, onFilter, revision,
                         onReport = { profile, report -> navController.navigate(InboxRoute(profile, report.sessionId)) },
                     )
                 },

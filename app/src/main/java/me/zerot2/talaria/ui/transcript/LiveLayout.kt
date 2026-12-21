@@ -12,7 +12,11 @@ import me.zerot2.talaria.chat.UserTag
 import me.zerot2.talaria.chat.splitAttachments
 
 /** Built alongside a REST transcript. A replay can hide the end of it without changing these positions. */
-internal class StoredHistory(val items: List<TranscriptItem>, val unfinished: Boolean = true) {
+internal class StoredHistory(
+    val items: List<TranscriptItem>,
+    val unfinished: Boolean = true,
+    val preview: me.zerot2.talaria.chat.PreviewBookmark? = null,
+) {
     val positions: Map<String, Int>
     val newestRow: Long
 

@@ -17,7 +17,9 @@
     <string name="inbox_private">Private</string>
     <string name="inbox_yesterday">Yesterday</string>
     <string name="inbox_earlier">Earlier</string>
-    <string name="inbox_batch">Mark %1$d as read</string>
+    <string name="inbox_bot_read">Mark all as read for %1$s</string>
+    <string name="inbox_none">No unread items to mark</string>
+    <string name="inbox_filter">Filter</string>
     <string name="inbox_batch_confirm">Mark these %1$d items as read? Requests will stay open.</string>
     <string name="inbox_clear_confirm">Clear recent notifications on this device? Chats and reports will be kept.</string>
     <string name="inbox_open_confirm">Open this message? One-time messages are removed when opened.</string>

@@ -18,7 +18,9 @@
     <string name="inbox_private">非公開</string>
     <string name="inbox_yesterday">昨日</string>
     <string name="inbox_earlier">過去</string>
-    <string name="inbox_batch">%1$d 件を既読に</string>
+    <string name="inbox_bot_read">%1$s のすべてを既読にする</string>
+    <string name="inbox_none">未読の項目はありません</string>
+    <string name="inbox_filter">絞り込み</string>
     <string name="inbox_batch_confirm">この %1$d 件を既読にしますか？未対応の依頼は残ります。</string>
     <string name="inbox_clear_confirm">この端末の最近の履歴を消しますか？会話とレポートは残ります。</string>
     <string name="inbox_open_confirm">開きますか？一度限りのメッセージは開くと削除されます。</string>

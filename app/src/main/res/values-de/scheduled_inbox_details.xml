@@ -17,7 +17,9 @@
     <string name="inbox_private">Privat</string>
     <string name="inbox_yesterday">Gestern</string>
     <string name="inbox_earlier">Früher</string>
-    <string name="inbox_batch">%1$d als gelesen</string>
+    <string name="inbox_bot_read">Alle für %1$s als gelesen markieren</string>
+    <string name="inbox_none">Keine ungelesenen Einträge</string>
+    <string name="inbox_filter">Filtern</string>
     <string name="inbox_batch_confirm">Diese %1$d als gelesen markieren? Anfragen bleiben offen.</string>
     <string name="inbox_clear_confirm">Verlauf auf diesem Gerät leeren? Chats und Berichte bleiben erhalten.</string>
     <string name="inbox_open_confirm">Nachricht öffnen? Einmalige Nachrichten werden danach gelöscht.</string>

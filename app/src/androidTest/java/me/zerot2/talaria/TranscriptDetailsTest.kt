@@ -1211,6 +1211,23 @@ class TranscriptDetailsTest {
         }
     }
 
+    @Test fun restoredPreviewShowsAButtonUntilTapped() {
+        val preview = GatewayPreview("file:///tmp/interactive.html", "", replayed = true)
+        val opened = mutableStateOf<String?>(null)
+        val label = test.targetContext.getString(R.string.files_preview) + " · interactive.html"
+        withTranscriptDialog({
+            Box(Modifier.safeDrawingPadding()) {
+                me.zerot2.talaria.ui.transcript.GatewayPreviewLink(preview) { opened.value = it }
+            }
+        }) {
+            val button = waitFor { it.text?.toString() == label }
+            assertNull(opened.value)
+            tap(bounds(button))
+            test.waitForIdleSync()
+            assertEquals("/tmp/interactive.html", opened.value)
+        }
+    }
+
     @Test fun liveHtmlOfferUsesTheRightHalfOfAWideChatAndClosesWithTheOffer() {
         val offered = mutableStateOf<GatewayPreview?>(null)
         val requested = mutableStateOf<GatewayPreview?>(null)

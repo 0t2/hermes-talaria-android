@@ -17,7 +17,9 @@
     <string name="inbox_private">私人</string>
     <string name="inbox_yesterday">昨天</string>
     <string name="inbox_earlier">更早</string>
-    <string name="inbox_batch">標記 %1$d 筆已讀</string>
+    <string name="inbox_bot_read">將 %1$s 全部標為已讀</string>
+    <string name="inbox_none">沒有可標為已讀的項目</string>
+    <string name="inbox_filter">篩選</string>
     <string name="inbox_batch_confirm">將這 %1$d 筆標為已讀？待處理請求會保留。</string>
     <string name="inbox_clear_confirm">清除這台裝置的最近紀錄？原對話和報告都會保留。</string>
     <string name="inbox_open_confirm">開啟這則訊息？一次性訊息會在開啟後移除。</string>
