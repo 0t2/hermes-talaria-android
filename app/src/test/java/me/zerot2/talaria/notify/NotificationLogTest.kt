@@ -91,6 +91,22 @@ class NotificationLogTest {
         assertEquals(listOf("c-1"), NotificationLogStore(file, Reversing).read()?.map { it.target })
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun roomActivityIsLocalToOneDashboardAndBecomesNewAgain() = runTest {
+        val io = UnconfinedTestDispatcher(testScheduler)
+        val log = NotificationLog(NotificationLogStore(File(folder.root, "rooms.bin"), Reversing), backgroundScope, io)
+        val next = note("room", 0, NoteKind.Room, room = true)
+        log.record(next)
+        log.record(next.copy(dashboard = "d-2"))
+        log.sawRoom("d-1", "room")
+        testScheduler.runCurrent()
+        assertEquals(setOf("d-1"), log.notes.value.filter { it.roomSeen }.map { it.dashboard }.toSet())
+        log.record(next)
+        testScheduler.runCurrent()
+        assertEquals(2, log.notes.value.size)
+        assertFalse(log.notes.value.any { it.roomSeen })
+    }
+
     /** A Keystore that does not answer the first [failures] times it is asked to open something. */
     private class Late(var failures: Int) : Sealer {
         override fun seal(plain: ByteArray) = plain.reversedArray()

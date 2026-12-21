@@ -125,7 +125,7 @@ object ChatNotifications {
                 ),
             )
         }
-        show(context, tag, builder)
+        show(context, dashboard, tag, builder)
         note(context, Note(if (needsAnswer) NoteKind.Request else if (room) NoteKind.Room else NoteKind.Reply, dashboard, boundProfile, chatId, room, title, text))
     }
 
@@ -167,13 +167,13 @@ object ChatNotifications {
             )
             is RequestOffer.OpenOnly -> Unit
         }
-        show(context, notificationTag(dashboard, chatId, profile, false), builder)
+        show(context, dashboard, notificationTag(dashboard, chatId, profile, false), builder)
         note(context, Note(NoteKind.Request, dashboard, profile.orEmpty(), chatId, false, safeTitle, text))
     }
 
     /** Replaces chat [chatId]'s notification with one line: what became of an answer given from it. */
     fun postNote(context: Context, dashboard: String, chatId: String, title: String, text: String, profile: String?) {
-        show(context, notificationTag(dashboard, chatId, profile, false), base(context, dashboard, chatId, title, text, profile, room = false) ?: return)
+        show(context, dashboard, notificationTag(dashboard, chatId, profile, false), base(context, dashboard, chatId, title, text, profile, room = false) ?: return)
     }
 
     /**
@@ -224,7 +224,7 @@ object ChatNotifications {
             )
             .setContentIntent(open)
             .setAutoCancel(true)
-        show(context, tag, builder)
+        show(context, dashboard, tag, builder)
         note(context, Note(NoteKind.Report, dashboard, profile.orEmpty(), sessionId, false, title, text))
     }
 
@@ -282,6 +282,8 @@ object ChatNotifications {
     /** Takes away every notification about dashboard [dashboard]: it was signed out of, or removed. */
     fun cancelAll(context: Context, dashboard: String) {
         val manager = context.getSystemService(NotificationManager::class.java)
+        manager.cancel("$SUMMARY_TAG:$dashboard", 0)
+        manager.cancel("talaria-private-inbox:$dashboard", 0)
         val prefix = Uri.Builder().scheme("talaria-notification").authority("conversation").appendPath(dashboard).build().toString() + "/"
         for (shown in manager.activeNotifications) {
             // Older versions used the bare dashboard ID.
@@ -397,14 +399,14 @@ object ChatNotifications {
      * opens the app and takes all of them away when it is tapped.
      */
     @Synchronized
-    private fun show(context: Context, tag: String, builder: NotificationCompat.Builder) {
+    private fun show(context: Context, dashboard: String, tag: String, builder: NotificationCompat.Builder) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val swiped = PendingIntent.getBroadcast(
             context, 0,
             Intent(context, NotificationActionReceiver::class.java).setAction(NotificationActionReceiver.ACTION_TIDY),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = builder.setGroup(GROUP).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).setDeleteIntent(swiped).build()
+        val notification = builder.setGroup("$GROUP:$dashboard").setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).setDeleteIntent(swiped).build()
         // Cancellation is asynchronous. Reusing the same key across channels can make Android
         // treat the replacement as an update and drop it before processing the cancel.
         val id = when (notification.channelId) {
@@ -418,12 +420,9 @@ object ChatNotifications {
         }
         manager.notify(tag, id, notification)
         // The one just shown may not be listed yet: it is counted by hand.
-        val others = manager.activeNotifications.filter { it.isOfGroup() && it.tag != tag }
-        summarise(context, notification.channelId, listOf(notification.title()) + others.sortedByDescending { it.postTime }.map { it.notification.title() })
+        val others = manager.activeNotifications.filter { it.notification.group == notification.group && it.tag != tag && it.tag != "$SUMMARY_TAG:$dashboard" }
+        summarise(context, dashboard, notification.channelId, listOf(notification.title()) + others.sortedByDescending { it.postTime }.map { it.notification.title() })
     }
-
-    private fun android.service.notification.StatusBarNotification.isOfGroup(): Boolean =
-        tag != SUMMARY_TAG && notification.group == GROUP
 
     private fun android.app.Notification.title(): String = extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty()
 
@@ -431,10 +430,11 @@ object ChatNotifications {
      * The group's summary: how many notifications there are and what each is about. Tapping it opens
      * the list of notifications and takes nothing away. It makes no sound of its own.
      */
-    private fun summarise(context: Context, channel: String, titles: List<String>) {
+    private fun summarise(context: Context, dashboard: String, channel: String, titles: List<String>) {
         val open = PendingIntent.getActivity(
             context, 0,
-            Intent().setComponent(internalChatComponent(context)).addCategory(SUMMARY_TAG)
+            Intent().setComponent(internalChatComponent(context)).addCategory("$SUMMARY_TAG:$dashboard")
+                .putExtra(LaunchExtras.DASHBOARD, dashboard)
                 .putExtra(LaunchExtras.NOTIFICATIONS, true)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -447,7 +447,7 @@ object ChatNotifications {
             .setContentTitle(context.getString(R.string.app_name))
             .setContentText(count)
             .setStyle(lines)
-            .setGroup(GROUP)
+            .setGroup("$GROUP:$dashboard")
             .setGroupSummary(true)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setOnlyAlertOnce(true)
@@ -462,7 +462,7 @@ object ChatNotifications {
             .setContentIntent(open)
             // Taking the summary away takes its notifications with it: a tap must leave both.
             .setAutoCancel(false)
-        context.getSystemService(NotificationManager::class.java).notify(SUMMARY_TAG, 0, summary.build())
+        context.getSystemService(NotificationManager::class.java).notify("$SUMMARY_TAG:$dashboard", 0, summary.build())
     }
 
     /**
@@ -473,12 +473,14 @@ object ChatNotifications {
     fun tidy(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val shown = manager.activeNotifications
-        val summary = shown.firstOrNull { it.tag == SUMMARY_TAG } ?: return
-        val members = shown.filter { it.isOfGroup() }.sortedByDescending { it.postTime }
-        if (members.isEmpty()) {
-            manager.cancel(SUMMARY_TAG, 0)
-        } else if (mayNotify(context)) {
-            summarise(context, summary.notification.channelId, members.map { it.notification.title() })
+        for (summary in shown) {
+            val tag = summary.tag?.takeIf { it.startsWith("$SUMMARY_TAG:") } ?: continue
+            val members = shown.filter { it.tag != tag && it.notification.group == summary.notification.group }
+                .sortedByDescending { it.postTime }
+            if (members.isEmpty()) manager.cancel(tag, 0)
+            else if (mayNotify(context)) {
+                summarise(context, tag.removePrefix("$SUMMARY_TAG:"), summary.notification.channelId, members.map { it.notification.title() })
+            }
         }
     }
 

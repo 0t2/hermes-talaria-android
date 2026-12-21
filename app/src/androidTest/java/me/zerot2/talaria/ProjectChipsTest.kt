@@ -95,7 +95,7 @@ class ProjectChipsTest {
         }
     }
 
-    @Test fun bellOnEitherFeedOpensOnlyTheChosenRunAndClearsTheNumberWhenRead() {
+    @Test fun minimalBellOpensOnlyTheChosenRunAndClearsTheNumberWhenRead() {
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         val saved = Saved(id = "bell-test")
@@ -133,7 +133,9 @@ class ProjectChipsTest {
                         val actions = FeedActions(dash, grouped.value, { grouped.value = it }, count.value, count.value > 0,
                             { open.value = "older" }, {}, {}, { _, _ -> })
                         androidx.compose.material3.Surface(Modifier.statusBarsPadding()) {
-                            FeedHeader(actions, null, {}, {})
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                me.zerot2.talaria.ui.navigation.LocalMinimalMode provides true,
+                            ) { FeedHeader(actions, null, {}, {}) }
                         }
                     } else ScheduledInboxScreen("Alice", emptyList(), {}, { open.value = null }, { open.value = null }) {
                         ScheduledInboxPanel(service, { null }, profile = "alice", open = id, fill = true, openChat = { _, _ -> })
@@ -153,7 +155,8 @@ class ProjectChipsTest {
             assertTrue(find("@alice") != null)
             assertTrue(find("Full report latest") == null && find("Preview latest") == null)
             test.runOnMainSync { open.value = "absent" }
-            await("An unavailable report has its own message") { find(context.getString(R.string.report_missing)) != null }
+            await("An unlisted report is fetched directly") { find("Full report absent") != null }
+            assertEquals("older", readId.get())
             assertTrue(find("Nightly") == null)
             test.runOnMainSync { count.value = 0 }
             click(context.getString(R.string.action_back))

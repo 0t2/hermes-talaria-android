@@ -11,4 +11,16 @@
     <string name="reports_inbox_count">Berichtseingang, ungelesen: %1$d</string>
     <string name="reports_inbox_other">%1$s · ungelesen: %2$d</string>
     <string name="report_missing">Dieser Bericht wurde in den letzten 200 Ausführungen nicht gefunden.</string>
+    <string name="inbox_overview">Übersicht</string>
+    <string name="inbox_reports">Berichte</string>
+    <string name="inbox_recent">Verlauf</string>
+    <string name="inbox_private">Privat</string>
+    <string name="inbox_yesterday">Gestern</string>
+    <string name="inbox_earlier">Früher</string>
+    <string name="inbox_batch">%1$d als gelesen</string>
+    <string name="inbox_batch_confirm">Diese %1$d als gelesen markieren? Anfragen bleiben offen.</string>
+    <string name="inbox_clear_confirm">Verlauf auf diesem Gerät leeren? Chats und Berichte bleiben erhalten.</string>
+    <string name="inbox_open_confirm">Nachricht öffnen? Einmalige Nachrichten werden danach gelöscht.</string>
+    <string name="inbox_retention">Auf diesem Gerät · 30 Tage · Bis zu 200 Einträge</string>
+    <string name="inbox_rooms">Gruppenaktivität</string>
 </resources>

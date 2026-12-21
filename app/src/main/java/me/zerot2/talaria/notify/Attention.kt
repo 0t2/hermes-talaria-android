@@ -60,7 +60,7 @@ data class AttentionItem(
  * @param items requests first, then unread items; within each, newest first
  * @param partial a part could not be read just now, so [items] may lack something
  */
-data class Attention(val items: List<AttentionItem> = emptyList(), val partial: Boolean = false) {
+data class Attention(val items: List<AttentionItem> = emptyList(), val partial: Boolean = false, val unavailable: Set<String> = emptySet()) {
     fun replyFor(id: String, owner: String?, selected: String?): AttentionItem? =
         items.firstOrNull { it.kind == NoteKind.Reply && it.target == id && (it.profile ?: selected) == owner }
 
@@ -161,6 +161,7 @@ internal suspend fun readAttention(
 ): Attention {
     val session = on.session
     val selected = session.profile
+    val unavailable = mutableSetOf<String>()
     var partial = false
     var failure: Exception? = null
     val chats = try {
@@ -190,6 +191,8 @@ internal suspend fun readAttention(
             // the exact owner even when the user has that bot selected right now.
             inboxes = read.inboxes.orEmpty().map { Triple(it.profile, it.title, it.page.items) }
             read.inboxes?.let { all ->
+                val loaded = all.mapTo(mutableSetOf()) { it.profile ?: "default" }
+                roster.filterNot { it.hidden || it.profile in loaded }.mapTo(unavailable) { it.profile }
                 on.reports.counted(all.map { InboxUnread(it.profile, it.title, it.page.unreadCount ?: it.page.items.count { item -> item.unread }) })
             }
         } catch (e: Exception) {
@@ -227,13 +230,14 @@ internal suspend fun readAttention(
                 }
             }.awaitAll()
         }
-        if (others.any { it == null }) partial = true
+        shown.filterIndexed { i, _ -> others[i] == null }.mapTo(unavailable) { it.profile }
+        if (unavailable.isNotEmpty()) partial = true
         val otherChats = others.filterNotNull().associate { it.first to it.second }
         val otherWaiting = others.filterNotNull().associate { it.first to it.third.waiting }
         val otherRunning = others.filterNotNull().associate { it.first to it.third.running }
         val seen = on.cache.read(session.dataScope, BOTS_SEEN_KEY, MapSerializer(String.serializer(), Double.serializer())).orEmpty()
         return Attention(attention(inboxes, chats, activity.waiting, roster.filterNot { it.hidden }, seen, selected,
-            untitled, otherChats, otherWaiting, activity.running, otherRunning), partial)
+            untitled, otherChats, otherWaiting, activity.running, otherRunning), partial, unavailable)
     } finally {
         if (changeSocket == null) socket?.close()
     }

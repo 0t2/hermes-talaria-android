@@ -11,4 +11,16 @@
     <string name="reports_inbox_count">报告收件匣，未读 %1$d 笔</string>
     <string name="reports_inbox_other">%1$s · 未读 %2$d 笔</string>
     <string name="report_missing">最近 200 条运行记录中找不到这份报告。</string>
+    <string name="inbox_overview">总览</string>
+    <string name="inbox_reports">报告</string>
+    <string name="inbox_recent">最近</string>
+    <string name="inbox_private">私人</string>
+    <string name="inbox_yesterday">昨天</string>
+    <string name="inbox_earlier">更早</string>
+    <string name="inbox_batch">标记 %1$d 条已读</string>
+    <string name="inbox_batch_confirm">将这 %1$d 条标为已读？待处理请求会保留。</string>
+    <string name="inbox_clear_confirm">清除此设备的最近记录？原对话和报告都会保留。</string>
+    <string name="inbox_open_confirm">打开这条消息？一次性消息会在打开后移除。</string>
+    <string name="inbox_retention">本机记录 · 30 天内最多 200 条</string>
+    <string name="inbox_rooms">群组动态</string>
 </resources>

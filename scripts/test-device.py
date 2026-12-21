@@ -181,6 +181,15 @@ class DeviceTests(unittest.TestCase):
                             for n in tree()), "The QA prompt did not reach the composer intact")
         click("action_send")
 
+    def test_reply_notification_back_preserves_draft(self):
+        first = self.cross_client("create")
+        second = self.cross_client("create")
+        result = shell("am", "instrument", "-w", "-r",
+                       "-e", "class", "me.zerot2.talaria.NotificationSetupTest#tappingAnotherReplyTwiceReturnsToTheDraft",
+                       "-e", "firstChat", first, "-e", "secondChat", second,
+                       PACKAGE + ".test/androidx.test.runner.AndroidJUnitRunner")
+        self.assertIn("OK (1 test)", result)
+
     def test_tap_active_reply_notification(self):
         def start_reply(marker):
             chat = self.cross_client("create")
@@ -224,6 +233,8 @@ class DeviceTests(unittest.TestCase):
         click("action_stop")
         node(TEXT["action_send"], timeout=30)
         click("action_back")
+        node(second)
+        shell("input", "keyevent", "KEYCODE_BACK")
         node(TEXT["feed_agents"])
         tap_notice(second)
         scroll_to("then reply bravo", text_contains=True)
@@ -321,12 +332,12 @@ class DeviceTests(unittest.TestCase):
         scroll_to(TEXT["trusted_domains"])
         scroll_to(TEXT["trusted_domains_hint"])
 
-    def test_notifications_stay_in_the_bell_off_the_chat_list(self):
+    def test_notifications_share_inbox_off_the_chat_list(self):
         for mode in ("feed_agents", "feed_recent"):
             node(TEXT[mode])
             self.assertFalse(any(n.get("text", "").startswith(TEXT["notifications_unread"] + " ") for n in tree()))
-            self.open_bell()
-            node(TEXT["notifications_title"])
+            self.open_inbox()
+            node(TEXT["inbox_overview"])
             click("action_back")
             node(TEXT[mode])
             if mode == "feed_agents":
@@ -338,28 +349,17 @@ class DeviceTests(unittest.TestCase):
         node(TEXT["feed_agents"])
         node(TEXT["work_search"])
 
-    def open_bell(self):
-        # The same bell has a count in its accessibility label when there are unread items.
-        deadline = time.monotonic() + 15
-        while time.monotonic() < deadline:
-            bell = next((n for n in tree() if n.get("content-desc") == TEXT["notifications_title"]
-                         or re.fullmatch(r"\d+ notifications?", n.get("content-desc", ""))), None)
-            if bell is not None:
-                tap(bell)
-                break
-        else:
-            self.fail("The notification bell was not available")
+    def open_inbox(self):
+        click("tab_inbox")
+        node(TEXT["inbox_overview"])
+        node(TEXT["inbox_reports"])
+        node(TEXT["inbox_recent"])
+
     def open_private_inbox(self):
-        self.open_bell()
-        inbox = node(TEXT["private_inbox"])
-        self.assertEqual(TEXT["private_inbox"], inbox.get("content-desc"))
-        left, top, right, bottom = map(int, re.findall(r"-?\d+", inbox.get("bounds")))
-        _, back_top, _, back_bottom = map(int, re.findall(r"-?\d+", node(TEXT["action_back"]).get("bounds")))
-        width = int(re.findall(r"(\d+)x\d+", shell("wm", "size"))[-1])
-        self.assertGreater(left, width * 3 // 4)
-        self.assertLessEqual(right - left, width // 5)
-        self.assertTrue(back_top <= (top + bottom) // 2 <= back_bottom)
-        self.assertFalse(any(TEXT["private_inbox"] in n.get("text", "") for n in tree()))
+        self.open_inbox()
+        inbox = node(TEXT["inbox_private"])
+        # The lock and visible label are separate accessibility nodes.
+        node(TEXT["private_inbox"])
         tap(inbox)
         node(TEXT["private_unlock"])
 
@@ -369,7 +369,7 @@ class DeviceTests(unittest.TestCase):
                              n.get("text") in (TEXT["private_code"], TEXT["private_compare"], TEXT["private_message"], TEXT["private_login"])
                              for n in tree()))
         click("action_close")
-        node(TEXT["notifications_title"])
+        node(TEXT["inbox_overview"])
 
     def test_chat_environment_shortcuts_require_https(self):
         # Keep the rendering fixture read-only even if command interception regresses.
@@ -641,7 +641,8 @@ class DeviceTests(unittest.TestCase):
 
     def test_scheduled_inbox_has_its_own_tab(self):
         click("tab_inbox")
-        node(TEXT["reports_expanded_by_default"])
+        click("inbox_reports")
+        node(TEXT["chat_unread"])
         click("inbox_all_bots")
         node("@default", text_contains=True)
         tap(node("@default", text_contains=True))
@@ -649,7 +650,8 @@ class DeviceTests(unittest.TestCase):
         click("feed_routines")
         node(TEXT["cron_title"])
         click("tab_inbox")
-        node(TEXT["reports_expanded_by_default"])
+        click("inbox_reports")
+        node(TEXT["chat_unread"])
         node(TEXT["inbox_all_bots"])
         click("tab_chats")
         node(TEXT["feed_agents"])

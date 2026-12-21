@@ -51,7 +51,7 @@ internal fun InboxDialog(account: String, inbox: Inbox, registration: String?, p
             title = { Text(title) }, text = { Text(stringResource(R.string.private_unlock)) },
             confirmButton = {
                 TextButton(enabled = activity != null && canLock(activity), onClick = {
-                    activity?.let { authenticate(it, title) { ok -> unlocked = ok } }
+                    activity?.let { authenticate(it, title) { ok -> if (ok) unlocked = true else close() } }
                 }) { Text(stringResource(R.string.lock_unlock)) }
             },
             dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.action_close)) } },
@@ -75,6 +75,7 @@ private fun UnlockedInbox(account: String, inbox: Inbox, registration: String?, 
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var external by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<Row?>(null) }
     var confirm by remember { mutableIntStateOf(0) }
     val scanner = remember(context) { GoogleCodeScanner(context) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (!external) close() }
@@ -133,6 +134,13 @@ private fun UnlockedInbox(account: String, inbox: Inbox, registration: String?, 
                     confirm = 0
                     work {
                         when (choice) {
+                            R.string.inbox_open_confirm -> {
+                                val row = checkNotNull(pending)
+                                pending = null
+                                val result = inbox.open(checkNotNull(key), row)
+                                if (result.once) rows = rows - row
+                                opened = row to result
+                            }
                             R.string.private_forget -> {
                                 withContext(Dispatchers.IO) { InboxKeys(account).forget(checkNotNull(key)) }
                                 close()
@@ -228,15 +236,13 @@ private fun UnlockedInbox(account: String, inbox: Inbox, registration: String?, 
                     }
                     if (rows.isEmpty() && !failed && !busy) Text(stringResource(R.string.private_empty))
                     for (row in rows) {
-                        TextButton(enabled = !busy, onClick = { work {
-                            if (pick != null) {
-                                choice = inbox.choose(key, row)
-                            } else {
-                                val result = inbox.open(key, row)
-                                if (result.once) rows = rows - row
-                                opened = row to result
+                        TextButton(enabled = !busy, onClick = {
+                            if (pick != null) work { choice = inbox.choose(key, row) }
+                            else {
+                                pending = row
+                                confirm = R.string.inbox_open_confirm
                             }
-                        } }) {
+                        }) {
                             Text(stringResource(R.string.private_message) + " · " +
                                 DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date((row.time * 1000).toLong())))
                         }

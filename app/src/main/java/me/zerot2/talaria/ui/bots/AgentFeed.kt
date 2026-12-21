@@ -327,7 +327,7 @@ internal fun FeedHeader(
                 }
             }
             IconButton(onClick = search) { Icon(painterResource(R.drawable.ic_search), stringResource(R.string.work_search)) }
-            me.zerot2.talaria.ui.notifications.NotificationBell(actions.notificationCount, actions.hasRequests, actions.notifications)
+            if (me.zerot2.talaria.ui.navigation.LocalMinimalMode.current) me.zerot2.talaria.ui.notifications.NotificationBell(actions.notificationCount, actions.hasRequests, actions.notifications)
         }
         if (filter != null) {
             FilterChip(selected = true, modifier = Modifier.padding(start = 16.dp),
