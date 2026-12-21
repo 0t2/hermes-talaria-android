@@ -217,6 +217,14 @@
     <string name="speed_auto">Rapide au début de chaque tour</string>
     <string name="speed_cold">Rapide au premier tour seulement</string>
     <string name="action_search">Rechercher</string>
+    <string name="main_menu">Menu principal</string>
+    <string name="menu_hint">Faites glisser les éléments pour les classer. Les éléments masqués figurent dans « Plus ».</string>
+    <string name="menu_reset">Par défaut</string>
+    <string name="menu_up">Monter</string>
+    <string name="menu_down">Descendre</string>
+    <string name="menu_always">Toujours visible</string>
+    <string name="menu_last">En dernier</string>
+    <string name="menu_restore">Afficher dans le menu principal</string>
     <string name="action_more">Plus</string>
     <string name="action_save">Enregistrer</string>
     <string name="action_ok">OK</string>

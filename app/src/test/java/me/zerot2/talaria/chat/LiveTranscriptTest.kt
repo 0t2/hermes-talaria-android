@@ -70,6 +70,16 @@ class LiveTranscriptTest {
         assertNull(live.snapshot().preview)
     }
 
+    @Test fun aMalformedOrCredentialedWebsiteCannotReplaceAValidPreview() {
+        event("preview.open", """{"url":"https://site.example"}""")
+        for (url in listOf("javascript:x", "https://user:p@site.example", "https:///evil", "https://@example.org", "intent://open")) {
+            event("preview.open", """{"url":"$url"}""")
+            assertEquals("https://site.example/", live.snapshot().preview?.key)
+        }
+        event("preview.close", """{"url":"https://site.example/"}""")
+        assertNull(live.snapshot().preview)
+    }
+
     @Test fun previewEventsOfferATargetUntilThatTargetIsClosed() {
         event("preview.open", """{"url":"https://example.com/report","label":"Report"}""")
         event("preview.close", """{"url":"elsewhere.html"}""")

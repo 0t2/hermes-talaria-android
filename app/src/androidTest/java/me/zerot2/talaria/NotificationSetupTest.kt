@@ -145,6 +145,19 @@ class NotificationSetupTest {
         await { !unread() }
     }
 
+    @Test fun hiddenInboxStillReturnsToTheDraft() {
+        val preferences = (context.applicationContext as TalariaApplication).container.preferences
+        val previous = preferences.homeMenu
+        val inbox = me.zerot2.talaria.ui.navigation.HomeTab.Inbox
+        try {
+            test.runOnMainSync { preferences.chooseHomeMenu(previous.show(inbox, false)) }
+            tappingAnotherReplyTwiceReturnsToTheDraft()
+            assertTrue(inbox in preferences.homeMenu.hidden)
+        } finally {
+            test.runOnMainSync { preferences.chooseHomeMenu(previous) }
+        }
+    }
+
     @Test fun tappingAnotherReplyTwiceReturnsToTheDraft() {
         val args = InstrumentationRegistry.getArguments()
         val first = args.getString("firstChat")

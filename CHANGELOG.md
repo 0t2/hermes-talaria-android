@@ -8,6 +8,9 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Customize the main menu in Display settings. Reorder tabs or move them into More, which carries the Inbox badge when Inbox is hidden. The previous board tab preference is kept.
+
+- Tap a website preview above the composer to open a browser tab and return to the chat. Reopening the chat restores the latest website from preview tool calls.
 - Reopen a chat and tap Preview above the composer to view its latest HTML page. Earlier preview tool calls also appear in Files in this chat.
 
 ### Changed

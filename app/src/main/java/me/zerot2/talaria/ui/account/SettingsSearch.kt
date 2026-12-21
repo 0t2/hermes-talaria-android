@@ -80,7 +80,6 @@ internal val settingsSearchRows = listOf(
     SettingsSearchRow(SettingsPage.Display, R.string.appearance_night),
     SettingsSearchRow(SettingsPage.Display, R.string.minimal_mode, R.string.minimal_mode_help),
     SettingsSearchRow(SettingsPage.Display, R.string.home_opens_on),
-    SettingsSearchRow(SettingsPage.Display, R.string.board_tab, R.string.board_tab_help),
     SettingsSearchRow(SettingsPage.Display, R.string.read_aloud_auto, R.string.read_aloud_auto_help),
     SettingsSearchRow(SettingsPage.Display, R.string.account_text_size),
     SettingsSearchRow(SettingsPage.Display, R.string.account_language, R.string.account_language_help),

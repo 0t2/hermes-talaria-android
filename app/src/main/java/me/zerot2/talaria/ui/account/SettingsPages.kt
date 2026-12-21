@@ -60,6 +60,7 @@ internal enum class SettingsPage(@StringRes val title: Int, val ofProfile: Boole
     Push(R.string.push_title),
     Privacy(R.string.settings_privacy),
     Display(R.string.settings_display),
+    MainMenu(R.string.main_menu),
 
     /** The choice of the appearance, and of the one for the night; both opened from Display. */
     Appearance(R.string.appearance_title),
@@ -167,6 +168,7 @@ internal fun SettingsPageScreen(
                             }
                         }
                         SettingsPage.Appearance, SettingsPage.NightAppearance -> Unit
+                        SettingsPage.MainMenu -> MenuEditor(preferences.homeMenu, preferences::chooseHomeMenu)
                         SettingsPage.Display -> Unit
                     }
                 }
@@ -349,12 +351,9 @@ private fun DisplayGroups(preferences: Preferences, actions: SettingsPageActions
         InterfaceRow(preferences)
         // The tab the app opens on: there are no tabs in the minimal interface.
         if (!preferences.minimal) HomeRow(preferences)
-        SettingsSwitchRow(
-            title = stringResource(R.string.board_tab),
-            summary = stringResource(if (preferences.minimal) R.string.board_tab_help_minimal else R.string.board_tab_help),
-            checked = preferences.boardTab,
-            onCheckedChange = preferences::chooseBoardTab,
-        )
+        SettingsRow(stringResource(R.string.main_menu), summary = stringResource(R.string.menu_hint)) {
+            actions.onPage(SettingsPage.MainMenu)
+        }
     }
     SettingsCard(Modifier.padding(top = Spacing.medium)) {
         TextSizeRow(preferences)

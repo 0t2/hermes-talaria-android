@@ -3,7 +3,7 @@ package me.zerot2.talaria.ui.transcript
 import me.zerot2.talaria.chat.QueuedPrompt
 import me.zerot2.talaria.chat.GatewayPreview
 import me.zerot2.talaria.chat.PreviewBookmark
-import me.zerot2.talaria.chat.isWebPage
+import me.zerot2.talaria.chat.bookmark
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -659,21 +659,19 @@ class TranscriptViewModel(
         val page = stored ?: saved ?: return null
         if (saved?.closed == true && page.path == saved.path) return null
         val close = live.closedPreview
-        if (close != null && (close.isEmpty() || GatewayPreview(close, "").file == page.path)) return null
+        if (close != null && (close.isEmpty() || GatewayPreview(close, "").key == page.path)) return null
         return page.offer()
     }
 
     private fun rememberPreview(next: LiveSnapshot) {
         val closed = next.closedPreview
-        val bookmark = if (closed != null) {
-            val path = state.gatewayPreview?.file ?: return
-            if (closed.isNotEmpty() && GatewayPreview(closed, "").file != path) return
-            PreviewBookmark(path, closed = true)
-        } else {
-            val path = next.preview?.file?.takeIf(::isWebPage) ?: return
-            PreviewBookmark(path)
-        }
+        val offer = next.preview ?: state.gatewayPreview?.takeIf { closed != null } ?: return
+        if (!closed.isNullOrEmpty() && GatewayPreview(closed, "").key != offer.key) return
+        val bookmark = offer.bookmark(closed != null) ?: return
         rememberedPreview = bookmark
+        // Signed links are recovered from the transcript, never copied into the bookmark cache.
+        val site = offer.website
+        if (site?.query != null || site?.fragment != null) return
         for (id in setOfNotNull(initialId, storedId)) {
             cache?.keep(scope, "preview:$id", PreviewBookmark.serializer(), bookmark)
         }

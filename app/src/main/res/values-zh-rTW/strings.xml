@@ -237,6 +237,14 @@
     <string name="speed_auto">每輪開頭快速</string>
     <string name="speed_cold">只有第一輪快速</string>
     <string name="action_search">搜尋</string>
+    <string name="main_menu">主選單</string>
+    <string name="menu_hint">拖曳調整順序，隱藏的項目會放到「更多」。</string>
+    <string name="menu_reset">還原預設</string>
+    <string name="menu_up">上移</string>
+    <string name="menu_down">下移</string>
+    <string name="menu_always">常駐</string>
+    <string name="menu_last">固定末位</string>
+    <string name="menu_restore">移回主選單</string>
     <string name="action_more">更多</string>
     <string name="action_save">儲存</string>
     <string name="action_ok">好</string>

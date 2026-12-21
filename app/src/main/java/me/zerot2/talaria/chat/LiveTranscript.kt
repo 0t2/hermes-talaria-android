@@ -9,6 +9,8 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import me.zerot2.talaria.gateway.Inbound
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** A queued admission can finish without the running reply ending. It owns no generation. */
 internal fun Inbound.Event.settlesQueueOnly() =
@@ -70,6 +72,17 @@ data class SecretRequest(
 ) : PendingRequest
 
 data class GatewayPreview(val target: String, val label: String, val sequence: Long? = null, val replayed: Boolean = false) {
+    /** Never pass an agent-supplied URI directly to an Android intent. */
+    val website: HttpUrl? get() {
+        if (target.length > 4096 || !target.startsWith("https://", true) && !target.startsWith("http://", true) ||
+            '\\' in target || target.any(Char::isISOControl)) return null
+        val authority = target.substringAfter("://").takeWhile { it !in "/?#" }
+        if (authority.isBlank() || '@' in authority) return null
+        return target.toHttpUrlOrNull()?.takeIf { it.username.isEmpty() && it.password.isEmpty() }
+    }
+
+    val key: String? get() = file ?: website?.toString()
+
     /** A file on this chat's host. Website navigation always requires a tap. */
     val file: String? get() {
         val path = when {
@@ -597,14 +610,16 @@ class LiveTranscript {
         when (event.type) {
             "preview.open" -> {
                 val target = payload.string("url")?.trim()?.takeIf { it.length in 1..4096 } ?: return false
+                val offer = GatewayPreview(target, payload.string("label").orEmpty().take(160), event.seq, replayed)
+                if (offer.key == null) return false
                 closedPreview = null
-                preview = GatewayPreview(target, payload.string("label").orEmpty().take(160), event.seq, replayed)
+                preview = offer
             }
             "preview.close" -> {
                 val target = payload.string("url").orEmpty().trim()
                 val current = preview
                 if (current == null || target.isEmpty() || target == current.target ||
-                    current.file?.let { it == GatewayPreview(target, "").file } == true) {
+                    current.key?.let { it == GatewayPreview(target, "").key } == true) {
                     preview = null
                     closedPreview = target
                 }

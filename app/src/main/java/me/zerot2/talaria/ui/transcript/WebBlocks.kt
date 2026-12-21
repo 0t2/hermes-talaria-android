@@ -116,7 +116,8 @@ import me.zerot2.talaria.ui.LocalMediaLoader
 import me.zerot2.talaria.ui.MediaLoader
 import me.zerot2.talaria.ui.replyToPage
 import me.zerot2.talaria.chat.MAX_PAGE_BYTES
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import androidx.browser.customtabs.CustomTabsIntent
+import android.widget.Toast
 
 /**
  * A page to show in a WebView that is shut in: no access to files or to the app, no storage,
@@ -547,21 +548,33 @@ private data class PreviewPrompt(val text: String, val reply: JavaScriptReplyPro
 @Composable
 internal fun GatewayPreviewLink(preview: GatewayPreview, onFile: (String) -> Unit) {
     val context = LocalContext.current
-    val external = remember(preview) { preview.target.toHttpUrlOrNull()?.takeIf { it.username.isEmpty() && it.password.isEmpty() } }
+    val site = remember(preview) { preview.website }
     val file = remember(preview) { preview.file }
-    if (external == null && file.isNullOrBlank()) return
-    TextButton(onClick = {
-        if (external != null) {
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, external.toString().toUri()))
-            } catch (_: ActivityNotFoundException) { }
-        } else if (file != null) onFile(file)
-    }) {
-        val text = if (file != null && me.zerot2.talaria.chat.isWebPage(file)) {
-            listOfNotNull(stringResource(R.string.files_preview), preview.label.takeIf(String::isNotBlank), file.substringAfterLast('/'))
-        } else listOfNotNull(preview.label.takeIf(String::isNotBlank), external?.host ?: file)
-        Text(text.distinct().joinToString(" · "),
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
+    if (site == null && file == null) return
+    Column {
+        TextButton(onClick = {
+            if (site != null) {
+                runCatching {
+                    CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, site.toString().toUri())
+                }.onFailure {
+                    Toast.makeText(context, R.string.providers_account_browser_unavailable, Toast.LENGTH_SHORT).show()
+                }
+            } else if (file != null) onFile(file)
+        }) {
+            val title = preview.label.takeIf(String::isNotBlank)
+            val text = when {
+                site != null -> listOfNotNull(stringResource(R.string.files_preview), site.toString().substringAfter("://").substringBefore('/'), title)
+                file != null && me.zerot2.talaria.chat.isWebPage(file) ->
+                    listOfNotNull(stringResource(R.string.files_preview), title, file.substringAfterLast('/'))
+                else -> listOfNotNull(title, file)
+            }
+            Text(text.distinct().joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        val host = site?.host?.trimEnd('.')
+        if (host != null && (host == "localhost" || host.endsWith(".localhost") || host == "::1" || host.startsWith("127."))) {
+            Text(stringResource(R.string.connect_loopback), Modifier.padding(horizontal = 12.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

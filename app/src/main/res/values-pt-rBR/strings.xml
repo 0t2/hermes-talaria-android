@@ -217,6 +217,14 @@
     <string name="speed_auto">Rápida no início de cada turno</string>
     <string name="speed_cold">Rápida só no primeiro turno</string>
     <string name="action_search">Pesquisar</string>
+    <string name="main_menu">Menu principal</string>
+    <string name="menu_hint">Arraste para reordenar. Os itens ocultos ficam em “Mais”.</string>
+    <string name="menu_reset">Restaurar padrão</string>
+    <string name="menu_up">Mover para cima</string>
+    <string name="menu_down">Mover para baixo</string>
+    <string name="menu_always">Sempre visível</string>
+    <string name="menu_last">Sempre no fim</string>
+    <string name="menu_restore">Exibir no menu principal</string>
     <string name="action_more">Mais</string>
     <string name="action_save">Salvar</string>
     <string name="action_ok">OK</string>

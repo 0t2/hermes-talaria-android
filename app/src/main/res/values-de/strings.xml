@@ -217,6 +217,14 @@
     <string name="speed_auto">Schnell zu Beginn jeder Runde</string>
     <string name="speed_cold">Nur in der ersten Runde schnell</string>
     <string name="action_search">Suchen</string>
+    <string name="main_menu">Hauptmenü</string>
+    <string name="menu_hint">Zum Sortieren ziehen. Ausgeblendete Einträge sind unter „Mehr“ zu finden.</string>
+    <string name="menu_reset">Standard wiederherstellen</string>
+    <string name="menu_up">Nach oben</string>
+    <string name="menu_down">Nach unten</string>
+    <string name="menu_always">Immer sichtbar</string>
+    <string name="menu_last">Immer zuletzt</string>
+    <string name="menu_restore">Im Hauptmenü anzeigen</string>
     <string name="action_more">Mehr</string>
     <string name="action_save">Speichern</string>
     <string name="action_ok">OK</string>

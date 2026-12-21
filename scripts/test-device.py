@@ -190,10 +190,16 @@ class DeviceTests(unittest.TestCase):
         self.assertIn("OK (1 test)", result)
 
     def test_reply_notification_back_preserves_draft(self):
+        self.reply_notification("tappingAnotherReplyTwiceReturnsToTheDraft")
+
+    def test_hidden_inbox_notification_back_preserves_draft(self):
+        self.reply_notification("hiddenInboxStillReturnsToTheDraft")
+
+    def reply_notification(self, method):
         first = self.cross_client("create")
         second = self.cross_client("create")
         result = shell("am", "instrument", "-w", "-r",
-                       "-e", "class", "me.zerot2.talaria.NotificationSetupTest#tappingAnotherReplyTwiceReturnsToTheDraft",
+                       "-e", "class", "me.zerot2.talaria.NotificationSetupTest#" + method,
                        "-e", "firstChat", first, "-e", "secondChat", second,
                        PACKAGE + ".test/androidx.test.runner.AndroidJUnitRunner")
         self.assertIn("OK (1 test)", result)
@@ -403,6 +409,21 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual("false", toggle.get("checked"))
         self.assertEqual("false", toggle.get("enabled"))
         self.assertFalse(any(n.get("text") == TEXT["environment_add"] for n in screen))
+
+    def test_main_menu_restores_the_default_order(self):
+        click("tab_settings")
+        tap(scroll_to(TEXT["settings_display"]))
+        tap(scroll_to(TEXT["main_menu"]))
+        first = TEXT["menu_up"] + " · " + TEXT["tab_inbox"]
+        def position(label):
+            return int(re.findall(r"\d+", scroll_to(label).get("bounds"))[1])
+
+        chats = TEXT["menu_up"] + " · " + TEXT["tab_chats"]
+        self.assertGreater(position(first), position(chats))
+        tap(node(first))
+        self.assertLess(position(first), position(chats))
+        tap(scroll_to(TEXT["menu_reset"]))
+        self.assertGreater(position(first), position(chats))
 
     def test_bots_home_survives_restart_and_can_return_to_chats(self):
         def choose_home(key):

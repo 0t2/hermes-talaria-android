@@ -217,6 +217,14 @@
     <string name="speed_auto">各ターンの最初だけ高速</string>
     <string name="speed_cold">最初のターンだけ高速</string>
     <string name="action_search">検索</string>
+    <string name="main_menu">メインメニュー</string>
+    <string name="menu_hint">ドラッグで並べ替えます。非表示の項目は「その他」に移ります。</string>
+    <string name="menu_reset">初期設定に戻す</string>
+    <string name="menu_up">上へ移動</string>
+    <string name="menu_down">下へ移動</string>
+    <string name="menu_always">常に表示</string>
+    <string name="menu_last">末尾に固定</string>
+    <string name="menu_restore">メインメニューに戻す</string>
     <string name="action_more">その他</string>
     <string name="action_save">保存</string>
     <string name="action_ok">OK</string>

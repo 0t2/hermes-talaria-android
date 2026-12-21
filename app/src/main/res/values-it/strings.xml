@@ -221,6 +221,14 @@
     <string name="speed_auto">Veloce all\'inizio di ogni turno</string>
     <string name="speed_cold">Veloce solo al primo turno</string>
     <string name="action_search">Cerca</string>
+    <string name="main_menu">Menu principale</string>
+    <string name="menu_hint">Trascina per riordinare. Le voci nascoste sono in “Altro”.</string>
+    <string name="menu_reset">Ripristina predefiniti</string>
+    <string name="menu_up">Sposta su</string>
+    <string name="menu_down">Sposta giù</string>
+    <string name="menu_always">Sempre visibile</string>
+    <string name="menu_last">Sempre in fondo</string>
+    <string name="menu_restore">Mostra nel menu principale</string>
     <string name="action_more">Altro</string>
     <string name="action_save">Salva</string>
     <string name="action_ok">OK</string>

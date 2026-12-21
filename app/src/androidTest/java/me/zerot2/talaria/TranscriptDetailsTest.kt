@@ -22,6 +22,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
 import me.zerot2.talaria.chat.GatewayPreview
+import me.zerot2.talaria.ui.navigation.HomeTab
+import me.zerot2.talaria.ui.navigation.HomeMenu
+import me.zerot2.talaria.ui.navigation.HomeFrame
+import me.zerot2.talaria.ui.navigation.LocalHomeMenu
+import me.zerot2.talaria.ui.navigation.LocalMenuWriter
+import me.zerot2.talaria.ui.navigation.LocalInboxUnread
+import me.zerot2.talaria.ui.account.MenuEditor
 import me.zerot2.talaria.ui.transcript.ChatFileLayout
 import me.zerot2.talaria.ui.transcript.ChatModelNotice
 import me.zerot2.talaria.ui.transcript.TranscriptViewModel.ModelNotice
@@ -1208,6 +1215,89 @@ class TranscriptDetailsTest {
             clickLabel(high)
             waitFor { it.text?.toString() == "$thinking · $high" }
             assertEquals("high", level.value)
+        }
+    }
+
+    @Test fun customMenuCanReorderHideAndReopenInbox() {
+        val menu = mutableStateOf(HomeMenu())
+        val selected = mutableStateOf(HomeTab.Settings)
+        val update: (HomeMenu) -> Unit = { menu.value = it }
+        withTranscriptDialog({
+            CompositionLocalProvider(LocalHomeMenu provides menu.value, LocalMenuWriter provides update, LocalInboxUnread provides 7) {
+                HomeFrame(selected.value, { selected.value = it }) {
+                    if (selected.value == HomeTab.Settings) {
+                        androidx.compose.foundation.layout.Column(Modifier.safeDrawingPadding()) { MenuEditor(menu.value, update) }
+                    } else androidx.compose.material3.Text(selected.value.name)
+                }
+            }
+        }) { activity ->
+            val inbox = activity.getString(R.string.tab_inbox)
+            val up = activity.getString(R.string.menu_up)
+            val more = activity.getString(R.string.action_more)
+            tap(bounds(waitFor { it.contentDescription?.toString() == "$up · $inbox" }))
+            test.waitForIdleSync()
+            assertEquals(HomeTab.Inbox, menu.value.order.first())
+            fun inboxRow() = bounds(waitFor { it.contentDescription?.toString() == "$up · $inbox" })
+            val topRow = inboxRow()
+            val handle = bounds(waitFor { it.text?.toString() == "⠿" && bounds(it).centerY() in topRow.top..topRow.bottom })
+            val chats = activity.getString(R.string.tab_chats)
+            val end = bounds(waitFor { it.contentDescription?.toString() == "$up · $chats" }).exactCenterY()
+            val down = SystemClock.uptimeMillis()
+            fun drag(action: Int, y: Float) {
+                val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, handle.exactCenterX(), y, 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try { assertTrue(test.uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+            }
+            drag(MotionEvent.ACTION_DOWN, handle.exactCenterY())
+            SystemClock.sleep(android.view.ViewConfiguration.getLongPressTimeout() + 150L)
+            for (step in 1..8) {
+                drag(MotionEvent.ACTION_MOVE, handle.exactCenterY() + (end - handle.exactCenterY()) * step / 8)
+                SystemClock.sleep(20)
+            }
+            drag(MotionEvent.ACTION_UP, end)
+            test.waitForIdleSync()
+            assertEquals(HomeTab.Inbox, menu.value.order[1])
+            val moved = inboxRow()
+            tap(bounds(waitFor { it.contentDescription?.toString() == inbox && bounds(it).centerY() in moved.top..moved.bottom }))
+            test.waitForIdleSync()
+            assertTrue(HomeTab.Inbox in menu.value.hidden)
+            val trigger = waitFor { it.contentDescription?.toString()?.contains(more) == true || it.text?.toString() == more }
+            waitFor { it.text?.toString()?.contains("7") == true }
+            tap(bounds(trigger))
+            val option = waitFor { it.text?.toString() == inbox && bounds(it).top > moved.bottom }
+            test.waitForIdleSync()
+            tap(bounds(option))
+            test.waitForIdleSync()
+            assertEquals(HomeTab.Inbox, selected.value)
+            assertTrue(HomeTab.Inbox in menu.value.hidden)
+            test.runOnMainSync { selected.value = HomeTab.Settings }
+            tap(bounds(waitFor { it.text?.toString() == activity.getString(R.string.menu_reset) }))
+            test.waitForIdleSync()
+            assertEquals(HomeMenu(), menu.value)
+        }
+    }
+
+    @Test fun websitePreviewWaitsForATapAndUsesABrowserTab() {
+        val preview = GatewayPreview("http://localhost:3010/report", "Fleet", replayed = true)
+        val opened = java.util.concurrent.atomic.AtomicReference<Intent>()
+        withTranscriptDialog({
+            val activity = androidx.compose.ui.platform.LocalContext.current
+            val capture = object : android.content.ContextWrapper(activity) {
+                override fun startActivity(intent: Intent, options: android.os.Bundle?) { opened.set(intent) }
+                override fun startActivity(intent: Intent) { opened.set(intent) }
+            }
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalContext provides capture) {
+                Box(Modifier.safeDrawingPadding()) {
+                    me.zerot2.talaria.ui.transcript.GatewayPreviewLink(preview) { error("Website used file viewer") }
+                }
+            }
+        }) {
+            val button = waitFor { it.text?.toString()?.contains("localhost:3010 · Fleet") == true }
+            assertNull(opened.get())
+            tap(bounds(button))
+            test.waitForIdleSync()
+            assertEquals(preview.target, opened.get().dataString)
+            assertTrue(opened.get().hasExtra(androidx.browser.customtabs.CustomTabsIntent.EXTRA_SESSION))
         }
     }
 
