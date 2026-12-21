@@ -1,5 +1,7 @@
 package me.zerot2.talaria.ui.navigation
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -90,20 +92,22 @@ internal val LocalGroupActivity = compositionLocalOf { false }
 internal val LocalInboxUnread = compositionLocalOf { 0 }
 
 @Composable
-private fun HomeTabIcon(tab: HomeTab, tint: Color = LocalContentColor.current) {
+internal fun HomeTabIcon(tab: HomeTab?, tint: Color = LocalContentColor.current, inboxInMore: Boolean = HomeTab.Inbox in LocalHomeMenu.current.hidden) {
     val count = LocalInboxUnread.current
-    if (tab == HomeTab.Inbox && (count > 0 || LocalGroupActivity.current)) {
+    val icon = tab?.icon ?: R.drawable.ic_more
+    val inbox = tab == HomeTab.Inbox || tab == null && inboxInMore
+    if (inbox && (count > 0 || LocalGroupActivity.current)) {
         BadgedBox(badge = { if (count == 0) Badge() else Badge { Text(if (count > 99) "99+" else count.toString()) } }) {
-            Icon(painterResource(tab.icon), contentDescription = null, tint = tint)
+            Icon(painterResource(icon), contentDescription = null, tint = tint)
         }
-    } else Icon(painterResource(tab.icon), contentDescription = null, tint = tint)
+    } else Icon(painterResource(icon), contentDescription = null, tint = tint)
 }
 
 /** Prefer the full name, switching to the local short name when it would wrap in the tab. */
 @Composable
-private fun HomeTabLabel(tab: HomeTab, labelStyle: TextStyle = LocalTextStyle.current) {
-    val name = stringResource(tab.label)
-    val compact = stringResource(tab.shortLabel)
+private fun HomeTabLabel(tab: HomeTab?, labelStyle: TextStyle = LocalTextStyle.current) {
+    val name = stringResource(tab?.label ?: R.string.action_more)
+    val compact = stringResource(tab?.shortLabel ?: R.string.action_more)
     val style = labelStyle.copy(textAlign = TextAlign.Center)
     if (compact == name) {
         Text(name, style = style)
@@ -125,8 +129,8 @@ private val TabBarHeight = 68.dp
 
 /** The active tab has a pill behind its icon. Keep the full name for screen readers. */
 @Composable
-private fun TabButton(tab: HomeTab, selected: Boolean, pill: Color, tint: Color, modifier: Modifier, onClick: () -> Unit) {
-    val name = stringResource(tab.label)
+private fun TabButton(tab: HomeTab?, inboxInMore: Boolean, selected: Boolean, pill: Color, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+    val name = stringResource(tab?.label ?: R.string.action_more)
     val fill by animateColorAsState(if (selected) pill else Color.Transparent, label = "tab")
     Box(
         modifier
@@ -140,9 +144,9 @@ private fun TabButton(tab: HomeTab, selected: Boolean, pill: Color, tint: Color,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(width = 56.dp, height = 32.dp).background(fill, CircleShape), contentAlignment = Alignment.Center) {
-                HomeTabIcon(tab, tint)
+                HomeTabIcon(tab, tint, inboxInMore)
             }
-            Text(stringResource(tab.shortLabel), style = MaterialTheme.typography.labelSmall, color = tint,
+            Text(stringResource(tab?.shortLabel ?: R.string.action_more), style = MaterialTheme.typography.labelSmall, color = tint,
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
@@ -168,8 +172,7 @@ internal val LocalMinimalMode = compositionLocalOf { false }
 /** The interface or the tab it opens on was changed in Settings, and is put in place on leaving them. */
 internal val LocalInterfacePending = compositionLocalOf { false }
 
-/** The tabs turned off in Settings; they are left out of the bar and the rail. */
-internal val LocalHiddenTabs = compositionLocalOf<Set<HomeTab>> { emptySet() }
+internal val LocalHomeMenu = compositionLocalOf { HomeMenu() }
 
 /**
  * A top-level screen with the tabs: along the bottom of a narrow window, down the side of a wide one.
@@ -184,8 +187,18 @@ internal fun HomeFrame(current: HomeTab, onSelect: (HomeTab) -> Unit, bare: Bool
     val accent = MaterialTheme.colorScheme.primary
     val reselect = remember(current) { TabReselect() }
     val railHeader = remember(current) { RailHeader() }
-    val hidden = LocalHiddenTabs.current
-    val shown = HomeTab.entries.filter { it !in hidden || it == current }
+    val menu = LocalHomeMenu.current
+    val shown = menu.tabs(current)
+    val inboxInMore = HomeTab.Inbox !in shown
+    var more by remember(current) { mutableStateOf(false) }
+    fun select(tab: HomeTab?) {
+        when (tab) {
+            null -> more = true
+            current -> reselect.count++
+            else -> onSelect(tab)
+        }
+    }
+    if (more && !bare) MoreTabs(current, onDismiss = { more = false }, onSelect = onSelect)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val rail = maxWidth >= 600.dp
         // [content] is called from one place whichever way the tabs are drawn: what a screen
@@ -193,14 +206,15 @@ internal fun HomeFrame(current: HomeTab, onSelect: (HomeTab) -> Unit, bare: Bool
         Row(Modifier.fillMaxSize()) {
             AnimatedVisibility(rail && !bare) {
                 NavigationRail(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                     containerColor = if (classic) MaterialTheme.colorScheme.surface else NavigationRailDefaults.ContainerColor,
                     header = railHeader.content?.let { control -> { control() } },
                 ) {
                     for (tab in shown) {
                         NavigationRailItem(
                             selected = tab == current,
-                            onClick = { if (tab != current) onSelect(tab) else reselect.count++ },
-                            icon = { HomeTabIcon(tab) },
+                            onClick = { select(tab) },
+                            icon = { HomeTabIcon(tab, inboxInMore = inboxInMore) },
                             label = { HomeTabLabel(tab) },
                             colors = if (classic) {
                                 NavigationRailItemDefaults.colors(
@@ -247,6 +261,7 @@ internal fun HomeFrame(current: HomeTab, onSelect: (HomeTab) -> Unit, bare: Bool
                             for (tab in shown) {
                                 TabButton(
                                     tab = tab,
+                                    inboxInMore = inboxInMore,
                                     selected = tab == current,
                                     pill = when {
                                         classic -> ClassicFinish.insetFill
@@ -257,7 +272,7 @@ internal fun HomeFrame(current: HomeTab, onSelect: (HomeTab) -> Unit, bare: Bool
                                         if (classic || plain) accent else MaterialTheme.colorScheme.onSecondaryContainer
                                     } else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f),
-                                ) { if (tab != current) onSelect(tab) else reselect.count++ }
+                                ) { select(tab) }
                             }
                         }
                     }

@@ -77,7 +77,7 @@ fun artifactsOf(rows: List<MessageRow>): List<Artifact> {
             }
             "assistant" -> {
                 for (call in row.toolCalls.orEmpty()) {
-                    call.function.previewAction()?.takeUnless { it.closed }?.let { note(it.path, ArtifactSource.Page, row) }
+                    call.function.previewAction()?.offer()?.file?.let { note(it, ArtifactSource.Page, row) }
                     if (call.function.name !in WRITING_TOOLS) continue
                     val arguments = call.function.arguments.asArguments() as? JsonObject ?: continue
                     val path = (arguments["path"] ?: arguments["file_path"]) as? JsonPrimitive ?: continue
@@ -102,11 +102,16 @@ fun artifactsOf(rows: List<MessageRow>): List<Artifact> {
 private val WRITING_TOOLS = setOf("write_file", "patch")
 private val WEB_LINK = Regex("""https?://[^\s<>()\[\]`"']+""")
 
-/** Only a pointer to a host page, never its contents or a URL to navigate to. */
+/** Restoring either type of preview only offers a button. */
 @Serializable
-internal data class PreviewBookmark(val path: String, val closed: Boolean = false) {
+internal data class PreviewBookmark(val path: String, val closed: Boolean = false, val label: String = "") {
     fun offer(): GatewayPreview? = if (closed) null else
-        GatewayPreview(path, "", replayed = true).takeIf { it.file?.let(::isWebPage) == true }
+        GatewayPreview(path, label, replayed = true).takeIf { it.file?.let(::isWebPage) == true || it.website != null }
+}
+
+internal fun GatewayPreview.bookmark(closed: Boolean = false): PreviewBookmark? {
+    val path = file?.takeIf { it.length <= 4096 && isWebPage(it) } ?: website?.toString() ?: return null
+    return PreviewBookmark(path, closed, if (closed) "" else label.take(160))
 }
 
 private fun ToolFunction.previewAction(): PreviewBookmark? {
@@ -120,8 +125,7 @@ private fun ToolFunction.previewAction(): PreviewBookmark? {
     if (action != "open" && action != "close") return null
     val target = args.string("url").orEmpty().trim().trim('`')
     if (target.isEmpty() && action == "close") return PreviewBookmark("", true)
-    val path = GatewayPreview(target, "").file?.takeIf { it.length <= 4096 && isWebPage(it) } ?: return null
-    return PreviewBookmark(path, action == "close")
+    return GatewayPreview(target, args.string("label").orEmpty()).bookmark(action == "close")
 }
 
 /** Rebuild on the history worker. Preserve a matching close even when the live event is gone. */

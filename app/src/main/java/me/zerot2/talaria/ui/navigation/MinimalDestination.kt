@@ -2,6 +2,9 @@ package me.zerot2.talaria.ui.navigation
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -129,7 +132,8 @@ private fun MinimalHome(
         scope.launch { drawer.snapTo(DrawerValue.Closed) }
         go()
     }
-    val board = container.preferences.boardTab
+    var more by remember { mutableStateOf(false) }
+    if (more) MoreTabs(null, onDismiss = { more = false }) { tab -> leave { openTab(tab) } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp
@@ -144,35 +148,18 @@ private fun MinimalHome(
             },
         )
         val panel: @Composable () -> Unit = {
-            Spacer(Modifier.height(Spacing.medium))
-            NavigationDrawerItem(
-                label = { Text(stringResource(R.string.minimal_all_chats)) },
-                icon = { Icon(painterResource(R.drawable.ic_chat), null) },
-                selected = false,
-                onClick = { leave { openTab(HomeTab.Chats) } },
-                modifier = Modifier.padding(horizontal = Spacing.small),
-            )
-            if (board) NavigationDrawerItem(
-                label = { Text(stringResource(R.string.board_title)) },
-                icon = { Icon(painterResource(R.drawable.ic_board), null) },
-                selected = false,
-                onClick = { leave { openTab(HomeTab.Board) } },
-                modifier = Modifier.padding(horizontal = Spacing.small),
-            )
-            NavigationDrawerItem(
-                label = { Text(stringResource(R.string.tab_inbox)) },
-                icon = { Icon(painterResource(R.drawable.ic_inbox), null) },
-                selected = false,
-                onClick = { leave { openTab(HomeTab.Inbox) } },
-                modifier = Modifier.padding(horizontal = Spacing.small),
-            )
-            NavigationDrawerItem(
-                label = { Text(stringResource(R.string.tab_settings)) },
-                icon = { Icon(painterResource(R.drawable.ic_settings), null) },
-                selected = false,
-                onClick = { leave { openTab(HomeTab.Settings) } },
-                modifier = Modifier.padding(horizontal = Spacing.small),
-            )
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Spacer(Modifier.height(Spacing.medium))
+                for (tab in LocalHomeMenu.current.tabs(null)) {
+                    NavigationDrawerItem(
+                        label = { Text(stringResource(if (tab == HomeTab.Chats) R.string.minimal_all_chats else tab?.label ?: R.string.action_more)) },
+                        icon = { HomeTabIcon(tab) },
+                        selected = false,
+                        onClick = { if (tab == null) more = true else leave { openTab(tab) } },
+                        modifier = Modifier.padding(horizontal = Spacing.small),
+                    )
+                }
+            }
         }
         val content: @Composable () -> Unit = {
             MinimalConversation(

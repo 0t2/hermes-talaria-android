@@ -114,12 +114,24 @@ class PathLinksTest {
         assertEquals("Here:\nMEDIA:relative.txt\nend", body)
     }
 
+    @Test fun websitePreviewsRestoreTheTitleAndHostWithoutBecomingFileReads() {
+        val page = rows("""[
+          {"id":1,"role":"assistant","tool_calls":[{"function":{"name":"desktop_preview","arguments":{"action":"open","url":"http://localhost:3010","label":"Fleet"}}}]},
+          {"id":2,"role":"assistant","tool_calls":[{"function":{"name":"close_preview","arguments":{"url":"http://localhost:3020"}}}]},
+          {"id":3,"role":"assistant","tool_calls":[{"function":{"name":"open_preview","arguments":{"url":"javascript:void(0)"}}}]}
+        ]""")
+        assertEquals(GatewayPreview("http://localhost:3010/", "Fleet", replayed = true), storedPreview(page)?.offer())
+        assertTrue(artifactsOf(page).isEmpty())
+        val close = rows("""[{"id":4,"role":"assistant","tool_calls":[{"function":{"name":"close_preview","arguments":{"url":"http://localhost:3010/"}}}]}]""")
+        assertNull(storedPreview(page + close)?.offer())
+    }
+
     @Test fun previousPreviewsAreLocalTapTargetsAndClosingOneDoesNotHideAnother() {
         val page = rows("""[
           {"id":1,"role":"assistant","tool_calls":[{"function":{"name":"write_file","arguments":{"path":"old.html"}}}]},
           {"id":2,"role":"assistant","tool_calls":[{"function":{"name":"desktop_preview","arguments":{"action":"open","url":"file:///tmp/a%20page.html"}}}]},
           {"id":3,"role":"assistant","tool_calls":[{"function":{"name":"desktop_preview","arguments":{"action":"close","url":"old.html"}}}]},
-          {"id":4,"role":"assistant","tool_calls":[{"function":{"name":"open_preview","arguments":{"url":"https://example.org/wrong.html"}}}]},
+          {"id":4,"role":"assistant","tool_calls":[{"function":{"name":"open_preview","arguments":{"url":"https://user@example.org/wrong.html"}}}]},
           {"id":5,"role":"assistant","display_kind":"hidden","tool_calls":[{"function":{"name":"open_preview","arguments":{"url":"hidden.html"}}}]}
         ]""")
         assertEquals("old.html", storedPreview(page.take(1))?.offer()?.file)

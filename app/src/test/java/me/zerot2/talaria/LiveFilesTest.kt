@@ -13,6 +13,10 @@ import me.zerot2.talaria.auth.SignInFlow
 import me.zerot2.talaria.chat.MediaApi
 import me.zerot2.talaria.chat.MessageRow
 import me.zerot2.talaria.chat.storedPreview
+import me.zerot2.talaria.chat.ToolCallRow
+import me.zerot2.talaria.chat.ToolFunction
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonPrimitive
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.ServerAddress
@@ -177,6 +181,18 @@ class LiveFilesTest {
             val doc = files.readDocument(checkNotNull(offer.file))
             assertFalse(doc.truncated || doc.binary)
             assertEquals(page, doc.text)
+            // Simulate a Desktop-only tool row targeting this test dashboard.
+            val site = url.trimEnd('/') + "/"
+            val call = ToolCallRow(function = ToolFunction("desktop_preview", buildJsonObject {
+                put("action", "open")
+                put("url", site)
+                put("label", "Dashboard")
+            }))
+            val website = MessageRow(2, role = "assistant", toolCalls = listOf(call))
+            val restored = checkNotNull(storedPreview(listOf(row, website))?.offer())
+            assertEquals(site, restored.website.toString())
+            assertTrue(restored.replayed)
+            assertNull(restored.file)
             files.delete(article)
 
             // Deleting: a folder with something in it does not go without saying so.

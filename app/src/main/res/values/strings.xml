@@ -225,6 +225,14 @@
     <string name="speed_auto">Fast at the start of each turn</string>
     <string name="speed_cold">Fast on the first turn only</string>
     <string name="action_search">Search</string>
+    <string name="main_menu">Main menu</string>
+    <string name="menu_hint">Drag to reorder. Hidden items appear under More.</string>
+    <string name="menu_reset">Restore defaults</string>
+    <string name="menu_up">Move up</string>
+    <string name="menu_down">Move down</string>
+    <string name="menu_always">Always shown</string>
+    <string name="menu_last">Always last</string>
+    <string name="menu_restore">Show in main menu</string>
     <string name="action_more">More</string>
     <string name="action_save">Save</string>
     <string name="action_ok">OK</string>

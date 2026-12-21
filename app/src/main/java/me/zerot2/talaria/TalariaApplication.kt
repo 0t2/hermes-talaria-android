@@ -1,5 +1,7 @@
 package me.zerot2.talaria
 
+import me.zerot2.talaria.ui.navigation.HomeMenu
+
 import android.os.SystemClock
 import androidx.compose.runtime.mutableIntStateOf
 import me.zerot2.talaria.security.AppLock
@@ -198,13 +200,14 @@ class Preferences(context: Context) {
         }.toMap(),
     )
 
-    /** The Kanban board has a tab of its own. On unless turned off: many use it. */
-    var boardTab by mutableStateOf(stored.getBoolean("board_tab", true))
+    internal var homeMenu by mutableStateOf(
+        HomeMenu.read(stored.getString("home_menu", null), stored.getBoolean("board_tab", true))
+    )
         private set
 
-    fun chooseBoardTab(enabled: Boolean) {
-        stored.edit { putBoolean("board_tab", enabled) }
-        boardTab = enabled
+    internal fun chooseHomeMenu(menu: HomeMenu) {
+        stored.edit { putString("home_menu", menu.encode()) }
+        homeMenu = menu
     }
 
     /** Ask before a file too large for a message is uploaded to the host. Off: upload at once, except on a metered connection. */

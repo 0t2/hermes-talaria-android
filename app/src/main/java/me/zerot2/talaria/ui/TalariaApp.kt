@@ -54,7 +54,8 @@ import me.zerot2.talaria.ui.account.NotificationSetup
 import me.zerot2.talaria.ui.navigation.ChatWorkspace
 import me.zerot2.talaria.ui.navigation.ChatDashboardContent
 import me.zerot2.talaria.ui.navigation.HomeFrame
-import me.zerot2.talaria.ui.navigation.LocalHiddenTabs
+import me.zerot2.talaria.ui.navigation.LocalHomeMenu
+import me.zerot2.talaria.ui.navigation.LocalMenuWriter
 import me.zerot2.talaria.ui.navigation.LocalInboxUnread
 import me.zerot2.talaria.ui.navigation.LocalMinimalMode
 import me.zerot2.talaria.ui.navigation.LocalInterfacePending
@@ -370,7 +371,8 @@ private fun DashboardScreens(
         LocalGroupActivity provides notes.any {
             it.dashboard == active?.id && it.room && !it.roomSeen
         },
-        LocalHiddenTabs provides if (container.preferences.boardTab) emptySet() else setOf(HomeTab.Board),
+        LocalHomeMenu provides container.preferences.homeMenu,
+        LocalMenuWriter provides container.preferences::chooseHomeMenu,
         LocalMinimalMode provides minimal,
         LocalInterfacePending provides (chosen != applied),
         // In the minimal interface the top-level screens are opened over the conversation: back returns to it.
