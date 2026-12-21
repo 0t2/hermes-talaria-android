@@ -63,6 +63,9 @@ below, tested in `BotListTest`. The protocol is in [../api/06-bots-groups.md](..
   seen for the first time starts as read, and a chat whose last message is the user's is never unread.
   Bot chats are hidden from the chat list, so they are almost always opened from here. A chat opened from
   a notification is marked seen the next time it is opened from this tab.
+- **Other chats.** In Agents, the unread dot belongs only to the agent's own chat. Show more
+  counts unseen replies outside the preview, including older pages. Folding moves the count to
+  the expand control. Pinned topics have their own rows. Orange marks requests separately.
 - **What it is doing.** `session.active_list` gives the live sessions of the gateway. When the bot's own
   chat is starting, working, streaming or resuming, the row says "Running" and shows a small spinner.
   When the chat waits and `approval.pending` has a request for it, the row says it needs approval, in

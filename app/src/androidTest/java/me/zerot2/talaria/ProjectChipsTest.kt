@@ -203,6 +203,48 @@ class ProjectChipsTest {
         }
     }
 
+    @Test fun hiddenRepliesMoveBetweenShowMoreAndTheFoldControl() {
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val saved = Saved(id = "agent-unread")
+        val store = object : SavedStore {
+            override fun read() = saved
+            override fun write(saved: Saved) = Unit
+        }
+        val folder = java.io.File(context.cacheDir, saved.id)
+        val dash = Dashboard(saved, store, me.zerot2.talaria.net.newHttpClient(), folder, folder)
+        val feed = FeedActions(dash, true, {}, 0, false, {}, {}, {}, { _, _ -> })
+        val bot = Bot("alice", "Alice")
+        val state = AgentFeedState()
+        state.pages["alice"] = TopicPage(List(5) {
+            SessionRow("id$it", title = "Topic $it", startedAt = 100.0 - it, unread = it >= 3)
+        }, emptyMap(), false)
+        val count = activity.getString(R.string.inbox_unread_total, 2)
+        val automation = test.uiAutomation
+        val flags = automation.serviceInfo.flags
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            test.runOnMainSync { activity.setContent {
+                TalariaTheme {
+                    BotsContent(feedState = state, feed = feed, state = BotsState(loaded = true, bots = listOf(bot)),
+                        avatars = emptyMap(), onOpen = {}, onOpenRoom = {}, onDismissError = {})
+                }
+            } }
+            await("Hidden count") { find(count) != null || find(activity.getString(R.string.feed_topics)) != null }
+            if (find(count) != null) click(activity.getString(R.string.action_collapse))
+            await("Count moves to arrow") { find("2") != null && find(count) == null }
+            click(activity.getString(R.string.feed_topics))
+            await("Only preview rows") { find(count) != null && find("Topic 3") == null }
+            click(activity.getString(R.string.action_expand))
+            await("All replies visible") { find("Topic 4") != null && find(count) == null }
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
+            test.runOnMainSync { activity.finish() }
+        }
+    }
+
     @Test fun returningToAgentsKeepsTheSameGroupAndScrollOffset() {
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity

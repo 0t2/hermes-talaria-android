@@ -444,10 +444,15 @@ internal fun BotsContent(
                                 val rows = childrenByAgent[bot.profile].orEmpty()
                                 val limit = maxOf(topicPreviewSize(rows, now), limits[bot.profile] ?: 0)
                                 val shown = if (!unfolded) emptyList() else if (filtered) rows else rows.take(limit)
-                                val hiddenUnread = rows.drop(shown.size).any { it.unreadReply }
+                                val older = if (feed != null && !filtered && page?.more == true)
+                                    olderReplies(feed, bot, page, retry.request) else 0
+                                val hiddenUnread = hiddenReplies(rows, shown.size) + older
+                                val hiddenWaiting = rows.subList(shown.size, rows.size).any { it.waiting }
                                 BotRow(
                                     bot, avatars[bot.profile], opening = state.opening == bot.profile, preview = preview, previewLoading = previewPending(bot),
-                                    unread = fixedUnread(bot) || hiddenUnread,
+                                    unread = fixedUnread(bot),
+                                    foldedUnread = if (unfolded) 0 else hiddenUnread,
+                                    hiddenWaiting = hiddenWaiting,
                                     activity = fixedActivity(bot),
                                     topicCount = count,
                                     activityTime = newest[bot.profile]?.takeIf { it > 0 }?.let { relativeTime(it, (now * 1000).toLong()) },
@@ -473,7 +478,13 @@ internal fun BotsContent(
                                         TextButton(onClick = {
                                             if (shown.size < rows.size) limits[bot.profile] = limit + 10
                                             else feed.more(bot)
-                                        }, modifier = Modifier.padding(start = 54.dp)) { Text(stringResource(R.string.action_expand)) }
+                                        }, modifier = Modifier.padding(start = 54.dp)) {
+                                            Text(stringResource(R.string.action_expand))
+                                            if (hiddenUnread > 0) {
+                                                Text(stringResource(R.string.inbox_unread_total, hiddenUnread),
+                                                    modifier = Modifier.padding(start = 12.dp), style = MaterialTheme.typography.labelMedium)
+                                            }
+                                        }
                                     }
                                 }
                                 if (dividers) HorizontalDivider(Modifier.padding(start = 76.dp, end = 16.dp), thickness = .5.dp)
@@ -695,6 +706,8 @@ private fun BotRow(
     topicCount: Int? = null,
     activityTime: String? = null,
     unread: Boolean = false,
+    foldedUnread: Int = 0,
+    hiddenWaiting: Boolean = false,
     activity: ChatActivity? = null,
     onClick: () -> Unit,
     onManage: () -> Unit = {},
@@ -748,7 +761,13 @@ private fun BotRow(
         )
     }
     val chat = bot.chat?.takeIf { it.messageCount > 0 }
-    val dot = MaterialTheme.colorScheme.primary
+    val waiting = hiddenWaiting || activity == ChatActivity.Waiting || activity == ChatActivity.NeedsApproval
+    val dot = if (waiting) Color(0xFFD97725) else MaterialTheme.colorScheme.primary
+    val marker = when {
+        waiting -> stringResource(if (activity == ChatActivity.NeedsApproval) R.string.chat_activity_approval else R.string.chat_activity_waiting)
+        unread -> stringResource(R.string.chat_unread)
+        else -> null
+    }
     val ring = MaterialTheme.colorScheme.background
     AppListItem(
         // A long press offers to pin or hide the bot, manage it, or give it a place on the home screen.
@@ -762,10 +781,11 @@ private fun BotRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
                 BotAvatar(bot.profile, bot.color, bot.title, 44.dp, image = avatar, textStyle = MaterialTheme.typography.titleMedium)
-                if (unread) {
+                if (marker != null) {
                     Box(
                         Modifier
                             .align(Alignment.TopEnd)
+                            .semantics { stateDescription = marker }
                             .size(12.dp)
                             .background(ring, CircleShape)
                             .padding(2.dp)
@@ -797,7 +817,13 @@ private fun BotRow(
             if (newTopic != null && !opening) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = newTopic) { Icon(painterResource(R.drawable.ic_chat_plus), stringResource(R.string.minimal_new_topic) + " · " + bot.title) }
-                    if (toggle != null) IconButton(onClick = toggle) {
+                    if (toggle != null && foldedUnread > 0) {
+                        val label = stringResource(R.string.inbox_unread_total, foldedUnread)
+                        TextButton(onClick = toggle, modifier = Modifier.semantics { stateDescription = label }) {
+                            Text(foldedUnread.toString(), style = MaterialTheme.typography.labelLarge)
+                            Icon(painterResource(R.drawable.ic_chevron_end), stringResource(R.string.feed_topics))
+                        }
+                    } else if (toggle != null) IconButton(onClick = toggle) {
                         Icon(painterResource(R.drawable.ic_chevron_end), stringResource(if (expanded) R.string.action_collapse else R.string.feed_topics),
                             Modifier.rotate(if (expanded) 90f else 0f))
                     }
