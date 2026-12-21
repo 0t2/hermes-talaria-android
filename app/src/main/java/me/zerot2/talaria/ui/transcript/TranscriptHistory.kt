@@ -17,6 +17,7 @@ import me.zerot2.talaria.chat.UserItem
 import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.chat.stopsInsideATurn
 import me.zerot2.talaria.chat.storedRowId
+import me.zerot2.talaria.chat.storedPreview
 
 private const val MAX_ARTIFACT_PAGES = 40
 
@@ -43,6 +44,7 @@ internal class TranscriptHistory(
     private val rebuilding = Mutex()
     private var snapshot = StoredHistory(emptyList())
     val items get() = snapshot.items
+    val preview get() = snapshot.preview
     val size get() = rows.size
     val oldestRow get() = rows.keys.minOrNull()
     operator fun contains(row: Long) = row in rows
@@ -63,7 +65,7 @@ internal class TranscriptHistory(
         val id = initialId ?: return false
         val remembered = cache?.read(scope, "chat:$id", ListSerializer(MessageRow.serializer())) ?: return false
         if (rows.isNotEmpty()) return false
-        val preview = withContext(Dispatchers.Default) { StoredHistory(buildTranscript(remembered), stopsInsideATurn(remembered)) }
+        val preview = withContext(Dispatchers.Default) { StoredHistory(buildTranscript(remembered), stopsInsideATurn(remembered), storedPreview(remembered)) }
         if (rows.isNotEmpty()) return false
         snapshot = preview
         return true
@@ -144,7 +146,7 @@ internal class TranscriptHistory(
     // An older page and a refresh can arrive together. Build and cache them in arrival order.
     private suspend fun rebuild(rememberPage: Boolean) = rebuilding.withLock {
         val captured = rows.values.toList()
-        snapshot = withContext(Dispatchers.Default) { StoredHistory(buildTranscript(captured), stopsInsideATurn(captured)) }
+        snapshot = withContext(Dispatchers.Default) { StoredHistory(buildTranscript(captured), stopsInsideATurn(captured), storedPreview(captured)) }
         if (rememberPage && cache != null) {
             val newest = captured.sortedBy { it.id }.takeLast(ChatApi.MESSAGE_PAGE_SIZE)
             for (id in setOfNotNull(initialId, attachedId())) {

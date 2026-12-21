@@ -11,6 +11,9 @@ import me.zerot2.talaria.auth.MemoryStore
 import me.zerot2.talaria.auth.Session
 import me.zerot2.talaria.auth.SignInFlow
 import me.zerot2.talaria.chat.MediaApi
+import me.zerot2.talaria.chat.MessageRow
+import me.zerot2.talaria.chat.storedPreview
+import kotlinx.serialization.json.JsonPrimitive
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.ServerAddress
 import me.zerot2.talaria.net.newHttpClient
@@ -168,7 +171,10 @@ class LiveFilesTest {
             val article = "$folder/article.html"
             files.saveText(article, page)
             assertTrue(files.readText(article).truncated)
-            val doc = files.readDocument(article)
+            val row = MessageRow(1, role = "assistant", content = JsonPrimitive("::preview{file=" + JsonPrimitive(article) + "}"))
+            val offer = checkNotNull(storedPreview(listOf(row))?.offer())
+            assertTrue(offer.replayed)
+            val doc = files.readDocument(checkNotNull(offer.file))
             assertFalse(doc.truncated || doc.binary)
             assertEquals(page, doc.text)
             files.delete(article)

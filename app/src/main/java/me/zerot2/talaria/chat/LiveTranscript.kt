@@ -130,6 +130,8 @@ data class LiveSnapshot(
     /** Inputs from a running resume, until their corresponding history rows are visible. */
     val resumedInputs: List<UserItem> = emptyList(),
     val resumedAfter: Int = 0,
+    /** A close may refer to a page known only from the saved chat. Empty closes all pages. */
+    val closedPreview: String? = null,
 )
 
 /**
@@ -223,6 +225,7 @@ class LiveTranscript {
     private var resumedInputs = emptyList<UserItem>()
     private var resumedAfter = 0
     private var preview: GatewayPreview? = null
+    private var closedPreview: String? = null
 
     /** Messages waiting for the running reply to end. They stay last on screen, after whatever the reply still adds. */
     private var queueByKey = emptyMap<String, QueuedPrompt>()
@@ -264,7 +267,7 @@ class LiveTranscript {
         flushOpen()
         return LiveSnapshot(
             items + queued, running, status, pending.toList(), title, model, provider, reasoningEffort, coversOpenTurn,
-            usage?.withModel(model, provider), todos, compressing, openPrompt, preview, speed, queueHeld, lost, traces.toMap(), queueByKey, resumedInputs, resumedAfter,
+            usage?.withModel(model, provider), todos, compressing, openPrompt, preview, speed, queueHeld, lost, traces.toMap(), queueByKey, resumedInputs, resumedAfter, closedPreview,
         )
     }
 
@@ -594,13 +597,17 @@ class LiveTranscript {
         when (event.type) {
             "preview.open" -> {
                 val target = payload.string("url")?.trim()?.takeIf { it.length in 1..4096 } ?: return false
+                closedPreview = null
                 preview = GatewayPreview(target, payload.string("label").orEmpty().take(160), event.seq, replayed)
             }
             "preview.close" -> {
                 val target = payload.string("url").orEmpty().trim()
                 val current = preview
-                if (target.isEmpty() || target == current?.target ||
-                    current?.file?.let { it == GatewayPreview(target, "").file } == true) preview = null
+                if (current == null || target.isEmpty() || target == current.target ||
+                    current.file?.let { it == GatewayPreview(target, "").file } == true) {
+                    preview = null
+                    closedPreview = target
+                }
             }
             "message.start" -> {
                 val kind = payload.string("display_kind")
