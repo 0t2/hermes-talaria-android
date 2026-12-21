@@ -118,6 +118,33 @@ class NotificationSetupTest {
     }
 
     /** The device fixture supplies two synthetic chats on its signed-in QA dashboard. */
+    @Test fun markAllConfirmsBeforeWritingToTheDashboard() {
+        val id = InstrumentationRegistry.getArguments().getString("inboxChat") ?: return assumeTrue(false)
+        val app = context.applicationContext as TalariaApplication
+        await { app.container.active != null }
+        val dash = checkNotNull(app.container.active)
+        val api = me.zerot2.talaria.chat.ChatApi(dash.dashboard) { dash.session.profile }
+        fun unread() = kotlinx.coroutines.runBlocking { api.sessions(0).sessions.first { it.id == id }.unread }
+        kotlinx.coroutines.runBlocking { api.setUnread(id, true) }
+        context.startActivity(Intent().setComponent(internalChatComponent(context))
+            .putExtra(LaunchExtras.DASHBOARD, dash.id)
+            .putExtra(LaunchExtras.NOTIFICATIONS, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        await { visible(R.string.inbox_overview) }
+        fun prepare() {
+            clickNode { it.contentDescription?.toString() == context.getString(R.string.action_more) }
+            await { visible(R.string.inbox_filter) }
+            click(R.string.notifications_mark_all)
+            await { visible(R.string.action_cancel) }
+        }
+        prepare()
+        click(R.string.action_cancel)
+        assertTrue(unread())
+        prepare()
+        click(R.string.action_ok)
+        await { !unread() }
+    }
+
     @Test fun tappingAnotherReplyTwiceReturnsToTheDraft() {
         val args = InstrumentationRegistry.getArguments()
         val first = args.getString("firstChat")

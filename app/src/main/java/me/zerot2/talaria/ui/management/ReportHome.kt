@@ -34,12 +34,11 @@ import me.zerot2.talaria.ui.theme.Spacing
 @Composable
 internal fun ReportHome(
     dash: Dashboard, bots: List<Bot>, avatars: Map<String, ImageBitmap>, implicitOwner: String?,
-    initialFilter: String?, onReport: (String, InboxEntry) -> Unit,
+    filter: String?, onFilter: (String?) -> Unit, readRevision: Int, onReport: (String, InboxEntry) -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
     var onlyUnread by rememberSaveable { mutableStateOf(false) }
     val names = bots.map { it.profile }.distinct().sorted()
-    var filter by rememberSaveable { mutableStateOf(initialFilter) }
     val selected = bots.find { it.profile == filter }
     var choosing by remember { mutableStateOf(false) }
     var limit by rememberSaveable { mutableIntStateOf(50) }
@@ -59,7 +58,7 @@ internal fun ReportHome(
         dash.reports.arrivals.collect { id -> if (visible.any { account(it) == id }) revision++ }
     }
     // Read all counts on one connection. Keep successful inboxes available if one bot fails.
-    LaunchedEffect(dash, names, limit, revision) {
+    LaunchedEffect(dash, names, limit, revision, readRevision) {
         loading = true
         failure = null
         pages.keys.retainAll(names.toSet())
@@ -159,7 +158,7 @@ internal fun ReportHome(
                             RadioButton(selected = name == selected?.profile, onClick = null)
                         }
                     },
-                    modifier = Modifier.clickable { filter = name; choosing = false },
+                    modifier = Modifier.clickable { onFilter(name); choosing = false },
                 )
             }
         }

@@ -17,7 +17,9 @@
     <string name="inbox_private">Privado</string>
     <string name="inbox_yesterday">Ayer</string>
     <string name="inbox_earlier">Anteriores</string>
-    <string name="inbox_batch">Leer %1$d</string>
+    <string name="inbox_bot_read">Marcar todo lo de %1$s como leído</string>
+    <string name="inbox_none">No hay elementos sin leer</string>
+    <string name="inbox_filter">Filtrar</string>
     <string name="inbox_batch_confirm">¿Marcar estos %1$d elementos como leídos? Las solicitudes seguirán pendientes.</string>
     <string name="inbox_clear_confirm">¿Borrar el historial local? Se conservan los chats e informes.</string>
     <string name="inbox_open_confirm">¿Abrir el mensaje? Los mensajes de un solo uso se eliminan al abrirlos.</string>

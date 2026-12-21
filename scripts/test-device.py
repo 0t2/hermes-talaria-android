@@ -181,6 +181,14 @@ class DeviceTests(unittest.TestCase):
                             for n in tree()), "The QA prompt did not reach the composer intact")
         click("action_send")
 
+    def test_inbox_mark_all(self):
+        chat = self.cross_client("create")
+        result = shell("am", "instrument", "-w", "-r",
+                       "-e", "class", "me.zerot2.talaria.NotificationSetupTest#markAllConfirmsBeforeWritingToTheDashboard",
+                       "-e", "inboxChat", chat,
+                       PACKAGE + ".test/androidx.test.runner.AndroidJUnitRunner")
+        self.assertIn("OK (1 test)", result)
+
     def test_reply_notification_back_preserves_draft(self):
         first = self.cross_client("create")
         second = self.cross_client("create")

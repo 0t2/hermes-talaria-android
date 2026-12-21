@@ -17,7 +17,9 @@
     <string name="inbox_private">Privado</string>
     <string name="inbox_yesterday">Ontem</string>
     <string name="inbox_earlier">Anteriores</string>
-    <string name="inbox_batch">Marcar %1$d lidos</string>
+    <string name="inbox_bot_read">Marcar tudo de %1$s como lido</string>
+    <string name="inbox_none">Nenhum item não lido</string>
+    <string name="inbox_filter">Filtrar</string>
     <string name="inbox_batch_confirm">Marcar estes %1$d itens como lidos? Os pedidos ficarão pendentes.</string>
     <string name="inbox_clear_confirm">Limpar o histórico local? Conversas e relatórios serão mantidos.</string>
     <string name="inbox_open_confirm">Abrir a mensagem? Mensagens de uso único são excluídas ao abrir.</string>

@@ -17,7 +17,9 @@
     <string name="inbox_private">Privé</string>
     <string name="inbox_yesterday">Hier</string>
     <string name="inbox_earlier">Avant</string>
-    <string name="inbox_batch">Marquer %1$d lus</string>
+    <string name="inbox_bot_read">Tout marquer comme lu pour %1$s</string>
+    <string name="inbox_none">Aucun élément non lu</string>
+    <string name="inbox_filter">Filtrer</string>
     <string name="inbox_batch_confirm">Marquer ces %1$d éléments comme lus ? Les demandes resteront ouvertes.</string>
     <string name="inbox_clear_confirm">Effacer l’historique local ? Les discussions et rapports seront conservés.</string>
     <string name="inbox_open_confirm">Ouvrir ce message ? Les messages à usage unique seront supprimés à l’ouverture.</string>

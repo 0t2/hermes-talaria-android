@@ -10,6 +10,9 @@ import kotlinx.serialization.builtins.serializer
 import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.bots.Bot
+import me.zerot2.talaria.bots.parseRoster
+import me.zerot2.talaria.chat.SessionPage
+import me.zerot2.talaria.management.ScheduledInbox
 import me.zerot2.talaria.chat.ChatActivity
 import me.zerot2.talaria.chat.ChatApi
 import me.zerot2.talaria.chat.ChatStoreUnavailable
@@ -246,7 +249,7 @@ internal suspend fun readAttention(
 private data class ChatSignals(val waiting: Set<String> = emptySet(), val running: Set<String> = emptySet())
 
 // A tool step can advance the unread flag long before the corresponding answer is ready.
-private suspend fun chatSignals(socket: GatewaySocket, profile: String?, chats: List<SessionRow>, own: String? = null): ChatSignals {
+private suspend fun chatSignals(socket: GatewaySocket, profile: String?, chats: List<SessionRow>, own: String? = null, batch: Boolean = false): ChatSignals {
     val live = activeChats(socket, profile, chats)
     val waiting = mutableSetOf<String>()
     val running = mutableSetOf<String>()
@@ -262,6 +265,12 @@ private suspend fun chatSignals(socket: GatewaySocket, profile: String?, chats: 
         if (live.any { it.sessionKey == own && it.status == "waiting" }) waiting.add(own)
         else if (live.busy(own)) running.add(own)
     }
+    // On an explicit bulk read, leave ambiguous live handles alone too. Older
+    // dashboards can omit started_at, so a row may have no exact activity match.
+    if (batch) for (entry in live) {
+        if (entry.status == "waiting" || entry.status == "approval") waiting += entry.sessionKey
+        else if (entry.status in setOf("starting", "working", "streaming", "resuming")) running += entry.sessionKey
+    }
     return ChatSignals(waiting, running)
 }
 
@@ -270,3 +279,56 @@ private const val OTHER_BOTS_MAX = 12
 
 /** Where the Bots tab keeps when each bot's chat was last seen (`BotsViewModel.SEEN_KEY`). */
 internal const val BOTS_SEEN_KEY = "bots-seen"
+
+
+// Hermes can append the same pins to several windows. Advance by the requested
+// size, not by the number of returned rows. Bound the scan by its first total.
+internal suspend fun allInboxChats(load: suspend (Int) -> SessionPage): List<SessionRow> {
+    val first = load(0)
+    val rows = first.sessions.toMutableList()
+    for (offset in ChatApi.SESSION_PAGE_SIZE until first.total step ChatApi.SESSION_PAGE_SIZE) {
+        rows.addAll(load(offset).sessions)
+    }
+    return rows.distinctBy { it.id }
+}
+
+/** Take a snapshot before asking for confirmation. A failed page aborts before any write. */
+internal suspend fun Dashboard.collectInbox(own: String, filter: String?, reportsOnly: Boolean): List<AttentionItem> {
+    val selected = session.profile
+    val current = selected ?: own
+    val socket = session.withTicket { server, ticket -> GatewaySocket.open(socketHttp, server, ticket) }
+    try {
+        val roster = parseRoster(socket.call("profiles.list")).filterNot { it.hidden }
+        val profiles = (listOf(current) + roster.map { it.profile }).distinct().filter { filter == null || filter == it }
+        val inboxes = mutableListOf<Triple<String?, String, List<InboxEntry>>>()
+        val rows = mutableMapOf<String, List<SessionRow>>()
+        val signals = mutableMapOf<String, ChatSignals>()
+        for (name in profiles) {
+            val profile = name.takeUnless { it == current && selected == null }
+            val bot = roster.find { it.profile == name }
+            try {
+                // The server counts unread runs over its entire 200-item window.
+                val page = ScheduledInbox.list(socket, profile, ScheduledInbox.MAX_ITEMS, 30_000L)
+                inboxes += Triple(profile, bot?.title.orEmpty(), page.items)
+            } catch (e: RpcException) {
+                if (reportsOnly || e.code != -32601) throw e
+            }
+            if (reportsOnly) continue
+            val api = ChatApi(dashboard) { profile }
+            val chats = allInboxChats { api.sessions(it) }
+            rows[name] = chats
+            signals[name] = try {
+                chatSignals(socket, profile, chats, bot?.chat?.id, batch = true)
+            } catch (e: RpcException) {
+                if (e.code != -32601 && "profile_mismatch" !in e.data.toString() && "profile_mismatch" !in e.message.orEmpty()) throw e
+                ChatSignals()
+            }
+        }
+        val seen = cache.read(session.dataScope, BOTS_SEEN_KEY, MapSerializer(String.serializer(), Double.serializer())).orEmpty()
+        return attention(inboxes, rows[current].orEmpty(), signals[current]?.waiting.orEmpty(),
+            roster.filter { it.profile in rows && it.profile != current }, seen, selected,
+            otherChats = rows, otherWaiting = signals.mapValues { it.value.waiting },
+            running = signals[current]?.running.orEmpty(), otherRunning = signals.mapValues { it.value.running })
+            .filter { it.kind != NoteKind.Request }
+    } finally { socket.close() }
+}

@@ -18,7 +18,9 @@
     <string name="inbox_private">비공개</string>
     <string name="inbox_yesterday">어제</string>
     <string name="inbox_earlier">이전</string>
-    <string name="inbox_batch">%1$d개 읽음 처리</string>
+    <string name="inbox_bot_read">%1$s 모두 읽음으로 표시</string>
+    <string name="inbox_none">읽지 않은 항목이 없습니다</string>
+    <string name="inbox_filter">필터</string>
     <string name="inbox_batch_confirm">이 %1$d개를 읽음으로 표시할까요? 대기 중인 요청은 남습니다.</string>
     <string name="inbox_clear_confirm">이 기기의 최근 기록을 지울까요? 대화와 보고서는 남습니다.</string>
     <string name="inbox_open_confirm">열까요? 일회용 메시지는 열면 삭제됩니다.</string>
