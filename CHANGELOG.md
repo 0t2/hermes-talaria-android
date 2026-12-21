@@ -12,6 +12,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Changed
 
+- The unread dot on an agent belongs to its own chat. Other unread topics are counted beside Show more or the folded group's arrow.
 - Use the Inbox menu to mark all unread conversations and reports as read, including items beyond the first page. Filter by bot or use the Reports tab to narrow the action. Pending requests stay open.
 - Open requests, unread conversations, scheduled reports and recent activity from Inbox. Confirm before opening a private message. Return to your previous screen after opening a notification.
 

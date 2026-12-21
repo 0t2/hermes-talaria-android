@@ -111,6 +111,7 @@ internal data class FeedFolder(
 internal data class TopicPage(
     val rows: List<SessionRow>, val activity: Map<String, ChatActivity>, val more: Boolean,
     val checking: Set<String> = emptySet(), val stale: Boolean = false, val total: Int = rows.size, val folders: List<FeedFolder>? = null,
+    val active: List<ActiveChatSession> = emptyList(),
 )
 
 /** Project membership is scoped to one profile. Tags never change the chat order. */
@@ -127,6 +128,51 @@ private const val TOPIC_WINDOW_SECONDS = 3600.0
 internal fun topicPreviewSize(rows: List<Topic>, now: Double): Int {
     val recent = rows.count { (it.row.lastActive ?: it.row.startedAt) >= now - TOPIC_WINDOW_SECONDS }
     return if (recent > 0) recent else minOf(3, rows.size)
+}
+
+/** Count only replies outside this agent's visible, unpinned topics. */
+internal fun hiddenReplies(rows: List<Topic>, shown: Int) =
+    rows.subList(shown, rows.size).count { it.unreadReply }
+
+/** The API appends pins beyond each page window. Overlap the last partial
+ * window when necessary and discard every id already in the preview. */
+internal suspend fun olderUnread(page: TopicPage, read: suspend (Int) -> SessionPage): List<SessionRow> {
+    val size = ChatApi.SESSION_PAGE_SIZE
+    val seen = page.rows.mapTo(hashSetOf()) { it.id }
+    val unread = mutableListOf<SessionRow>()
+    val start = maxOf(size, page.rows.count { !it.pinned } / size * size)
+    for (offset in start until page.total step size) {
+        val next = read(offset)
+        for (row in next.sessions) {
+            if (seen.add(row.id) && row.unread && !row.pinned) unread.add(row)
+        }
+        if (next.sessions.size < size || offset + size >= next.total) break
+    }
+    return unread
+}
+
+/** Scan older pages only for mounted groups, without blocking the initial list or its activity refresh. */
+@Composable
+internal fun olderReplies(feed: FeedActions, bot: Bot, page: TopicPage, retry: Int): Int {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val older by produceState(emptyList<SessionRow>(), feed.dash, bot.profile, page.rows, page.total, retry, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val api = ChatApi(feed.dash.dashboard) { bot.profile }
+            // Refresh older pages less often than active chats. A read on a
+            // different client may leave the first page completely unchanged.
+            while (isActive) {
+                combinedRead {
+                    olderUnread(page) { api.sessions(it, sources = ChatSources.OWN_QUERY) }
+                }?.let { value = it }
+                delay(120_000)
+            }
+        }
+    }
+    if (older.isEmpty()) return 0
+    val loaded = page.rows.mapTo(hashSetOf()) { it.id }
+    return topicRows(bot, older).count { row ->
+        row.id !in loaded && !feed.selected(bot.profile, row.id) && page.active.activity(row) == null
+    }
 }
 
 /** Hermes can append pins after the requested page. Check the last regular slot. */
@@ -253,7 +299,7 @@ internal fun RefreshTopics(dash: Dashboard, bots: List<Bot>, refresh: Int, feedS
                                 pages[profile] = page.copy(checking = emptySet(), stale = true)
                                 continue
                             }
-                            pages[profile] = page.copy(checking = emptySet(), activity = page.rows.mapNotNull { row ->
+                            pages[profile] = page.copy(checking = emptySet(), active = active, activity = page.rows.mapNotNull { row ->
                                 active.activity(row)?.let { row.id to it }
                             }.toMap())
                             if (page.activity.keys.any { it !in pages[profile]!!.activity }) {

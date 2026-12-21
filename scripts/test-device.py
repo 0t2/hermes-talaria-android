@@ -770,8 +770,10 @@ class DeviceTests(unittest.TestCase):
         try:
             node(TEXT["feed_topics"])
             node(activity, text_contains=True)
+            self.assertFalse(any(n.get("text") == title for n in tree()))
         finally:
             click("feed_topics")
+        node(title)
 
     def test_agents_default_open_and_remember_a_folded_group(self):
         node(TEXT["action_collapse"])

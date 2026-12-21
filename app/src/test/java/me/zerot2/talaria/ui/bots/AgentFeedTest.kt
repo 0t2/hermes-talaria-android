@@ -98,6 +98,30 @@ class AgentFeedTest {
         assertTrue(row.copy(activity = ChatActivity.NeedsApproval).matches(ChatFilter.NeedsYou, ""))
     }
 
+    @Test fun foldingCountsOnlyHiddenUnreadReplies() {
+        val rows = listOf(Topic(alice, first), Topic(alice, first.copy(id = "b")),
+            Topic(alice, first.copy(id = "c"), ChatActivity.NeedsApproval),
+            Topic(alice, first.copy(id = "d"), ChatActivity.Running),
+            Topic(alice, first.copy(id = "e", unread = false)))
+        assertEquals(2, hiddenReplies(rows, 0))
+        assertEquals(1, hiddenReplies(rows, 1))
+        assertEquals(0, hiddenReplies(rows, rows.size))
+    }
+
+    @Test fun olderRepliesSkipRepeatedPinsAndCountEachUnreadIdOnce() = kotlinx.coroutines.runBlocking {
+        val pin = first.copy(id = "pin", pinned = true)
+        val page = TopicPage(List(100) { SessionRow("first$it") } + pin, emptyMap(), true, total = 207)
+        val offsets = mutableListOf<Int>()
+        val unread = olderUnread(page) { offset ->
+            offsets.add(offset)
+            val rows = if (offset == 100) List(99) { SessionRow("read$it") } + first
+                else listOf(first, first.copy(id = "other"))
+            SessionPage(rows + pin, 207)
+        }
+        assertEquals(listOf(100, 200), offsets)
+        assertEquals(listOf("a", "other"), unread.map { it.id })
+    }
+
     @Test fun previewUsesTheLastHourOrThreeOlderTopicsOnlyWhenNoneAreRecent() {
         val rows = listOf(4100.0, 3900.0, 3500.0, 1000.0, 800.0).map {
             Topic(alice, SessionRow(it.toString(), startedAt = it))
