@@ -6,10 +6,13 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ## [Unreleased]
 
+### Added
+
+- Reopen a chat and tap Preview above the composer to view its latest HTML page. Earlier preview tool calls also appear in Files in this chat.
+
 ### Changed
 
 - Use the Inbox menu to mark all unread conversations and reports as read, including items beyond the first page. Filter by bot or use the Reports tab to narrow the action. Pending requests stay open.
-
 - Open requests, unread conversations, scheduled reports and recent activity from Inbox. Confirm before opening a private message. Return to your previous screen after opening a notification.
 
 ## [0.5.0] - 2026-12-19

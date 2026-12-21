@@ -1,5 +1,6 @@
 package me.zerot2.talaria.chat
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -76,6 +77,7 @@ fun artifactsOf(rows: List<MessageRow>): List<Artifact> {
             }
             "assistant" -> {
                 for (call in row.toolCalls.orEmpty()) {
+                    call.function.previewAction()?.takeUnless { it.closed }?.let { note(it.path, ArtifactSource.Page, row) }
                     if (call.function.name !in WRITING_TOOLS) continue
                     val arguments = call.function.arguments.asArguments() as? JsonObject ?: continue
                     val path = (arguments["path"] ?: arguments["file_path"]) as? JsonPrimitive ?: continue
@@ -99,3 +101,49 @@ fun artifactsOf(rows: List<MessageRow>): List<Artifact> {
 
 private val WRITING_TOOLS = setOf("write_file", "patch")
 private val WEB_LINK = Regex("""https?://[^\s<>()\[\]`"']+""")
+
+/** Only a pointer to a host page, never its contents or a URL to navigate to. */
+@Serializable
+internal data class PreviewBookmark(val path: String, val closed: Boolean = false) {
+    fun offer(): GatewayPreview? = if (closed) null else
+        GatewayPreview(path, "", replayed = true).takeIf { it.file?.let(::isWebPage) == true }
+}
+
+private fun ToolFunction.previewAction(): PreviewBookmark? {
+    if (name !in setOf("desktop_preview", "open_preview", "close_preview")) return null
+    val args = arguments.asArguments() as? JsonObject ?: return null
+    val action = when (name) {
+        "open_preview" -> "open"
+        "close_preview" -> "close"
+        else -> args.string("action")
+    }
+    if (action != "open" && action != "close") return null
+    val target = args.string("url").orEmpty().trim().trim('`')
+    if (target.isEmpty() && action == "close") return PreviewBookmark("", true)
+    val path = GatewayPreview(target, "").file?.takeIf { it.length <= 4096 && isWebPage(it) } ?: return null
+    return PreviewBookmark(path, action == "close")
+}
+
+/** Rebuild on the history worker. Preserve a matching close even when the live event is gone. */
+internal fun storedPreview(rows: Collection<MessageRow>): PreviewBookmark? {
+    var latest: PreviewBookmark? = null
+    for (row in rows.sortedBy { it.id }) {
+        if (row.role != "assistant" || row.displayKind == "hidden") continue
+        for (call in row.toolCalls.orEmpty()) {
+            val fn = call.function
+            val action = fn.previewAction()
+            if (action != null) {
+                if (!action.closed || action.path.isEmpty() || latest == null || action.path == latest.path) latest = action
+            } else if (fn.name in WRITING_TOOLS) {
+                val args = fn.arguments.asArguments() as? JsonObject ?: continue
+                val path = args.string("path") ?: args.string("file_path") ?: continue
+                GatewayPreview(path, "").file?.takeIf { it.length <= 4096 && isWebPage(it) }?.let { latest = PreviewBookmark(it) }
+            }
+        }
+        val body = row.displayContent ?: row.content.asText()
+        if ("::preview" in body) replySegments(body).filterIsInstance<ReplySegment.Preview>().lastOrNull()?.let {
+            GatewayPreview(it.file, "").file?.let { path -> latest = PreviewBookmark(path) }
+        }
+    }
+    return latest
+}

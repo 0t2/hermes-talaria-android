@@ -25,6 +25,23 @@ class TranscriptHistoryTest {
         """{"id":$it,"role":"user","content":"Message $it"}"""
     }}]}""")
 
+    @Test fun storedPreviewSurvivesReopeningWithoutAnEventAndIsIsolatedByProfile() = runBlocking {
+        val cache = DiskCache(files.newFolder())
+        fun open(profile: String) = TranscriptHistory(api, "K", cache, fixture.session.dataScope(profile)) { "K" }
+        server.api[messages] = { json(200, """{"session_id":"K","messages":[{"id":3,"role":"assistant",
+            "tool_calls":[{"function":{"name":"desktop_preview","arguments":{"action":"open","url":"report.html"}}}]}]}""") }
+        val chat = open("alice")
+        chat.readOlder(1, null)
+        assertEquals("report.html", chat.preview?.offer()?.file)
+        val again = open("alice")
+        assertTrue(again.restore())
+        assertTrue(again.preview?.offer()?.replayed == true)
+        assertFalse(open("bob").restore())
+        server.api[messages] = { answer(1..2) }
+        again.reloadNewest("K")
+        assertNull(again.preview)
+    }
+
     @Test fun missingAPageDuringAReconnectReplacesTheGapAndPagesFromTheNewSegment() = runBlocking {
         val cache = DiskCache(files.newFolder())
         fun history(id: String, profile: String = "alice") =

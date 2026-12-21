@@ -1048,6 +1048,18 @@ class DeviceTests(unittest.TestCase):
         click("action_close")
         node("talaria-qa-flow.html")
 
+    def test_reopen_preview_from_the_composer(self):
+        chat = self.cross_client("create", "html-diagram")
+        label = TEXT["files_preview"] + " · talaria-qa-flow.html"
+        for visit in range(2):
+            launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+            tap(node(label, timeout=45))
+            node(TEXT["web_copy_source"], timeout=35)
+            click("action_close")
+            node(label)
+            if visit == 0:
+                shell("am", "force-stop", PACKAGE)
+
     def test_preview_chat_documents_without_downloading(self):
         chat = self.cross_client("create", "documents")
         self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")
