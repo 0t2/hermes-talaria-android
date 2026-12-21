@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 import me.zerot2.talaria.ui.components.BackBar
 import me.zerot2.talaria.ui.theme.Spacing
@@ -65,6 +66,7 @@ internal fun ScheduledInboxPanel(
     openJob: ((String) -> Unit)? = null,
     openChat: (String, String) -> Unit,
 ) = key(service, open) {
+    var handled by rememberSaveable(open) { mutableStateOf(false) }
     var page by remember { mutableStateOf<InboxPage?>(null) }
     var limit by remember { mutableIntStateOf(if (open == null) 50 else ScheduledInbox.MAX_ITEMS) }
     var busy by remember { mutableStateOf(false) }
@@ -119,18 +121,38 @@ internal fun ScheduledInboxPanel(
         if (busy) LinearProgressIndicator()
         error?.let { e -> Text(if (e is RpcException && e.code == -32601) stringResource(R.string.parity_inbox_unavailable)
             else errorText(e), color = MaterialTheme.colorScheme.error) }
+        // The ID can be older than the last list page. Never infer read status from a missing row.
+        if (open != null && (page?.rows(open)?.isEmpty() == true || (error as? RpcException)?.code == -32601)) {
+            TextButton(onClick = { openChat(open, open) }) { Text(stringResource(R.string.native_open_chat)) }
+            var body by remember { mutableStateOf<String?>(null) }
+            var missing by remember { mutableStateOf(false) }
+            LaunchedEffect(open, busy) {
+                if (!busy) try {
+                    body = service.report(open, dashboardHistory)
+                    missing = body.isNullOrBlank()
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { error = e }
+            }
+            if (missing) Text(stringResource(R.string.report_missing))
+            body?.let { text -> LazyColumn { item { ReportBody(text, open, sessionId = open) } } }
+        }
         page?.let { inbox ->
             if (!fill && open == null) inbox.unreadCount?.let { Text(stringResource(R.string.inbox_unread_total, it)) }
             val rows = inbox.rows(open)
-            if (rows.isEmpty()) Text(stringResource(if (open == null) R.string.parity_inbox_empty else R.string.report_missing))
+            if (rows.isEmpty() && open == null) Text(stringResource(R.string.parity_inbox_empty))
             LazyColumn(if (fill) Modifier.weight(1f, fill = false) else Modifier.heightIn(max = 480.dp),
                 verticalArrangement = Arrangement.spacedBy(Spacing.medium)) {
                 items(rows, key = { it.sessionId }) { entry ->
                     InboxReport(entry, profile, prefs.expandedReports || entry.sessionId == open, { id -> service.report(id, dashboardHistory) }, busy = busy,
-                        onLoaded = { if (entry.sessionId == open && entry.unread && entry.running != true) refresh(entry.sessionId, true) },
+                        onLoaded = {
+                            if (!handled && entry.sessionId == open && entry.unread && entry.running != true) {
+                                handled = true
+                                refresh(entry.sessionId, true)
+                            }
+                        },
                         onJob = openJob,
                         onOpen = { openChat(entry.sessionId, entry.title) },
-                        onMark = { refresh(entry.sessionId, entry.unread) })
+                        onMark = { handled = true; refresh(entry.sessionId, entry.unread) })
                 }
             }
             if (open == null && inbox.items.size == limit && limit < ScheduledInbox.MAX_ITEMS) TextButton(enabled = !busy, onClick = { limit += 50; refresh() }) {
@@ -215,8 +237,12 @@ internal fun InboxReport(
                         }
                     }
                 }
-                LaunchedEffect(loaded) {
-                    if (loaded && !(body ?: entry.preview).isNullOrBlank()) onLoaded()
+                val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+                LaunchedEffect(loaded, expanded, lifecycle) {
+                    if (expanded && loaded && !body.isNullOrBlank()) {
+                        lifecycle.currentStateFlow.first { it == androidx.lifecycle.Lifecycle.State.RESUMED }
+                        onLoaded()
+                    }
                 }
                 val full = body
                 val shown = full ?: entry.preview

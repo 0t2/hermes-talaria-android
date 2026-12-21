@@ -71,6 +71,7 @@ import me.zerot2.talaria.ui.groups.GroupScreen
 import me.zerot2.talaria.ui.groups.GroupViewModel
 import me.zerot2.talaria.ui.groups.NewGroupScreen
 import me.zerot2.talaria.ui.groups.NewGroupViewModel
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -168,14 +169,23 @@ internal fun NavGraphBuilder.botManagementDestination(navController: NavHostCont
 @Composable
 internal fun RoomChat(container: AppContainer, dash: Dashboard, roomId: String, name: String, onBack: () -> Unit, chrome: ChatChrome? = null) {
     CompositionLocalProvider(LocalChatChrome provides chrome) {
+        val group = viewModel(key = "room:${dash.id}:$roomId") {
+            GroupViewModel(
+                dash.session, dash.socketHttp, roomId, name, dash.groupSends,
+                dash.cache, dash.session.accountScope, dash.session.dataScope, dash.roomsSeen,
+            )
+        }
+        val notes by container.notificationLog.notes.collectAsState()
+        val newActivity = notes.any { it.dashboard == dash.id && it.room && it.target == roomId && !it.roomSeen }
+        if (newActivity && group.room.room != null) {
+            androidx.lifecycle.compose.LifecycleResumeEffect(dash, roomId) {
+                container.notificationLog.sawRoom(dash.id, roomId)
+                onPauseOrDispose {}
+            }
+        }
         GroupScreen(
             dashboard = dash.id,
-            viewModel = viewModel(key = "room:${dash.id}:$roomId") {
-                GroupViewModel(
-                    dash.session, dash.socketHttp, roomId, name, dash.groupSends,
-                    dash.cache, dash.session.accountScope, dash.session.dataScope, dash.roomsSeen,
-                )
-            },
+            viewModel = group,
             autoRead = container.preferences.autoReadReplies,
             speech = remember(dash) {
                 { profile -> me.zerot2.talaria.voice.Speech(dash.dashboard, dash.session, dash.socketHttp, profile) }

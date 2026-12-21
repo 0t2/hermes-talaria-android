@@ -116,7 +116,7 @@ internal data class InboxRoute(val profile: String?, val report: String? = null)
 
 /** The list of notifications: what waits for the user, and what this phone was told lately. */
 @Serializable
-internal data class NotificationsRoute(val privateInbox: Boolean = false)
+internal data class NotificationsRoute(val privateInbox: Boolean = false, val tab: me.zerot2.talaria.ui.notifications.InboxTab = me.zerot2.talaria.ui.notifications.InboxTab.Overview)
 
 /** The Board tab: the Kanban board, shown unless hidden in Settings. */
 @Serializable

@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -64,7 +65,8 @@ internal fun ForProfile(
     content: @Composable (dash: Dashboard, name: String?, own: String) -> Unit,
 ) {
     DashboardContent(container, target = target) { dash ->
-        val settled by produceState<Result<String>?>(null, dash) {
+        var attempt by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        val settled by produceState<Result<String>?>(null, dash, attempt) {
             value = try {
                 Result.success(dash.settings.ownProfile())
             } catch (e: HermesException) {
@@ -86,7 +88,9 @@ internal fun ForProfile(
             onFailure = { error ->
                 Surface(Modifier.fillMaxSize()) {
                     Box(Modifier.padding(Spacing.roomy), contentAlignment = Alignment.Center) {
-                        Text(errorText(error), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        androidx.compose.material3.TextButton(onClick = { attempt++ }) {
+                            Text(errorText(error) + " · " + androidx.compose.ui.res.stringResource(me.zerot2.talaria.R.string.action_retry))
+                        }
                     }
                 }
             },

@@ -568,6 +568,7 @@ internal fun watchIntent(context: Context, chat: Launch.Chat?): Intent {
     val dashboard = requireNotNull(chat.dashboard)
     return intent.addCategory("watch:" + ChatNotifications.notificationTag(dashboard, chat.id, chat.profile, chat.room))
         .putExtra(LaunchExtras.DASHBOARD, dashboard)
+        .putExtra(LaunchExtras.PROGRESS, true)
         .putExtra(LaunchExtras.CHAT, chat.id)
         .putExtra(LaunchExtras.PROFILE, chat.profile)
         .putExtra(LaunchExtras.TITLE, chat.title)

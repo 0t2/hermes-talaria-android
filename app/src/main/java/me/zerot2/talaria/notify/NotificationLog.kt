@@ -54,6 +54,7 @@ data class Note(
     val title: String = "",
     val text: String = "",
     val at: Long = 0,
+    val roomSeen: Boolean = false,
 ) {
     /** What the note is about: a later note about the same thing takes the earlier one's place, as its notification does. */
     val subject: String get() = noteSubject(dashboard, kind == NoteKind.Report, room, target, profile)
@@ -164,6 +165,11 @@ class NotificationLog(
         // Stamped now, not when the write gets its turn.
         val at = now()
         change { logged(it, note.copy(at = at), at) }
+    }
+
+    /** Group activity is local. Keep it in Recent after the room is visible. */
+    fun sawRoom(dashboard: String, room: String) {
+        change { all -> all.map { if (it.room && it.dashboard == dashboard && it.target == room) it.copy(roomSeen = true) else it } }
     }
 
     /** Dashboard [dashboard] was signed out of, or removed: nothing of it stays. */

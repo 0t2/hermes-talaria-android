@@ -86,12 +86,14 @@ internal enum class HomeTab(@StringRes val label: Int, @DrawableRes val icon: In
     Settings(R.string.tab_settings, R.drawable.ic_settings_outline, AccountRoute),
 }
 
-internal val LocalInboxUnread = compositionLocalOf { false }
+internal val LocalGroupActivity = compositionLocalOf { false }
+internal val LocalInboxUnread = compositionLocalOf { 0 }
 
 @Composable
 private fun HomeTabIcon(tab: HomeTab, tint: Color = LocalContentColor.current) {
-    if (tab == HomeTab.Inbox && LocalInboxUnread.current) {
-        BadgedBox(badge = { Badge() }) {
+    val count = LocalInboxUnread.current
+    if (tab == HomeTab.Inbox && (count > 0 || LocalGroupActivity.current)) {
+        BadgedBox(badge = { if (count == 0) Badge() else Badge { Text(if (count > 99) "99+" else count.toString()) } }) {
             Icon(painterResource(tab.icon), contentDescription = null, tint = tint)
         }
     } else Icon(painterResource(tab.icon), contentDescription = null, tint = tint)

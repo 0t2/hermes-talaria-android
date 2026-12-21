@@ -29,6 +29,7 @@ sealed interface Launch {
         val shortcut: String? = null,
         /** Only a reply tapped on the private notification entry point may clear the unread flag. */
         val reply: Boolean = false,
+        val progress: Boolean = false,
     ) : Launch
 
     /**
@@ -58,6 +59,7 @@ sealed interface Launch {
 
     /** The list of notifications: what the summary of the app's notifications opens. */
     data object Notifications : Launch
+    data class Summary(val dashboard: String) : Launch
 
     /** Snapshot taken on tap, before resuming a chat removes it from the background watcher. */
     data class Running(val replies: List<WatchedChat>) : Launch
@@ -90,6 +92,7 @@ object LaunchExtras {
     /** "true" to open the list of notifications. Only the app's own notifications carry it. */
     const val PRIVATE_INBOX = "me.zerot2.talaria.privateInbox"
     const val RUNNING = "me.zerot2.talaria.running"
+    const val PROGRESS = "me.zerot2.talaria.progress"
     const val NOTIFICATIONS = "me.zerot2.talaria.notifications"
 
     /** The [Inbox] token of shared content. */
@@ -147,10 +150,11 @@ fun parseLaunch(action: String?, data: String?, extras: Map<String, String?>): L
     return when {
         report != null -> Launch.Report(report, title, profile?.ifEmpty { null }, dashboard)
         chat != null -> Launch.Chat(chat, title, profile, extras[LaunchExtras.ROOM] == "true", incoming, dashboard,
+            progress = extras[LaunchExtras.PROGRESS] == "true",
             reply = dashboard != null && profile != null && extras[LaunchExtras.ROOM] != "true" && extras[LaunchExtras.REPLY] == "true")
         incoming != null -> Launch.NewChat(incoming = incoming)
         dashboard != null && extras[LaunchExtras.PRIVATE_INBOX] == "true" -> Launch.PrivateInbox(dashboard)
-        extras[LaunchExtras.NOTIFICATIONS] == "true" -> Launch.Notifications
+        extras[LaunchExtras.NOTIFICATIONS] == "true" -> dashboard?.let { Launch.Summary(it) } ?: Launch.Notifications
         else -> null
     }
 }

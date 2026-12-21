@@ -12,7 +12,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -312,12 +317,19 @@ private fun SectionHeading(text: String, action: (@Composable () -> Unit)? = nul
     }
 }
 
-/**
- * The list of notifications: what waits for the user now, as the server says it, and under it
- * what this phone was told lately.
- *
- * @param onOpen opens the chat, the room or the report in its inbox
- */
+internal fun inboxDay(at: Long?, today: LocalDate = LocalDate.now()): Int =
+    when (at?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }) {
+        today -> R.string.chats_today
+        today.minusDays(1) -> R.string.inbox_yesterday
+        else -> R.string.inbox_earlier
+    }
+
+internal const val INBOX_TAB = "inboxTab"
+
+internal enum class InboxTab(val label: Int) {
+    Overview(R.string.inbox_overview), Reports(R.string.inbox_reports), Recent(R.string.inbox_recent)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NotificationsScreen(
@@ -325,42 +337,105 @@ internal fun NotificationsScreen(
     viewModel: AttentionViewModel,
     dashboard: String,
     notes: List<Note>,
+    tab: InboxTab,
+    onTab: (InboxTab) -> Unit,
+    own: String,
+    reports: @Composable () -> Unit,
     onOpen: (kind: NoteKind, profile: String?, target: String, title: String, room: Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
-    val state = viewModel.state
-    val waiting = state.attention?.items.orEmpty()
-    val recent = remember(notes, dashboard, state.attention, viewModel.selected) { recentNotes(notes, dashboard, state.attention, viewModel.selected) }
-    val readable = waiting.filter { it.kind != NoteKind.Request }
-    Scaffold(
-        topBar = {
-            BackBar(stringResource(R.string.notifications_title), onBack) {
-                if (readable.isNotEmpty()) {
-                    // Leave room for the inbox button even with a long translation.
-                    TextButton(onClick = { viewModel.markRead(readable) }, modifier = Modifier.widthIn(max = 156.dp)) {
-                        Text(stringResource(R.string.notifications_mark_all))
-                    }
-                }
-                IconButton(onClick = onPrivate) {
-                    Icon(painterResource(R.drawable.ic_lock_outline), stringResource(R.string.private_inbox), Modifier.size(22.dp))
+    val saved = rememberSaveableStateHolder()
+    Scaffold(topBar = {
+        Column {
+            BackBar(stringResource(R.string.tab_inbox), onBack) {
+                TextButton(onClick = onPrivate) {
+                    Icon(painterResource(R.drawable.ic_lock_outline), stringResource(R.string.private_inbox), Modifier.size(20.dp))
+                    Text(stringResource(R.string.inbox_private))
                 }
             }
-        },
-    ) { inner ->
-        PullToRefreshBox(isRefreshing = state.refreshing && state.attention != null, onRefresh = { viewModel.refresh() }, modifier = Modifier.padding(inner).fillMaxSize()) {
-            // Always a list, so that pulling down reads again from an empty one too.
+            SecondaryTabRow(selectedTabIndex = tab.ordinal) {
+                InboxTab.entries.forEach { page ->
+                    Tab(selected = page == tab, onClick = { onTab(page) }, text = { Text(stringResource(page.label)) })
+                }
+            }
+        }
+    }) { inner ->
+        Box(Modifier.padding(inner)) {
+            saved.SaveableStateProvider(tab.name) {
+                if (tab == InboxTab.Reports) reports()
+                else AttentionList(viewModel, dashboard, notes, own, tab == InboxTab.Recent, onOpen)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AttentionList(
+    viewModel: AttentionViewModel, dashboard: String, notes: List<Note>, own: String, history: Boolean,
+    onOpen: (NoteKind, String?, String, String, Boolean) -> Unit,
+) {
+    val state = viewModel.state
+    val all = state.attention?.items.orEmpty()
+    var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    fun profile(item: AttentionItem) = (item.profile ?: if (item.kind == NoteKind.Report) own else viewModel.selected).orEmpty().ifEmpty { own }
+    val waiting = if (history) emptyList() else all.filter { filter == null || profile(it) == filter }
+    val recent = recentNotes(notes, dashboard, state.attention, viewModel.selected)
+        .filter { if (history) !it.room || it.roomSeen else it.room && !it.roomSeen && filter == null }
+    val readable = waiting.filter { it.kind != NoteKind.Request }
+    var confirm by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var prompt by remember { mutableStateOf("") }
+    val resources = LocalResources.current
+    confirm?.let { action ->
+        AlertDialog(onDismissRequest = { confirm = null }, text = { Text(prompt) },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = { TextButton(onClick = { confirm = null; action() }) { Text(stringResource(R.string.action_ok)) } })
+    }
+    Column {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.small), verticalAlignment = Alignment.CenterVertically) {
+            if (history) {
+                Text(stringResource(R.string.inbox_retention), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                TextButton(enabled = recent.isNotEmpty(), onClick = {
+                    prompt = resources.getString(R.string.inbox_clear_confirm)
+                    confirm = { viewModel.clear(recent) }
+                }) { Text(stringResource(R.string.notifications_clear_recent)) }
+            } else {
+                var menu by remember { mutableStateOf(false) }
+                val label = stringResource(R.string.inbox_all_bots)
+                Box(Modifier.weight(1f)) {
+                    TextButton(onClick = { menu = true }) {
+                        Text(filter?.let { "@$it" } ?: label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(painterResource(R.drawable.ic_expand), null)
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        (listOf(null) + all.map(::profile).distinct().sorted()).forEach { name ->
+                            DropdownMenuItem(text = { Text(name?.let { "@$it" } ?: label) },
+                                onClick = { filter = name; menu = false })
+                        }
+                    }
+                }
+                if (readable.isNotEmpty()) TextButton(onClick = {
+                    prompt = resources.getString(R.string.inbox_batch_confirm, readable.size)
+                    confirm = { viewModel.markRead(readable) }
+                }) { Text(stringResource(R.string.inbox_batch, readable.size)) }
+            }
+        }
+        PullToRefreshBox(isRefreshing = state.refreshing && state.attention != null, onRefresh = { viewModel.refresh() }, modifier = Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize()) {
-                if (viewModel.failed.isNotEmpty()) item(key = "retry-read") {
+                if (!history && viewModel.failed.isNotEmpty()) item(key = "retry-read") {
                     TextButton(onClick = { viewModel.markRead(viewModel.failed) }) {
                         Text(stringResource(R.string.read_failed) + " (" + viewModel.failed.size + ") · " + stringResource(R.string.action_retry))
                     }
                 }
                 if (state.error != null || state.attention?.partial == true) item(key = "partial") {
                     Text(
-                        stringResource(R.string.notifications_partial),
+                        stringResource(R.string.notifications_partial) + state.attention?.unavailable.orEmpty().joinToString("") { " @$it" },
                         modifier = Modifier.padding(horizontal = Spacing.large, vertical = Spacing.small),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
                     )
+                }
+                if (state.error != null || state.attention?.partial == true) item(key = "refresh") {
+                    TextButton(onClick = { viewModel.refresh() }) { Text(stringResource(R.string.action_retry)) }
                 }
                 for ((heading, rows) in sections(waiting)) {
                     item(key = "heading:$heading") { SectionHeading(stringResource(heading) + " " + rows.size) }
@@ -377,15 +452,12 @@ internal fun NotificationsScreen(
                         }
                     }
                 }
-                if (recent.isNotEmpty()) {
-                    item(key = "recent") {
-                        SectionHeading(stringResource(R.string.notifications_recent)) {
-                            TextButton(onClick = { viewModel.clear(recent) }) { Text(stringResource(R.string.notifications_clear_recent)) }
-                        }
-                    }
-                    items(recent, key = { "r:${it.subject}" }) { note ->
+                val groups = recent.groupBy { if (history) inboxDay(it.at) else R.string.inbox_rooms }
+                for ((label, group) in groups) {
+                    item(key = "recent:$label") { SectionHeading(stringResource(label)) }
+                    items(group, key = { "r:${it.subject}" }) { note ->
                         NotificationRow(
-                            note.kind, note.title, note.text, owner = "", at = note.at, waiting = false, profile = note.profile,
+                            note.kind, note.title, note.text, owner = note.profile.takeIf { it.isNotBlank() }?.let { "@$it" }.orEmpty(), at = note.at, waiting = false, profile = note.profile,
                             onOpen = { onOpen(note.kind, noteProfile(note), note.target, note.title, note.room) },
                         )
                     }
@@ -411,14 +483,14 @@ internal fun NotificationBell(count: Int, hasRequests: Boolean, onClick: () -> U
 
 private fun sections(items: List<AttentionItem>): List<Pair<Int, List<AttentionItem>>> {
     val (requests, unread) = items.partition { it.kind == NoteKind.Request }
-    return listOf(R.string.notifications_shelf to requests, R.string.notifications_unread to unread)
+    return listOf(R.string.notifications_shelf to requests, R.string.notifications_unread to unread.sortedByDescending { it.at })
         .filter { it.second.isNotEmpty() }
 }
 
 /** [dash]'s [AttentionViewModel], kept with its list screens: the Chats tab and the list of notifications share it. */
 @Composable
 internal fun attentionViewModel(
-    container: me.zerot2.talaria.AppContainer, dash: Dashboard, socket: () -> GatewaySocket? = { null },
+    container: me.zerot2.talaria.AppContainer, dash: Dashboard, watch: Boolean = true, socket: () -> GatewaySocket? = { null },
 ): AttentionViewModel {
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application
     val untitled = stringResource(R.string.chat_untitled)
@@ -442,7 +514,7 @@ internal fun attentionViewModel(
             write = { item ->
                 when (item.kind) {
                     NoteKind.Report -> {
-                        ScheduledInbox(session, dash.socketHttp, item.profile ?: selected).mark(item.target, true)
+                        ScheduledInbox(session, dash.socketHttp, item.profile).mark(item.target, true)
                         ChatNotifications.cancelReports(context, dash.id, item.profile, setOf(item.target))
                     }
                     else -> {
@@ -459,6 +531,7 @@ internal fun attentionViewModel(
         )
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    if (!watch) return model
     val currentSocket by rememberUpdatedState(socket)
     // All entrances use the same server count. Refresh promptly on local deliveries,
     // and while visible check for changes made on another device too.

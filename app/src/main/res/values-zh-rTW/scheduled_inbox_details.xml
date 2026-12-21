@@ -11,4 +11,16 @@
     <string name="reports_inbox_count">報告收件匣，未讀 %1$d 筆</string>
     <string name="reports_inbox_other">%1$s · 未讀 %2$d 筆</string>
     <string name="report_missing">最近 200 筆執行紀錄中找不到這份報告。</string>
+    <string name="inbox_overview">總覽</string>
+    <string name="inbox_reports">報告</string>
+    <string name="inbox_recent">最近</string>
+    <string name="inbox_private">私人</string>
+    <string name="inbox_yesterday">昨天</string>
+    <string name="inbox_earlier">更早</string>
+    <string name="inbox_batch">標記 %1$d 筆已讀</string>
+    <string name="inbox_batch_confirm">將這 %1$d 筆標為已讀？待處理請求會保留。</string>
+    <string name="inbox_clear_confirm">清除這台裝置的最近紀錄？原對話和報告都會保留。</string>
+    <string name="inbox_open_confirm">開啟這則訊息？一次性訊息會在開啟後移除。</string>
+    <string name="inbox_retention">本機紀錄 · 30 天內最多 200 筆</string>
+    <string name="inbox_rooms">群組動態</string>
 </resources>

@@ -1,6 +1,8 @@
 package me.zerot2.talaria.ui.navigation
 
 import me.zerot2.talaria.management.ScheduledInbox
+import me.zerot2.talaria.ui.notifications.InboxTab
+import me.zerot2.talaria.ui.notifications.INBOX_TAB
 import me.zerot2.talaria.ui.management.ScheduledInboxPanel
 import me.zerot2.talaria.management.Documents
 import me.zerot2.talaria.ui.management.DocumentTransfer
@@ -155,57 +157,23 @@ internal fun NavGraphBuilder.operationsDestinations(
             BlueprintScreen(remember(dash, name) { Blueprints(dash.dashboard, name) }) { navController.popBackStack() }
         }
     }
-    composable<InboxRoute> { entry ->
-        val route = entry.toRoute<InboxRoute>()
-        ForProfile(container, route.profile) { dash, name, own ->
-            val unread by dash.reports.unread.collectAsState()
-            var focused by rememberSaveable(route) { mutableStateOf(route.report) }
-            val profiles = unread.orEmpty()
-            val others = profiles.filter { (it.profile ?: own) != (name ?: own) && it.count > 0 }
-            ScheduledInboxScreen(
-                owner = profiles.firstOrNull { (it.profile ?: own) == (name ?: own) }?.title?.ifBlank { null } ?: name,
-                onAll = if (focused != null) ({ focused = null }) else null,
-                others = others.map { (it.title.ifBlank { it.profile } ?: stringResource(R.string.profile_title)) to it.count },
-                onOther = { navController.navigate(InboxRoute(others[it].profile)) { launchSingleTop = true } },
-                onBack = { navController.popBackStack() },
-            ) {
-                key(route) {
-                    ReportInbox(dash, name, route.profile, open = focused, screen = true,
-                        openJob = { jobId -> navController.navigate(CronRoute(name, jobId)) },
-                    ) { id, title ->
-                        navController.navigate(TranscriptRoute(id, title, name))
-                    }
-                }
+    @Composable
+    fun UnifiedInbox(entry: androidx.navigation.NavBackStackEntry, initial: InboxTab, startPrivate: Boolean = false, filter: String? = null) {
+        ForProfile(container, profileInUse.ifEmpty { null }) { dash, name, own ->
+            val roster = rosterViewModel(dash, includeRooms = false)
+            LifecycleStartEffect(roster) {
+                roster.setActive(true)
+                onStopOrDispose { roster.setActive(false) }
             }
-        }
-    }
-    composable<me.zerot2.talaria.ui.InboxHomeRoute> {
-        HomeFrame(HomeTab.Inbox, openTab) {
-            ForProfile(container, profileInUse.ifEmpty { null }) { dash, name, own ->
-                val roster = rosterViewModel(dash, includeRooms = false)
-                LifecycleStartEffect(roster) {
-                    roster.setActive(true)
-                    onStopOrDispose { roster.setActive(false) }
-                }
-                val state = roster.state
-                val bots = state.bots.filter { it.profile in state.rosterProfiles }.toMutableList()
-                if (name != null && bots.none { it.profile == name }) bots.add(0, me.zerot2.talaria.bots.Bot(name, name))
-                me.zerot2.talaria.ui.management.ReportHome(
-                    dash, bots, roster.avatars, own.takeIf { profileInUse.isEmpty() },
-                    onBack = { navController.popBackStack() },
-                    onJob = { profile, id -> navController.navigate(CronRoute(profile, id)) },
-                    onChat = { profile, entry -> navController.navigate(TranscriptRoute(entry.sessionId, entry.title, profile)) },
-                )
-            }
-        }
-    }
-    composable<NotificationsRoute> { entry ->
-        val startPrivate = entry.toRoute<NotificationsRoute>().privateInbox
-        DashboardContent(container) { dash ->
+            val state = roster.state
+            val bots = state.bots.filter { it.profile in state.rosterProfiles }.toMutableList()
+            val current = name ?: own.ifBlank { "default" }
+            if (bots.none { it.profile == current }) bots.add(0, me.zerot2.talaria.bots.Bot(current, current))
             val attention = me.zerot2.talaria.ui.notifications.attentionViewModel(container, dash)
             val notes by container.notificationLog.notes.collectAsState()
+            val tab by entry.savedStateHandle.getStateFlow(INBOX_TAB, initial).collectAsState()
             val owner = dash.session.accountScope
-            var privateOpen by remember(dash, owner) { mutableStateOf(startPrivate) }
+            var privateOpen by rememberSaveable(owner) { mutableStateOf(startPrivate) }
             if (privateOpen && owner.isNotEmpty()) {
                 val push by container.push.state.collectAsState()
                 val registration = push?.dashboards?.get(dash.id)?.takeIf { it.enabled && it.pairings.isNotEmpty() }
@@ -216,7 +184,10 @@ internal fun NavGraphBuilder.operationsDestinations(
                 }
                 var choosing by remember(dash, owner) { mutableStateOf(false) }
                 me.zerot2.talaria.privateinbox.InboxDialog(owner, inbox, registration?.device,
-                    onSetup = { choosing = true }) { privateOpen = false }
+                    onSetup = { choosing = true }) {
+                    privateOpen = false
+                    if (startPrivate && !choosing && navController.currentBackStackEntry == entry) navController.popBackStack()
+                }
                 if (choosing) InboxSetupBots(dash, onCancel = { choosing = false }) { profile, text ->
                     if (container.active === dash && dash.session.accountScope == owner) {
                         privateOpen = false
@@ -229,12 +200,56 @@ internal fun NavGraphBuilder.operationsDestinations(
                 viewModel = attention,
                 dashboard = dash.id,
                 notes = notes,
+                tab = tab,
+                onTab = { entry.savedStateHandle[INBOX_TAB] = it },
+                own = own,
+                reports = {
+                    me.zerot2.talaria.ui.management.ReportHome(
+                        dash, bots, roster.avatars, own.takeIf { profileInUse.isEmpty() }, filter,
+                        onReport = { profile, report -> navController.navigate(InboxRoute(profile, report.sessionId)) },
+                    )
+                },
                 onOpen = { kind, profile, target, title, room ->
                     navController.navigate(me.zerot2.talaria.ui.notifications.attentionRoute(kind, profile, target, title, room))
                 },
                 onBack = { navController.popBackStack() },
             )
         }
+    }
+    composable<InboxRoute> { entry ->
+        val route = entry.toRoute<InboxRoute>()
+        if (route.report == null) {
+            UnifiedInbox(entry, InboxTab.Reports, filter = route.profile)
+            return@composable
+        }
+        ForProfile(container, route.profile) { dash, name, own ->
+            val unread by dash.reports.unread.collectAsState()
+            val focused = route.report
+            val profiles = unread.orEmpty()
+            val others = profiles.filter { (it.profile ?: own) != (name ?: own) && it.count > 0 }
+            ScheduledInboxScreen(
+                owner = profiles.firstOrNull { (it.profile ?: own) == (name ?: own) }?.title?.ifBlank { null } ?: name,
+                onAll = { navController.navigate(InboxRoute(name)) },
+                others = others.map { (it.title.ifBlank { it.profile } ?: stringResource(R.string.profile_title)) to it.count },
+                onOther = { navController.navigate(InboxRoute(others[it].profile)) },
+                onBack = { navController.popBackStack() },
+            ) {
+                key(route) {
+                    ReportInbox(dash, name, route.profile, open = focused, screen = true,
+                        openJob = { jobId -> navController.navigate(CronRoute(name, jobId)) },
+                    ) { id, title ->
+                        navController.navigate(TranscriptRoute(id, title, name))
+                    }
+                }
+            }
+        }
+    }
+    composable<me.zerot2.talaria.ui.InboxHomeRoute> { entry ->
+        HomeFrame(HomeTab.Inbox, openTab) { UnifiedInbox(entry, InboxTab.Overview) }
+    }
+    composable<NotificationsRoute> { entry ->
+        val route = entry.toRoute<NotificationsRoute>()
+        UnifiedInbox(entry, route.tab, route.privateInbox)
     }
     @Composable
     fun RoutinesContent(route: CronRoute, home: Boolean = false) {

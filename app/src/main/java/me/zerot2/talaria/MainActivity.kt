@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import me.zerot2.talaria.integration.Incoming
 import me.zerot2.talaria.integration.Launch
+import androidx.activity.viewModels
 import me.zerot2.talaria.integration.Shortcut
 import me.zerot2.talaria.integration.shortcutFor
 import me.zerot2.talaria.integration.parseLaunch
@@ -28,7 +29,11 @@ import me.zerot2.talaria.ui.theme.TalariaTheme
 // A FragmentActivity because the system's unlock prompt (androidx.biometric) needs one to attach to.
 open class MainActivity : FragmentActivity() {
     /** What the app was asked to do from outside, until the UI has done it. */
-    private var requested by mutableStateOf<Launch?>(null)
+    class Pending : androidx.lifecycle.ViewModel() {
+        var requested by mutableStateOf<Launch?>(null)
+        var cold by mutableStateOf(false)
+    }
+    private val pending by viewModels<Pending>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,13 +44,14 @@ open class MainActivity : FragmentActivity() {
         // Android hands a restored activity, and one reopened from Recents, the intent it was first
         // started with again. That request was acted on then; only a fresh start is a request.
         val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (savedInstanceState == null && !fromHistory) request(intent)
+        if (savedInstanceState == null && !fromHistory) request(intent, cold = true)
         setContent {
             val preferences = (application as TalariaApplication).container.preferences
             ProtectRecents(preferences.appLock)
             FollowClock(preferences)
             TalariaTheme(palette = preferences.palette, appearance = preferences.shownAppearance, colorMode = preferences.colorMode) {
-                TalariaApp(launch = requested, onLaunched = { requested = null }, onChooseRunning = { requested = it },
+                TalariaApp(launch = pending.requested, cold = pending.cold, onLaunched = { pending.requested = null },
+                    onChooseRunning = { pending.cold = false; pending.requested = it },
                     windowContent = if (this@MainActivity is WindowActivity) {
                         { me.zerot2.talaria.ui.navigation.ChatWindow(this@MainActivity, intent) }
                     } else null)
@@ -120,11 +126,12 @@ open class MainActivity : FragmentActivity() {
         )
     }
 
-    private fun request(intent: Intent?) {
+    private fun request(intent: Intent?, cold: Boolean = false) {
         if (intent == null) return
         val asked = parseLaunch(this, intent) ?: return
         // Words from a link wait where shared content waits: they may be long, and routes are saved in a small space.
-        requested = if (asked is Launch.NewChat && asked.text != null) {
+        pending.cold = cold
+        pending.requested = if (asked is Launch.NewChat && asked.text != null) {
             val inbox = (application as TalariaApplication).container.inbox
             Launch.NewChat(incoming = inbox.put(Incoming(text = asked.text, confirmSend = asked.confirmSend)))
         } else {

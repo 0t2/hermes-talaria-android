@@ -11,4 +11,16 @@
     <string name="reports_inbox_count">Boîte des rapports, non lus : %1$d</string>
     <string name="reports_inbox_other">%1$s · non lus : %2$d</string>
     <string name="report_missing">Ce rapport ne figure pas parmi les 200 dernières exécutions.</string>
+    <string name="inbox_overview">Aperçu</string>
+    <string name="inbox_reports">Rapports</string>
+    <string name="inbox_recent">Récents</string>
+    <string name="inbox_private">Privé</string>
+    <string name="inbox_yesterday">Hier</string>
+    <string name="inbox_earlier">Avant</string>
+    <string name="inbox_batch">Marquer %1$d lus</string>
+    <string name="inbox_batch_confirm">Marquer ces %1$d éléments comme lus ? Les demandes resteront ouvertes.</string>
+    <string name="inbox_clear_confirm">Effacer l’historique local ? Les discussions et rapports seront conservés.</string>
+    <string name="inbox_open_confirm">Ouvrir ce message ? Les messages à usage unique seront supprimés à l’ouverture.</string>
+    <string name="inbox_retention">Sur cet appareil · 30 jours · 200 éléments maximum</string>
+    <string name="inbox_rooms">Activité des groupes</string>
 </resources>

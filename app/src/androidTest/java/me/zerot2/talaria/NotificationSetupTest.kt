@@ -22,6 +22,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import me.zerot2.talaria.notify.ChatNotifications
+import me.zerot2.talaria.integration.LaunchExtras
+import me.zerot2.talaria.integration.internalChatComponent
 import me.zerot2.talaria.notify.Phase
 import me.zerot2.talaria.notify.Progress
 import me.zerot2.talaria.notify.showProgress
@@ -112,6 +115,51 @@ class NotificationSetupTest {
             test.runOnMainSync { activity.finish() }
             for (source in fixtures) source.getSharedPreferences("preferences", 0).edit().clear().commit()
         }
+    }
+
+    /** The device fixture supplies two synthetic chats on its signed-in QA dashboard. */
+    @Test fun tappingAnotherReplyTwiceReturnsToTheDraft() {
+        val args = InstrumentationRegistry.getArguments()
+        val first = args.getString("firstChat")
+        val second = args.getString("secondChat")
+        assumeTrue(first != null && second != null)
+        val app = context.applicationContext as TalariaApplication
+        await { app.container.active != null }
+        val dashboard = checkNotNull(app.container.active).id
+        // A second QA address exercises the same path with a dashboard switch in each direction.
+        val target = if (args.getString("crossDashboard") == "true") {
+            val ready = app.container.dashboards.state.value as me.zerot2.talaria.auth.DashboardsState.Ready
+            ready.list.single { it.id != dashboard }.id
+        } else dashboard
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val start = Intent().setComponent(internalChatComponent(context))
+            .putExtra(LaunchExtras.DASHBOARD, dashboard)
+            .putExtra(LaunchExtras.CHAT, first)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        context.startActivity(start)
+        fun editor() = find(test.uiAutomation.rootInActiveWindow) { it.isEditable && it.isVisibleToUser }
+        val draft = "Keep this unsent"
+        await { visible("Initial reply") && editor() != null }
+        assertTrue(editor()!!.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, draft)
+        }))
+        await { editor()?.text?.toString() == draft }
+        val id = checkNotNull(second)
+        ChatNotifications.post(context, target, id, "QA second", "Open this reply")
+        fun notification(tag: String) = manager.activeNotifications.firstOrNull { it.tag == tag }?.notification
+        val tag = ChatNotifications.notificationTag(target, id, "", false)
+        await { notification(tag) != null && notification("${ChatNotifications.SUMMARY_TAG}:$target") != null }
+        val open = checkNotNull(notification(tag)?.contentIntent)
+        open.send()
+        await { app.container.active?.id == target && visible("Initial reply") && editor() != null && editor()?.text?.toString() != draft }
+        open.send()
+        test.waitForIdleSync()
+        Thread.sleep(450)
+        test.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        await { app.container.active?.id == dashboard && editor()?.text?.toString() == draft }
+        test.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        await { visible(R.string.inbox_overview) }
+        ChatNotifications.cancel(context, target, id, "")
     }
 
     private fun visible(resource: Int): Boolean = visible(context.getString(resource))

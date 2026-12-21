@@ -11,4 +11,16 @@
     <string name="reports_inbox_count">Rapporti ricevuti, da leggere: %1$d</string>
     <string name="reports_inbox_other">%1$s · da leggere: %2$d</string>
     <string name="report_missing">Questo rapporto non compare nelle ultime 200 esecuzioni.</string>
+    <string name="inbox_overview">Riepilogo</string>
+    <string name="inbox_reports">Rapporti</string>
+    <string name="inbox_recent">Recenti</string>
+    <string name="inbox_private">Privato</string>
+    <string name="inbox_yesterday">Ieri</string>
+    <string name="inbox_earlier">Precedenti</string>
+    <string name="inbox_batch">Segna %1$d letti</string>
+    <string name="inbox_batch_confirm">Segnare questi %1$d elementi come letti? Le richieste restano aperte.</string>
+    <string name="inbox_clear_confirm">Cancellare la cronologia locale? Chat e rapporti saranno conservati.</string>
+    <string name="inbox_open_confirm">Aprire il messaggio? I messaggi monouso vengono eliminati all’apertura.</string>
+    <string name="inbox_retention">Su questo dispositivo · 30 giorni · Fino a 200 elementi</string>
+    <string name="inbox_rooms">Attività dei gruppi</string>
 </resources>

@@ -160,6 +160,13 @@ private fun MinimalHome(
                 modifier = Modifier.padding(horizontal = Spacing.small),
             )
             NavigationDrawerItem(
+                label = { Text(stringResource(R.string.tab_inbox)) },
+                icon = { Icon(painterResource(R.drawable.ic_inbox), null) },
+                selected = false,
+                onClick = { leave { openTab(HomeTab.Inbox) } },
+                modifier = Modifier.padding(horizontal = Spacing.small),
+            )
+            NavigationDrawerItem(
                 label = { Text(stringResource(R.string.tab_settings)) },
                 icon = { Icon(painterResource(R.drawable.ic_settings), null) },
                 selected = false,

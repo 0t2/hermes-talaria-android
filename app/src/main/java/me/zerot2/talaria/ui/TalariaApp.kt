@@ -21,6 +21,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.navigation.toRoute
+import me.zerot2.talaria.ui.notifications.InboxTab
+import me.zerot2.talaria.ui.notifications.INBOX_TAB
+import me.zerot2.talaria.ui.notifications.attentionViewModel
+import me.zerot2.talaria.notify.NoteKind
+import me.zerot2.talaria.ui.navigation.LocalGroupActivity
+import me.zerot2.talaria.AppContainer
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -80,7 +88,7 @@ private val NOBODY = MutableStateFlow<SessionState>(SessionState.SignedOut("", "
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun TalariaApp(
-    launch: Launch? = null, windowContent: (@Composable () -> Unit)? = null,
+    launch: Launch? = null, cold: Boolean = false, windowContent: (@Composable () -> Unit)? = null,
     onChooseRunning: (Launch.Chat) -> Unit = {}, onLaunched: () -> Unit = {},
 ) {
     val context = LocalContext.current.applicationContext
@@ -93,6 +101,76 @@ fun TalariaApp(
         Surface(Modifier.fillMaxSize()) {}
         return
     }
+    // Only a notification visit may suspend a stack. Ordinary dashboard switches still discard it.
+    val stacks = rememberSaveableStateHolder()
+    var visits by rememberSaveable { mutableStateOf(listOf<DashboardVisit>()) }
+    var activating by rememberSaveable { mutableStateOf<String?>(null) }
+    val depth = visits.size
+    fun switch(id: String) {
+        // Detach the current graph before activation. Never restore a stack under a different host.
+        activating = id
+    }
+    val next = activating
+    if (next != null) {
+        LaunchedEffect(next, ready.activeId) {
+            if (ready.activeId == next) {
+                activating = null
+                return@LaunchedEffect
+            }
+            container.dashboards.activate(next)
+            if (container.dashboards.byId(next) == null) activating = null
+        }
+        return
+    }
+    val visit = visits.lastOrNull()
+    if (visit != null && ready.activeId != visit.target) {
+        // A manual switch or removal ends the excursion.
+        LaunchedEffect(depth) {
+            for (index in 0..depth) stacks.removeState(index)
+            visits = emptyList()
+        }
+        return
+    }
+    fun returnToOrigin() {
+        if (visit == null || activating != null) return
+        val previous = container.dashboards.byId(visit.source)
+        stacks.removeState(depth)
+        if (previous == null || previous.session.dataScope != visit.scope ||
+            previous.session.state.value !is SessionState.SignedIn) stacks.removeState(depth - 1)
+        visits = visits.dropLast(1)
+        if (previous != null) switch(previous.id)
+    }
+    stacks.SaveableStateProvider(depth) {
+        DashboardScreens(container, ready, launch, cold, windowContent, onChooseRunning, onLaunched,
+            visit = { id ->
+                val source = ready.active
+                if (source != null && activating == null) {
+                    visits = visits + DashboardVisit(source.id, source.session.dataScope, id)
+                    switch(id)
+                }
+            },
+            returning = visit != null,
+            returnToOrigin = ::returnToOrigin,
+        )
+    }
+}
+
+private class DashboardVisit(val source: String, val scope: String, val target: String) : java.io.Serializable
+
+@kotlinx.serialization.Serializable
+private data object ReturnToDashboard
+
+@kotlinx.serialization.Serializable
+private data object RunningReplies
+
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+private fun DashboardScreens(
+    container: AppContainer, ready: DashboardsState.Ready, launch: Launch?, cold: Boolean,
+    windowContent: (@Composable () -> Unit)?, onChooseRunning: (Launch.Chat) -> Unit, onLaunched: () -> Unit,
+    visit: (String) -> Unit, returning: Boolean, returnToOrigin: () -> Unit,
+) {
+    val context = LocalContext.current
     val active = ready.active
     val state by key(active) {
         (active?.session?.state ?: NOBODY).collectAsStateWithLifecycle()
@@ -125,6 +203,9 @@ fun TalariaApp(
     val scope = rememberCoroutineScope()
     val start: Any = remember { home }
     var stands by remember { mutableStateOf(home to active) }
+    var waitingForReturn by rememberSaveable { mutableStateOf(returning) }
+    // Resuming the source chat can remove it from the watch service before the chooser appears.
+    var running by remember { mutableStateOf<Launch.Running?>(null) }
     // The tab a switch of dashboard was asked from, to be shown again once the other one is on screen.
     var backTo by remember { mutableStateOf<HomeTab?>(null) }
 
@@ -277,9 +358,18 @@ fun TalariaApp(
         )
     }
 
+    val notes by container.notificationLog.notes.collectAsStateWithLifecycle()
+    val waiting = if (active != null && signedIn)
+        attentionViewModel(container, active, watch = false).state.attention else null
+    val reports = active?.reports?.unread?.collectAsStateWithLifecycle()?.value
+    val count = waiting?.items.orEmpty().count { it.kind != NoteKind.Report } +
+        (reports?.sumOf { it.count } ?: waiting?.items.orEmpty().count { it.kind == NoteKind.Report })
     CompositionLocalProvider(
         LocalChatKeys provides chatKeys,
-        LocalInboxUnread provides (active?.reports?.unread?.collectAsStateWithLifecycle()?.value?.any { it.count > 0 } == true),
+        LocalInboxUnread provides count,
+        LocalGroupActivity provides notes.any {
+            it.dashboard == active?.id && it.room && !it.roomSeen
+        },
         LocalHiddenTabs provides if (container.preferences.boardTab) emptySet() else setOf(HomeTab.Board),
         LocalMinimalMode provides minimal,
         LocalInterfacePending provides (chosen != applied),
@@ -287,7 +377,22 @@ fun TalariaApp(
         LocalTabBack provides if (minimal && signedIn) ({ navController.popBackStack() }) else null,
         LocalOpenBotDetails provides { profile, title -> navController.navigate(BotManageRoute(profile, title)) { launchSingleTop = true } },
     ) {
+        LaunchedEffect(destination) {
+            if (destination?.destination?.hasRoute<ReturnToDashboard>() == true && returning) returnToOrigin()
+        }
         TalariaNavHost(navController, startDestination = start) {
+            composable<ReturnToDashboard> { Surface(Modifier.fillMaxSize()) {} }
+            composable<RunningReplies> { entry ->
+                val replies = (running?.replies ?: me.zerot2.talaria.notify.ReplyWatchService.currentReplies)
+                    .filter { it.chat.dashboard in ready.records }
+                if (replies.isEmpty()) LaunchedEffect(entry) {
+                    if (navController.currentBackStackEntry == entry) navController.popBackStack()
+                }
+                else RunningRepliesDialog(replies,
+                    dashboardName = { id -> ready.records[id]?.name?.takeIf { ready.list.size > 1 } },
+                    choose = { running = null; onChooseRunning(it.copy(progress = true)) },
+                    dismiss = { running = null; navController.popBackStack() })
+            }
             composable<SignInRoute> { entry ->
                 SignInDestination(
                     navController, container, ready, entry,
@@ -363,11 +468,7 @@ fun TalariaApp(
         }
     }
 
-    if (launch is Launch.Running) {
-        RunningRepliesDialog(launch.replies.filter { it.chat.dashboard in ready.records },
-            dashboardName = { id -> ready.records[id]?.name?.takeIf { ready.list.size > 1 } },
-            choose = onChooseRunning, dismiss = onLaunched)
-    }
+    if (returning && !signedIn) androidx.activity.compose.BackHandler { returnToOrigin(); onLaunched() }
 
     // A notification, a shortcut, a link or a share: done once signed in.
     LaunchedEffect(launch, signedIn, active?.id) {
@@ -380,9 +481,13 @@ fun TalariaApp(
         }
         // A notification says which dashboard it is about. That one is shown first; one that is gone is not asked for anything.
         val wanted = (launch as? Launch.Chat)?.dashboard ?: (launch as? Launch.Report)?.dashboard
-            ?: (launch as? Launch.PrivateInbox)?.dashboard
+            ?: (launch as? Launch.PrivateInbox)?.dashboard ?: (launch as? Launch.Summary)?.dashboard
         if (wanted != null && wanted != active?.id) {
-            if (container.dashboards.byId(wanted) == null) onLaunched() else container.dashboards.activate(wanted)
+            if (container.dashboards.byId(wanted) == null) {
+                android.widget.Toast.makeText(context, me.zerot2.talaria.R.string.combined_chat_unavailable, android.widget.Toast.LENGTH_LONG).show()
+                onLaunched()
+            } else if (signedIn && !cold) visit(wanted)
+            else container.dashboards.activate(wanted)
             return@LaunchedEffect
         }
         val dash = active?.takeIf { signedIn } ?: return@LaunchedEffect
@@ -395,7 +500,7 @@ fun TalariaApp(
         val route: Any? = when (launch) {
             is Launch.Chat -> when {
                 launch.room -> GroupRoute(launch.id, launch.title)
-                launch.profile != null -> TranscriptRoute(launch.id, launch.title, launch.profile, launch.incoming)
+                launch.profile != null || wanted != null -> TranscriptRoute(launch.id, launch.title, launch.profile, launch.incoming)
                 else -> {
                     openChat(launch.id, launch.title, launch.incoming, inPlace = true)
                     null
@@ -408,7 +513,11 @@ fun TalariaApp(
             is Launch.Connect -> null
             // The report is opened where it was filed: in the inbox of its profile, which marks it read.
             is Launch.Report -> InboxRoute(launch.profile, launch.id)
-            is Launch.Running -> return@LaunchedEffect
+            is Launch.Running -> {
+                running = launch
+                RunningReplies
+            }
+            is Launch.Summary -> NotificationsRoute()
             Launch.Notifications -> NotificationsRoute()
             is Launch.PrivateInbox -> NotificationsRoute(privateInbox = true)
             // A bot's chat is looked up, never made, for a request from outside; without one, the bots are shown.
@@ -430,7 +539,45 @@ fun TalariaApp(
         when (route) {
             null -> {}
             BotsRoute -> openTab(HomeTab.Chats)
-            else -> navController.navigate(route) { launchSingleTop = true }
+            else -> {
+                val top = navController.currentBackStackEntry
+                if (launch is Launch.Summary && top != null && (
+                        top.destination.hasRoute<InboxHomeRoute>() ||
+                        top.destination.hasRoute<NotificationsRoute>() && !top.toRoute<NotificationsRoute>().privateInbox ||
+                        top.destination.hasRoute<InboxRoute>() && top.toRoute<InboxRoute>().report == null
+                    )) {
+                    top.savedStateHandle[INBOX_TAB] = InboxTab.Overview
+                    return@LaunchedEffect
+                }
+                val same = when {
+                    top == null -> false
+                    route is TranscriptRoute && top.destination.hasRoute<TranscriptRoute>() ->
+                        sameNotificationChat(top.toRoute<TranscriptRoute>(), route, profileInUse, dash.id)
+                    route is GroupRoute && top.destination.hasRoute<GroupRoute>() -> top.toRoute<GroupRoute>().roomId == route.roomId
+                    route is InboxRoute && top.destination.hasRoute<InboxRoute>() -> top.toRoute<InboxRoute>() == route
+                    route is NotificationsRoute && top.destination.hasRoute<NotificationsRoute>() -> top.toRoute<NotificationsRoute>() == route
+                    route == RunningReplies && top.destination.hasRoute<RunningReplies>() -> true
+                    else -> false
+                }
+                if (same && (wanted != null || route == RunningReplies)) return@LaunchedEffect
+                if (waitingForReturn) {
+                    waitingForReturn = false
+                    navController.navigate(ReturnToDashboard)
+                }
+                if (cold) notificationParent(launch)?.let { navController.navigate(it) }
+                navController.navigate(route) { launchSingleTop = wanted == null }
+            }
         }
     }
 }
+
+internal fun notificationParent(launch: Launch): NotificationsRoute? = when (launch) {
+    is Launch.Report -> NotificationsRoute(tab = InboxTab.Reports)
+    is Launch.Chat -> if (launch.progress || launch.dashboard == null) null
+        else NotificationsRoute(tab = if (launch.room) InboxTab.Recent else InboxTab.Overview)
+    else -> null
+}
+
+internal fun sameNotificationChat(current: TranscriptRoute, next: TranscriptRoute, profile: String, dashboard: String): Boolean =
+    current.sessionId == next.sessionId && (current.profile ?: profile) == (next.profile ?: profile) &&
+        (current.dashboardId ?: dashboard) == dashboard && next.incoming == null

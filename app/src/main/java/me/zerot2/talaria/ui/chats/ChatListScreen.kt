@@ -584,7 +584,7 @@ private fun HomeActions(
 ) {
     Box(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            attention?.let { NotificationBell(it.count, it.hasRequests, it.onAll) }
+            if (me.zerot2.talaria.ui.navigation.LocalMinimalMode.current) attention?.let { NotificationBell(it.count, it.hasRequests, it.onAll) }
             IconButton(onClick = onSearch) {
                 Icon(painterResource(R.drawable.ic_search), stringResource(R.string.action_search))
             }
