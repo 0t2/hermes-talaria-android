@@ -15,6 +15,7 @@ import me.zerot2.talaria.chat.SettingsApi
 import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.ops.OpsApi
+import me.zerot2.talaria.ops.latestReportRun
 import me.zerot2.talaria.ops.isoToEpochSeconds
 import me.zerot2.talaria.net.GatewayProbe
 import me.zerot2.talaria.net.ServerAddress
@@ -199,6 +200,13 @@ class LiveDashboardTest {
             assertTrue("the run is recorded on the job", ran.lastRunAt != null)
             assertEquals("ok", ran.lastStatus)
             assertFalse(ran.running)
+            val owner = requireNotNull(ran.profile)
+            val scoped = OpsApi(DashboardApi(http, session)) { owner }
+            val current = scoped.cronJobs().single { it.id == job.id && it.profile == owner }
+            assertEquals("Talaria live test 2", current.name)
+            val run = requireNotNull(scoped.cronRuns(job.id).latestReportRun(job.id, owner))
+            val report = ChatApi(DashboardApi(http, session)) { owner }.scheduledReport(run.id)
+            assertFalse("completed run has a report", report.isNullOrBlank())
             try {
                 ops.createCronJob("bad", "x", "whenever the moon is full")
                 fail("A nonsense schedule was accepted")

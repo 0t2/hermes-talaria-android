@@ -62,6 +62,8 @@ import me.zerot2.talaria.chat.UserItem
 import me.zerot2.talaria.chat.NoticeItem
 import me.zerot2.talaria.chat.ToolReceipt
 import me.zerot2.talaria.ui.transcript.LocalOpenReceipt
+import me.zerot2.talaria.ui.transcript.LocalJobReport
+import me.zerot2.talaria.ui.transcript.JobReport
 import me.zerot2.talaria.chat.ToolItem
 import me.zerot2.talaria.chat.buildTranscript
 import me.zerot2.talaria.groups.Member
@@ -1446,6 +1448,34 @@ class TranscriptDetailsTest {
             test.waitForIdleSync()
             val task = opened.value as ToolReceipt.Task
             assertTrue(task.board == "ops" && task.id == "t_1234")
+        }
+    }
+
+    @Test fun latestJobReportLoadsOnlyOnExpansionAndRefreshesAfterCollapse() {
+        val tool = ToolItem("tool", "tool_call", "", "",
+            """{"calls":[{"name":"cronjob_manage","arguments":{"action":"create"}}]}""",
+            """{"success":true,"job":{"job_id":"abc","name":"Original"}}""")
+        val state = TranscriptState(loaded = true, items = listOf(tool))
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        val load: suspend (String) -> JobReport? = { id ->
+            check(id == "abc")
+            if (reads.incrementAndGet() == 1) JobReport("run", "Renamed", 1700000000.0, "Delivered report") else null
+        }
+        withTranscriptDialog({
+            CompositionLocalProvider(LocalJobReport provides load, LocalOpenReceipt provides {}) {
+                Box(Modifier.safeDrawingPadding()) { Messages(state, {}, {}, { _, _ -> }, null, {}, {}, {}) }
+            }
+        }) { activity ->
+            waitFor { it.text?.toString() == activity.getString(R.string.latest_report) }
+            assertTrue(reads.get() == 0)
+            clickLabel(activity.getString(R.string.latest_report))
+            waitFor { it.text?.toString()?.contains("Renamed") == true }
+            waitFor { it.text?.toString()?.contains("Delivered report") == true }
+            clickLabel(activity.getString(R.string.report_less))
+            clickLabel(activity.getString(R.string.latest_report))
+            waitFor { it.text?.toString() == activity.getString(R.string.latest_report_empty) }
+            assertTrue(reads.get() == 2)
+            assertTrue(current { it.text?.toString()?.contains("Delivered report") == true } == null)
         }
     }
 

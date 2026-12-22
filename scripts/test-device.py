@@ -991,7 +991,7 @@ class DeviceTests(unittest.TestCase):
 
     def test_chat_receipts(self):
         for kind, labels in [
-            ("job", ["receipt_job_created", "Daily digest", "0 8 * * *", "cron_deliver_local", "web_open"]),
+            ("job", ["receipt_job_created", "Daily digest", "0 8 * * *", "cron_deliver_local", "web_open", "latest_report"]),
             ("task", ["receipt_task_created", "Review digest", "t_1233", "writer", "web_open"]),
             ("memory", ["receipt_memory_pending", "receipt_memory_user", "action_edit"]),
         ]:
@@ -1002,6 +1002,12 @@ class DeviceTests(unittest.TestCase):
             for label in labels[1:]:
                 node(TEXT.get(label, label))
             self.assertFalse(any("private text" in n.get("text", "") for n in tree()))
+
+            if kind == "job":
+                click("latest_report")
+                node(TEXT["latest_report_empty"])
+                click("report_less")
+                node(TEXT["latest_report"])
 
     def test_clarification_cards(self):
         chat = self.cross_client("create", "clarify")

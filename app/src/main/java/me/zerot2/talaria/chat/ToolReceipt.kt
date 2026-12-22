@@ -36,7 +36,13 @@ internal fun ToolItem.receipt(): ToolReceipt? {
     if (running || result == null || name !in receiptTools) return null
     val data = parseJson(result) as? JsonObject ?: return null
     if (data["error"] != null && data["error"] !is JsonNull) return null
-    val args = parseJson(arguments) as? JsonObject ?: return null
+    val outer = parseJson(arguments) as? JsonObject ?: return null
+    // A single wrapped job call returns the same result as a direct call. Never guess for a batch.
+    val args = if (name == "tool_call") {
+        val call = (outer["calls"] as? JsonArray)?.singleOrNull() as? JsonObject ?: return null
+        if (call.field("name") != "cronjob_manage") return null
+        call["arguments"] as? JsonObject ?: return null
+    } else outer
     if (name == "kanban_create") {
         if (data.flag("ok") != true) return null
         val id = data.field("task_id")?.takeIf(receiptId::matches) ?: return null
@@ -65,6 +71,7 @@ internal fun ToolItem.receipt(): ToolReceipt? {
     val removed = action == "remove"
     val job = data[if (removed) "removed_job" else "job"] as? JsonObject ?: return null
     val id = job.field(if (removed) "id" else "job_id")?.takeIf(receiptId::matches) ?: return null
+    if (listOfNotNull(data.field("job_id"), args.field("job_id")).any { it != id }) return null
     val delivery = (job["deliver"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
         ?: listOfNotNull(job.field("deliver"))
     val paused = action == "pause" || job.flag("enabled") == false || job.field("state") == "paused"
@@ -72,4 +79,4 @@ internal fun ToolItem.receipt(): ToolReceipt? {
         job.field("next_run_at").takeUnless { paused || removed }, delivery, paused, data.flag("gateway_running") == false)
 }
 
-private val receiptTools = setOf("cronjob_manage", "kanban_create", "memory")
+private val receiptTools = setOf("cronjob_manage", "kanban_create", "memory", "tool_call")

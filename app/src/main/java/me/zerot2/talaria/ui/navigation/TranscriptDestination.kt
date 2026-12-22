@@ -8,6 +8,10 @@ import me.zerot2.talaria.ui.BoardRoute
 import me.zerot2.talaria.ui.BoardTaskRoute
 import me.zerot2.talaria.ui.CronRoute
 import me.zerot2.talaria.ui.transcript.LocalOpenReceipt
+import me.zerot2.talaria.ui.transcript.LocalJobReport
+import me.zerot2.talaria.ui.transcript.JobReport
+import me.zerot2.talaria.ops.OpsApi
+import me.zerot2.talaria.ops.latestReportRun
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -127,7 +131,24 @@ internal fun NavGraphBuilder.transcriptDestination(
                   is ToolReceipt.Memory -> Unit
               }
           }
-          CompositionLocalProvider(LocalNewChatStart provides newChatStart, LocalOpenReceipt provides openReceipt) {
+          val owner = (own ?: profileInUse).ifEmpty { "default" }
+          val loadReport: suspend (String) -> JobReport? = remember(dash, owner, receiptAccount, entry) {
+              val ops = OpsApi(dash.dashboard) { owner }
+              val history = ChatApi(dash.dashboard) { owner }
+              suspend fun load(id: String): JobReport? {
+                  if (!stillHere()) return null
+                  val job = ops.cronJobs().singleOrNull { it.id == id && it.profile == owner } ?: return null
+                  if (!stillHere()) return null
+                  val run = ops.cronRuns(id).latestReportRun(id, owner) ?: return null
+                  if (!stillHere()) return null
+                  val body = history.scheduledReport(run.id)
+                  if (!stillHere() || body.isNullOrBlank()) return null
+                  return JobReport(run.id, job.name.ifBlank { id }, run.endedAt ?: return null, body)
+              }
+              ::load
+          }
+          CompositionLocalProvider(LocalNewChatStart provides newChatStart, LocalOpenReceipt provides openReceipt,
+              LocalJobReport provides loadReport.takeIf { openReceipt != null }) {
             // By the chat, not by the place in the stack: a notification, a link or a share for another chat
             // takes this place, and must get that chat's own state, never this one's.
             val which = botChatKey(dash, route.sessionId, route.profile, route.fresh)
