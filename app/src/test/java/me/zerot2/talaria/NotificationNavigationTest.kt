@@ -16,6 +16,17 @@ class NotificationNavigationTest {
         assertEquals(Launch.Summary("server-a"), parseLaunch(null, null, extras))
     }
 
+    @Test fun singleItemTapKeepsItsProfileAndOnlyAReplyCanClearUnread() {
+        val source = mapOf(LaunchExtras.DASHBOARD to "server-b", LaunchExtras.PROFILE to "writer")
+        val request = source + (LaunchExtras.CHAT to "same")
+        val chat = Launch.Chat("same", profile = "writer", dashboard = "server-b")
+        assertEquals(chat, parseLaunch(null, null, request))
+        assertEquals(chat.copy(reply = true), parseLaunch(null, null, request + (LaunchExtras.REPLY to "true")))
+        assertEquals(chat.copy(room = true), parseLaunch(null, null, request + (LaunchExtras.ROOM to "true")))
+        assertEquals(Launch.Report("same", profile = "writer", dashboard = "server-b"),
+            parseLaunch(null, null, source + (LaunchExtras.REPORT to "same")))
+    }
+
     @Test fun coldStartBackGoesToTheSourceList() {
         val chat = Launch.Chat("chat", dashboard = "a")
         assertEquals(InboxTab.Overview, notificationParent(chat)?.tab)

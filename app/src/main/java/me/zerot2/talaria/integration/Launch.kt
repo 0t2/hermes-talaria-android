@@ -57,7 +57,7 @@ sealed interface Launch {
     /** A bot's own chat, by the bot's profile. Opened if there is one; never created from outside. */
     data class Bot(val profile: String) : Launch
 
-    /** The list of notifications: what the summary of the app's notifications opens. */
+    /** The notification list, also opened by a summary with multiple items. */
     data object Notifications : Launch
     data class Summary(val dashboard: String) : Launch
 
