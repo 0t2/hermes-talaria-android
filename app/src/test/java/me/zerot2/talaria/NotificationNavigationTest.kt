@@ -3,6 +3,7 @@ package me.zerot2.talaria
 import me.zerot2.talaria.integration.Launch
 import me.zerot2.talaria.integration.LaunchExtras
 import me.zerot2.talaria.integration.parseLaunch
+import me.zerot2.talaria.ui.NotificationsRoute
 import me.zerot2.talaria.ui.TranscriptRoute
 import me.zerot2.talaria.ui.notificationParent
 import me.zerot2.talaria.ui.notifications.InboxTab
@@ -11,6 +12,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NotificationNavigationTest {
+    @Test fun inboxTabCanBeResolvedByItsSerializedNameAfterShrinking() {
+        val route = NotificationsRoute.serializer().descriptor
+        val tab = route.getElementDescriptor(route.getElementIndex("tab"))
+        val type = Class.forName(tab.serialName)
+        assertEquals(InboxTab::class.java, type)
+        // Keep has binary retention, so reflection alone cannot check this in a JVM test.
+        val bytes = type.getResourceAsStream("${type.simpleName}.class")!!.use { it.readBytes() }
+        assertTrue("Navigation needs the enum's original name", "Landroidx/annotation/Keep;" in bytes.toString(Charsets.ISO_8859_1))
+    }
+
     @Test fun summaryKeepsItsDashboard() {
         val extras = mapOf(LaunchExtras.DASHBOARD to "server-a", LaunchExtras.NOTIFICATIONS to "true")
         assertEquals(Launch.Summary("server-a"), parseLaunch(null, null, extras))

@@ -22,6 +22,10 @@ Every change a user would notice is listed here, newest first. The format follow
 - Use the Inbox menu to mark all unread conversations and reports as read, including items beyond the first page. Filter by bot or use the Reports tab to narrow the action. Pending requests stay open.
 - Open requests, unread conversations, scheduled reports and recent activity from Inbox. Confirm before opening a private message. Return to your previous screen after opening a notification.
 
+### Fixed
+
+- Fix a startup crash when an optimized build loads the Inbox navigation route.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added
