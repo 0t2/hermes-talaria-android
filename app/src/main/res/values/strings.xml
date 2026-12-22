@@ -718,6 +718,11 @@
     <string name="files_saved_to_device">Saved.</string>
     <string name="files_empty_document">This file is empty.</string>
     <string name="files_preview">Preview</string>
+    <string name="preview_dismiss">Dismiss preview</string>
+    <string name="preview_local">Same device only</string>
+    <string name="preview_local_hint">This address opens on the device you’re using. If the preview server runs on another device, you may reach a different service or nothing at all.</string>
+    <string name="preview_copy">Copy URL</string>
+    <string name="preview_open_here">Open on this device anyway</string>
     <string name="files_show_source">Show source</string>
     <string name="files_show_rendered">Show formatted</string>
     <string name="files_not_on_server">Not on the server.</string>

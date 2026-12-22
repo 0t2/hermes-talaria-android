@@ -714,6 +714,11 @@
     <string name="files_saved_to_device">Enregistré.</string>
     <string name="files_empty_document">Ce fichier est vide.</string>
     <string name="files_preview">Aperçu</string>
+    <string name="preview_dismiss">Masquer l’aperçu</string>
+    <string name="preview_local">Sur le même appareil uniquement</string>
+    <string name="preview_local_hint">Cette adresse pointe vers cet appareil. Si le serveur de prévisualisation fonctionne sur un autre appareil, la connexion peut échouer ou ouvrir un autre service.</string>
+    <string name="preview_copy">Copier l’URL</string>
+    <string name="preview_open_here">Ouvrir ici quand même</string>
     <string name="files_show_source">Afficher la source</string>
     <string name="files_show_rendered">Afficher la version mise en forme</string>
     <string name="files_not_on_server">Absent du serveur.</string>

@@ -714,6 +714,11 @@
     <string name="files_saved_to_device">Salvo.</string>
     <string name="files_empty_document">Este arquivo está vazio.</string>
     <string name="files_preview">Prévia</string>
+    <string name="preview_dismiss">Ocultar prévia</string>
+    <string name="preview_local">Só no mesmo dispositivo</string>
+    <string name="preview_local_hint">Este endereço aponta para o dispositivo que você está usando. Se a prévia estiver em outro dispositivo, outro serviço poderá abrir ou a conexão poderá falhar.</string>
+    <string name="preview_copy">Copiar URL</string>
+    <string name="preview_open_here">Abrir aqui mesmo assim</string>
     <string name="files_show_source">Mostrar código-fonte</string>
     <string name="files_show_rendered">Mostrar com formatação</string>
     <string name="files_not_on_server">O arquivo não está no servidor.</string>

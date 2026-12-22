@@ -367,6 +367,7 @@ class TranscriptViewModel(
     /** The id the chat was opened with: what the cache entry is filed under. */
     private val initialId = sessionId
     private var rememberedPreview: PreviewBookmark? = null
+    private var dismissedLive: GatewayPreview? = null
     private val history = TranscriptHistory(api, initialId, cache, scope) { connection.storedId }
     private var live = LiveSnapshot()
 
@@ -597,7 +598,7 @@ class TranscriptViewModel(
                         answerGuard = null
                     }
                 }
-                if (live.preview != update.live.preview || live.closedPreview != update.live.closedPreview) {
+                if (live.preview !== update.live.preview || live.closedPreview != update.live.closedPreview) {
                     rememberPreview(update.live)
                 }
                 live = update.live
@@ -653,14 +654,23 @@ class TranscriptViewModel(
     }
 
     private fun previewOffer(): GatewayPreview? {
-        live.preview?.let { return it }
+        live.preview?.let { return it.takeUnless { it === dismissedLive } }
         val stored = history.preview
         val saved = rememberedPreview
         val page = stored ?: saved ?: return null
-        if (saved?.closed == true && page.path == saved.path) return null
+        if (saved?.hides(page) == true) return null
         val close = live.closedPreview
         if (close != null && (close.isEmpty() || GatewayPreview(close, "").key == page.path)) return null
         return page.offer()
+    }
+
+    fun dismissPreview(offer: GatewayPreview) {
+        if (offer != state.gatewayPreview) return
+        dismissedLive = live.preview
+        state = state.copy(gatewayPreview = null)
+        val closed = offer.bookmark(closed = true) ?: return
+        val row = history.preview?.takeIf { it.path == closed.path }?.rowId
+        savePreview(offer, closed.copy(rowId = row))
     }
 
     private fun rememberPreview(next: LiveSnapshot) {
@@ -668,12 +678,25 @@ class TranscriptViewModel(
         val offer = next.preview ?: state.gatewayPreview?.takeIf { closed != null } ?: return
         if (!closed.isNullOrEmpty() && GatewayPreview(closed, "").key != offer.key) return
         val bookmark = offer.bookmark(closed != null) ?: return
+        val saved = rememberedPreview
+        if (offer.replayed && saved?.closed == true && (saved.path == bookmark.path || saved.path.isEmpty())) {
+            dismissedLive = offer
+            return
+        }
+        dismissedLive = null
+        savePreview(offer, bookmark)
+    }
+
+    private fun savePreview(offer: GatewayPreview, bookmark: PreviewBookmark) {
         rememberedPreview = bookmark
-        // Signed links are recovered from the transcript, never copied into the bookmark cache.
+        // A dismissed transcript row needs no signed URL on disk.
         val site = offer.website
-        if (site?.query != null || site?.fragment != null) return
+        val safe = if (site?.query != null || site?.fragment != null) {
+            if (!bookmark.closed || bookmark.rowId == null) return
+            bookmark.copy(path = "")
+        } else bookmark
         for (id in setOfNotNull(initialId, storedId)) {
-            cache?.keep(scope, "preview:$id", PreviewBookmark.serializer(), bookmark)
+            cache?.keep(scope, "preview:$id", PreviewBookmark.serializer(), safe)
         }
     }
 

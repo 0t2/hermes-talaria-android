@@ -726,6 +726,11 @@
     <string name="files_saved_to_device">已儲存。</string>
     <string name="files_empty_document">這個檔案是空的。</string>
     <string name="files_preview">預覽</string>
+    <string name="preview_dismiss">收起預覽</string>
+    <string name="preview_local">僅限同機</string>
+    <string name="preview_local_hint">此網址會連到你目前使用的裝置。如果預覽服務在另一台裝置上，可能無法開啟，或連到其他服務。</string>
+    <string name="preview_copy">複製網址</string>
+    <string name="preview_open_here">仍在此裝置開啟</string>
     <string name="files_show_source">顯示原始碼</string>
     <string name="files_show_rendered">顯示排版結果</string>
     <string name="files_not_on_server">伺服器上沒有這個檔案。</string>

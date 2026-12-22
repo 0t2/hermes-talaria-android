@@ -709,6 +709,11 @@
     <string name="files_saved_to_device">已保存。</string>
     <string name="files_empty_document">此文件为空。</string>
     <string name="files_preview">预览</string>
+    <string name="preview_dismiss">收起预览</string>
+    <string name="preview_local">仅限本机</string>
+    <string name="preview_local_hint">此网址会连接到你当前使用的设备。如果预览服务在其他设备上，可能无法打开，或连接到其他服务。</string>
+    <string name="preview_copy">复制网址</string>
+    <string name="preview_open_here">仍在此设备上打开</string>
     <string name="files_show_source">显示源代码</string>
     <string name="files_show_rendered">显示排版结果</string>
     <string name="files_not_on_server">服务器上没有这个文件。</string>

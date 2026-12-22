@@ -1278,26 +1278,56 @@ class TranscriptDetailsTest {
     }
 
     @Test fun websitePreviewWaitsForATapAndUsesABrowserTab() {
-        val preview = GatewayPreview("http://localhost:3010/report", "Fleet", replayed = true)
+        val local = GatewayPreview("http://localhost:3010/report?q=demo#part", "Fleet", replayed = true)
+        val public = GatewayPreview("https://preview.example/report", "Report")
+        val preview = mutableStateOf<GatewayPreview?>(local)
         val opened = java.util.concurrent.atomic.AtomicReference<Intent>()
+        val copied = java.util.concurrent.atomic.AtomicReference<String>()
+        val clipboard = object : androidx.compose.ui.platform.ClipboardManager {
+            override fun setText(annotatedString: androidx.compose.ui.text.AnnotatedString) { copied.set(annotatedString.text) }
+            override fun getText(): androidx.compose.ui.text.AnnotatedString? = null
+        }
         withTranscriptDialog({
             val activity = androidx.compose.ui.platform.LocalContext.current
             val capture = object : android.content.ContextWrapper(activity) {
                 override fun startActivity(intent: Intent, options: android.os.Bundle?) { opened.set(intent) }
                 override fun startActivity(intent: Intent) { opened.set(intent) }
             }
-            CompositionLocalProvider(androidx.compose.ui.platform.LocalContext provides capture) {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalContext provides capture,
+                androidx.compose.ui.platform.LocalClipboardManager provides clipboard) {
                 Box(Modifier.safeDrawingPadding()) {
-                    me.zerot2.talaria.ui.transcript.GatewayPreviewLink(preview) { error("Website used file viewer") }
+                    preview.value?.let {
+                        me.zerot2.talaria.ui.transcript.GatewayPreviewLink(it, onDismiss = { preview.value = null }) {
+                            error("Website used file viewer")
+                        }
+                    }
                 }
             }
-        }) {
-            val button = waitFor { it.text?.toString()?.contains("localhost:3010 · Fleet") == true }
+        }) { activity ->
+            fun open(label: String) = tap(bounds(waitFor { it.text?.toString()?.contains(label) == true }))
+            open("Fleet")
+            waitFor { it.text?.toString() == local.target }
             assertNull(opened.get())
-            tap(bounds(button))
+            clickLabel(activity.getString(R.string.preview_copy))
             test.waitForIdleSync()
-            assertEquals(preview.target, opened.get().dataString)
+            assertEquals(local.target, copied.get())
+            clickLabel(activity.getString(R.string.action_cancel))
+            test.waitForIdleSync()
+            assertNull(opened.get())
+            open("Fleet")
+            clickLabel(activity.getString(R.string.preview_open_here))
+            test.waitForIdleSync()
+            assertEquals(local.target, opened.getAndSet(null).dataString)
+            open("Fleet")
+            waitFor { it.text?.toString() == local.target }
+            test.runOnMainSync { preview.value = public }
+            open("preview.example")
+            test.waitForIdleSync()
+            assertEquals(public.target, opened.get().dataString)
             assertTrue(opened.get().hasExtra(androidx.browser.customtabs.CustomTabsIntent.EXTRA_SESSION))
+            tap(bounds(waitFor { it.contentDescription?.toString() == activity.getString(R.string.preview_dismiss) }))
+            test.waitForIdleSync()
+            assertNull(preview.value)
         }
     }
 
@@ -1307,7 +1337,7 @@ class TranscriptDetailsTest {
         val label = test.targetContext.getString(R.string.files_preview) + " · interactive.html"
         withTranscriptDialog({
             Box(Modifier.safeDrawingPadding()) {
-                me.zerot2.talaria.ui.transcript.GatewayPreviewLink(preview) { opened.value = it }
+                me.zerot2.talaria.ui.transcript.GatewayPreviewLink(preview, onDismiss = {}) { opened.value = it }
             }
         }) {
             val button = waitFor { it.text?.toString() == label }

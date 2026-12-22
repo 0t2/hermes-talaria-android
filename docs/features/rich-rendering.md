@@ -189,9 +189,10 @@ diagrams keep their source and an explanation. Interactive viewers offer fit, so
   On a phone, tap the offer to open the preview. Replayed events and website links always require a
   tap. A matching `preview.close` withdraws the offer and closes its preview. Files opened separately
   from a reply stay open.
-  A website opens in a browser Custom Tab outside the chat WebView. The button shows the host and warns about loopback addresses. Closing the tab returns to the chat.
+  A website opens in a browser Custom Tab outside the chat WebView. For loopback addresses the shortcut shows a device-only label. A dialog shows the full address and waits for an explicit open, copy or cancel. Closing the tab returns to the chat.
   Reopening a chat shows a Preview button for the latest website or local HTML file in its loaded
-  history. The client reads stored preview calls, HTML writes and preview directives.
+  history. The client reads stored preview calls (including grouped calls), HTML writes and preview directives.
+  Dismissing the shortcut leaves the original message and files intact. A later preview can reuse the same address.
   Files in this chat also lists earlier preview calls. For a live offer without a stored
   call, the account and profile's disk cache remembers the path or URL for that chat, omitting URLs with a query or fragment. A restored
   page always waits for a tap and reads the file again when opened.
