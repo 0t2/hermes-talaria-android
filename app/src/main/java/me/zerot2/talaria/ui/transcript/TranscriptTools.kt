@@ -21,6 +21,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import me.zerot2.talaria.auth.HermesException
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -171,6 +174,38 @@ private fun RecordedAnswer(row: ClarificationAnswer, number: Int?) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
+internal data class JobReport(val session: String, val name: String, val time: Double, val text: String)
+internal val LocalJobReport = staticCompositionLocalOf<(suspend (String) -> JobReport?)?> { null }
+
+@Composable
+private fun LatestReport(id: String) {
+    val load = LocalJobReport.current ?: return
+    var expanded by remember(load, id) { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(stringResource(if (expanded) R.string.report_less else R.string.latest_report))
+    }
+    if (!expanded) return
+    var report by remember(load, id) { mutableStateOf<JobReport?>(null) }
+    var status by remember(load, id) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(load, id) {
+        try {
+            report = load(id)
+            if (report == null) status = R.string.latest_report_empty
+        } catch (_: HermesException) {
+            status = R.string.error_unknown
+        }
+    }
+    val current = report
+    when {
+        current != null -> {
+            Text(listOf(current.name, cronLocalTime(current.time)).joinToString(" · "), style = MaterialTheme.typography.labelSmall)
+            ReportBody(current.text, "cron:${current.session}", current.session)
+        }
+        status != null -> Text(stringResource(requireNotNull(status)))
+        else -> CircularProgressIndicator(Modifier.size(20.dp))
+    }
+}
+
 internal val LocalOpenReceipt = staticCompositionLocalOf<((ToolReceipt) -> Unit)?> { null }
 
 @Composable
@@ -214,6 +249,7 @@ private fun ReceiptCard(receipt: ToolReceipt) {
                     }
                 }
                 if (targets.isNotEmpty()) ReceiptField(R.string.cron_deliver, targets.joinToString(", "))
+                if (canOpen) LatestReport(receipt.id)
             }
             is ToolReceipt.Task -> {
                 Text(receipt.title, style = MaterialTheme.typography.titleMedium)

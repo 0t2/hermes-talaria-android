@@ -143,6 +143,17 @@ class LiveTranscriptTest {
         assertEquals(1L, usage.calls)
     }
 
+    @Test fun onlyAnUnambiguousWrappedJobWriteLinksToTheReport() {
+        val call = """{"name":"cronjob_manage","arguments":{"action":"create"}}"""
+        val job = ToolItem("tool", "tool_call", "", "", """{"calls":[$call]}""",
+            """{"success":true,"job_id":"abc","job":{"job_id":"abc","name":"Digest"}}""")
+        assertEquals("abc", (job.receipt as ToolReceipt.Job).id)
+        assertNull(job.copy(arguments = """{"calls":[$call,$call]}""").receipt)
+        assertNull(job.copy(arguments = """{"calls":[{"name":"other","arguments":{"action":"create"}}]}""").receipt)
+        assertNull(job.copy(result = """{"success":true,"job_id":"wrong","job":{"job_id":"abc"}}""").receipt)
+        assertNull(job.copy(name = "cronjob_manage", arguments = """{"action":"update","job_id":"wrong"}""").receipt)
+    }
+
     @Test fun receiptsUseTheCompletedCallAndNeverTreatStagedMemoryAsSaved() {
         event("tool.start", """{"tool_id":"j","name":"cronjob_manage"}""")
         assertNull((items.last() as ToolItem).receipt)

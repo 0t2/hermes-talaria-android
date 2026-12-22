@@ -8,6 +8,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Expand a schedule card in chat to read its latest completed report without changing the inbox. Single wrapped schedule calls now show the same card as direct calls.
+
 - Customize the main menu in Display settings. Reorder tabs or move them into More, which carries the Inbox badge when Inbox is hidden. The previous board tab preference is kept.
 
 - Tap a website preview above the composer to open a browser tab and return to the chat. Reopening the chat restores the latest website from preview tool calls.

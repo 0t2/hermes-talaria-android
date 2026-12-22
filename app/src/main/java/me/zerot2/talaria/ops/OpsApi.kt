@@ -79,7 +79,17 @@ data class CronRun(
     /** `cron` for a run that is a chat and can be opened; `cron_output` for a script's output. */
     val source: String = "",
     @SerialName("started_at") val startedAt: Double = 0.0,
+    @SerialName("ended_at") val endedAt: Double? = null,
+    @SerialName("cron_job_id") val jobId: String? = null,
+    @SerialName("scheduler_owned") val schedulerOwned: Boolean? = null,
+    val profile: String? = null,
 )
+
+// A profile hint can fall through to another owner. Never open that session or a script output.
+internal fun List<CronRun>.latestReportRun(job: String, owner: String) = firstOrNull {
+    it.source == "cron" && it.jobId == job && it.profile == owner && it.schedulerOwned != true &&
+        (it.endedAt ?: 0.0) > 0 && it.id.isNotBlank()
+}
 
 @Serializable
 private class CronRuns(val runs: List<CronRun> = emptyList())
