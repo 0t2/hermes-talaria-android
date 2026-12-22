@@ -139,12 +139,13 @@ Talaria supports Hermes 0.23.6 and 1.0.0. The server announces which chat protoc
   where a button cannot ask for the phone to be unlocked, "Allow once" and a question's answers are not
   offered: the notification opens the chat.
 
-  Notifications are grouped under one summary; tapping the summary opens the list of notifications
-  and leaves the others where they are. The **bell** at the top of the Chats tab opens the same
-  list: what waits for you now (requests to answer, unread reports of every bot shown, unread
-  replies), and under it what this phone was told in the last 30 days. A "Waiting for you" shelf in
-  the chat list shows up to three unread reports and replies of other bots. The recent list is kept
-  on the phone only, sealed, and without the words when the app lock hides notification text.
+  Tap a summary with one notification to open its chat, group or report directly. With several
+  notifications, tapping the summary opens Inbox and leaves the notifications in place. The **bell**
+  at the top of the Chats tab also opens Inbox. It lists requests to answer, unread reports from
+  every bot shown and unread replies, followed by the last 30 days of notifications on this phone.
+  A "Waiting for you" shelf in the chat list shows up to three unread reports and replies of other
+  bots. The recent list is kept on the phone only, sealed, and without the words when the app lock
+  hides notification text.
   **Real-time notifications** (Settings → Notifications) are optional and off until you turn them on
   for a dashboard. They need a UnifiedPush distributor app on the phone, such as ntfy; Hermes 0.23.6 or
   newer; and the Talaria Notify plugin installed on that Hermes. Scheduled reports and replies are then

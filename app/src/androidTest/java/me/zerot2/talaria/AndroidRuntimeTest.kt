@@ -319,6 +319,33 @@ class AndroidRuntimeTest {
     }
 
     @Test
+    fun eachDashboardsSingleItemSummaryUsesItsOwnTapAction() {
+        val context = instrumentation.targetContext
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        val items = mapOf(
+            "qa-report" to ChatNotifications.reportTag("qa-report", "writer", "same"),
+            "qa-room" to ChatNotifications.notificationTag("qa-room", "same", "", true),
+            "qa-request" to ChatNotifications.notificationTag("qa-request", "same", "writer", false),
+        )
+        try {
+            ChatNotifications.postReport(context, "qa-report", "writer", "same", "Report", "Done")
+            ChatNotifications.post(context, "qa-room", "same", "Room", "Reply", room = true)
+            ChatNotifications.post(context, "qa-request", "same", "Request", "Waiting", profile = "writer", needsAnswer = true)
+            fun matches(): Boolean {
+                val taps = manager.activeNotifications.associate { it.tag to it.notification.contentIntent }
+                return items.all { (dashboard, tag) ->
+                    taps[tag] != null && taps[tag] == taps["${ChatNotifications.SUMMARY_TAG}:$dashboard"]
+                }
+            }
+            repeat(50) { if (matches()) return else Thread.sleep(100) }
+            assertTrue(matches())
+        } finally {
+            items.keys.forEach { ChatNotifications.cancelAll(context, it) }
+        }
+    }
+
+    @Test
     fun sameChatAcrossProfilesRetainsSeparateNotificationsAndActions() {
 
         val context = instrumentation.targetContext

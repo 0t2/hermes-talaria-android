@@ -145,6 +145,37 @@ class NotificationSetupTest {
         await { !unread() }
     }
 
+    @Test fun summaryOpensInboxThenTheOnlyRemainingChat() {
+        val args = InstrumentationRegistry.getArguments()
+        val first = args.getString("firstChat") ?: return assumeTrue(false)
+        val second = args.getString("secondChat") ?: return assumeTrue(false)
+        val app = context.applicationContext as TalariaApplication
+        await { app.container.active != null }
+        val dashboard = checkNotNull(app.container.active).id
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        fun tapFor(tag: String) = manager.activeNotifications.firstOrNull { it.tag == tag }?.notification?.contentIntent
+        fun chat(id: String) = tapFor(ChatNotifications.notificationTag(dashboard, id, "", false))
+        fun summary() = tapFor("${ChatNotifications.SUMMARY_TAG}:$dashboard")
+        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        await { visible(R.string.feed_agents) }
+        try {
+            ChatNotifications.post(context, dashboard, first, "First", "First reply", profile = "")
+            await { chat(first) != null && summary() == chat(first) }
+            ChatNotifications.post(context, dashboard, second, "Second", "Second reply", profile = "")
+            await { chat(second) != null && summary() != null && summary() != chat(first) && summary() != chat(second) }
+            checkNotNull(summary()).send()
+            await { visible(R.string.inbox_overview) }
+            assertTrue(chat(first) != null && chat(second) != null)
+            ChatNotifications.cancel(context, dashboard, first, "")
+            await { chat(first) == null && chat(second) != null && summary() == chat(second) }
+            checkNotNull(summary()).send()
+            await { visible("Initial reply") && !visible(R.string.inbox_overview) }
+        } finally {
+            ChatNotifications.cancel(context, dashboard, first, "")
+            ChatNotifications.cancel(context, dashboard, second, "")
+        }
+    }
+
     @Test fun hiddenInboxStillReturnsToTheDraft() {
         val preferences = (context.applicationContext as TalariaApplication).container.preferences
         val previous = preferences.homeMenu

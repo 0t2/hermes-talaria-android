@@ -189,6 +189,9 @@ class DeviceTests(unittest.TestCase):
                        PACKAGE + ".test/androidx.test.runner.AndroidJUnitRunner")
         self.assertIn("OK (1 test)", result)
 
+    def test_notification_summary_follows_remaining_chat(self):
+        self.reply_notification("summaryOpensInboxThenTheOnlyRemainingChat")
+
     def test_reply_notification_back_preserves_draft(self):
         self.reply_notification("tappingAnotherReplyTwiceReturnsToTheDraft")
 

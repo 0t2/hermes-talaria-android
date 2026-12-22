@@ -6,6 +6,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import me.zerot2.talaria.auth.DashboardsState
 import android.Manifest
 import android.net.Uri
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -421,17 +422,17 @@ object ChatNotifications {
         manager.notify(tag, id, notification)
         // The one just shown may not be listed yet: it is counted by hand.
         val others = manager.activeNotifications.filter { it.notification.group == notification.group && it.tag != tag && it.tag != "$SUMMARY_TAG:$dashboard" }
-        summarise(context, dashboard, notification.channelId, listOf(notification.title()) + others.sortedByDescending { it.postTime }.map { it.notification.title() })
+        summarise(context, dashboard, notification.channelId, listOf(notification) + others.sortedByDescending { it.postTime }.map { it.notification })
     }
 
-    private fun android.app.Notification.title(): String = extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty()
+    private fun Notification.title(): String = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
 
     /**
-     * The group's summary: how many notifications there are and what each is about. Tapping it opens
-     * the list of notifications and takes nothing away. It makes no sound of its own.
+     * Some notification shades show the summary even for one item. Reuse that item's exact
+     * tap action, including its dashboard and profile. Only a group needs the inbox overview.
      */
-    private fun summarise(context: Context, dashboard: String, channel: String, titles: List<String>) {
-        val open = PendingIntent.getActivity(
+    private fun summarise(context: Context, dashboard: String, channel: String, members: List<Notification>) {
+        val open = members.singleOrNull()?.contentIntent ?: PendingIntent.getActivity(
             context, 0,
             Intent().setComponent(internalChatComponent(context)).addCategory("$SUMMARY_TAG:$dashboard")
                 .putExtra(LaunchExtras.DASHBOARD, dashboard)
@@ -439,9 +440,9 @@ object ChatNotifications {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val count = context.resources.getQuantityString(R.plurals.notify_summary, titles.size, titles.size)
+        val count = context.resources.getQuantityString(R.plurals.notify_summary, members.size, members.size)
         val lines = NotificationCompat.InboxStyle().setSummaryText(count)
-        titles.filter { it.isNotBlank() }.take(SUMMARY_LINES).forEach { lines.addLine(it) }
+        members.map { it.title() }.filter { it.isNotBlank() }.take(SUMMARY_LINES).forEach { lines.addLine(it) }
         val summary = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.app_name))
@@ -470,6 +471,7 @@ object ChatNotifications {
      * Called after the app takes a notification away, when the user swipes one off, and when the
      * app comes to the screen: a notification that was tapped has gone by then.
      */
+    @Synchronized
     fun tidy(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         val shown = manager.activeNotifications
@@ -479,7 +481,7 @@ object ChatNotifications {
                 .sortedByDescending { it.postTime }
             if (members.isEmpty()) manager.cancel(tag, 0)
             else if (mayNotify(context)) {
-                summarise(context, tag.removePrefix("$SUMMARY_TAG:"), summary.notification.channelId, members.map { it.notification.title() })
+                summarise(context, tag.removePrefix("$SUMMARY_TAG:"), summary.notification.channelId, members.map { it.notification })
             }
         }
     }
