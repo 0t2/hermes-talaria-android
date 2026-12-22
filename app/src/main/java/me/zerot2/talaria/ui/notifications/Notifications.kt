@@ -363,6 +363,8 @@ internal fun inboxDay(at: Long?, today: LocalDate = LocalDate.now()): Int =
 
 internal const val INBOX_TAB = "inboxTab"
 
+// Navigation resolves the enum by its serialized class name when building the graph.
+@androidx.annotation.Keep
 internal enum class InboxTab(val label: Int) {
     Overview(R.string.inbox_overview), Reports(R.string.inbox_reports), Recent(R.string.inbox_recent)
 }
