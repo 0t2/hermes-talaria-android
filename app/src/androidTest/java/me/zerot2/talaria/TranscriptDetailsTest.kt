@@ -1451,6 +1451,29 @@ class TranscriptDetailsTest {
         }
     }
 
+    @Test fun messageTimesDistinguishYesterdayFromToday() {
+        val today = java.time.LocalDate.now()
+        fun stamp(days: Long, hour: Int) = today.minusDays(days).atTime(hour, 42)
+            .atZone(java.time.ZoneId.systemDefault()).toEpochSecond().toDouble()
+        val state = TranscriptState(loaded = true, items = listOf(
+            UserItem("one", "Earlier", emptyList(), time = stamp(400, 9)),
+            AssistantItem("two", "Yesterday's answer", "", false, time = stamp(1, 10)),
+            UserItem("three", "Same day", emptyList(), time = stamp(1, 11)),
+            AssistantItem("four", "Today", "", false, time = stamp(0, 12)),
+        ))
+        withTranscriptDialog({
+            Box(Modifier.safeDrawingPadding()) { Messages(state, {}, {}, { _, _ -> }, null, {}, {}, {}) }
+        }) { activity ->
+            val yesterday = activity.getString(R.string.inbox_yesterday)
+            fun time(days: Long, hour: Int) = android.text.format.DateFormat.getTimeFormat(activity)
+                .format(java.util.Date((stamp(days, hour) * 1000).toLong()))
+            waitFor { it.text?.toString() == time(0, 12) }
+            waitFor { it.text?.toString() == "$yesterday " + time(1, 11) }
+            waitFor { it.text?.toString() == "$yesterday " + time(1, 10) }
+            waitFor { it.text?.toString()?.let { s -> s.contains(today.minusDays(400).year.toString()) && s.contains("9:42") } == true }
+        }
+    }
+
     @Test fun latestJobReportLoadsOnlyOnExpansionAndRefreshesAfterCollapse() {
         val tool = ToolItem("tool", "tool_call", "", "",
             """{"calls":[{"name":"cronjob_manage","arguments":{"action":"create"}}]}""",
