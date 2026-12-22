@@ -532,7 +532,7 @@ internal fun TranscriptScreen(
             GatewayNoticePanel(viewModel)
             ConnectorRequestCard(viewModel)
             gatewayPreview?.takeUnless { it == gatewayFile }?.let { preview ->
-                GatewayPreviewLink(preview) { path ->
+                GatewayPreviewLink(preview, onDismiss = { viewModel.dismissPreview(preview) }) { path ->
                     if (isWebPage(path)) {
                         opened = null
                         gatewayFile = preview

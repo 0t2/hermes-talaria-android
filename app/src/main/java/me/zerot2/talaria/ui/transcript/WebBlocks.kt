@@ -102,6 +102,7 @@ import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.SessionState
 import me.zerot2.talaria.chat.ASSET_HOST
 import me.zerot2.talaria.chat.GatewayPreview
+import me.zerot2.talaria.chat.isDevicePreview
 import me.zerot2.talaria.chat.Navigation
 import me.zerot2.talaria.chat.PageTheme
 import me.zerot2.talaria.chat.PREVIEW_PROMPT_LIMIT
@@ -546,38 +547,83 @@ private fun WebPageDialog(title: String, content: WebContent, source: String?, o
 private data class PreviewPrompt(val text: String, val reply: JavaScriptReplyProxy)
 
 @Composable
-internal fun GatewayPreviewLink(preview: GatewayPreview, onFile: (String) -> Unit) {
+internal fun GatewayPreviewLink(preview: GatewayPreview, onDismiss: () -> Unit, onFile: (String) -> Unit) {
     val context = LocalContext.current
     val site = remember(preview) { preview.website }
     val file = remember(preview) { preview.file }
     if (site == null && file == null) return
-    Column {
-        TextButton(onClick = {
-            if (site != null) {
-                runCatching {
-                    CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, site.toString().toUri())
-                }.onFailure {
-                    Toast.makeText(context, R.string.providers_account_browser_unavailable, Toast.LENGTH_SHORT).show()
-                }
-            } else if (file != null) onFile(file)
-        }) {
-            val title = preview.label.takeIf(String::isNotBlank)
-            val text = when {
-                site != null -> listOfNotNull(stringResource(R.string.files_preview), site.toString().substringAfter("://").substringBefore('/'), title)
-                file != null && me.zerot2.talaria.chat.isWebPage(file) ->
-                    listOfNotNull(stringResource(R.string.files_preview), title, file.substringAfterLast('/'))
-                else -> listOfNotNull(title, file)
-            }
-            Text(text.distinct().joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val local = remember(site) { site?.isDevicePreview() == true }
+    var asking by remember(preview) { mutableStateOf(false) }
+    fun openWebsite() {
+        if (site == null) return
+        runCatching {
+            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, site.toString().toUri())
+        }.onFailure {
+            Toast.makeText(context, R.string.providers_account_browser_unavailable, Toast.LENGTH_SHORT).show()
         }
-        val host = site?.host?.trimEnd('.')
-        if (host != null && (host == "localhost" || host.endsWith(".localhost") || host == "::1" || host.startsWith("127."))) {
-            Text(stringResource(R.string.connect_loopback), Modifier.padding(horizontal = 12.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(
+            modifier = Modifier.weight(1f, fill = false),
+            onClick = {
+                when {
+                    local -> asking = true
+                    site != null -> openWebsite()
+                    file != null -> onFile(file)
+                }
+            },
+        ) {
+            val title = preview.label.takeIf(String::isNotBlank)
+            val host = site?.toString()?.substringAfter("://")?.substringBefore('/')
+            val name = when {
+                local -> title ?: host
+                site != null -> listOfNotNull(host, title).distinct().joinToString(" · ")
+                else -> title ?: file?.substringAfterLast('/')
+            }
+            Icon(painterResource(R.drawable.ic_visibility_outline), null, Modifier.size(18.dp))
+            Text(stringResource(R.string.files_preview) + " · " + name,
+                Modifier.weight(1f, fill = false).padding(start = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (local) {
+                Text(stringResource(R.string.preview_local), Modifier.padding(start = 8.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        IconButton(onClick = onDismiss) {
+            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.preview_dismiss),
+                Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (asking && site != null) {
+        key(preview) {
+            LocalPreviewDialog(site.toString(), onCancel = { asking = false }) {
+                asking = false
+                openWebsite()
+            }
         }
     }
 }
 
+@Composable
+private fun LocalPreviewDialog(url: String, onCancel: () -> Unit, onOpen: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.preview_local)) },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text(stringResource(R.string.preview_local_hint))
+                Text(url, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = {
+                    clipboard.setText(AnnotatedString(url))
+                    copied = true
+                }) { Text(stringResource(if (copied) R.string.code_copied else R.string.preview_copy)) }
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { TextButton(onClick = onOpen) { Text(stringResource(R.string.preview_open_here)) } },
+    )
+}
 
 @Composable
 internal fun GatewayHtmlPreview(path: String, title: String, send: suspend (String) -> Boolean, dismiss: () -> Unit) {

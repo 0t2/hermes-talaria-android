@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 import uuid
 
 import requests
@@ -22,6 +23,29 @@ def dashboard():
 
 
 mode = sys.argv[1]
+if mode == "local-preview":
+    stored = "qa_preview_" + uuid.uuid4().hex[:16]
+    stamp = int(time.time())
+    args = {"action": "open", "url": "http://127.0.0.1:3010/report?sample=1", "label": "Test report"}
+    wrapper = {"calls": [{"name": "desktop_preview", "arguments": args}]}
+    messages = [
+        {"role": "user", "content": "Preview the report"},
+        {"role": "assistant", "content": "Prepare", "tool_calls": [{"id": "preview", "type": "function",
+         "function": {"name": "tool_call", "arguments": json.dumps(wrapper)}}]},
+        {"role": "tool", "tool_call_id": "preview", "tool_name": "tool_call", "content": "ok"},
+        {"role": "assistant", "content": "Report ready"},
+    ]
+    for index, message in enumerate(messages):
+        message["timestamp"] = stamp + index
+    result = dashboard().post(base + "/api/sessions/import", json={
+        "request_id": uuid.uuid4().hex, "expected_revision": 0,
+        "sessions": [{"id": stored, "title": "Preview QA", "source": "desktop",
+                      "started_at": stamp, "messages": messages}],
+    }, timeout=15)
+    result.raise_for_status()
+    print(stored)
+    sys.exit(0)
+
 if mode == "create":
     from hermes_state import SessionDB
 

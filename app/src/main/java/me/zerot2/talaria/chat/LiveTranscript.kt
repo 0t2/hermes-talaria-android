@@ -96,6 +96,28 @@ data class GatewayPreview(val target: String, val label: String, val sequence: L
     }
 }
 
+/** Custom Tabs resolve these on the Android device. Never resolve a hostname to decide. */
+internal fun HttpUrl.isDevicePreview(): Boolean {
+    val name = host.trimEnd('.')
+    if (name == "localhost" || name.endsWith(".localhost") || name == "::1" || name == "::") return true
+    // OkHttp canonicalizes IPv6 (including IPv4-mapped literals). Browsers also accept
+    // compact, octal and hexadecimal IPv4 forms such as 127.1, 0177.0.0.1 and 0x7f000001.
+    val parts = name.split('.', limit = 5)
+    if (parts.size > 4) return false
+    val numbers = parts.mapIndexed { index, part ->
+        val value = when {
+            part.startsWith("0x") -> part.drop(2).toLongOrNull(16)
+            part.startsWith('0') -> part.toLongOrNull(8)
+            else -> part.toLongOrNull()
+        } ?: return false
+        val bits = if (index == parts.lastIndex) 8 * (4 - index) else 8
+        if (value !in 0 until (1L shl bits)) return false
+        value
+    }
+    val first = if (numbers.size == 1) numbers.first() shr 24 else numbers.first()
+    return first == 127L || numbers.all { it == 0L }
+}
+
 /** What the live side of a chat looks like at one moment. */
 data class LiveSnapshot(
     /** Items of the turns seen live, oldest first. They follow the stored transcript. */

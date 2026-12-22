@@ -706,6 +706,11 @@
     <string name="files_saved_to_device">저장했습니다.</string>
     <string name="files_empty_document">빈 파일입니다.</string>
     <string name="files_preview">미리보기</string>
+    <string name="preview_dismiss">미리보기 숨기기</string>
+    <string name="preview_local">같은 기기에서만</string>
+    <string name="preview_local_hint">이 주소는 현재 사용 중인 기기에 연결됩니다. 미리보기 서버가 다른 기기에서 실행 중이면 열리지 않거나 다른 서비스에 연결될 수 있습니다.</string>
+    <string name="preview_copy">URL 복사</string>
+    <string name="preview_open_here">이 기기에서 계속 열기</string>
     <string name="files_show_source">소스 보기</string>
     <string name="files_show_rendered">서식 적용 보기</string>
     <string name="files_not_on_server">서버에 없습니다.</string>

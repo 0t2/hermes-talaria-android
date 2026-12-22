@@ -1074,6 +1074,24 @@ class DeviceTests(unittest.TestCase):
         click("action_close")
         node("talaria-qa-flow.html")
 
+    def test_dismiss_local_preview_from_the_composer(self):
+        chat = self.cross_client("local-preview")
+        self.assertRegex(chat, r"^[A-Za-z0-9_-]+$")
+        def open_chat():
+            launch("-a", "android.intent.action.VIEW", "-d", "talaria://chat/" + chat, "-p", PACKAGE)
+            node("Report ready", timeout=45)
+
+        open_chat()
+        tap(node(TEXT["preview_local"], text_contains=True))
+        node("http://127.0.0.1:3010/report?sample=1")
+        node(TEXT["preview_open_here"])
+        click("action_cancel")
+        click("preview_dismiss")
+        self.assertFalse(any(n.get("content-desc") == TEXT["preview_dismiss"] for n in tree()))
+        shell("am", "force-stop", PACKAGE)
+        open_chat()
+        self.assertFalse(any(n.get("content-desc") == TEXT["preview_dismiss"] for n in tree()))
+
     def test_reopen_preview_from_the_composer(self):
         chat = self.cross_client("create", "html-diagram")
         label = TEXT["files_preview"] + " · talaria-qa-flow.html"

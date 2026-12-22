@@ -140,4 +140,37 @@ class PathLinksTest {
         val close = rows("""[{"id":6,"role":"assistant","tool_calls":[{"function":{"name":"desktop_preview","arguments":{"action":"close"}}}]}]""")
         assertNull(storedPreview(page + close)?.offer())
     }
+
+    @Test fun devicePreviewsUseBrowserLoopbackFormsWithoutTreatingLanHostsAsThisDevice() {
+        fun local(host: String) = checkNotNull(GatewayPreview("http://$host:3010/demo", "").website).isDevicePreview()
+        for (host in listOf("localhost", "DEV.localhost.", "127.0.0.1", "127.1", "127.5.6.7", "0177.0.0.1",
+            "0x7f000001", "2130706433", "[::1]", "[::ffff:127.0.0.1]", "0.0.0.0", "[::]")) {
+            assertTrue(host, local(host))
+        }
+        for (host in listOf("localhost.example", "notlocalhost", "127.example.com", "192.168.1.2",
+            "10.0.2.2", "100.64.1.2", "host.ts.net", "[::ffff:192.168.1.1]")) {
+            assertFalse(host, local(host))
+        }
+    }
+
+    @Test fun groupedPreviewsKeepCallOrderAndDismissingOneDoesNotHideALaterUseOfTheSamePort() {
+        val page = rows("""[
+          {"id":1,"role":"assistant","tool_calls":[{"function":{"name":"tool_call","arguments":{"calls":[
+            {"name":"open_preview","arguments":{"url":"earlier.html"}},
+            {"name":"desktop_preview","arguments":{"action":"open","url":"http://127.0.0.1:8888","label":"Fleet"}},
+            {"name":"close_preview","arguments":{"url":"earlier.html"}}
+          ]}}}]},
+          {"id":2,"role":"assistant","tool_calls":[{"function":{"name":"terminal","arguments":{"calls":[
+            {"name":"open_preview","arguments":{"url":"ignored.html"}}
+          ]}}}]},
+          {"id":3,"role":"assistant","tool_calls":[{"function":{"name":"open_preview","arguments":{"url":"http://127.0.0.1:8888"}}}]}
+        ]""")
+        val first = checkNotNull(storedPreview(page.take(2)))
+        assertEquals("Fleet", first.label)
+        assertTrue(checkNotNull(first.offer()?.website).isDevicePreview())
+        assertEquals("earlier.html", artifactsOf(page).single().target)
+        val dismissed = first.copy(closed = true)
+        assertTrue(dismissed.hides(first))
+        assertFalse(dismissed.hides(checkNotNull(storedPreview(page))))
+    }
 }

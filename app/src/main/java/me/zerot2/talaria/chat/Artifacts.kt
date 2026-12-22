@@ -1,6 +1,7 @@
 package me.zerot2.talaria.chat
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -77,7 +78,9 @@ fun artifactsOf(rows: List<MessageRow>): List<Artifact> {
             }
             "assistant" -> {
                 for (call in row.toolCalls.orEmpty()) {
-                    call.function.previewAction()?.offer()?.file?.let { note(it, ArtifactSource.Page, row) }
+                    for (action in call.function.previewActions()) {
+                        action.offer()?.file?.let { note(it, ArtifactSource.Page, row) }
+                    }
                     if (call.function.name !in WRITING_TOOLS) continue
                     val arguments = call.function.arguments.asArguments() as? JsonObject ?: continue
                     val path = (arguments["path"] ?: arguments["file_path"]) as? JsonPrimitive ?: continue
@@ -104,7 +107,13 @@ private val WEB_LINK = Regex("""https?://[^\s<>()\[\]`"']+""")
 
 /** Restoring either type of preview only offers a button. */
 @Serializable
-internal data class PreviewBookmark(val path: String, val closed: Boolean = false, val label: String = "") {
+internal data class PreviewBookmark(
+    val path: String, val closed: Boolean = false, val label: String = "", val rowId: Long? = null,
+) {
+    // A later tool call can offer the same file or port again.
+    fun hides(page: PreviewBookmark): Boolean =
+        closed && (if (rowId != null) rowId == page.rowId else path == page.path)
+
     fun offer(): GatewayPreview? = if (closed) null else
         GatewayPreview(path, label, replayed = true).takeIf { it.file?.let(::isWebPage) == true || it.website != null }
 }
@@ -114,13 +123,30 @@ internal fun GatewayPreview.bookmark(closed: Boolean = false): PreviewBookmark? 
     return PreviewBookmark(path, closed, if (closed) "" else label.take(160))
 }
 
-private fun ToolFunction.previewAction(): PreviewBookmark? {
-    if (name !in setOf("desktop_preview", "open_preview", "close_preview")) return null
-    val args = arguments.asArguments() as? JsonObject ?: return null
+private val PREVIEW_TOOLS = setOf("desktop_preview", "open_preview", "close_preview")
+
+/** Hermes can wrap several calls in one tool_call. Only inspect its direct children. */
+private fun ToolFunction.previewActions(): List<PreviewBookmark> {
+    if (name != "tool_call" && name !in PREVIEW_TOOLS) return emptyList()
+    val args = arguments.asArguments() as? JsonObject ?: return emptyList()
+    val calls = args["calls"] as? JsonArray
+    if (calls != null && (name == "tool_call" || name == "desktop_preview")) {
+        return calls.mapNotNull { item ->
+            val call = item as? JsonObject ?: return@mapNotNull null
+            val tool = call.string("name")?.takeIf { it in PREVIEW_TOOLS } ?: return@mapNotNull null
+            val input = call["arguments"].asArguments() as? JsonObject ?: return@mapNotNull null
+            previewAction(tool, input)
+        }
+    }
+    return listOfNotNull(previewAction(name, args))
+}
+
+private fun previewAction(name: String, args: JsonObject): PreviewBookmark? {
     val action = when (name) {
         "open_preview" -> "open"
         "close_preview" -> "close"
-        else -> args.string("action")
+        "desktop_preview" -> args.string("action")
+        else -> return null
     }
     if (action != "open" && action != "close") return null
     val target = args.string("url").orEmpty().trim().trim('`')
@@ -135,18 +161,20 @@ internal fun storedPreview(rows: Collection<MessageRow>): PreviewBookmark? {
         if (row.role != "assistant" || row.displayKind == "hidden") continue
         for (call in row.toolCalls.orEmpty()) {
             val fn = call.function
-            val action = fn.previewAction()
-            if (action != null) {
-                if (!action.closed || action.path.isEmpty() || latest == null || action.path == latest.path) latest = action
-            } else if (fn.name in WRITING_TOOLS) {
+            for (action in fn.previewActions()) {
+                if (!action.closed || action.path.isEmpty() || latest == null || action.path == latest.path) {
+                    latest = action.copy(rowId = row.id)
+                }
+            }
+            if (fn.name in WRITING_TOOLS) {
                 val args = fn.arguments.asArguments() as? JsonObject ?: continue
                 val path = args.string("path") ?: args.string("file_path") ?: continue
-                GatewayPreview(path, "").file?.takeIf { it.length <= 4096 && isWebPage(it) }?.let { latest = PreviewBookmark(it) }
+                GatewayPreview(path, "").file?.takeIf { it.length <= 4096 && isWebPage(it) }?.let { latest = PreviewBookmark(it, rowId = row.id) }
             }
         }
         val body = row.displayContent ?: row.content.asText()
         if ("::preview" in body) replySegments(body).filterIsInstance<ReplySegment.Preview>().lastOrNull()?.let {
-            GatewayPreview(it.file, "").file?.let { path -> latest = PreviewBookmark(path) }
+            GatewayPreview(it.file, "").file?.let { path -> latest = PreviewBookmark(path, rowId = row.id) }
         }
     }
     return latest

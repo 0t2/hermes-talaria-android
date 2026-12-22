@@ -718,6 +718,11 @@
     <string name="files_saved_to_device">Salvataggio completato.</string>
     <string name="files_empty_document">Questo file è vuoto.</string>
     <string name="files_preview">Anteprima</string>
+    <string name="preview_dismiss">Nascondi anteprima</string>
+    <string name="preview_local">Solo sullo stesso dispositivo</string>
+    <string name="preview_local_hint">Questo indirizzo punta al dispositivo in uso. Se il server di anteprima è su un altro dispositivo, potrebbe aprirsi un altro servizio o la connessione potrebbe non riuscire.</string>
+    <string name="preview_copy">Copia URL</string>
+    <string name="preview_open_here">Apri comunque qui</string>
     <string name="files_show_source">Mostra sorgente</string>
     <string name="files_show_rendered">Mostra testo formattato</string>
     <string name="files_not_on_server">Assente sul server.</string>

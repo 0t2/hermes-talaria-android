@@ -706,6 +706,11 @@
     <string name="files_saved_to_device">保存しました。</string>
     <string name="files_empty_document">このファイルは空です。</string>
     <string name="files_preview">プレビュー</string>
+    <string name="preview_dismiss">プレビューを非表示</string>
+    <string name="preview_local">同じ端末のみ</string>
+    <string name="preview_local_hint">このアドレスは今お使いの端末に接続します。プレビューサーバーが別の端末で動作している場合、開けないか、別のサービスに接続することがあります。</string>
+    <string name="preview_copy">URL をコピー</string>
+    <string name="preview_open_here">この端末で開く</string>
     <string name="files_show_source">ソースを表示</string>
     <string name="files_show_rendered">整形して表示</string>
     <string name="files_not_on_server">サーバー上にありません。</string>

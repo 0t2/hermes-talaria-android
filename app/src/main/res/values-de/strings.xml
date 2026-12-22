@@ -710,6 +710,11 @@
     <string name="files_saved_to_device">Gespeichert.</string>
     <string name="files_empty_document">Diese Datei ist leer.</string>
     <string name="files_preview">Vorschau</string>
+    <string name="preview_dismiss">Vorschau ausblenden</string>
+    <string name="preview_local">Nur auf demselben Gerät</string>
+    <string name="preview_local_hint">Diese Adresse führt zum aktuellen Gerät. Läuft die Vorschau auf einem anderen Gerät, öffnet sich möglicherweise ein anderer Dienst oder gar nichts.</string>
+    <string name="preview_copy">URL kopieren</string>
+    <string name="preview_open_here">Trotzdem hier öffnen</string>
     <string name="files_show_source">Quelltext anzeigen</string>
     <string name="files_show_rendered">Formatiert anzeigen</string>
     <string name="files_not_on_server">Nicht auf dem Server vorhanden.</string>

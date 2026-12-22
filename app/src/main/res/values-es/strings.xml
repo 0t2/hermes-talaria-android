@@ -714,6 +714,11 @@
     <string name="files_saved_to_device">Guardado.</string>
     <string name="files_empty_document">Este archivo está vacío.</string>
     <string name="files_preview">Vista previa</string>
+    <string name="preview_dismiss">Ocultar vista previa</string>
+    <string name="preview_local">Solo en el mismo dispositivo</string>
+    <string name="preview_local_hint">Esta dirección apunta al dispositivo que estás usando. Si la vista previa se ejecuta en otro dispositivo, podría abrirse otro servicio o fallar la conexión.</string>
+    <string name="preview_copy">Copiar URL</string>
+    <string name="preview_open_here">Abrir aquí de todos modos</string>
     <string name="files_show_source">Mostrar código fuente</string>
     <string name="files_show_rendered">Mostrar con formato</string>
     <string name="files_not_on_server">No está en el servidor.</string>
