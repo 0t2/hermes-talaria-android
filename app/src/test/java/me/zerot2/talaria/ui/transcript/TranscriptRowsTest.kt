@@ -11,6 +11,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TranscriptRowsTest {
+    @Test fun messageDateUsesTheCalendarDayAcrossYearAndLeapDayBoundaries() {
+        for (today in listOf(java.time.LocalDate.of(2026, 1, 1), java.time.LocalDate.of(2024, 3, 1))) {
+            fun label(days: Long) = messageTimeText(today.minusDays(days), today, "10:42", "Yesterday") { "full date" }
+            assertEquals("10:42", label(0))
+            assertEquals("Yesterday 10:42", label(1))
+            assertEquals("full date", label(2))
+            assertEquals("full date", label(-1))
+        }
+    }
+
     private val user = UserItem("m1", "Question", emptyList())
     private val thought = AssistantItem("m2", "", "First thought", false)
     private val task = ToolItem("t1", "delegate_task", "", "", "{}", "Done")

@@ -17,6 +17,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Changed
 
+- Chat message times now include “Yesterday” or the date for older messages, even when the day divider is off screen.
+
 - Dismiss a preview shortcut above the composer without removing the file or message. Reopening a chat also restores previews from grouped tool calls.
 - Device-local website previews now show the full address and let you copy it or confirm before opening a browser tab.
 - Tap a notification summary with one item to open its chat, group or report directly. Summaries with multiple items still open Inbox.

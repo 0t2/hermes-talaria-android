@@ -4,6 +4,12 @@ import me.zerot2.talaria.chat.QueuedPrompt
 import androidx.compose.ui.platform.LocalContext
 import java.util.Date
 import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.Duration
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.Instant
 import android.text.format.DateUtils
@@ -190,8 +196,20 @@ internal fun Messages(
     val rows = remember(prefix, tail) { joined(prefix, tail) }
     val context = LocalContext.current
     val locales = LocalConfiguration.current.locales
-    val zone = ZoneId.systemDefault()
-    val today = LocalDate.now(zone)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var calendar by remember { mutableStateOf(ZonedDateTime.now()) }
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val now = ZonedDateTime.now()
+                calendar = now
+                val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+                delay(Duration.between(now, midnight).toMillis() + 1)
+            }
+        }
+    }
+    val zone = calendar.zone
+    val today = calendar.toLocalDate()
     val earlierDays = remember(prefix, context, locales, zone, today) { dayLabels(context, prefix, zone, today) }
     val latestDays = remember(tail, context, locales, zone, today, earlierDays.last) {
         dayLabels(context, tail, zone, today, earlierDays.last)
@@ -329,6 +347,7 @@ internal fun Messages(
             // drawn again: while a reply streams in, that is every row but the one being written.
             MessageRow(
                 row = row,
+                today = today, zone = zone,
                 day = latestDays.labels[row.key] ?: earlierDays.labels[row.key],
                 marked = found != null && row.containsKey(found),
                 streaming = state.running && item is AssistantItem && item.key == newestReply,
@@ -391,6 +410,8 @@ internal fun Messages(
 @Composable
 private fun MessageRow(
     row: TranscriptRow,
+    today: LocalDate,
+    zone: ZoneId,
     day: String?,
     marked: Boolean,
     streaming: Boolean,
@@ -452,14 +473,24 @@ private fun MessageRow(
             val seconds = row.time
             val showMessageInfo = !streaming && (seconds > 0 || words.isNotEmpty())
             if (showMessageInfo || row.detailGroups.isNotEmpty()) {
-                Row(
+                FlowRow(
                     modifier = Modifier.align(if (item is UserItem) Alignment.End else Alignment.Start),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
-                    verticalAlignment = Alignment.CenterVertically,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (showMessageInfo && seconds > 0) {
                         val context = LocalContext.current
-                        val time = remember(seconds, context) { DateFormat.getTimeFormat(context).format(Date((seconds * 1000).toLong())) }
+                        val locales = LocalConfiguration.current.locales
+                        val yesterday = stringResource(R.string.inbox_yesterday)
+                        val time = remember(seconds, context, locales, today, zone, yesterday) {
+                            val millis = (seconds * 1000).toLong()
+                            val date = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+                            val clock = DateFormat.getTimeFormat(context).format(Date(millis))
+                            messageTimeText(date, today, clock, yesterday) {
+                                DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_DATE or
+                                    DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME)
+                            }
+                        }
                         Text(time, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (showMessageInfo && words.isNotEmpty()) CopyButton(words, R.string.transcript_copy_message, size = 32.dp, icon = 15.dp)
@@ -474,6 +505,14 @@ private fun MessageRow(
         }
     }
 }
+
+/** Compare local calendar days, even if midnight was just a few minutes ago. */
+internal fun messageTimeText(date: LocalDate, today: LocalDate, clock: String, yesterday: String, older: () -> String) =
+    when (date) {
+        today -> clock
+        today.minusDays(1) -> "$yesterday $clock"
+        else -> older()
+    }
 
 private class DayLabels(val labels: Map<String, String>, val last: LocalDate?)
 
