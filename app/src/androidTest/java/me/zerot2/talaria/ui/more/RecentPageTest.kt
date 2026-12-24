@@ -18,6 +18,7 @@ import me.zerot2.talaria.ops.FOCUS_BOARD
 import me.zerot2.talaria.ops.KanbanTask
 import me.zerot2.talaria.ops.RecentApi
 import me.zerot2.talaria.ops.TaskDetail
+import me.zerot2.talaria.ops.askText
 import me.zerot2.talaria.ui.theme.TalariaTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -39,6 +40,7 @@ class RecentPageTest {
             override suspend fun task(board: String, id: String) = TaskDetail(card)
         }
         val opened = CopyOnWriteArrayList<String>()
+        val asked = CopyOnWriteArrayList<String>()
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         fun find(node: AccessibilityNodeInfo?, matches: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
             if (node == null) return null
@@ -62,7 +64,7 @@ class RecentPageTest {
                 model = RecentViewModel(api) { _, _ -> false }
                 activity.setContent { TalariaTheme {
                     CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }) {
-                        RecentPage(model, "default", openCard = { _, _ -> }, openChat = { _, _ -> }) {}
+                        RecentPage(model, "default", openCard = { _, _ -> }, openChat = { _, _ -> }, ask = { asked += it }) {}
                     }
                 } }
             }
@@ -74,6 +76,9 @@ class RecentPageTest {
                 click(waitFor("New login"))
                 waitFor(context.getString(R.string.recent_timeline))
                 assertEquals("main/t_1", model.open?.key)
+                click(waitFor(context.getString(R.string.recent_ask)))
+                while (asked.isEmpty()) delay(50)
+                assertEquals(listOf(model.open!!.askText(context.getString(R.string.recent_ask_text))), asked.toList())
             } }
         } finally { test.runOnMainSync { activity.finish() } }
     }

@@ -426,4 +426,13 @@ class RecentTest {
         val other = JsonPrimitive("x")
         assertEquals(other, withoutFocusBoard(other))
     }
+
+    @Test fun theMessageForHermesNamesTheWorkEachIssueWithItsAddressAndTheCard() {
+        val matter = Matter("k", "New login", MatterState.Doing, NOW, RecentStep(NOW, StepKind.Started), emptyList(), true,
+            CardRef("main", "Main board", "t_1"),
+            listOf(IssueBadge("LAB-1", "https://multica.example/w/issues/LAB-1"), IssueBadge("LAB-2", "")), null, null)
+        assertEquals("How is it going?\n\nNew login\nMultica LAB-1 https://multica.example/w/issues/LAB-1 (multica issue get LAB-1)\nMultica LAB-2 (multica issue get LAB-2)\nKanban t_1 (hermes kanban --board main show t_1)\n",
+            matter.askText("How is it going?"))
+        assertEquals("How?\n\nNew login\n", matter.copy(card = null, issues = emptyList()).askText("How?"))
+    }
 }

@@ -84,7 +84,7 @@ private sealed interface BoardDialog {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BoardScreen(viewModel: BoardViewModel, recent: RecentViewModel, events: BoardEvents, profileInUse: String,
-    openChat: (ChatRef, title: String) -> Unit, openTask: (board: String, id: String) -> Unit = { _, _ -> },
+    openChat: (ChatRef, title: String) -> Unit, ask: (text: String) -> Unit, openTask: (board: String, id: String) -> Unit = { _, _ -> },
     newTask: (board: String, lane: String) -> Unit = { _, _ -> }) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(events, viewModel.board, viewModel.recent, lifecycle) {
@@ -110,7 +110,7 @@ internal fun BoardScreen(viewModel: BoardViewModel, recent: RecentViewModel, eve
     }
 
     if (viewModel.recent) {
-        RecentPage(recent, profileInUse, openCard = openTask, openChat = openChat) {
+        RecentPage(recent, profileInUse, openCard = openTask, openChat = openChat, ask = ask) {
             TabBar({ BoardSwitcher(viewModel) }) { RecentMenu(viewModel, newTask) { dialog = BoardDialog.NewBoard } }
         }
     } else Scaffold(
