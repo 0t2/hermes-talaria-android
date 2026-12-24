@@ -36,6 +36,18 @@ class GatewayNoticesTest {
         assertTrue(notices.observe("work").first().isEmpty())
     }
 
+    @Test fun dismissingAStickyNoticeKeepsOtherKeysAndProfiles() = runBlocking {
+        event("A", "show", """"text":"Low disk space"""", 1)
+        val update = Inbound.Event("notification.show", "A",
+            Json.parseToJsonElement("""{"key":"plugins","kind":"sticky","text":"Plugins updated"}""").jsonObject, 2)
+        notices.apply("default", "epoch", update)
+        notices.apply("work", "epoch", update)
+        notices.dismiss("default", notices.observe("default").first().single { it.key == "plugins" })
+        notices.apply("default", "epoch", update)
+        assertEquals("disk", notices.observe("default").first().single().key)
+        assertEquals("plugins", notices.observe("work").first().single().key)
+    }
+
     @Test fun expiryAndDismissalApplyToTheDisplayedRevisionOnly() = runBlocking {
         event("A", "show", """"text":"temporary","kind":"ttl","ttl_ms":20""", 1)
         val old = notices.observe("default").first().single()

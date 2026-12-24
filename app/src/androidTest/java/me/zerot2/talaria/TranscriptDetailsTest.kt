@@ -29,6 +29,8 @@ import me.zerot2.talaria.ui.navigation.LocalHomeMenu
 import me.zerot2.talaria.ui.navigation.LocalMenuWriter
 import me.zerot2.talaria.ui.navigation.LocalInboxUnread
 import me.zerot2.talaria.ui.account.MenuEditor
+import me.zerot2.talaria.chat.GatewayNotice
+import me.zerot2.talaria.ui.transcript.GatewayNoticeList
 import me.zerot2.talaria.ui.transcript.ChatFileLayout
 import me.zerot2.talaria.ui.transcript.ChatModelNotice
 import me.zerot2.talaria.ui.transcript.TranscriptViewModel.ModelNotice
@@ -1434,6 +1436,31 @@ class TranscriptDetailsTest {
     @Test fun scrolledDetailsCloseInOneTapWithoutMovingTheReply() = checkDetails(AppAppearance.Material)
     @Test fun zerot2SheetKeepsCollapseVisible() = checkDetails(AppAppearance.ZeroT2)
     @Test fun airySheetKeepsCollapseVisible() = checkDetails(AppAppearance.Airy)
+
+    @Test fun longGatewayNoticesCanBeClosedWithoutScrollingToTheEnd() {
+        val updates = GatewayNotice("plugins", "Plugins updated automatically: " + "plugin (old → new) ".repeat(50), "", null)
+        val remaining = GatewayNotice("usage", "Usage details", "Details\n".repeat(25), null)
+        val notices = androidx.compose.runtime.mutableStateListOf(updates, remaining)
+        withTranscriptDialog({
+            Column(Modifier.safeDrawingPadding().widthIn(max = 320.dp)) {
+                GatewayNoticeList(notices) { notices.remove(it) }
+            }
+        }) { activity ->
+            val label = activity.getString(R.string.gateway_notice_dismiss)
+            fun closeButton() = bounds(waitFor { it.isVisibleToUser && it.contentDescription?.toString() == label })
+            waitFor { it.isVisibleToUser && it.text?.toString() == updates.text }
+            tap(closeButton())
+            waitFor { it.isVisibleToUser && it.text?.toString() == remaining.text }
+            assertEquals(listOf(remaining), notices.toList())
+            val button = closeButton()
+            assertTrue(waitFor { it.isScrollable }.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+            test.uiAutomation.waitForIdle(400, 3000)
+            assertEquals(button, closeButton())
+            tap(button)
+            test.waitForIdleSync()
+            assertTrue(notices.isEmpty())
+        }
+    }
 
     @Test fun internalNoticeOpensItsOwnBoardAndTask() {
         val notice = NoticeItem("n", "internal_notification", "[kanban] Task t_1234 blocked; needs attention.\nBoard: ops")
