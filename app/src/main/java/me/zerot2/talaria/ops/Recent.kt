@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -531,9 +532,12 @@ internal class RecentDay(val date: LocalDate, val at: Long, val rows: List<Matte
 internal fun dateOf(at: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDate = Instant.ofEpochSecond(at).atZone(zone).toLocalDate()
 
 /** @param filter only the matters in this state; null for all, where each day's finished ones are folded */
-internal fun groupDays(matters: List<Matter>, filter: MatterState?, zone: ZoneId = ZoneId.systemDefault()): List<RecentDay> =
+/** @param fold finished matters go under one line, unless they are what was asked for */
+internal fun groupDays(
+    matters: List<Matter>, filter: MatterState?, zone: ZoneId = ZoneId.systemDefault(), fold: Boolean = filter == null,
+): List<RecentDay> =
     matters.filter { filter == null || it.state == filter }.groupBy { dateOf(it.at, zone) }.map { (date, all) ->
-        val (finished, rows) = all.partition { filter == null && it.state == MatterState.Done }
+        val (finished, rows) = all.partition { fold && it.state == MatterState.Done }
         RecentDay(date, all.first().at, rows, finished)
     }
 
@@ -664,4 +668,67 @@ internal fun Matter.askText(words: String): String {
     val where = issues.map { listOf("Multica", it.code, it.url, "(multica issue get ${it.code})").filter(String::isNotEmpty).joinToString(" ") } +
         listOfNotNull(card?.let { "Kanban ${it.id} (hermes kanban --board ${it.board} show ${it.id})" })
     return "$words\n\n${(listOf(title) + where).joinToString("\n")}\n"
+}
+
+private const val ASK_ROWS = 15
+private const val ASK_DONE = 86_400L
+
+/** A number in passing, with a hyphen that Focus does not read as an issue's. */
+private fun mention(text: String) = text.replace(PASSING, "$1\u2011")
+private val PASSING = Regex("([A-Za-z])-(?=\\d)")
+
+/** @param more takes the number of matters that were left out */
+internal class SumWords(val ask: String, val states: Map<MatterState, String>, val more: (Int) -> String)
+
+/**
+ * The message "Sum up" puts in the message field: the request, then what is stuck, under way and finished in the last day.
+ * As in [askText], every issue on a row stands there twice.
+ * Together with [mention] that keeps Focus from taking the message for an answer.
+ */
+internal fun askAllText(matters: List<Matter>, words: SumWords, now: Long, line: (RecentStep) -> String): String {
+    val parts = MatterState.entries.mapNotNull { state ->
+        val rows = matters.filter { it.state == state && (state != MatterState.Done || it.at > now - ASK_DONE) }
+        if (rows.isEmpty()) return@mapNotNull null
+        val list = rows.take(ASK_ROWS).map { matter ->
+            val issues = matter.issues.filter { it.code.isNotEmpty() }.map { "${it.code} (multica issue get ${it.code})" }
+            val where = issues.ifEmpty { listOfNotNull(matter.card?.let { "${it.id} (hermes kanban --board ${it.board} show ${it.id})" }) }
+            val said = mention(line(matter.line))
+            val short = if (said.codePointCount(0, said.length) > 120) said.substring(0, said.offsetByCodePoints(0, 119)) + "…" else said
+            "- " + (listOf(mention(matter.title)) + where + short).filter(String::isNotEmpty).joinToString(" · ")
+        } + listOfNotNull((rows.size - ASK_ROWS).takeIf { it > 0 }?.let { "- " + words.more(it) })
+        "${words.states.getValue(state)} (${rows.size})\n${list.joinToString("\n")}"
+    }
+    return (listOf(words.ask) + parts).joinToString("\n\n") + "\n"
+}
+
+// ---- What changed since the last visit -----------------------------------------------------------
+
+/** Away for longer than this, the next look is a new visit. */
+private const val AWAY = 5 * 60L
+
+@Serializable
+internal data class SeenMark(val state: MatterState, val at: Long)
+
+/** What the reader saw: [last] by now, [base] when the visit before this one ended. */
+@Serializable
+internal data class Seen(val at: Long, val base: Map<String, SeenMark>, val last: Map<String, SeenMark>) {
+    fun isNews(matter: Matter): Boolean = base[matter.key].let { it == null || it.state != matter.state || matter.at > it.at }
+    fun write(): String = Json.encodeToString(serializer(), this)
+
+    companion object {
+        fun read(text: String?): Seen? = try {
+            text?.let { Json.decodeFromString(serializer(), it) }
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+}
+
+/** Notes that the reader looks at [next] now. The first look of all has nothing to compare with. */
+internal fun look(seen: Seen?, next: RecentSnapshot, now: Long): Seen? {
+    // What could not be read this time is not gone, and must not come back as news.
+    if (next.partial && seen == null) return null
+    val kept = if (next.partial) seen?.last.orEmpty() else emptyMap()
+    val last = kept + next.matters.associate { it.key to SeenMark(it.state, maxOf(it.at, kept[it.key]?.at ?: 0)) }
+    return Seen(now, base = if (seen == null) last else if (now - seen.at > AWAY) seen.last else seen.base, last = last)
 }

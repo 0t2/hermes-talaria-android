@@ -435,4 +435,42 @@ class RecentTest {
             matter.askText("How is it going?"))
         assertEquals("How?\n\nNew login\n", matter.copy(card = null, issues = emptyList()).askText("How?"))
     }
+
+    private fun matter(key: String, state: MatterState, at: Long, issues: List<IssueBadge> = emptyList()) =
+        Matter(key, "Work $key", state, at, RecentStep(at, StepKind.Said, text = key), emptyList(), true, CardRef("main", "Main", "t_$key"), issues, null, null)
+
+    @Test fun whatMovedSinceTheLastVisitIsNewsAndStaysSoForTheWholeVisit() {
+        fun news(seen: Seen?, matters: List<Matter>) = matters.filter { seen!!.isNews(it) }.map { it.key }
+        fun read(matters: List<Matter>, partial: Boolean = false) = RecentSnapshot(matters, null, partial)
+        val first = listOf(matter("a", MatterState.Doing, 10), matter("b", MatterState.Doing, 10), matter("c", MatterState.Stuck, 10))
+        val visit = look(null, read(first), 1000)
+        assertEquals(emptyList<String>(), news(visit, first))
+        val later = listOf(matter("a", MatterState.Doing, 20), matter("b", MatterState.Done, 10), matter("c", MatterState.Stuck, 10), matter("d", MatterState.Doing, 5))
+        // During the same visit, and after a short way off, what the visit began with still counts.
+        assertEquals(listOf("a", "b", "d"), news(look(visit, read(later), 1030), later))
+        val next = look(Seen.read(visit!!.write()), read(later), 9000)
+        assertEquals(listOf("a", "b", "d"), news(next, later))
+        assertEquals(listOf("a", "b", "d"), news(look(next, read(later), 9200), later))
+        assertEquals(emptyList<String>(), news(look(next, read(later), 9900), later))
+        // What a broken read left out does not come back as news.
+        val broken = look(next, read(listOf(matter("a", MatterState.Doing, 20)), partial = true), 9900)
+        assertEquals(emptyList<String>(), news(look(broken, read(later), 19900), later))
+        assertNull(look(null, read(emptyList(), partial = true), 1))
+        assertNull(Seen.read("{broken"))
+        assertNull(Seen.read("""{"at":1}"""))
+        assertNull(Seen.read(null))
+    }
+
+    @Test fun theMessageThatSumsUpListsEachStateAndSaysWhatItLeftOut() {
+        val words = SumWords("Sum up.", mapOf(MatterState.Stuck to "Stuck", MatterState.Doing to "Doing", MatterState.Done to "Done")) { "and $it more" }
+        val text = askAllText(listOf(
+            matter("1", MatterState.Stuck, NOW, listOf(IssueBadge("LAB-1", "https://multica.example/LAB-1"))),
+            matter("2", MatterState.Done, NOW - HOUR), matter("3", MatterState.Done, NOW - 30 * HOUR),
+        ), words, NOW) { if (it.text == "1") "Ship it after LAB-2?" else "x".repeat(200) }
+        assertEquals("Sum up.\n\nStuck (1)\n- Work 1 · LAB-1 (multica issue get LAB-1) · Ship it after LAB\u20112?\n\nDone (1)\n- Work 2 · t_2 (hermes kanban --board main show t_2) · ${"x".repeat(119)}…\n", text)
+        val many = askAllText(List(18) { matter("$it", MatterState.Doing, NOW) }, words, NOW) { "" }
+        assertTrue(many.startsWith("Sum up.\n\nDoing (18)\n"))
+        assertEquals(15, many.lines().count { it.startsWith("- Work") })
+        assertTrue(many.endsWith("\n- and 3 more\n"))
+    }
 }

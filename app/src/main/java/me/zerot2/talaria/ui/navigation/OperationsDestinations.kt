@@ -298,7 +298,8 @@ internal fun NavGraphBuilder.operationsDestinations(
                     BoardViewModel(dash.ops, container.preferences.shownBoard(dash.id)) { container.preferences.chooseShownBoard(dash.id, it) }
                 },
                 recent = viewModel(key = "recent:${dash.id}") {
-                    RecentViewModel(OpsRecentApi(dash.ops)) { profile, id -> ChatApi(dash.dashboard) { profile }.row(id) != null }
+                    RecentViewModel(OpsRecentApi(dash.ops), stored = container.preferences.recentSeen(dash.id),
+                        keep = { container.preferences.keepRecentSeen(dash.id, it) }) { profile, id -> ChatApi(dash.dashboard) { profile }.row(id) != null }
                 },
                 events = remember(dash) { me.zerot2.talaria.ops.BoardEvents(dash.session, dash.socketHttp) },
                 profileInUse = profileInUse.ifEmpty { "default" },

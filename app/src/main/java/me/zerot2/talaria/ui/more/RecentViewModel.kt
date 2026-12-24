@@ -18,7 +18,9 @@ import me.zerot2.talaria.ops.MatterState
 import me.zerot2.talaria.ops.RecentApi
 import me.zerot2.talaria.ops.RecentReader
 import me.zerot2.talaria.ops.RecentSnapshot
+import me.zerot2.talaria.ops.Seen
 import me.zerot2.talaria.ops.findChat
+import me.zerot2.talaria.ops.look
 import me.zerot2.talaria.ui.components.LoadingViewModel
 
 private const val EVERY = 30_000L
@@ -26,11 +28,14 @@ private const val EVERY = 30_000L
 /**
  * The Recent page: the matters of every board, and the one that is open.
  *
+ * @param stored what the reader saw last time, as [keep] got it
  * @param holds whether a profile has a stored chat; may throw [HermesException]
  */
 internal class RecentViewModel(
     api: RecentApi,
     work: CoroutineDispatcher = Dispatchers.Default,
+    stored: String? = null,
+    private val keep: (String) -> Unit = {},
     private val holds: suspend (profile: String, id: String) -> Boolean,
 ) : LoadingViewModel() {
     private val reader = RecentReader(api, work)
@@ -44,6 +49,13 @@ internal class RecentViewModel(
     /** When [snapshot] was read, epoch seconds. */
     var readAt by mutableLongStateOf(0)
         private set
+
+    /** What this visit is compared with; null before the first look. */
+    var seen by mutableStateOf(Seen.read(stored))
+        private set
+
+    /** Only what changed since the last visit. */
+    var onlyNews by mutableStateOf(false)
 
     /** Only the matters in this state; null for all. */
     var filter by mutableStateOf<MatterState?>(null)
@@ -84,6 +96,7 @@ internal class RecentViewModel(
             val next = reader.read()
             available = next != null
             readAt = System.currentTimeMillis() / 1000
+            if (next != null) seen = look(seen, next, readAt)?.also { keep(it.write()) }
             show(next)
             // The open card has changed since its course was read.
             if (open?.full == false && courseError == null && next?.matters.orEmpty().any { it.key == open?.key }) readCourse()

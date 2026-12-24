@@ -207,6 +207,11 @@ class Preferences(context: Context) {
         if (board == null) remove("$SHOWN_BOARD:$dashboard") else putString("$SHOWN_BOARD:$dashboard", board)
     }
 
+    /** What the Recent page of [dashboard] showed last; see the ops' Seen. */
+    fun recentSeen(dashboard: String): String? = stored.getString("$RECENT_SEEN:$dashboard", null)
+
+    fun keepRecentSeen(dashboard: String, seen: String) = stored.edit { putString("$RECENT_SEEN:$dashboard", seen) }
+
     internal var homeMenu by mutableStateOf(
         HomeMenu.read(stored.getString("home_menu", null), stored.getBoolean("board_tab", true))
     )
@@ -481,6 +486,7 @@ class Preferences(context: Context) {
         const val MINIMAL = "interface_minimal"
         const val MINIMAL_TARGET = "minimal_target"
         const val SHOWN_BOARD = "shown_board"
+        const val RECENT_SEEN = "recent_seen"
         const val PALETTE = "palette"
         const val CUSTOM_HUE = "palette_custom_hue"
         const val APPEARANCE = "appearance"
