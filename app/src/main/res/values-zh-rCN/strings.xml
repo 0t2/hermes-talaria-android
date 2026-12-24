@@ -897,6 +897,7 @@
     <string name="caps_plugin_enable_title">要启用 %1$s 吗？</string>
     <string name="caps_plugin_enable_body">它的代码会立刻加载运行中的 Hermes。</string>
     <string name="caps_plugins_read_only">只能为运行控制台的配置文件启用或停用插件。当前配置文件的插件列表为只读。</string>
+    <string name="caps_plugin_restart">重启 Hermes 的 gateway 后生效。</string>
     <string name="caps_server_add">添加服务器</string>
     <string name="caps_server_by_url">用地址</string>
     <string name="caps_server_by_command">用命令</string>

@@ -908,6 +908,7 @@
     <string name="caps_plugin_enable_title">Enable %1$s?</string>
     <string name="caps_plugin_enable_body">Its code is loaded into the running Hermes at once.</string>
     <string name="caps_plugins_read_only">Plugins can be switched only for the profile the dashboard itself runs as. For this profile the list is read-only.</string>
+    <string name="caps_plugin_restart">Takes effect after the Hermes gateway restarts.</string>
     <string name="caps_server_add">Add server</string>
     <string name="caps_server_by_url">By address</string>
     <string name="caps_server_by_command">By command</string>

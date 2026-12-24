@@ -900,6 +900,7 @@
     <string name="caps_plugin_enable_title">%1$s aktivieren?</string>
     <string name="caps_plugin_enable_body">Der Code wird sofort in den laufenden Hermes-Prozess geladen.</string>
     <string name="caps_plugins_read_only">Plugins lassen sich nur im Profil umschalten, unter dem das Dashboard läuft. Für dieses Profil ist die Liste schreibgeschützt.</string>
+    <string name="caps_plugin_restart">Wird erst nach einem Neustart des Hermes-Gateways wirksam.</string>
     <string name="caps_server_add">Server hinzufügen</string>
     <string name="caps_server_by_url">Über Adresse</string>
     <string name="caps_server_by_command">Über Befehl</string>

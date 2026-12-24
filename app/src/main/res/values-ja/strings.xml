@@ -894,6 +894,7 @@
     <string name="caps_plugin_enable_title">%1$s を有効にしますか？</string>
     <string name="caps_plugin_enable_body">実行中の Hermes にコードがすぐに読み込まれます。</string>
     <string name="caps_plugins_read_only">プラグインの切り替えは、ダッシュボード自体が使用するプロファイルでのみ可能です。このプロファイルでは一覧の閲覧のみ可能です。</string>
+    <string name="caps_plugin_restart">Hermes ゲートウェイの再起動後に反映されます。</string>
     <string name="caps_server_add">サーバーを追加</string>
     <string name="caps_server_by_url">アドレスで追加</string>
     <string name="caps_server_by_command">コマンドで追加</string>

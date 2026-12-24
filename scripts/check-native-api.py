@@ -27,6 +27,7 @@ INTERACTIVE = {
     "EnvironmentVariables.kt": {"GET": "/api/env", "PUT": "/api/env", "DELETE": "/api/env", "POST": "/api/env/reveal"},
     "HostTerminal.kt": {"WS": "/api/host-terminal"},
     "BoardEvents.kt": {"WS": "/api/plugins/kanban/events"},
+    "PluginSettings.kt": {"RPC": "plugins.manage"},
     "BotDisplay.kt": {"RPC": "display.observe display.lease.acquire display.lease.release", "WS": "/api/display/ws"},
     "Documents.kt": {"GET": "/api/sessions/{session_id}/export /api/plugins/kanban/attachments/{attachment_id}",
                      "POST": "/api/sessions/import /api/plugins/kanban/tasks/{task_id}/attachments"},

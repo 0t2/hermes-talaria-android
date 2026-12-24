@@ -914,6 +914,7 @@
     <string name="caps_plugin_enable_title">要啟用 %1$s 嗎？</string>
     <string name="caps_plugin_enable_body">它的程式碼會立刻載入執行中的 Hermes。</string>
     <string name="caps_plugins_read_only">外掛只能替 dashboard 本身執行的那個設定檔開關。這個設定檔的清單只能查看。</string>
+    <string name="caps_plugin_restart">重新啟動 Hermes 的 gateway 後生效。</string>
     <string name="caps_server_add">新增伺服器</string>
     <string name="caps_server_by_url">用位址</string>
     <string name="caps_server_by_command">用指令</string>

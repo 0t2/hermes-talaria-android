@@ -68,10 +68,12 @@ import me.zerot2.talaria.capabilities.HubSkill
 import me.zerot2.talaria.capabilities.McpCatalogEntry
 import me.zerot2.talaria.capabilities.McpServer
 import me.zerot2.talaria.capabilities.Plugin
+import me.zerot2.talaria.capabilities.PluginSettings
 import me.zerot2.talaria.ui.SecureWindow
 import me.zerot2.talaria.ui.errorText
 import me.zerot2.talaria.ui.components.BackBar
 import me.zerot2.talaria.ui.components.LoadingList
+import me.zerot2.talaria.ui.components.SettingsSwitchRow
 import me.zerot2.talaria.ui.transcript.MessageMarkdown
 
 /**
@@ -114,6 +116,19 @@ private fun SwitchRow(title: String, about: String, checked: Boolean, onSwitch: 
         },
         trailingContent = { Switch(checked = checked, onCheckedChange = onSwitch, enabled = onSwitch != null) },
     )
+}
+
+/** The on/off settings an enabled plugin declares, under its row. Each is saved at once. */
+@Composable
+private fun PluginSwitches(viewModel: CapabilitiesViewModel, plugin: PluginSettings) {
+    Column(Modifier.padding(start = Spacing.large)) {
+        for (setting in plugin.switches) {
+            val saving = viewModel.saving(plugin, setting)
+            SettingsSwitchRow(setting.label, setting.description.ifBlank { null }, checked = saving ?: setting.on, enabled = saving == null) { on ->
+                viewModel.setPluginSetting(plugin, setting, on)
+            }
+        }
+    }
 }
 
 @Composable
@@ -253,17 +268,20 @@ fun CapabilitiesScreen(viewModel: CapabilitiesViewModel, onHub: () -> Unit, onBa
                     if (!viewModel.pluginsWritable) item { Text(stringResource(R.string.caps_plugins_read_only), Modifier.padding(Spacing.large), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     items(viewModel.plugins.distinctBy { it.name }, key = { "p" + it.name }) { plugin ->
                         val on = plugin.runtimeStatus == "enabled"
-                        SwitchRow(
-                            title = listOf(plugin.name, plugin.version).filter { it.isNotBlank() }.joinToString(" "),
-                            about = plugin.description,
-                            checked = on,
-                            onSwitch = if (viewModel.pluginsWritable && plugin.runtimeStatus in setOf("enabled", "disabled")) {
-                                { wanted -> if (wanted) enabling = plugin else viewModel.setPlugin(plugin, false) }
-                            } else {
-                                null
-                            },
-                            overline = plugin.source.ifBlank { null },
-                        )
+                        Column {
+                            SwitchRow(
+                                title = listOf(plugin.name, plugin.version).filter { it.isNotBlank() }.joinToString(" "),
+                                about = listOfNotNull(stringResource(R.string.caps_plugin_restart).takeIf { plugin.name in viewModel.restartNeeded }, plugin.description.ifBlank { null }).joinToString("\n"),
+                                checked = on,
+                                onSwitch = if (viewModel.pluginsWritable && plugin.runtimeStatus in setOf("enabled", "disabled")) {
+                                    { wanted -> if (wanted) enabling = plugin else viewModel.setPlugin(plugin, false) }
+                                } else {
+                                    null
+                                },
+                                overline = plugin.source.ifBlank { null },
+                            )
+                            viewModel.settingsOf(plugin)?.let { settings -> PluginSwitches(viewModel, settings) }
+                        }
                     }
                 }
             }
