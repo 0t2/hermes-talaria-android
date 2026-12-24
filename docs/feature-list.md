@@ -2,7 +2,7 @@
 
 The full list, for people who want the detail. The [README](../README.md) has the short version.
 
-Talaria supports Hermes 0.23.6 and 1.0.0. The server announces which chat protocol and features it offers on each connection. See the [test environment](test-environment.md) to run either version.
+Talaria requires Hermes 1.0.0 or later. The server announces which chat protocol and features it offers on each connection. See the [test environment](test-environment.md) to run it locally.
 
 - **Sign-in** with a dashboard username and password, or in a browser when the dashboard signs in
   through the Dashboard’s configured OIDC identity provider. The session is saved encrypted and renews itself.
@@ -148,7 +148,7 @@ Talaria supports Hermes 0.23.6 and 1.0.0. The server announces which chat protoc
   bots. The recent list is kept on the phone only, sealed, and without the words when the app lock
   hides notification text.
   **Real-time notifications** (Settings → Notifications) are optional and off until you turn them on
-  for a dashboard. They need a UnifiedPush distributor app on the phone, such as ntfy; Hermes 0.23.6 or
+  for a dashboard. They need a UnifiedPush distributor app on the phone, such as ntfy; Hermes 1.0.0 or
   newer; and the Talaria Notify plugin installed on that Hermes. Scheduled reports and replies are then
   announced within seconds, also while the phone is idle, and no Google service is involved. Without
   them Talaria's own checks find the same news a few minutes later. Several devices can receive from

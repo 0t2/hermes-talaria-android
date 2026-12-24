@@ -1,20 +1,12 @@
 # Local test Hermes (Docker)
 
-Talaria supports Hermes 0.23.6 and 1.0.0. Use the automated QA fixture to try either release with its own data volume.
+Talaria requires Hermes 1.0.0 or later. Use the [automated QA fixture](test-environment.md) for the 1.0.0 dashboard. The app reads the dialect and capabilities from the socket.
 
 ```sh
 python3 -B scripts/test-env.py up --hermes 1.0.0
-python3 -B scripts/test-env.py stop --hermes 1.0.0
-python3 -B scripts/test-env.py up --hermes 0.23.6
-python3 -B scripts/test-env.py stop --hermes 0.23.6
+python3 -B scripts/test-env.py stop
+python3 -B scripts/test-env.py live --live-class LiveDashboardTest
 ```
-
-Hermes 0.23.6 serves legacy chat from its standalone dashboard. Hermes 1.0.0 uses the gateway for chat by default. Talaria reads the dialect and capabilities from the socket. See the [automated Android and Docker setup](test-environment.md) for ports and test commands.
-
-Run the JVM live suite on both releases at once with `python3 -B scripts/test-env.py live --hermes both`.
-Add `--live-class LiveDashboardTest` to run just that class on both releases. Each version has its own QA containers, ports, build, and result directory. The runner stops both QA sets when they finish. Use `--hermes both` with `local`, `runtime`, or `test` to run one release at a time on the dedicated test emulator setup.
-
-On the same host, all 15 classes passed on each release in 11m 51.94s with `live --hermes both`. The standalone runs took 10m 27.70s on 0.23.6 and 11m 38.60s on 1.0.0, totaling 22m 6.30s. These timings include starting and stopping the QA containers.
 
 The commands below describe the separate development fixture on port 9119.
 

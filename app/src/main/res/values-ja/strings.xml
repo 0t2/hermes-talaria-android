@@ -1490,13 +1490,13 @@
     <string name="start_in_other">ほかのフォルダ…</string>
     <string name="start_in_hint">新しいチャットはデフォルトのプロジェクトで始まります。ない場合はデフォルトのフォルダを使います。デフォルトのプロジェクトはプロジェクトのメニューか設定で変更できます。</string>
     <string name="push_title">リアルタイム通知</string>
-    <string name="push_about">これがなくても Talaria は使えます。アプリが自分で新着を確認するので、通知は数分遅れて届きます。すぐに受け取るには 3 つ必要です。このスマートフォンに ntfy などの配信アプリ、Hermes 0.23.6 以降、そしてその Hermes にインストールした Talaria Notify プラグインです。Google のサービスは使いません。</string>
+    <string name="push_about">これがなくても Talaria は使えます。アプリが自分で新着を確認するので、通知は数分遅れて届きます。すぐに受け取るには 3 つ必要です。このスマートフォンに ntfy などの配信アプリ、Hermes 1.0.0 以降、そしてその Hermes にインストールした Talaria Notify プラグインです。Google のサービスは使いません。</string>
     <string name="push_summary_off">オフ · 通知が数分遅れることがあります</string>
     <string name="push_summary_on">オン</string>
     <string name="push_summary_problem">確認が必要</string>
     <string name="push_plugin">Talaria Notify プラグイン</string>
     <string name="push_plugin_ready">利用可能 · バージョン %1$s</string>
-    <string name="push_plugin_missing">Hermes Mobile プラグインが見つかりません。Hermes 0.23.6 以降に付属し、有効になっている必要があります。</string>
+    <string name="push_plugin_missing">Hermes Mobile プラグインが見つかりません。インストールして有効にしてください。</string>
     <string name="push_notify_missing">この Hermes にはインストールされていません。Hermes のホストで次を実行してください:\n%1$s</string>
     <string name="push_notify_outdated">この Hermes のプラグインは、このバージョンの Talaria には古すぎます。Hermes のホストで次を実行してください:\n%1$s</string>
     <string name="push_app_outdated">この Hermes のプラグインは、このバージョンの Talaria が対応していない新しいものです。Talaria を更新してください。</string>

@@ -90,7 +90,7 @@ No extra server: it signs in to the dashboard you already run.
 
 You need Android 9 or later and a Hermes dashboard your phone can reach: on the same network, over [Tailscale](https://tailscale.com), or behind HTTPS.
 
-Talaria supports Hermes 0.23.6 and 1.0.0. The app follows the capabilities your dashboard announces, regardless of the version string it reports.
+Talaria requires Hermes 1.0.0 or later. The app follows the capabilities your dashboard announces, regardless of the version string it reports.
 
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**: pick one APK.
 
@@ -129,8 +129,7 @@ through the steps below. Ask me before anything that changes this machine outsid
    - whether the dashboard is running, on which address and port (9119 by default),
      and whether a sign-in is set up for it;
    - whether the gateway's Webapp is on (`webapp.enabled`) and on which port.
-     The reports inbox needs the Webapp on Hermes 0.23.6. On 1.0.0, the dashboard
-     also supports the reports inbox when it offers inbox.list;
+     Check whether the dashboard offers inbox.list for scheduled reports.
    - this machine's addresses: on the local network, on a tailnet (`tailscale status`),
      and behind a reverse proxy with HTTPS if one runs here.
 
@@ -172,7 +171,11 @@ cd hermes-talaria-android
 ./gradlew :app:testDebugUnitTest     # unit tests
 ```
 
-Before opening a pull request with code changes, test on both Hermes versions with `python3 -B scripts/test-env.py test --hermes both`. To run just the live suite on both versions, use `python3 -B scripts/test-env.py live --hermes both`.
+Run the live tests before opening a pull request.
+
+```sh
+python3 -B scripts/test-env.py live --hermes 1.0.0
+```
 
 Use only the newest supported Hermes release, currently 1.0.0, when taking screenshots for this README.
 

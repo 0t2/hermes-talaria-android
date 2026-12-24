@@ -20,7 +20,7 @@ OPT_IN_SKIPS = {
     "me.zerot2.talaria.voice.TurnFeaturesTest.theFeaturesAreWhisperFeatureExtractors": "TALARIA_VOICE_SAMPLES is unset",
 }
 GC_THRASHING = "garbage collector is thrashing"
-# One lock for each emulator: when two Hermes versions run together, they take turns on it.
+# Serialize instrumentation on each emulator.
 EMULATORS = defaultdict(threading.Lock)
 
 
@@ -91,7 +91,7 @@ def live_gradle(stage, env):
     registry = stage / "daemon"
     gradle = ["./gradlew", "--console=plain", f"-Dorg.gradle.daemon.registry.base={registry}"]
     try:
-        # Two live builds use at most two 2 GiB Gradle heaps, with Kotlin compiled in-process.
+        # Keep Kotlin in the 2 GiB Gradle heap during live tests.
         yield gradle + ["--max-workers=2", "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8",
                         "-Pkotlin.compiler.execution.strategy=in-process"]
     finally:
@@ -133,7 +133,7 @@ def clear_qa_app(adb):
 
 
 def run_suite(root, report, device, qa, login, dialect, selected=None, include_live=True, runtime_only=False,
-              legacy_ui=False, legacy_device=None, live_only=False, live_first=False):
+              legacy_ui=False, legacy_device=None, live_only=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith("TALARIA_LIVE_")}
     env.pop("GLM_API_KEY", None)
     if device:
@@ -317,10 +317,10 @@ def run_suite(root, report, device, qa, login, dialect, selected=None, include_l
                 recent.append(time.monotonic())
                 lane(cls, gradle + [":app:testDebugUnitTest", "--tests", "me.zerot2.talaria." + cls, "--rerun"], live, junit=True)
 
-        # The device tests and the live classes of one version use the same QA server, so they never
-        # overlap. With two versions, one starts with its live classes while the other has the emulators.
-        parts = ([local_lanes] if device and not selected else []) + ([live_lanes] if include_live else [])
-        for part in reversed(parts) if live_first else parts:
-            part()
+        # Device and live tests share a server. Finish device tests before live tests can restart it.
+        if device and not selected:
+            local_lanes()
+        if include_live:
+            live_lanes()
     (report / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return 0 if all(r["ok"] for r in summary.values() if isinstance(r, dict)) else 1

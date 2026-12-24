@@ -91,6 +91,8 @@ Nessun server aggiuntivo: accede alla dashboard che usi già.
 
 Ti servono Android 9 o versioni successive e una dashboard Hermes raggiungibile dal telefono: sulla stessa rete, tramite [Tailscale](https://tailscale.com) o dietro HTTPS.
 
+Talaria richiede Hermes 1.0.0 o versioni successive.
+
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**: scegli un APK.
 
 | File | Per |
@@ -128,8 +130,7 @@ through the steps below. Ask me before anything that changes this machine outsid
    - whether the dashboard is running, on which address and port (9119 by default),
      and whether a sign-in is set up for it;
    - whether the gateway's Webapp is on (`webapp.enabled`) and on which port.
-     The reports inbox needs the Webapp on Hermes 0.23.6. On 1.0.0, the dashboard
-     also supports the reports inbox when it offers inbox.list;
+     Check whether the dashboard offers inbox.list for scheduled reports.
    - this machine's addresses: on the local network, on a tailnet (`tailscale status`),
      and behind a reverse proxy with HTTPS if one runs here.
 
@@ -163,6 +164,12 @@ git clone https://github.com/0t2/hermes-talaria-android.git
 cd hermes-talaria-android
 ./gradlew :app:assembleDebug         # debug APK
 ./gradlew :app:testDebugUnitTest     # unit tests
+```
+
+Esegui i test di connessione prima di aprire una pull request.
+
+```sh
+python3 -B scripts/test-env.py live --hermes 1.0.0
 ```
 
 Per una release firmata, inserisci `storeFile`, `storePassword`, `keyAlias` e `keyPassword` in `keystore.properties` nella radice del repository (git lo ignora), poi esegui:

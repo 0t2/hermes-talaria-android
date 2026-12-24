@@ -109,7 +109,7 @@ class DeviceTests(unittest.TestCase):
         expected = {"emulator-5554": "Talaria_Test_API_36", "emulator-5556": "Talaria_Test_API_28"}.get(SERIAL)
         if not expected or expected not in adb("emu", "avd", "name").splitlines():
             raise RuntimeError("The UI suite requires the dedicated test AVD")
-        if QA_CONTAINER not in ("talaria-qa", "talaria-qa-0236"):
+        if QA_CONTAINER != "talaria-qa":
             raise RuntimeError("The UI suite requires a dedicated QA dashboard")
         cls.api = int(shell("getprop", "ro.build.version.sdk"))
         adb("install", "-r", APK)
@@ -734,7 +734,7 @@ class DeviceTests(unittest.TestCase):
 
     def test_topic_retry_reports_failure_and_recovers_after_reconnecting(self):
         # Only disconnect this test emulator from its own loopback QA dashboard.
-        port = {"talaria-qa": "9139", "talaria-qa-0236": "9239"}[QA_CONTAINER]
+        port = "9139"
         self.assertEqual(QA_URL, "http://127.0.0.1:" + port)
         endpoint = "tcp:" + port
         button = TEXT["feed_topics"] + " · " + TEXT["action_retry"]
