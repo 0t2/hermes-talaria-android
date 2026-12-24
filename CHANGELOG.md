@@ -32,6 +32,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- Close a long chat notice from its top corner without scrolling to the end.
 - Fix a startup crash when an optimized build loads the Inbox navigation route.
 
 ## [0.5.0] - 2026-12-19
