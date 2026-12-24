@@ -389,6 +389,7 @@
     <string name="recent_done">Terminé</string>
     <string name="recent_finished">Terminé : %1$d</string>
     <string name="recent_issue">Ouvrir %1$s dans Multica</string>
+    <string name="recent_link">Ouvrir %1$s</string>
     <string name="recent_chat">Discussion d’origine</string>
     <string name="recent_ask">Demander à Hermes</string>
     <string name="recent_ask_text">Consulte ce travail et ses dernières avancées, puis dis-moi brièvement où il en est.</string>

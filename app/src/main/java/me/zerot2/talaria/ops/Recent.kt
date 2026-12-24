@@ -61,7 +61,14 @@ internal data class RecentIssue(
     val card: String?,
     val chat: ChatRef?,
     val steps: List<RecentStep>,
+    /** The addresses its agents wrote; null when Focus does not tell. */
+    val links: List<FoundLink>?,
 )
+
+internal data class FoundLink(val at: Long, val url: String)
+
+/** An address in the work that may be its result: a page to look at, or a pull request. */
+internal data class ResultLink(val url: String, val label: String, val pull: Boolean)
 
 internal data class CardRef(val board: String, val boardName: String, val id: String)
 
@@ -88,6 +95,7 @@ internal data class Matter(
     /** The chat it was ordered in, when Focus is certain of it. */
     val chat: ChatRef?,
     val session: CardSession?,
+    val links: List<ResultLink> = emptyList(),
 )
 
 /**
@@ -174,6 +182,28 @@ internal fun safeLink(url: String?): HttpUrl? {
     return link.takeIf { it.isHttps || it.host == "localhost" }
 }
 
+/** As the web client's: one that the text cuts off is of no use. */
+private val ADDRESS = Regex("""https://[^\s<>"'`()\[\]{}|*\\，。；：、！？（）【】「」《》…]+(?!…)(?=[\s<>"'`()\[\]{}|*\\，。；：、！？（）【】「」《》]|$)""")
+private val PULL = Regex("^.*/(?:pulls?|merge_requests)/([0-9]+)(?=/|$)")
+
+private fun addressesIn(steps: List<RecentStep>): List<FoundLink> =
+    steps.flatMap { step -> ADDRESS.findAll(step.text).map { FoundLink(step.at, it.value.trimEnd('.', ',', ';', ':', '!', '?')) } }
+
+/** The newest first, each once. Issues, and what lies beside them in Multica, are no results. */
+internal fun resultLinks(found: List<FoundLink>, issues: List<IssueBadge>): List<ResultLink> {
+    fun HttpUrl.place() = if (port == 443) host else "$host:$port"
+    val own = issues.mapNotNullTo(HashSet()) { safeLink(it.url)?.place() }
+    return found.sortedByDescending { it.at }.mapNotNull { one ->
+        val link = safeLink(one.url)?.takeIf { it.isHttps && it.place() !in own && "/issues/" !in it.encodedPath } ?: return@mapNotNull null
+        val pull = PULL.find(link.encodedPath)
+        if (pull != null) ResultLink("https://${link.place()}${pull.value}", "PR #${pull.groupValues[1]}", true)
+        else ResultLink(link.toString(), link.place().removePrefix("www."), false)
+    }.distinctBy { it.url }.take(5)
+}
+
+/** What a row has room for: the newest page and the newest pull request. */
+internal fun rowLinks(links: List<ResultLink>): List<ResultLink> = listOfNotNull(links.firstOrNull { !it.pull }, links.firstOrNull { it.pull })
+
 // ---- Focus's data cards --------------------------------------------------------------------------
 
 private val STATES = mapOf("stuck" to MatterState.Stuck, "doing" to MatterState.Doing, "done" to MatterState.Done)
@@ -209,6 +239,10 @@ private fun readIssue(raw: JsonElement): RecentIssue? {
         card = row["card"].words().ifEmpty { null },
         chat = chat?.get("chat_id").words().ifEmpty { null }?.let { ChatRef(chat?.get("profile").words().ifEmpty { "default" }, it) },
         steps = steps,
+        links = (row["links"] as? JsonArray)?.mapNotNull { entry ->
+            val link = entry as? JsonObject
+            link?.get("at").time()?.let { FoundLink(it, link?.get("url").words()) }
+        },
     )
 }
 
@@ -493,13 +527,16 @@ internal fun buildMatters(cards: List<RecentCard>, courses: Map<String, CardCour
         val task = group.card?.task
         val course = courses[key]
         val steps = mutableListOf<RecentStep>()
+        val found = mutableListOf<FoundLink>()
         val parts = mutableListOf<Part>()
         if (task != null) {
             steps += course?.let { cardSteps(it.detail) } ?: roughSteps(task)
+            found += addressesIn(steps)
             cardPart(task, course?.detail, steps)?.let { parts += it }
         }
         for (issue in group.issues) {
             steps += issue.steps
+            found += issue.links ?: addressesIn(issue.steps)
             parts += issuePart(issue)
         }
         // The states are declared from the one that weighs most.
@@ -520,6 +557,7 @@ internal fun buildMatters(cards: List<RecentCard>, courses: Map<String, CardCour
             issues = badges,
             chat = group.issues.firstNotNullOfOrNull { it.chat },
             session = task?.sessionId?.ifEmpty { null }?.let { CardSession(it, task.createdBy.orEmpty()) },
+            links = resultLinks(found, badges),
         )
     }.sortedWith(compareByDescending<Matter> { it.at }.thenBy { it.key })
 }
