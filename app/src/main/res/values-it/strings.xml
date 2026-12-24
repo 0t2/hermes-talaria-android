@@ -396,6 +396,11 @@
     <string name="recent_chat">Chat originale</string>
     <string name="recent_ask">Chiedi a Hermes</string>
     <string name="recent_ask_text">Controlla questo lavoro e gli ultimi progressi, poi dimmi in breve a che punto è.</string>
+    <string name="recent_news">%1$d con novità</string>
+    <string name="recent_new">Cambiato dalla tua ultima visita</string>
+    <string name="recent_sum">Riassumi</string>
+    <string name="recent_sum_text">Riassumi il mio lavoro: che cosa è finito di recente, che cosa è bloccato e che cosa dovrei affrontare per primo. Bastano pochi punti brevi. L’elenco qui sotto è aggiornato; cerca solo se ti servono dettagli.</string>
+    <string name="recent_sum_more">e altri %1$d</string>
     <string name="recent_timeline">Cronologia</string>
     <string name="recent_partial">Una parte non è stata letta.</string>
     <string name="recent_dated">La parte di Multica risale a: %1$s.</string>

@@ -400,6 +400,11 @@
     <string name="recent_chat">Original chat</string>
     <string name="recent_ask">Ask Hermes</string>
     <string name="recent_ask_text">Please look up this work and its latest progress, and tell me briefly where it stands.</string>
+    <string name="recent_news">%1$d changed</string>
+    <string name="recent_new">Changed since your last look</string>
+    <string name="recent_sum">Sum up</string>
+    <string name="recent_sum_text">Please sum up my work: what was finished lately, what is stuck, and what I should handle first. A few short points are enough. The list below is current; look things up only where you need details.</string>
+    <string name="recent_sum_more">and %1$d more</string>
     <string name="recent_timeline">Timeline</string>
     <string name="recent_partial">Some of this could not be read.</string>
     <string name="recent_dated">The Multica part is from %1$s.</string>

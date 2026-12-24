@@ -1,9 +1,11 @@
 package me.zerot2.talaria.ui.more
 
+import android.content.res.Resources
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,6 +38,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -116,6 +120,8 @@ import me.zerot2.talaria.ops.Matter
 import me.zerot2.talaria.ops.MatterState
 import me.zerot2.talaria.ops.RecentStep
 import me.zerot2.talaria.ops.StepKind
+import me.zerot2.talaria.ops.SumWords
+import me.zerot2.talaria.ops.askAllText
 import me.zerot2.talaria.ops.askText
 import me.zerot2.talaria.ops.dateOf
 import me.zerot2.talaria.ops.groupDays
@@ -184,7 +190,7 @@ internal fun RecentPage(
         } else Scaffold(topBar = bar) { padding ->
             Row(Modifier.padding(padding).fillMaxSize()) {
                 Box(if (open != null && book) Modifier.width(start) else Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                    MatterList(model, list, Modifier.widthIn(max = ListWidth)) { model.open(it, profileInUse) }
+                    MatterList(model, list, ask, Modifier.widthIn(max = ListWidth)) { model.open(it, profileInUse) }
                 }
                 if (open != null) Surface(
                     (if (book) Modifier.padding(start = end - start).weight(1f) else Modifier.width(pane)).fillMaxHeight(),
@@ -197,13 +203,18 @@ internal fun RecentPage(
 
 // ---- The list ------------------------------------------------------------------------------------
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun MatterList(model: RecentViewModel, state: LazyListState, modifier: Modifier, onOpen: (Matter) -> Unit) {
+private fun MatterList(model: RecentViewModel, state: LazyListState, ask: (text: String) -> Unit, modifier: Modifier, onOpen: (Matter) -> Unit) {
     val snapshot = model.snapshot
     val matters = snapshot?.matters.orEmpty()
     val filter = model.filter
-    val days = remember(matters, filter) { groupDays(matters, filter) }
+    val seen = model.seen
+    val news = remember(matters, seen) { matters.filter { seen?.isNews(it) == true }.mapTo(HashSet()) { it.key } }
+    val narrowed = model.onlyNews && news.isNotEmpty()
+    val days = remember(matters, filter, news, narrowed) {
+        groupDays(if (narrowed) matters.filter { it.key in news } else matters, filter, fold = filter == null && !narrowed)
+    }
     val times = rememberTimes()
     Column(modifier.fillMaxSize()) {
         if (snapshot != null) LazyRow(
@@ -214,6 +225,20 @@ private fun MatterList(model: RecentViewModel, state: LazyListState, modifier: M
                 val count = if (one == null) "" else " ${matters.count { it.state == one }}"
                 FilterChip(selected = filter == one, onClick = { model.filter = one }, label = { Text(stateWord(one) + count) })
             }
+        }
+        if (matters.isNotEmpty()) FlowRow(
+            Modifier.padding(horizontal = Spacing.large), horizontalArrangement = Arrangement.spacedBy(Spacing.small),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (news.isNotEmpty()) FilterChip(
+                selected = narrowed, onClick = { model.onlyNews = !narrowed },
+                label = { Text(stringResource(R.string.recent_news, news.size)) }, leadingIcon = { NewDot(described = false) },
+            )
+            val resources = LocalContext.current.resources
+            AssistChip(
+                onClick = { ask(resources.sumUp(matters)) }, label = { Text(stringResource(R.string.recent_sum)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_plus), null, Modifier.size(AssistChipDefaults.IconSize)) },
+            )
         }
         PullToRefreshBox(isRefreshing = false, onRefresh = { model.refresh() }, modifier = Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = Spacing.roomy)) {
@@ -239,14 +264,14 @@ private fun MatterList(model: RecentViewModel, state: LazyListState, modifier: M
                     EmptyState(stringResource(R.string.recent_empty), Modifier.fillParentMaxSize(), icon = R.drawable.ic_schedule)
                 }
                 fun rows(matters: List<Matter>) = items(matters, key = { it.key }) { matter ->
-                    MatterRow(matter, matter.key == model.open?.key, times) { onOpen(matter) }
+                    MatterRow(matter, matter.key in news, matter.key == model.open?.key, times) { onOpen(matter) }
                 }
                 for (day in days) {
                     item(key = "day/${day.date}") { DayTitle(times.day(day.at), Modifier.padding(horizontal = Spacing.large)) }
                     rows(day.rows)
                     if (day.finished.isEmpty()) continue
                     val unfolded = day.date in model.unfolded
-                    item(key = "finished/${day.date}") { FinishedRow(day.finished.size, unfolded, times) { model.toggleDay(day.date) } }
+                    item(key = "finished/${day.date}") { FinishedRow(day.finished.size, day.finished.any { it.key in news }, unfolded, times) { model.toggleDay(day.date) } }
                     if (unfolded) rows(day.finished)
                 }
             }
@@ -269,7 +294,7 @@ private fun DayTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MatterRow(matter: Matter, open: Boolean, times: Times, onClick: () -> Unit) {
+private fun MatterRow(matter: Matter, news: Boolean, open: Boolean, times: Times, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val quiet = if (open) colors.onSecondaryContainer else colors.onSurfaceVariant
     Row(
@@ -286,8 +311,11 @@ private fun MatterRow(matter: Matter, open: Boolean, times: Times, onClick: () -
         Mark(matter.state.icon, matter.state.color(), stateWord(matter.state))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (times.stacked) TimeText(matter.at, times, quiet)
-            Text(matter.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                color = if (open) colors.onSecondaryContainer else colors.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (news) NewDot()
+                Text(matter.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    color = if (open) colors.onSecondaryContainer else colors.onSurface)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small), verticalAlignment = Alignment.CenterVertically) {
                 val issues = matter.issues.filter { it.code.isNotEmpty() }
                 if (issues.isNotEmpty()) RowCode(issues.first(), open)
@@ -297,6 +325,13 @@ private fun MatterRow(matter: Matter, open: Boolean, times: Times, onClick: () -
             }
         }
     }
+}
+
+/** Marks what changed since the last visit. */
+@Composable
+private fun NewDot(described: Boolean = true) {
+    val label = stringResource(R.string.recent_new)
+    Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape).semantics { if (described) contentDescription = label })
 }
 
 /** The number of a row's issue, small and never shortened; it opens the issue when its address is known. */
@@ -342,7 +377,7 @@ private fun RowCode(issue: IssueBadge, open: Boolean) {
 
 /** The finished matters of a day, folded into one line. */
 @Composable
-private fun FinishedRow(count: Int, unfolded: Boolean, times: Times, onToggle: () -> Unit) {
+private fun FinishedRow(count: Int, news: Boolean, unfolded: Boolean, times: Times, onToggle: () -> Unit) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier
@@ -358,6 +393,7 @@ private fun FinishedRow(count: Int, unfolded: Boolean, times: Times, onToggle: (
             Icon(painterResource(R.drawable.ic_check), null, Modifier.size(16.dp), tint = quiet)
         }
         Text(stringResource(R.string.recent_finished, count), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, color = quiet)
+        if (news) NewDot()
         Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(16.dp).rotate(if (unfolded) 180f else 0f), tint = quiet)
     }
 }
@@ -595,20 +631,23 @@ private fun rememberTimes(): Times {
 }
 
 @Composable
-private fun stateWord(state: MatterState?): String = stringResource(when (state) {
-    null -> R.string.recent_all
+private fun stateWord(state: MatterState?): String = stringResource(state?.word ?: R.string.recent_all)
+
+private val MatterState.word: Int @StringRes get() = when (this) {
     MatterState.Stuck -> R.string.recent_stuck
     MatterState.Doing -> R.string.recent_doing
     MatterState.Done -> R.string.recent_done
-})
+}
 
 @Composable
-private fun stepWord(step: RecentStep): String = stringResource(when (step.outcome) {
+private fun stepWord(step: RecentStep): String = stringResource(step.word)
+
+private val RecentStep.word: Int @StringRes get() = when (outcome) {
     "gave_up" -> R.string.recent_outcome_gave_up
     "crashed" -> R.string.recent_outcome_crashed
     "timed_out" -> R.string.recent_outcome_timed_out
     "spawn_failed" -> R.string.recent_outcome_spawn_failed
-    else -> when (step.kind) {
+    else -> when (kind) {
         StepKind.Opened -> R.string.recent_step_opened
         StepKind.Started -> R.string.recent_step_started
         StepKind.Said -> R.string.recent_step_said
@@ -618,18 +657,25 @@ private fun stepWord(step: RecentStep): String = stringResource(when (step.outco
         StepKind.Failed -> R.string.recent_step_failed
         StepKind.Done -> R.string.recent_step_done
     }
-})
+}
 
 /** A row's second line: the words of the step, or what it was when it has none. */
 @Composable
-private fun lineText(line: RecentStep): String {
-    val word = stepWord(line)
-    return when {
+private fun lineText(line: RecentStep): String = lineText(line, stepWord(line))
+
+private fun lineText(line: RecentStep, word: String): String =
+    when {
         line.text.isEmpty() -> listOf(word, line.by).filter { it.isNotEmpty() }.joinToString(" · ")
         line.kind == StepKind.Failed -> "$word · ${line.text}"
         else -> line.text
     }
-}
+
+/** The message that asks Hermes about all of [matters]. */
+private fun Resources.sumUp(matters: List<Matter>): String = askAllText(
+    matters,
+    SumWords(getString(R.string.recent_sum_text), MatterState.entries.associateWith { getString(it.word) }) { getString(R.string.recent_sum_more, it) },
+    System.currentTimeMillis() / 1000,
+) { lineText(it, getString(it.word)) }
 
 private val MatterState.icon: Int
     @DrawableRes get() = when (this) {

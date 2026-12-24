@@ -392,6 +392,11 @@
     <string name="recent_chat">元のチャット</string>
     <string name="recent_ask">Hermes に聞く</string>
     <string name="recent_ask_text">この作業の内容と最新の進み具合を確認して、今の状況を手短に教えてください。</string>
+    <string name="recent_news">%1$d 件に変化</string>
+    <string name="recent_new">前回見たあとに変化あり</string>
+    <string name="recent_sum">状況をまとめる</string>
+    <string name="recent_sum_text">仕事の近況をまとめてください。最近終わったこと、止まっていること、最初に対応すべきことを短い箇条書きでお願いします。下の一覧は現在の状態です。詳細が必要なときだけ調べてください。</string>
+    <string name="recent_sum_more">ほか %1$d 件</string>
     <string name="recent_timeline">これまでの流れ</string>
     <string name="recent_partial">一部を読み込めませんでした。</string>
     <string name="recent_dated">Multica の内容は %1$s 時点のものです。</string>

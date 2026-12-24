@@ -392,6 +392,11 @@
     <string name="recent_chat">Ursprünglicher Chat</string>
     <string name="recent_ask">Hermes fragen</string>
     <string name="recent_ask_text">Bitte sieh dir diese Aufgabe und ihren neuesten Stand an und sag mir kurz, wie es steht.</string>
+    <string name="recent_news">%1$d mit Neuem</string>
+    <string name="recent_new">Seit deinem letzten Besuch geändert</string>
+    <string name="recent_sum">Zusammenfassen</string>
+    <string name="recent_sum_text">Fasse meine Arbeit zusammen: was zuletzt fertig wurde, was feststeckt und worum ich mich zuerst kümmern sollte. Ein paar kurze Punkte reichen. Die Liste unten ist aktuell; schlage nur nach, wenn du Details brauchst.</string>
+    <string name="recent_sum_more">und %1$d weitere</string>
     <string name="recent_timeline">Verlauf</string>
     <string name="recent_partial">Ein Teil konnte nicht gelesen werden.</string>
     <string name="recent_dated">Der Multica-Teil ist von %1$s.</string>

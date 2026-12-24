@@ -392,6 +392,11 @@
     <string name="recent_chat">Discussion d’origine</string>
     <string name="recent_ask">Demander à Hermes</string>
     <string name="recent_ask_text">Consulte ce travail et ses dernières avancées, puis dis-moi brièvement où il en est.</string>
+    <string name="recent_news">%1$d avec du nouveau</string>
+    <string name="recent_new">A changé depuis votre dernière visite</string>
+    <string name="recent_sum">Résumer</string>
+    <string name="recent_sum_text">Résume mon travail : ce qui s’est terminé récemment, ce qui est bloqué et ce que je dois traiter en premier. Quelques points courts suffisent. La liste ci-dessous est à jour ; ne cherche que si tu as besoin de détails.</string>
+    <string name="recent_sum_more">et %1$d de plus</string>
     <string name="recent_timeline">Chronologie</string>
     <string name="recent_partial">Une partie n’a pas pu être lue.</string>
     <string name="recent_dated">La partie Multica date de : %1$s.</string>

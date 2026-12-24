@@ -395,6 +395,11 @@
     <string name="recent_chat">原来的对话</string>
     <string name="recent_ask">问 Hermes</string>
     <string name="recent_ask_text">请查看这项工作的内容和最新进度，简短告诉我现在的情况。</string>
+    <string name="recent_news">%1$d 件有变化</string>
+    <string name="recent_new">上次看过之后有变化</string>
+    <string name="recent_sum">整理近况</string>
+    <string name="recent_sum_text">请整理我的工作近况：最近完成了什么、卡在哪里、哪一件最该先处理。简短列点就好。下面的清单是目前的状态，需要细节时再查。</string>
+    <string name="recent_sum_more">还有 %1$d 件</string>
     <string name="recent_timeline">进度时间线</string>
     <string name="recent_partial">有一部分读不到。</string>
     <string name="recent_dated">Multica 的部分是 %1$s 的数据。</string>
