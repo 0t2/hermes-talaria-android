@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonElement
 // What the Kanban plugin's routes return. Protocol reference: docs/api/05-tasks-ops.md, Part 2.
 
 @Serializable
-data class Board(val slug: String, val name: String = "", val total: Int = 0, val description: String? = null)
+data class Board(val slug: String, val name: String = "", val total: Int = 0, val description: String? = null, val archived: Boolean = false)
 
 @Serializable
 internal class BoardList(val boards: List<Board> = emptyList(), val current: String = "")
@@ -52,7 +52,11 @@ data class KanbanTask(
     @SerialName("created_at") val createdAt: Long? = null,
     @SerialName("started_at") val startedAt: Long? = null,
     @SerialName("completed_at") val completedAt: Long? = null,
+    /** Who made the card: a profile's name when an agent did. */
     @SerialName("created_by") val createdBy: String? = null,
+    /** The chat whose agent made the card. Empty for cards made over HTTP or the command line. */
+    @SerialName("session_id") val sessionId: String? = null,
+    @SerialName("idempotency_key") val idempotencyKey: String? = null,
     /** `scratch`, `worktree` or `dir`. */
     @SerialName("workspace_kind") val workspaceKind: String? = null,
     @SerialName("workspace_path") val workspacePath: String? = null,
@@ -76,6 +80,7 @@ data class KanbanTask(
     @SerialName("consecutive_failures") val consecutiveFailures: Int = 0,
     @SerialName("last_failure_error") val lastFailureError: String? = null,
     @SerialName("block_kind") val blockKind: String? = null,
+    @SerialName("block_recurrences") val blockRecurrences: Int = 0,
     val warnings: TaskWarnings? = null,
     val diagnostics: List<TaskDiagnostic> = emptyList(),
 )

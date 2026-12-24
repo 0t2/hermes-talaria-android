@@ -39,10 +39,14 @@ internal val LocalTabBack = compositionLocalOf<(() -> Unit)?> { null }
 
 /** The bar of a top-level tab: a title a size larger than a page's, and no way back but [LocalTabBack]. */
 @Composable
-internal fun TabBar(title: String, actions: @Composable RowScope.() -> Unit = {}) {
+internal fun TabBar(title: String, actions: @Composable RowScope.() -> Unit = {}) =
+    TabBar({ AppBarTitle(title, MaterialTheme.typography.headlineSmall) }, actions)
+
+@Composable
+internal fun TabBar(title: @Composable () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
     val back = LocalTabBack.current
     AppTopBar(
-        title = { AppBarTitle(title, MaterialTheme.typography.headlineSmall) },
+        title = title,
         navigationIcon = { back?.let { AppBackButton(it) } },
         actions = actions,
     )

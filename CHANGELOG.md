@@ -8,6 +8,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- See what is stuck, under way and finished lately on one page: Recent, which the Boards tab now opens on until you pick a board. It has one row per matter by day, folds each day's finished ones into a line, and shows the course of the one you open as a timeline, with a way back to the chat it was ordered in when that is known. With the optional Focus plugin, Multica issues are in the same list. A small badge shows the number of a matter's Multica issue and opens the issue when its address is known.
 - Switch a plugin's own on/off settings under its row in Capabilities → Plugins, without restarting the gateway. Plugins installed from a repository now come first in that list, then the other installed ones, and those that come with Hermes last. A plugin whose switch takes effect only after a gateway restart now says so.
 - Expand a schedule card in chat to read its latest completed report without changing the inbox. Single wrapped schedule calls now show the same card as direct calls.
 
@@ -18,6 +19,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Changed
 
+- Switch boards by tapping the title of the Boards tab. The list of boards moved there from the menu.
 - Chat message times now include “Yesterday” or the date for older messages, even when the day divider is off screen.
 
 - Dismiss a preview shortcut above the composer without removing the file or message. Reopening a chat also restores previews from grouped tool calls.

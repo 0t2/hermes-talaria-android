@@ -921,7 +921,8 @@ class DeviceTests(unittest.TestCase):
                 # The board is a tab of its own; the others are rows of the Settings tab.
                 if destination == "board_title":
                     click("board_title")
-                    node({"Default", TEXT["board_title"], TEXT["board_empty"], TEXT["status_ready"], TEXT["board_new_task"]})
+                    # It opens on the Recent page, or on the board picked last.
+                    node({TEXT["recent_title"], "Default", TEXT["board_empty"], TEXT["status_ready"], TEXT["board_new_task"]})
                     continue
                 home = "tab_settings"
                 click(home)

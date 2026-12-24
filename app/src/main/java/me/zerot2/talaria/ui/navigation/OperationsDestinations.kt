@@ -65,6 +65,9 @@ import me.zerot2.talaria.ui.files.LocalFiles
 import me.zerot2.talaria.ui.more.BoardScreen
 import me.zerot2.talaria.ui.more.BoardViewModel
 import me.zerot2.talaria.ui.more.CronScreen
+import me.zerot2.talaria.ui.more.RecentViewModel
+import me.zerot2.talaria.chat.ChatApi
+import me.zerot2.talaria.ops.OpsRecentApi
 import me.zerot2.talaria.ui.more.CronViewModel
 import me.zerot2.talaria.ui.more.MoreFeature
 import me.zerot2.talaria.ops.HostApi
@@ -288,8 +291,19 @@ internal fun NavGraphBuilder.operationsDestinations(
     }
     composable<BoardRoute> {
         HomeFrame(HomeTab.Board, openTab) { DashboardContent(container) { dash ->
-            BoardScreen(viewModel = viewModel(key = "board:${dash.id}") { BoardViewModel(dash.ops) },
+            BoardScreen(
+                viewModel = viewModel(key = "board:${dash.id}") {
+                    BoardViewModel(dash.ops, container.preferences.shownBoard(dash.id)) { container.preferences.chooseShownBoard(dash.id, it) }
+                },
+                recent = viewModel(key = "recent:${dash.id}") {
+                    RecentViewModel(OpsRecentApi(dash.ops)) { profile, id -> ChatApi(dash.dashboard) { profile }.row(id) != null }
+                },
                 events = remember(dash) { me.zerot2.talaria.ops.BoardEvents(dash.session, dash.socketHttp) },
+                profileInUse = profileInUse.ifEmpty { "default" },
+                // The profile in use has its chat in the ordinary way, not as another bot's.
+                openChat = { chat, title ->
+                    navController.navigate(TranscriptRoute(chat.id, title, chat.profile.takeIf { it != profileInUse.ifEmpty { "default" } }))
+                },
                 openTask = { board, id -> navController.navigate(BoardTaskRoute(board, id)) },
                 newTask = { board, lane -> navController.navigate(NewBoardTaskRoute(board, lane)) })
         } }
@@ -362,7 +376,7 @@ private fun ReportInbox(dash: Dashboard, name: String?, asked: String?, open: St
     ScheduledInboxPanel(
         profile = name,
         service = remember(dash, name) { ScheduledInbox(dash.session, dash.socketHttp, name) },
-        dashboardHistory = remember(dash, name) { me.zerot2.talaria.chat.ChatApi(dash.dashboard) { name } }::scheduledReport,
+        dashboardHistory = remember(dash, name) { ChatApi(dash.dashboard) { name } }::scheduledReport,
         open = open,
         loadAtOnce = screen,
         fill = screen,

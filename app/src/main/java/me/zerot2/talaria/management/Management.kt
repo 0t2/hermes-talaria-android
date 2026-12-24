@@ -197,6 +197,9 @@ internal class Management(private val api: DashboardApi, private val session: Se
         }
         if (reply.status !in 200..299) throw reply.failure()
         if (reply.text.isBlank()) return JsonNull
-        return withContext(Dispatchers.Default) { reply.decode<JsonElement>() ?: throw HermesException.NotHermes() }
+        return withContext(Dispatchers.Default) {
+            val answer = reply.decode<JsonElement>() ?: throw HermesException.NotHermes()
+            if (op.method == Method.GET && op.route == "/api/plugins/kanban/boards") me.zerot2.talaria.ops.withoutFocusBoard(answer) else answer
+        }
     }
 }
