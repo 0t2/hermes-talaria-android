@@ -456,9 +456,18 @@ class CapabilitiesApi(private val api: DashboardApi, val profile: String?) {
         api.delete("/api/mcp/oauth/flows/${pathSegment(flowId)}", whose)
     }
 
-    /** Installed ones first: Hermes lists them after the fifty or so that it comes with. */
+    /**
+     * Those installed from a repository first, then the other installed ones, which include the few
+     * that Hermes installs by itself, and last the fifty or so that it comes with.
+     */
     suspend fun plugins(): List<Plugin> =
-        api.get("/api/dashboard/plugins/hub", whose).readOnDefault<Plugins>().plugins.filterNot { it.hidden }.sortedBy { it.source == "bundled" }
+        api.get("/api/dashboard/plugins/hub", whose).readOnDefault<Plugins>().plugins.filterNot { it.hidden }.sortedBy {
+            when (it.source) {
+                "git" -> 0
+                "bundled" -> 2
+                else -> 1
+            }
+        }
 
     /**
      * Switches a plugin of the profile **the dashboard itself runs as**: this call takes no

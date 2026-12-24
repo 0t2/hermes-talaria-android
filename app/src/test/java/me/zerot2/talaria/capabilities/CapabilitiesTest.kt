@@ -262,11 +262,11 @@ class CapabilitiesTest {
     private fun hubRow(key: String, status: String = "enabled") = """{"name":"demo-plugin","path":"/plugins/$key","runtime_status":"$status"}"""
 
     @Test
-    fun installedPluginsComeBeforeTheBundledOnes() = runBlocking {
+    fun pluginsFromARepositoryComeFirstAndTheBundledOnesLast() = runBlocking {
         on("/api/dashboard/plugins/hub") {
             json(200, """{"plugins":[{"name":"web-exa","source":"bundled"},{"name":"basic","source":"bundled"},{"name":"zeta","source":"user"},{"name":"demo-plugin","source":"git"}]}""")
         }
-        assertEquals(listOf("zeta", "demo-plugin", "web-exa", "basic"), caps.plugins().map { it.name })
+        assertEquals(listOf("demo-plugin", "zeta", "web-exa", "basic"), caps.plugins().map { it.name })
     }
 
     @Test

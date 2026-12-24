@@ -8,7 +8,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
-- Switch a plugin's own on/off settings under its row in Capabilities → Plugins, without restarting the gateway. Plugins you installed now come first in that list. A plugin whose switch takes effect only after a gateway restart now says so.
+- Switch a plugin's own on/off settings under its row in Capabilities → Plugins, without restarting the gateway. Plugins installed from a repository now come first in that list, then the other installed ones, and those that come with Hermes last. A plugin whose switch takes effect only after a gateway restart now says so.
 - Expand a schedule card in chat to read its latest completed report without changing the inbox. Single wrapped schedule calls now show the same card as direct calls.
 
 - Customize the main menu in Display settings. Reorder tabs or move them into More, which carries the Inbox badge when Inbox is hidden. The previous board tab preference is kept.
