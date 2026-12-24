@@ -10,6 +10,7 @@ import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.ops.Board
 import me.zerot2.talaria.ops.BoardColumn
 import me.zerot2.talaria.ops.BulkResult
+import me.zerot2.talaria.ops.FOCUS_BOARD
 import me.zerot2.talaria.ops.HelperOutcome
 import me.zerot2.talaria.ops.HomeChannel
 import me.zerot2.talaria.ops.KanbanProfile
@@ -42,15 +43,23 @@ internal fun List<BoardColumn>.moved(task: KanbanTask, status: String): List<Boa
     if (column.name == status) column.copy(tasks = listOf(task.copy(status = status)) + kept) else column.copy(tasks = kept)
 }
 
-class BoardViewModel(private val api: OpsApi) : LoadingViewModel() {
+/**
+ * @param start slug of the board to open on; null for the Recent page
+ * @param remember keeps the page or board that was picked, as [start] for the next time
+ */
+class BoardViewModel(private val api: OpsApi, start: String?, private val remember: (String?) -> Unit) : LoadingViewModel() {
     /** False when the dashboard has the Kanban plugin switched off. */
     var available by mutableStateOf(true)
         private set
     var boards by mutableStateOf<List<Board>>(emptyList())
         private set
 
+    /** The Recent page is open. [board] is then the one a new task goes to, and is not read. */
+    var recent by mutableStateOf(start == null)
+        private set
+
     /** Slug of the board shown. */
-    var board by mutableStateOf("")
+    var board by mutableStateOf(start.orEmpty())
         private set
     var columns by mutableStateOf<List<BoardColumn>>(emptyList())
         private set
@@ -86,8 +95,9 @@ class BoardViewModel(private val api: OpsApi) : LoadingViewModel() {
             available = false
         } else {
             available = true
-            boards = found.first
-            if (board.isEmpty() || boards.none { it.slug == board }) board = found.second
+            boards = found.first.filterNot { it.slug == FOCUS_BOARD }
+            if (board.isEmpty() || boards.none { it.slug == board }) board = found.second.takeIf { it != FOCUS_BOARD } ?: "default"
+            if (recent) return@load
             if (!choicesRead) {
                 workflow = try { api.workflow() } catch (_: HermesException) { Workflow() }
             }
@@ -107,7 +117,16 @@ class BoardViewModel(private val api: OpsApi) : LoadingViewModel() {
         }
     }
 
+    fun showRecent() {
+        recent = true
+        selection = null
+        remember(null)
+    }
+
     fun showBoard(slug: String) {
+        recent = false
+        loaded = false
+        remember(slug)
         board = slug
         columns = emptyList()
         selection = null
@@ -163,9 +182,7 @@ class BoardViewModel(private val api: OpsApi) : LoadingViewModel() {
     fun dispatch() = act(::refresh) { api.dispatch(board) }
 
     fun createBoard(slug: String, name: String, description: String) = act(after = {
-        board = slug.trim()
-        choicesRead = false
-        refresh()
+        if (actionError == null) showBoard(slug.trim()) else refresh()
     }) { api.createBoard(slug.trim(), name.trim(), description.trim()) }
 
     fun renameBoard(name: String) = act(::refresh) { api.renameBoard(board, name.trim()) }

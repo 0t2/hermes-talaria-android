@@ -1,12 +1,17 @@
 package me.zerot2.talaria.ui.more
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -30,10 +35,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -41,6 +53,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import me.zerot2.talaria.R
 import me.zerot2.talaria.ops.BoardEvents
+import me.zerot2.talaria.ops.ChatRef
 import me.zerot2.talaria.ops.KanbanTask
 import me.zerot2.talaria.ops.creationLanes
 import me.zerot2.talaria.ui.components.AppBackButton
@@ -62,17 +75,21 @@ private sealed interface BoardDialog {
 }
 
 /**
+ * The Boards tab: the Recent page or one board, switched by the title.
+ *
  * @param openTask opens a task's own page
+ * @param openChat opens the chat a matter was ordered in, with a title to show until the chat has its own
  * @param newTask opens the new-task page, starting in the given column
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BoardScreen(viewModel: BoardViewModel, events: BoardEvents, openTask: (board: String, id: String) -> Unit = { _, _ -> },
+internal fun BoardScreen(viewModel: BoardViewModel, recent: RecentViewModel, events: BoardEvents, profileInUse: String,
+    openChat: (ChatRef, title: String) -> Unit, openTask: (board: String, id: String) -> Unit = { _, _ -> },
     newTask: (board: String, lane: String) -> Unit = { _, _ -> }) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(events, viewModel.board, lifecycle) {
+    LaunchedEffect(events, viewModel.board, viewModel.recent, lifecycle) {
         val board = viewModel.board
-        if (board.isNotEmpty()) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        if (board.isNotEmpty() && !viewModel.recent) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             events.observe(board) { viewModel.refreshBoard(board) }
         }
     }
@@ -92,7 +109,11 @@ internal fun BoardScreen(viewModel: BoardViewModel, events: BoardEvents, openTas
         if (needsNote(status)) dialog = BoardDialog.Note(task, status) else viewModel.move(task, status)
     }
 
-    Scaffold(
+    if (viewModel.recent) {
+        RecentPage(recent, profileInUse, openCard = openTask, openChat = openChat) {
+            TabBar({ BoardSwitcher(viewModel) }) { RecentMenu(viewModel, newTask) { dialog = BoardDialog.NewBoard } }
+        }
+    } else Scaffold(
         topBar = {
             if (picked != null) {
                 AppTopBar(
@@ -117,7 +138,7 @@ internal fun BoardScreen(viewModel: BoardViewModel, events: BoardEvents, openTas
                     }
                 }
             } else {
-                TabBar(current?.name?.ifBlank { null } ?: stringResource(R.string.board_title)) {
+                TabBar({ BoardSwitcher(viewModel) }) {
                     BoardMenu(viewModel, onDialog = { dialog = it })
                 }
             }
@@ -223,7 +244,70 @@ internal fun BoardScreen(viewModel: BoardViewModel, events: BoardEvents, openTas
     }
 }
 
-/** The board's overflow menu: switch, make or tidy boards, and the ways of looking at one. */
+/** The tab's title, which opens the list of what the tab can show: the Recent page, then the boards. */
+@Composable
+private fun BoardSwitcher(viewModel: BoardViewModel) {
+    var open by remember { mutableStateOf(false) }
+    val recent = viewModel.recent
+    val current = viewModel.boards.firstOrNull { it.slug == viewModel.board }
+    val title = if (recent) stringResource(R.string.recent_title) else current?.name?.ifBlank { null } ?: stringResource(R.string.board_title)
+    Box {
+        Row(
+            Modifier
+                .clip(MaterialTheme.shapes.small)
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.board_switch)) { open = true }
+                .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+        ) {
+            Text(title, Modifier.weight(1f, fill = false).semantics { heading() }, style = MaterialTheme.typography.headlineSmall,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.widthIn(min = 220.dp)) {
+            SwitcherItem(stringResource(R.string.recent_title), R.drawable.ic_schedule, recent) {
+                open = false
+                if (!recent) viewModel.showRecent()
+            }
+            if (viewModel.boards.isNotEmpty()) HorizontalDivider()
+            for (board in viewModel.boards) {
+                val shown = !recent && board.slug == viewModel.board
+                SwitcherItem("${board.name.ifBlank { board.slug }} · ${board.total}", R.drawable.ic_board, shown) {
+                    open = false
+                    if (!shown) viewModel.showBoard(board.slug)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitcherItem(text: String, @DrawableRes icon: Int, shown: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text) },
+        leadingIcon = { Icon(painterResource(icon), null) },
+        trailingIcon = if (shown) { { Icon(painterResource(R.drawable.ic_check), null) } } else null,
+        onClick = onClick,
+        modifier = Modifier.semantics { selected = shown },
+    )
+}
+
+/** The Recent page's overflow menu: what can be made from there. */
+@Composable
+private fun RecentMenu(viewModel: BoardViewModel, newTask: (board: String, lane: String) -> Unit, newBoard: () -> Unit) {
+    if (!viewModel.available || viewModel.board.isEmpty()) return
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.board_options)) }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            val close = { menu = false }
+            MenuItem(stringResource(R.string.board_new_task), close) { newTask(viewModel.board, "todo") }
+            MenuItem(stringResource(R.string.board_create), close, newBoard)
+        }
+    }
+}
+
+/** The board's overflow menu: make or tidy boards, and the ways of looking at one. */
 @Composable
 private fun BoardMenu(viewModel: BoardViewModel, onDialog: (BoardDialog) -> Unit) {
     var menu by remember { mutableStateOf(false) }
@@ -231,19 +315,6 @@ private fun BoardMenu(viewModel: BoardViewModel, onDialog: (BoardDialog) -> Unit
         IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.board_options)) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             val close = { menu = false }
-            if (viewModel.boards.size > 1) {
-                for (board in viewModel.boards) {
-                    DropdownMenuItem(
-                        text = { Text("${board.name.ifBlank { board.slug }} · ${board.total}") },
-                        leadingIcon = if (board.slug == viewModel.board) { { Icon(painterResource(R.drawable.ic_check), null) } } else null,
-                        onClick = {
-                            menu = false
-                            viewModel.showBoard(board.slug)
-                        },
-                    )
-                }
-                HorizontalDivider()
-            }
             MenuItem(stringResource(R.string.board_select_tasks), close) { viewModel.startSelecting() }
             MenuItem(stringResource(R.string.board_filter), close) { onDialog(BoardDialog.Filter) }
             MenuItem(stringResource(if (viewModel.showArchived) R.string.board_hide_archived else R.string.board_show_archived), close, viewModel::toggleArchived)

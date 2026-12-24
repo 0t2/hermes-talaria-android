@@ -104,6 +104,7 @@ Talaria supports Hermes 0.23.6 and 1.0.0. The server announces which chat protoc
 - **Scheduled tasks**: list, create, edit, pause, run now, delete, past runs. **Run now** follows the task until it finishes. The bell at the top opens
   the report inbox, with the number of unread reports; the same number is on the Scheduled tasks row
   in Settings.
+- **Recent**: what is stuck, under way and finished lately across all boards, by day, with a timeline for each; Multica issues too, with the optional Focus plugin.
 - **Boards**: the Kanban plugin's boards as columns with draggable cards; assigning tasks to bots, subtasks and dependencies, files, comments, worker logs and the AI helpers on each task's page.
 - **Files** on the computer Hermes runs on: browse folders with sizes and dates, filter a folder, go up;
   make a file or folder, upload from the phone, delete. Nothing is replaced or deleted without a yes: an

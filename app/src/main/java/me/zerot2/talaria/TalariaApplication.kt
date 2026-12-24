@@ -200,6 +200,13 @@ class Preferences(context: Context) {
         }.toMap(),
     )
 
+    /** The board the Boards tab opens on [dashboard]; null for the Recent page, which it opens until a board is picked. */
+    fun shownBoard(dashboard: String): String? = stored.getString("$SHOWN_BOARD:$dashboard", null)
+
+    fun chooseShownBoard(dashboard: String, board: String?) = stored.edit {
+        if (board == null) remove("$SHOWN_BOARD:$dashboard") else putString("$SHOWN_BOARD:$dashboard", board)
+    }
+
     internal var homeMenu by mutableStateOf(
         HomeMenu.read(stored.getString("home_menu", null), stored.getBoolean("board_tab", true))
     )
@@ -473,6 +480,7 @@ class Preferences(context: Context) {
         const val WELCOME_FINISHED = "welcome_finished"
         const val MINIMAL = "interface_minimal"
         const val MINIMAL_TARGET = "minimal_target"
+        const val SHOWN_BOARD = "shown_board"
         const val PALETTE = "palette"
         const val CUSTOM_HUE = "palette_custom_hue"
         const val APPEARANCE = "appearance"
