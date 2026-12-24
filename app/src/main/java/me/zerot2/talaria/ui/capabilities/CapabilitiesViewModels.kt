@@ -13,6 +13,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.capabilities.ActionStatus
 import me.zerot2.talaria.capabilities.CapabilitiesApi
@@ -25,6 +27,9 @@ import me.zerot2.talaria.capabilities.McpTest
 import me.zerot2.talaria.capabilities.McpToolFilter
 import me.zerot2.talaria.capabilities.McpToolsManaged
 import me.zerot2.talaria.capabilities.Plugin
+import me.zerot2.talaria.capabilities.PluginSettings
+import me.zerot2.talaria.capabilities.PluginSettingsApi
+import me.zerot2.talaria.capabilities.PluginSwitch
 import me.zerot2.talaria.capabilities.SecretRefused
 import me.zerot2.talaria.capabilities.Skill
 import me.zerot2.talaria.capabilities.Toolset
@@ -77,6 +82,8 @@ class CapabilitiesViewModel(
     pollMillis: Long = 2_000,
     /** Reads the apps connected through Nous Portal; null where there is no way to ask. */
     private val connectors: (suspend () -> ConnectorsView?)? = null,
+    /** The settings plugins declare, of the same profile as [api]; null where there is no way to ask. */
+    private val settingsApi: PluginSettingsApi? = null,
 ) : LoadingViewModel() {
     /** The apps connected through Nous Portal; null where the host does not offer them, and there is then no tab for them. */
     var apps by mutableStateOf<ConnectorsView?>(null)
@@ -95,6 +102,17 @@ class CapabilitiesViewModel(
         private set
     var plugins by mutableStateOf<List<Plugin>>(emptyList())
         private set
+
+    /** The names of the plugins whose switch takes effect only when the gateway is restarted. */
+    var restartNeeded by mutableStateOf<Set<String>>(emptySet())
+        private set
+    private var pluginSettings by mutableStateOf<List<PluginSettings>>(emptyList())
+
+    /** The settings being saved, by the keys of plugin and setting, with the value asked for. */
+    private var settingsSaving by mutableStateOf<Map<Pair<String, String>, Boolean>>(emptyMap())
+
+    /** One call at a time, so that no answer is older than what is shown. */
+    private val settingsCall = Mutex()
 
     /** The skill whose SKILL.md is open, and its text once read. */
     var reading by mutableStateOf<Pair<Skill, String?>?>(null)
@@ -204,6 +222,13 @@ class CapabilitiesViewModel(
         toolsets = api.toolsets()
         servers = api.mcpServers()
         plugins = api.plugins()
+        readPluginSettings()
+    }
+
+    /** Beside the lists, as the connectors are: without an answer the plugins are shown as before. */
+    private fun readPluginSettings() {
+        val source = settingsApi ?: return
+        viewModelScope.launch { settingsCall.withLock { source.read()?.let { pluginSettings = it } } }
     }
 
     fun setSkill(skill: Skill, enabled: Boolean) = act(::refresh) { api.setSkillEnabled(skill.name, enabled) }
@@ -218,7 +243,32 @@ class CapabilitiesViewModel(
     fun removeServer(server: McpServer) = act(::refresh) { api.removeMcpServer(server.name) }
 
     fun setPlugin(plugin: Plugin, enabled: Boolean) {
-        if (pluginsWritable) act(::refresh) { api.setPluginEnabled(plugin.name, enabled) }
+        if (pluginsWritable) act(::refresh) {
+            val done = api.setPluginEnabled(plugin.name, enabled)
+            // An answer that nothing changed says nothing about a restart still to come.
+            if (!done.unchanged) restartNeeded = if (done.restartRequired) restartNeeded + plugin.name else restartNeeded - plugin.name
+        }
+    }
+
+    /** The on/off settings of [plugin]; null when it has none, or is off. */
+    fun settingsOf(plugin: Plugin): PluginSettings? =
+        pluginSettings.firstOrNull { it.path == plugin.path }.takeIf { plugin.path.isNotEmpty() && plugin.runtimeStatus == "enabled" }
+
+    /** The value being saved for [setting], or null when it is not being saved. */
+    fun saving(plugin: PluginSettings, setting: PluginSwitch): Boolean? = settingsSaving[plugin.key to setting.key]
+
+    /** Works for every profile, unlike [setPlugin]: Hermes saves it in the profile the call names. */
+    fun setPluginSetting(plugin: PluginSettings, setting: PluginSwitch, on: Boolean) {
+        val source = settingsApi ?: return
+        val id = plugin.key to setting.key
+        if (id in settingsSaving) return
+        settingsSaving += id to on
+        act({ settingsSaving -= id }) {
+            settingsCall.withLock {
+                val now = source.write(plugin.key, setting.key, on)
+                pluginSettings = pluginSettings.mapNotNull { if (it.key == plugin.key) now else it }
+            }
+        }
     }
 
     fun read(skill: Skill) {

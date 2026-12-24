@@ -13,7 +13,7 @@ where it found the source to differ (section 10).
 
 ## 1. What to know first
 
-1. **Everything is REST except connectors.** Stock Hermes serves connectors (apps signed in through
+1. **Everything is REST except connectors and the settings of plugins (3.6).** Stock Hermes serves connectors (apps signed in through
    Nous Portal) only as JSON-RPC on the chat WebSocket. They come last and read-only.
 2. **Stock has no "add this key for all profiles" call.** What exists is a fallback: a profile with
    no credential of its own for a provider reads the root profile's credential pool
@@ -280,10 +280,19 @@ Transport: one short-lived `GatewaySocket`, as the Bots screen opens for `profil
 | Catalog | `GET /api/dashboard/plugins/catalog` → `{entries: [{...entry, sha_short, capability_summary, installed, update_available, runtime_status}], removed: [{name, repo, reason, date}], generated_at}` | `dashboard_ui.py:161`, `plugins_cmd_catalog.py:929` |
 | Enable / disable | `POST /api/dashboard/agent-plugins/{name}/enable` or `/disable`, no body → `{ok, name, unchanged, ...}`; `400` with the reason | `dashboard_ui.py:271`, `:278` |
 
+- Installed plugins are listed before the bundled ones (`source: "bundled"`), each group in the
+  order the server gives.
 - The switch is shown **only when the screen's profile is the dashboard's own** (`current`). For
   any other profile the list is read-only with one line saying why.
 - Enabling loads the plugin's code into the running server at once (`plugins_cmd.py:1061-1065`).
   Confirm before enabling.
+- Disabling only changes the config: the answer has `restart_required: true`, and the row says that
+  the gateway has to be restarted.
+- The on/off settings an enabled plugin declares (`config_schema`) are switches under its row, read
+  and written with the gateway call `plugins.manage` (`list`, `settings`). The call follows
+  `profile`, so they can be switched for every profile. The REST rows have no `key`: the two lists
+  are matched by the plugin's folder (`path`, `install_dir`). A Hermes without the call (`-32601`)
+  shows none.
 - A name may contain `/`. Encode each segment; do not use `pathSegment()` on the whole name.
 
 ### 3.7 Phone or desktop

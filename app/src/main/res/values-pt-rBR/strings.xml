@@ -906,6 +906,7 @@
     <string name="caps_plugin_enable_title">Ativar %1$s?</string>
     <string name="caps_plugin_enable_body">O código será carregado imediatamente na instância do Hermes em execução.</string>
     <string name="caps_plugins_read_only">Só é possível ativar ou desativar plugins no perfil que executa o painel. Para este perfil, a lista é somente leitura.</string>
+    <string name="caps_plugin_restart">Entrará em vigor depois que o gateway do Hermes for reiniciado.</string>
     <string name="caps_server_add">Adicionar servidor</string>
     <string name="caps_server_by_url">Por endereço</string>
     <string name="caps_server_by_command">Por comando</string>

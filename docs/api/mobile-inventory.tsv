@@ -750,7 +750,7 @@ Gateway standalone	RPC	pet.thumb	Mapped UI: PetsCatalog.kt	Mapped native user ac
 Gateway standalone	RPC	ping	Mapped UI: GatewayCatalog.kt	Mapped native user action or transport
 Gateway standalone	RPC	plugins.catalog.lookup	Mapped UI: PluginsCatalog.kt	Mapped native user action or transport
 Gateway standalone	RPC	plugins.list	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
-Gateway standalone	RPC	plugins.manage	No direct reference	Named management actions (CapabilitiesApi, ProvidersApi, SettingsApi)
+Gateway standalone	RPC	plugins.manage	Mapped UI: PluginSettings.kt	Mapped native user action or transport
 Gateway standalone	RPC	preview.restart	No direct reference	Desktop renderer, host integration or terminal surface
 Gateway standalone	RPC	process.kill	Mapped UI: ChatConnection.kt	Mapped native user action or transport
 Gateway standalone	RPC	process.list	Mapped UI: ChatConnection.kt	Mapped native user action or transport

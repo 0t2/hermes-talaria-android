@@ -23,6 +23,7 @@ import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.capabilities.CapabilitiesApi
 import me.zerot2.talaria.capabilities.Connectors
+import me.zerot2.talaria.capabilities.PluginSettingsApi
 import me.zerot2.talaria.chat.SettingsApi
 import me.zerot2.talaria.providers.ProvidersApi
 import me.zerot2.talaria.ui.CapabilitiesRoute
@@ -107,7 +108,12 @@ internal fun NavGraphBuilder.profileDestinations(
         ForProfile(container, asked) { dash, name, own ->
             CapabilitiesScreen(
                 viewModel = viewModel(key = "caps:${dash.id}:$name") {
-                    CapabilitiesViewModel(CapabilitiesApi(dash.dashboard, name), own, connectors = Connectors(dash.session, dash.socketHttp)::read)
+                    CapabilitiesViewModel(
+                        CapabilitiesApi(dash.dashboard, name),
+                        own,
+                        connectors = Connectors(dash.session, dash.socketHttp)::read,
+                        settingsApi = PluginSettingsApi(dash.session, dash.socketHttp, name),
+                    )
                 },
                 startOnTools = entry.toRoute<CapabilitiesRoute>().tools,
                 onHub = { navController.navigate(SkillHubRoute(asked)) },

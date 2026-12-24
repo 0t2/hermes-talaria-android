@@ -9,6 +9,7 @@ import me.zerot2.talaria.auth.Session
 import me.zerot2.talaria.auth.SignInFlow
 import me.zerot2.talaria.capabilities.CapabilitiesApi
 import me.zerot2.talaria.capabilities.Connectors
+import me.zerot2.talaria.capabilities.PluginSettingsApi
 import me.zerot2.talaria.chat.SettingsApi
 import me.zerot2.talaria.net.DashboardApi
 import me.zerot2.talaria.net.ServerAddress
@@ -60,6 +61,9 @@ class LiveCapabilitiesTest {
             // Hermes 1.0 took the built-in MCP catalog out: the route stays and answers with no entries.
             println("MCP catalog entries: ${caps.mcpCatalog().size}")
             assertTrue(caps.plugins().isNotEmpty())
+            val pluginSettings = PluginSettingsApi(session, http, "work").read()
+            assertNotNull("the settings plugins declare are read over the gateway", pluginSettings)
+            println("Plugins with on/off settings: ${pluginSettings!!.map { it.key }}")
             val env = providers.env()
             assertTrue(keyProviders(env).isNotEmpty())
             assertTrue(providers.accounts().isNotEmpty())

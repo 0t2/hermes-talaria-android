@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import me.zerot2.talaria.auth.HermesException
+import me.zerot2.talaria.gateway.RpcException
 
 /** Load and action state shared by dashboard management screens. */
 abstract class LoadingViewModel : ViewModel() {
@@ -45,6 +46,8 @@ abstract class LoadingViewModel : ViewModel() {
             try {
                 action()
             } catch (e: HermesException) {
+                actionError = e
+            } catch (e: RpcException) {
                 actionError = e
             }
             after()

@@ -906,6 +906,7 @@
     <string name="caps_plugin_enable_title">Activer %1$s ?</string>
     <string name="caps_plugin_enable_body">Son code est immédiatement chargé dans Hermes en cours d’exécution.</string>
     <string name="caps_plugins_read_only">Les extensions sont modifiables uniquement pour le profil utilisé par le tableau de bord lui-même. Pour ce profil, la liste est en lecture seule.</string>
+    <string name="caps_plugin_restart">Prendra effet après le redémarrage de la passerelle Hermes.</string>
     <string name="caps_server_add">Ajouter un serveur</string>
     <string name="caps_server_by_url">Par adresse</string>
     <string name="caps_server_by_command">Par commande</string>

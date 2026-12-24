@@ -20,7 +20,7 @@ This matrix follows the stock Hermes features that Talaria exposes as native scr
 
 ## Native UI for the 19 follow-up operations
 
-The 19 operations below brought the original inventory to 153 distinct HTTP, WebSocket and Gateway RPC contracts. The expanded inventory at the end of this file now links 476 stable contracts to Android. The [mobile coverage review](mobile-parity.md) covers the additional controls, inbound protocol messages, the main-only scheduled-run inbox, and separate services.
+The 19 operations below brought the original inventory to 153 distinct HTTP, WebSocket and Gateway RPC contracts. The expanded inventory at the end of this file now links 477 stable contracts to Android. The [mobile coverage review](mobile-parity.md) covers the additional controls, inbound protocol messages, the main-only scheduled-run inbox, and separate services.
 
 | Area | Where to use it | Contract details |
 | --- | --- | --- |
@@ -432,6 +432,7 @@ Each row links to the Android implementation and the upstream declaration in the
 | RPC | `pet.thumb` | [PetsCatalog](../../app/src/main/java/me/zerot2/talaria/management/PetsCatalog.kt) | [projects_pets.py](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tui_gateway/contracts/projects_pets.py) |
 | RPC | `ping` | [GatewayCatalog](../../app/src/main/java/me/zerot2/talaria/management/GatewayCatalog.kt) | [liveness.py](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tui_gateway/contracts/liveness.py) |
 | RPC | `plugins.catalog.lookup` | [PluginsCatalog](../../app/src/main/java/me/zerot2/talaria/management/PluginsCatalog.kt) | [tools_mcp_plugins.py](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tui_gateway/contracts/tools_mcp_plugins.py) |
+| RPC | `plugins.manage` | [PluginSettings](../../app/src/main/java/me/zerot2/talaria/capabilities/PluginSettings.kt) | [tools_mcp_plugins.py](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tui_gateway/contracts/tools_mcp_plugins.py) |
 | RPC | `process.kill` | [ChatConnection](../../app/src/main/java/me/zerot2/talaria/chat/ChatConnection.kt) | [tools_commands.py](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tui_gateway/contracts/tools_commands.py) |
 | RPC | `process.list` | [ChatConnection](../../app/src/main/java/me/zerot2/talaria/chat/ChatConnection.kt) | [tools_commands.py](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tui_gateway/contracts/tools_commands.py) |
 | RPC | `process.stop` | [ChatCatalog](../../app/src/main/java/me/zerot2/talaria/management/ChatCatalog.kt) | [tools_commands.py](https://github.com/NousResearch/hermes-agent/blob/v0.23.5/tui_gateway/contracts/tools_commands.py) |

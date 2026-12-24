@@ -175,7 +175,7 @@ internal fun SettingsRow(
 
 /** A setting that is on or off. */
 @Composable
-internal fun SettingsSwitchRow(title: String, summary: String, checked: Boolean, enabled: Boolean = true, onCheckedChange: (Boolean) -> Unit) {
+internal fun SettingsSwitchRow(title: String, summary: String?, checked: Boolean, enabled: Boolean = true, onCheckedChange: (Boolean) -> Unit) {
     SettingsRow(
         title = title,
         modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),

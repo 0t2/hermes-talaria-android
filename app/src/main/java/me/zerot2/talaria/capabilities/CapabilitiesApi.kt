@@ -177,7 +177,13 @@ data class Plugin(
     /** `enabled`, `disabled` or `inactive`. */
     @SerialName("runtime_status") val runtimeStatus: String? = null,
     @SerialName("user_hidden") val hidden: Boolean = false,
+    /** Its folder on the host. */
+    val path: String = "",
 )
+
+/** What switching a plugin did. [restartRequired]: a running gateway goes on as before until it is restarted. */
+@Serializable
+class PluginSwitched(val unchanged: Boolean = false, @SerialName("restart_required") val restartRequired: Boolean = false)
 
 @Serializable
 private class Plugins(val plugins: List<Plugin> = emptyList())
@@ -450,16 +456,18 @@ class CapabilitiesApi(private val api: DashboardApi, val profile: String?) {
         api.delete("/api/mcp/oauth/flows/${pathSegment(flowId)}", whose)
     }
 
-    suspend fun plugins(): List<Plugin> = api.get("/api/dashboard/plugins/hub", whose).readOnDefault<Plugins>().plugins.filterNot { it.hidden }
+    /** Installed ones first: Hermes lists them after the fifty or so that it comes with. */
+    suspend fun plugins(): List<Plugin> =
+        api.get("/api/dashboard/plugins/hub", whose).readOnDefault<Plugins>().plugins.filterNot { it.hidden }.sortedBy { it.source == "bundled" }
 
     /**
      * Switches a plugin of the profile **the dashboard itself runs as**: this call takes no
      * profile. Enabling loads the plugin's code into the running server at once.
      */
-    suspend fun setPluginEnabled(name: String, enabled: Boolean) {
+    suspend fun setPluginEnabled(name: String, enabled: Boolean): PluginSwitched {
         // A name may contain slashes; each part is a path segment of its own.
         val path = name.split('/').joinToString("/") { pathSegment(it) }
-        api.post("/api/dashboard/agent-plugins/$path/${if (enabled) "enable" else "disable"}", buildJsonObject {}).ok()
+        return api.post("/api/dashboard/agent-plugins/$path/${if (enabled) "enable" else "disable"}", buildJsonObject {}).ok().decode<PluginSwitched>() ?: PluginSwitched()
     }
 
     /**

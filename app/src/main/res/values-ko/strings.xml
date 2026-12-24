@@ -894,6 +894,7 @@
     <string name="caps_plugin_enable_title">%1$s 플러그인을 활성화할까요?</string>
     <string name="caps_plugin_enable_body">코드가 실행 중인 Hermes에 즉시 로드됩니다.</string>
     <string name="caps_plugins_read_only">대시보드 자체가 사용하는 프로필에서만 플러그인을 전환할 수 있습니다. 이 프로필의 목록은 읽기 전용입니다.</string>
+    <string name="caps_plugin_restart">Hermes 게이트웨이를 다시 시작한 후 적용됩니다.</string>
     <string name="caps_server_add">서버 추가</string>
     <string name="caps_server_by_url">주소로 추가</string>
     <string name="caps_server_by_command">명령으로 추가</string>

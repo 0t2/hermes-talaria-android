@@ -1,6 +1,8 @@
 package me.zerot2.talaria.capabilities
 
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -11,11 +13,15 @@ import me.zerot2.talaria.auth.FakeDashboard
 import me.zerot2.talaria.auth.FakeDashboard.Companion.json
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.SignedInFixture
+import me.zerot2.talaria.chat.FakeGateway
+import me.zerot2.talaria.chat.FakeRpcError
 import me.zerot2.talaria.chat.ModelProvider
 import me.zerot2.talaria.chat.SettingsApi
 import me.zerot2.talaria.chat.ConfigIssue
 import me.zerot2.talaria.chat.quotaOf
+import me.zerot2.talaria.gateway.RpcException
 import me.zerot2.talaria.net.HermesJson
+import me.zerot2.talaria.net.newHttpClient
 import me.zerot2.talaria.ops.CronJob
 import me.zerot2.talaria.ops.CronPins
 import me.zerot2.talaria.ops.DeliveryTarget
@@ -235,6 +241,149 @@ class CapabilitiesTest {
         assertTrue(models.track(CapabilitiesViewModel(CapabilitiesApi(fixture.api, "default"), ownProfile = "default")).pluginsWritable)
         assertFalse(models.track(CapabilitiesViewModel(caps, ownProfile = "default")).pluginsWritable)
         assertTrue(models.track(CapabilitiesViewModel(CapabilitiesApi(fixture.api, null), ownProfile = "custom")).pluginsWritable)
+    }
+
+    /** A row of `plugins.manage`, with two on/off settings and one of another kind. */
+    private fun pluginRow(key: String, status: String = "enabled", sounds: Boolean = true, badge: Boolean = false) =
+        """{"key":"$key","name":"demo-plugin","status":"$status","install_dir":"/plugins/$key","settings_schema":[
+            {"key":"sounds","type":"boolean","label":"Sounds","description":"Plays a sound","required":false,"value":$sounds,"default":true},
+            {"key":"badge","type":"boolean","label":"","description":"","required":false,"value":$badge},
+            {"key":"limit","type":"number","label":"Limit","description":"","required":false,"value":3}]}"""
+
+    /** The Plugins tab of the profile `work`, with the plugins the REST list has. */
+    private fun pluginsModel(ownProfile: String, plugins: () -> String): CapabilitiesViewModel {
+        on("/api/skills") { json(200, "[]") }
+        on("/api/tools/toolsets") { json(200, "[]") }
+        on("/api/mcp/servers") { json(200, """{"servers":[]}""") }
+        on("/api/dashboard/plugins/hub") { json(200, """{"plugins":[${plugins()}]}""") }
+        return models.track(CapabilitiesViewModel(caps, ownProfile, settingsApi = PluginSettingsApi(fixture.session, newHttpClient(), "work")))
+    }
+
+    private fun hubRow(key: String, status: String = "enabled") = """{"name":"demo-plugin","path":"/plugins/$key","runtime_status":"$status"}"""
+
+    @Test
+    fun installedPluginsComeBeforeTheBundledOnes() = runBlocking {
+        on("/api/dashboard/plugins/hub") {
+            json(200, """{"plugins":[{"name":"web-exa","source":"bundled"},{"name":"basic","source":"bundled"},{"name":"zeta","source":"user"},{"name":"demo-plugin","source":"git"}]}""")
+        }
+        assertEquals(listOf("zeta", "demo-plugin", "web-exa", "basic"), caps.plugins().map { it.name })
+    }
+
+    @Test
+    fun onlyTheOnOffSettingsOfEnabledPluginsAreRead() = runBlocking {
+        val gateway = FakeGateway().also { server.gateway = it }
+        gateway.handler = { _, _ ->
+            """{"plugins":[${pluginRow("demo-plugin")},${pluginRow("tools/demo-plugin", status = "disabled")},{"key":"plain","name":"plain","status":"enabled","install_dir":"/plugins/plain"},
+                {"key":"example","name":"example","status":"enabled","install_dir":"/plugins/example","settings_schema":[{"key":"a","type":"boolean","value":null,"default":true},{"key":"b","type":"boolean"}]}]}"""
+        }
+        val read = PluginSettingsApi(fixture.session, newHttpClient(), "work").read()!!
+        assertEquals(listOf("demo-plugin", "example"), read.map { it.key })
+        assertEquals(listOf(PluginSwitch("sounds", "Sounds", "Plays a sound", true), PluginSwitch("badge", "badge", "", false)), read[0].switches)
+        assertEquals("the default stands in for a missing value", listOf(true, false), read[1].switches.map { it.on })
+        assertEquals("""{"action":"list","profile":"work"}""", gateway.calls("plugins.manage").single().toString())
+        PluginSettingsApi(fixture.session, newHttpClient(), null).read()
+        assertEquals("""{"action":"list"}""", gateway.calls("plugins.manage").last().toString())
+    }
+
+    @Test
+    fun aPluginSettingIsSavedInTheShownProfileAndGoesBackWhenRefused() {
+        val gateway = FakeGateway().also { server.gateway = it }
+        val answer = CountDownLatch(1)
+        gateway.handler = { _, params ->
+            when {
+                params["action"].toString() == "\"list\"" -> """{"plugins":[${pluginRow("demo-plugin")},${pluginRow("tools/demo-plugin")}]}"""
+                "sounds" in params["values"].toString() -> {
+                    answer.await(5, TimeUnit.SECONDS)
+                    throw FakeRpcError(4021, "administrator-managed")
+                }
+                else -> """{"ok":true,"name":"tools/demo-plugin","written":["badge"],"plugin":${pluginRow("tools/demo-plugin", badge = true)}}"""
+            }
+        }
+        // Another profile than the dashboard's own: the plugin itself cannot be switched there, its settings can.
+        val model = pluginsModel(ownProfile = "default") { hubRow("tools/demo-plugin") }
+        waitUntil("the settings are read") { model.plugins.isNotEmpty() && model.settingsOf(model.plugins.single()) != null }
+        assertFalse(model.pluginsWritable)
+        fun settings() = model.settingsOf(model.plugins.single())!!
+        assertEquals("found by its folder, not by its name", "tools/demo-plugin", settings().key)
+        val (sounds, badge) = settings().switches
+
+        model.setPluginSetting(settings(), sounds, false)
+        model.setPluginSetting(settings(), badge, true)
+        model.setPluginSetting(settings(), badge, false)
+        assertEquals("shown at once", false, model.saving(settings(), sounds))
+        assertEquals("a switch being saved takes no second change", true, model.saving(settings(), badge))
+        answer.countDown()
+        waitUntil("the refused one goes back") { model.saving(settings(), sounds) == null }
+        assertTrue(settings().switches[0].on)
+        waitUntil("the other one is saved") { model.saving(settings(), badge) == null }
+        assertEquals(listOf(true, true), settings().switches.map { it.on })
+        assertEquals(
+            listOf("sounds" to false, "badge" to true).map { (key, on) -> """{"action":"settings","profile":"work","key":"tools/demo-plugin","values":{"$key":$on}}""" },
+            gateway.calls("plugins.manage").drop(1).map { it.toString() },
+        )
+    }
+
+    @Test
+    fun aRefusedPluginSettingShowsTheReason() {
+        val gateway = FakeGateway().also { server.gateway = it }
+        gateway.handler = { _, params ->
+            if (params["action"].toString() == "\"list\"") """{"plugins":[${pluginRow("demo-plugin")}]}""" else throw FakeRpcError(4021, "administrator-managed")
+        }
+        val model = pluginsModel(ownProfile = "work") { hubRow("demo-plugin") }
+        waitUntil("the settings are read") { model.plugins.isNotEmpty() && model.settingsOf(model.plugins.single()) != null }
+        val settings = model.settingsOf(model.plugins.single())!!
+        model.setPluginSetting(settings, settings.switches[0], false)
+        waitUntil("the refusal is shown") { model.actionError != null }
+        assertEquals("administrator-managed", (model.actionError as RpcException).message)
+    }
+
+    @Test
+    fun aHermesWithoutPluginSettingsShowsNoneAndNoError() = runBlocking {
+        val gateway = FakeGateway().also { server.gateway = it }
+        gateway.handler = { _, _ -> throw FakeRpcError(-32601, "unknown method: plugins.manage") }
+        assertEquals(emptyList<PluginSettings>(), PluginSettingsApi(fixture.session, newHttpClient(), "work").read())
+        val model = pluginsModel(ownProfile = "work") { hubRow("demo-plugin") }
+        waitUntil("the settings were asked for") { model.loaded && gateway.calls("plugins.manage").size == 2 && gateway.openConnections == 0 }
+        assertNull(model.settingsOf(model.plugins.single()))
+        assertNull(model.error)
+        assertNull(model.actionError)
+    }
+
+    @Test
+    fun aPluginSwitchedOffSaysThatTheGatewayHasToRestartAndLosesItsSettings() {
+        val gateway = FakeGateway().also { server.gateway = it }
+        var status = "enabled"
+        var unchanged = false
+        gateway.handler = { _, _ -> """{"plugins":[${pluginRow("demo-plugin", status)}]}""" }
+        on("/api/dashboard/agent-plugins/demo-plugin/disable") {
+            status = "disabled"
+            json(200, """{"ok":true,"name":"demo-plugin","unchanged":$unchanged,"restart_required":${!unchanged}}""")
+        }
+        on("/api/dashboard/agent-plugins/demo-plugin/enable") {
+            status = "enabled"
+            json(200, """{"ok":true,"name":"demo-plugin","unchanged":false,"restart_required":false}""")
+        }
+        val model = pluginsModel(ownProfile = "work") { hubRow("demo-plugin", status) }
+        fun settings() = model.plugins.singleOrNull()?.let(model::settingsOf)
+        waitUntil("the settings are read") { settings() != null }
+        assertEquals(emptySet<String>(), model.restartNeeded)
+
+        model.setPlugin(model.plugins.single(), false)
+        waitUntil("it is off") { model.plugins.single().runtimeStatus == "disabled" }
+        assertEquals(setOf("demo-plugin"), model.restartNeeded)
+        assertNull(settings())
+
+        // Switched off twice: the second answer says that nothing changed, and the restart is still to come.
+        unchanged = true
+        val before = calls.count { it.path == "/api/dashboard/plugins/hub" }
+        model.setPlugin(model.plugins.single(), false)
+        waitUntil("the list is read again") { calls.count { it.path == "/api/dashboard/plugins/hub" } > before }
+        assertEquals(setOf("demo-plugin"), model.restartNeeded)
+
+        val reads = gateway.calls("plugins.manage").size
+        model.setPlugin(model.plugins.single(), true)
+        waitUntil("its settings are read again") { settings() != null && gateway.calls("plugins.manage").size > reads }
+        assertEquals(emptySet<String>(), model.restartNeeded)
     }
 
     @Test
