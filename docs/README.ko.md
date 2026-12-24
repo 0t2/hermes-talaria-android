@@ -91,6 +91,8 @@
 
 Android 9 이상과, 휴대폰에서 접속할 수 있는 Hermes 대시보드가 필요합니다. 같은 네트워크에 있거나, [Tailscale](https://tailscale.com)을 거치거나, HTTPS 뒤에 두면 됩니다.
 
+Talaria를 사용하려면 Hermes 1.0.0 이상이 필요합니다.
+
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**: APK 하나를 골라 받으세요.
 
 | 파일 | 대상 |
@@ -128,8 +130,7 @@ through the steps below. Ask me before anything that changes this machine outsid
    - whether the dashboard is running, on which address and port (9119 by default),
      and whether a sign-in is set up for it;
    - whether the gateway's Webapp is on (`webapp.enabled`) and on which port.
-     The reports inbox needs the Webapp on Hermes 0.23.6. On 1.0.0, the dashboard
-     also supports the reports inbox when it offers inbox.list;
+     Check whether the dashboard offers inbox.list for scheduled reports.
    - this machine's addresses: on the local network, on a tailnet (`tailscale status`),
      and behind a reverse proxy with HTTPS if one runs here.
 
@@ -163,6 +164,12 @@ git clone https://github.com/0t2/hermes-talaria-android.git
 cd hermes-talaria-android
 ./gradlew :app:assembleDebug         # debug APK
 ./gradlew :app:testDebugUnitTest     # unit tests
+```
+
+PR을 열기 전에 실제 연결 테스트를 실행하세요.
+
+```sh
+python3 -B scripts/test-env.py live --hermes 1.0.0
 ```
 
 서명된 릴리스를 빌드하려면 저장소 루트의 `keystore.properties`(git에서 무시됨)에 `storeFile`, `storePassword`, `keyAlias`, `keyPassword`를 적은 다음 실행하세요.

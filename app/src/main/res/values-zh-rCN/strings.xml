@@ -1495,13 +1495,13 @@
     <string name="start_in_other">其他文件夹…</string>
     <string name="start_in_hint">新对话会从默认项目开始；没有默认项目就用默认文件夹。默认项目可在项目菜单或设置中调整。</string>
     <string name="push_title">实时通知</string>
-    <string name="push_about">不开启也能使用 Talaria。应用会自己检查新消息，通知会晚几分钟送达。要即时收到通知，需要三样东西：这部手机上的分发应用（例如 ntfy）、Hermes 0.23.6 或更高版本，以及安装在这个 Hermes 上的 Talaria Notify 插件。全程不使用 Google 服务。</string>
+    <string name="push_about">不开启也能使用 Talaria。应用会自己检查新消息，通知会晚几分钟送达。要即时收到通知，需要三样东西：这部手机上的分发应用（例如 ntfy）、Hermes 1.0.0 或更高版本，以及安装在这个 Hermes 上的 Talaria Notify 插件。全程不使用 Google 服务。</string>
     <string name="push_summary_off">关闭 · 通知可能会晚几分钟</string>
     <string name="push_summary_on">开启</string>
     <string name="push_summary_problem">需要处理</string>
     <string name="push_plugin">Talaria Notify 插件</string>
     <string name="push_plugin_ready">可用 · 版本 %1$s</string>
-    <string name="push_plugin_missing">未找到 Hermes Mobile 插件。Hermes 0.23.6 及更高版本自带，并且需要处于启用状态。</string>
+    <string name="push_plugin_missing">未找到 Hermes Mobile 插件。请确认已安装并启用。</string>
     <string name="push_notify_missing">这个 Hermes 尚未安装。请在 Hermes 主机上运行：\n%1$s</string>
     <string name="push_notify_outdated">这个 Hermes 上的插件版本太旧，这一版 Talaria 无法使用。请在 Hermes 主机上运行：\n%1$s</string>
     <string name="push_app_outdated">这个 Hermes 上的插件比这一版 Talaria 能识别的更新。请更新 Talaria。</string>

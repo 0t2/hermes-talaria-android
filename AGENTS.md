@@ -35,7 +35,7 @@ For user-visible changes, check the relevant feature's implementation notes and 
 
 For protocol changes, check the route or event in the API notes, including the index's observations from a running server. The ignored checkouts under `refs/`, when present, are read-only references. `hermes-agent` supplies the server implementation. [API notes](docs/api/README.md)
 
-Talaria supports Hermes 0.23.6 and 1.0.0. Choose app behavior from the fields and capabilities the server announces. Never use a version string to select behavior.
+Talaria requires Hermes 1.0.0 or later. Choose app behavior from the fields and capabilities the server announces. Never use a version string to select behavior.
 
 ## Building and testing
 
@@ -53,9 +53,9 @@ For a focused check, run `./gradlew :app:testDebugUnitTest --tests '*ChatConnect
 
 Use two tiers of testing for code changes.
 
-- **While developing.** Run the unit tests and `python3 -B scripts/test-env.py live --hermes both`. The two-version live suite takes about 12 minutes. For a narrow change, use `--live-class` to run only the relevant live classes.
-- **Before opening a PR.** Check what you changed on both Hermes versions, on an emulator or with the live classes that cover it, and say in the PR what you ran and what you did not. The full suite, `python3 -B scripts/test-env.py test --hermes both`, runs both versions together and takes about half an hour: run it when the maintainer asks for it, and ask first if you think a change needs it. If code changes after a full run, repeat at least the fast tier.
+- **While developing.** Run the unit tests and `python3 -B scripts/test-env.py live --hermes 1.0.0`. For a narrow change, use `--live-class` to run only the relevant live classes.
+- **Before opening a PR.** Check what you changed on Hermes 1.0.0, on an emulator or with the live classes that cover it, and say in the PR what you ran and what you did not. The full suite, `python3 -B scripts/test-env.py test --hermes 1.0.0`, takes about half an hour. Run it when the maintainer asks for it, and ask first if you think a change needs it. If code changes after a full run, repeat at least the fast tier.
 
-The test-environment script provisions two dedicated emulators, a disposable Hermes dashboard for each version, and a local OIDC fixture. The full suite builds the APKs, runs Lint, and exercises both the Android client and Hermes. Several live tests modify data or restart the server.
+The test-environment script provisions two dedicated emulators, a disposable Hermes dashboard, and a local OIDC fixture. The full suite builds the APKs, runs Lint, and exercises both the Android client and Hermes. Several live tests modify data or restart the server.
 
 Results are written under `.dev/test-results/`. The development dashboard uses port 9119. [Automated test setup](docs/test-environment.md) · [Development environment](docs/dev-environment.md)

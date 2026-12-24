@@ -1508,13 +1508,13 @@
     <string name="start_in_other">Anderer Ordner…</string>
     <string name="start_in_hint">Neue Chats beginnen im Standardprojekt oder, wenn es keins gibt, im Standardordner. Das Standardprojekt legen Sie im Projektmenü oder in den Einstellungen fest.</string>
     <string name="push_title">Echtzeit-Benachrichtigungen</string>
-    <string name="push_about">Talaria funktioniert auch ohne. Die App sieht selbst nach Neuem, und Benachrichtigungen kommen dann einige Minuten später. Damit sie sofort ankommen, brauchst du drei Dinge: eine Verteiler-App auf diesem Telefon, zum Beispiel ntfy; Hermes 0.23.6 oder neuer; und das Plugin Talaria Notify, auf diesem Hermes installiert. Kein Google-Dienst ist beteiligt.</string>
+    <string name="push_about">Talaria funktioniert auch ohne. Die App sieht selbst nach Neuem, und Benachrichtigungen kommen dann einige Minuten später. Damit sie sofort ankommen, brauchst du drei Dinge: eine Verteiler-App auf diesem Telefon, zum Beispiel ntfy; Hermes 1.0.0 oder neuer; und das Plugin Talaria Notify, auf diesem Hermes installiert. Kein Google-Dienst ist beteiligt.</string>
     <string name="push_summary_off">Aus · Benachrichtigungen können einige Minuten später kommen</string>
     <string name="push_summary_on">An</string>
     <string name="push_summary_problem">Braucht Aufmerksamkeit</string>
     <string name="push_plugin">Plugin Talaria Notify</string>
     <string name="push_plugin_ready">Bereit · Version %1$s</string>
-    <string name="push_plugin_missing">Das Plugin Hermes Mobile wurde nicht gefunden. Es gehört zu Hermes ab 0.23.6 und muss aktiviert sein.</string>
+    <string name="push_plugin_missing">Das Plugin Hermes Mobile wurde nicht gefunden. Prüfen Sie, ob es installiert und aktiviert ist.</string>
     <string name="push_notify_missing">Auf diesem Hermes nicht installiert. Führe auf dem Hermes-Host aus:\n%1$s</string>
     <string name="push_notify_outdated">Das Plugin auf diesem Hermes ist für diese Talaria-Version zu alt. Führe auf dem Hermes-Host aus:\n%1$s</string>
     <string name="push_app_outdated">Das Plugin auf diesem Hermes ist neuer, als diese Talaria-Version versteht. Aktualisiere Talaria.</string>

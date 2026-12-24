@@ -19,6 +19,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Changed
 
+- Require Hermes 1.0.0 or later.
 - Switch boards by tapping the title of the Boards tab. The list of boards moved there from the menu.
 - Chat message times now include “Yesterday” or the date for older messages, even when the day divider is off screen.
 

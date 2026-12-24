@@ -1520,13 +1520,13 @@
     <string name="start_in_other">Outra pasta…</string>
     <string name="start_in_hint">Novas conversas começam no projeto padrão ou, se não houver, na pasta padrão. Defina o projeto padrão no menu do projeto ou em Configurações.</string>
     <string name="push_title">Notificações em tempo real</string>
-    <string name="push_about">O Talaria funciona sem isso. Ele procura as novidades por conta própria, e as notificações chegam com alguns minutos de atraso. Para recebê-las na hora, você precisa de três coisas: um app distribuidor neste telefone, como o ntfy; Hermes 0.23.6 ou mais recente; e o plugin Talaria Notify instalado nesse Hermes. Nenhum serviço do Google é usado.</string>
+    <string name="push_about">O Talaria funciona sem isso. Ele procura as novidades por conta própria, e as notificações chegam com alguns minutos de atraso. Para recebê-las na hora, você precisa de três coisas: um app distribuidor neste telefone, como o ntfy; Hermes 1.0.0 ou mais recente; e o plugin Talaria Notify instalado nesse Hermes. Nenhum serviço do Google é usado.</string>
     <string name="push_summary_off">Desativado · as notificações podem chegar com alguns minutos de atraso</string>
     <string name="push_summary_on">Ativado</string>
     <string name="push_summary_problem">Requer atenção</string>
     <string name="push_plugin">Plugin Talaria Notify</string>
     <string name="push_plugin_ready">Pronto · versão %1$s</string>
-    <string name="push_plugin_missing">O plugin Hermes Mobile não foi encontrado. Ele vem com o Hermes 0.23.6 e mais recentes, e precisa estar ativado.</string>
+    <string name="push_plugin_missing">O plugin Hermes Mobile não foi encontrado. Confira se está instalado e ativado.</string>
     <string name="push_notify_missing">Não está instalado neste Hermes. No host do Hermes, execute:\n%1$s</string>
     <string name="push_notify_outdated">O plugin deste Hermes é antigo demais para esta versão do Talaria. No host do Hermes, execute:\n%1$s</string>
     <string name="push_app_outdated">O plugin deste Hermes é mais novo do que esta versão do Talaria entende. Atualize o Talaria.</string>

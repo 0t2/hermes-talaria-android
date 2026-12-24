@@ -91,6 +91,8 @@
 
 你需要 Android 9 或更高版本，以及一个手机能访问到的 Hermes 控制台：在同一网络内、通过 [Tailscale](https://tailscale.com)，或部署在 HTTPS 之后。
 
+Talaria 需要 Hermes 1.0.0 或更高版本。
+
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**：选一个 APK 下载。
 
 | 文件 | 适用于 |
@@ -128,8 +130,7 @@ through the steps below. Ask me before anything that changes this machine outsid
    - whether the dashboard is running, on which address and port (9119 by default),
      and whether a sign-in is set up for it;
    - whether the gateway's Webapp is on (`webapp.enabled`) and on which port.
-     The reports inbox needs the Webapp on Hermes 0.23.6. On 1.0.0, the dashboard
-     also supports the reports inbox when it offers inbox.list;
+     Check whether the dashboard offers inbox.list for scheduled reports.
    - this machine's addresses: on the local network, on a tailnet (`tailscale status`),
      and behind a reverse proxy with HTTPS if one runs here.
 
@@ -163,6 +164,12 @@ git clone https://github.com/0t2/hermes-talaria-android.git
 cd hermes-talaria-android
 ./gradlew :app:assembleDebug         # debug APK
 ./gradlew :app:testDebugUnitTest     # unit tests
+```
+
+提交 PR 前运行实际连接测试。
+
+```sh
+python3 -B scripts/test-env.py live --hermes 1.0.0
 ```
 
 如需构建签名的正式版，在仓库根目录的 `keystore.properties`（已被 git 忽略）中填写 `storeFile`、`storePassword`、`keyAlias` 和 `keyPassword`，然后运行：

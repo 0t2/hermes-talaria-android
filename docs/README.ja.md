@@ -91,6 +91,8 @@
 
 Android 9 以降と、スマートフォンからアクセスできる Hermes ダッシュボードが必要です。同じネットワーク内、[Tailscale](https://tailscale.com) 経由、または HTTPS の背後のいずれかで公開してください。
 
+Talaria には Hermes 1.0.0 以降が必要です。
+
 - **[GitHub Releases](https://github.com/0t2/hermes-talaria-android/releases/latest)**：APK をひとつ選んでください。
 
 | ファイル | 対象 |
@@ -128,8 +130,7 @@ through the steps below. Ask me before anything that changes this machine outsid
    - whether the dashboard is running, on which address and port (9119 by default),
      and whether a sign-in is set up for it;
    - whether the gateway's Webapp is on (`webapp.enabled`) and on which port.
-     The reports inbox needs the Webapp on Hermes 0.23.6. On 1.0.0, the dashboard
-     also supports the reports inbox when it offers inbox.list;
+     Check whether the dashboard offers inbox.list for scheduled reports.
    - this machine's addresses: on the local network, on a tailnet (`tailscale status`),
      and behind a reverse proxy with HTTPS if one runs here.
 
@@ -163,6 +164,12 @@ git clone https://github.com/0t2/hermes-talaria-android.git
 cd hermes-talaria-android
 ./gradlew :app:assembleDebug         # debug APK
 ./gradlew :app:testDebugUnitTest     # unit tests
+```
+
+プルリクエストの前に接続テストを実行してください。
+
+```sh
+python3 -B scripts/test-env.py live --hermes 1.0.0
 ```
 
 署名付きのリリースビルドを作るには、リポジトリのルートにある `keystore.properties`（git の管理対象外）に `storeFile`、`storePassword`、`keyAlias`、`keyPassword` を書き込んでから、次を実行します。

@@ -1,4 +1,4 @@
-"""Exercise the two-version runner without Docker, Gradle, or an emulator."""
+"""Exercise the QA runner without Docker, Gradle, or an emulator."""
 import contextlib
 import importlib
 import io
@@ -53,65 +53,28 @@ class VersionRunsTest(unittest.TestCase):
                          {"last_step": "secret-decline", "location": "LiveChatTest.kt:318"})
         self.assertEqual(test_suite.chat_failure_details(["Chat step: private-value"], [SimpleNamespace(text=None)]), {})
 
-    def test_live_runs_both_and_keeps_going_after_one_setup_fails(self):
-        both_started = threading.Barrier(2, timeout=5)
-
-        def docker_up(qa):
-            both_started.wait()
-            if qa.version == "0.23.6":
-                raise SystemExit("fixture could not start")
-
+    def test_failed_setup_stops_qa_and_reports_failure(self):
+        self.assertEqual(list(test_env.QA), ["1.0.0"])
         options = SimpleNamespace(action="live", api=36, live_class="LiveDashboardTest")
-        with contextlib.ExitStack() as mocks:
-            prepare = mocks.enter_context(patch.object(test_env, "prepare_docker"))
-            mocks.enter_context(patch.object(test_env, "docker_up", side_effect=docker_up))
-            stop = mocks.enter_context(patch.object(test_env.Qa, "stop", autospec=True))
-            mocks.enter_context(patch.object(test_env, "credentials", return_value={}))
-            mocks.enter_context(patch.object(test_env, "dashboard_dialect", return_value="session_authority"))
-            suite = mocks.enter_context(patch.object(test_suite, "run_suite", return_value=0))
+        with patch.object(test_env, "prepare_docker"), \
+                patch.object(test_env, "docker_up", side_effect=SystemExit("fixture could not start")), \
+                patch.object(test_env.Qa, "stop", autospec=True) as stop:
             self.assertEqual(test_env.run_suites(options, self.versions), 1)
+        stop.assert_called_once_with(self.versions[0])
+        self.assertEqual(self.summaries()["1.0.0"]["setup"], {"ok": False, "reason": "fixture could not start"})
+        self.assertIn("Hermes 1.0.0: FAILED", self.output.getvalue())
 
-        for qa in self.versions:
-            prepare.assert_any_call(qa, True)
-            stop.assert_any_call(qa)
-        suite.assert_called_once()
-        self.assertEqual(suite.call_args.args[3].version, "1.0.0")
-        self.assertEqual(suite.call_args.args[5], "session_authority")
-        self.assertEqual(suite.call_args.args[6], options.live_class)
-        self.assertTrue(suite.call_args.kwargs["live_only"])
-        summaries = self.summaries()
-        self.assertEqual(summaries["0.23.6"]["setup"], {"ok": False, "reason": "fixture could not start"})
-        self.assertNotIn("setup", summaries["1.0.0"])
-        self.assertIn("Hermes 0.23.6: FAILED", self.output.getvalue())
-        self.assertIn("Hermes 1.0.0: PASSED", self.output.getvalue())
-
-    def test_device_suites_finish_each_version_before_starting_the_next(self):
-        main_thread = threading.get_ident()
-
-        def run_version(options, qa, report, parallel, live_first):
-            self.assertEqual(threading.get_ident(), main_thread)
-            self.assertFalse(parallel)
-            self.assertFalse(live_first)
-            self.assertTrue(report.name.endswith(f"-hermes-{qa.version}"))
-            return int(qa.version == "0.23.6")
-
+    def test_device_suites_report_failure(self):
         for action in ("local", "runtime"):
-            with self.subTest(action=action), patch.object(test_env, "run_version", side_effect=run_version) as run:
+            with self.subTest(action=action), patch.object(test_env, "run_version", return_value=1) as run:
                 self.assertEqual(test_env.run_suites(SimpleNamespace(action=action), self.versions), 1)
                 self.assertEqual([call.args[1] for call in run.call_args_list], self.versions)
 
-    def test_one_version_keeps_its_order_and_reports_alone(self):
-        with patch.object(test_env, "run_version", return_value=0) as run:
-            self.assertEqual(test_env.run_suites(SimpleNamespace(action="test"), self.versions[1:]), 0)
-        self.assertEqual(run.call_args.args[3:], (False, False))
-        self.assertNotIn("All versions", self.output.getvalue())
-
-    def test_two_versions_swap_the_emulators_and_the_live_classes(self):
+    def test_device_lanes_finish_before_live_classes(self):
         name = "LiveFilesTest"
         sources = self.root / "app/src/test/java/me/zerot2/talaria"
         sources.mkdir(parents=True)
         (sources / f"{name}.kt").touch()
-        both_started = threading.Barrier(2, timeout=5)
         guard = threading.Lock()
         lanes = {}
         busy = set()
@@ -148,7 +111,6 @@ class VersionRunsTest(unittest.TestCase):
                 busy.add(serial)
                 if lanes.setdefault(cwd, [])[-1] != serial:
                     lanes[cwd].append(serial)
-            # Long enough for the other version to reach this emulator if nothing held it back.
             time.sleep(0.05)
             if "instrument" in args:
                 stdout.write("INSTRUMENTATION_STATUS: class=me.zerot2.talaria.SomeTest\nINSTRUMENTATION_STATUS: test=works\n"
@@ -169,7 +131,7 @@ class VersionRunsTest(unittest.TestCase):
         options = SimpleNamespace(action="test", api=36, live_class=None)
         with contextlib.ExitStack() as mocks:
             prepare = mocks.enter_context(patch.object(test_env, "prepare_docker"))
-            mocks.enter_context(patch.object(test_env, "docker_up", side_effect=lambda qa: both_started.wait()))
+            mocks.enter_context(patch.object(test_env, "docker_up"))
             mocks.enter_context(patch.object(test_env, "android_up",
                                              side_effect=lambda api, qa: "emulator-5554" if api == 36 else "emulator-5556"))
             mocks.enter_context(patch.object(test_env, "credentials", return_value={}))
@@ -181,16 +143,15 @@ class VersionRunsTest(unittest.TestCase):
             mocks.enter_context(patch.object(test_suite.subprocess, "run", side_effect=run))
             self.assertEqual(test_env.run_suites(options, self.versions), 0)
 
-        self.assertCountEqual([c.args[0][-1] for c in clear.call_args_list], ["emulator-5554", "emulator-5556"] * 2)
-        first, second = self.versions
+        self.assertCountEqual([c.args[0][-1] for c in clear.call_args_list], ["emulator-5554", "emulator-5556"])
+        first = self.versions[0]
         build = ["unit", "build", "build", "build"]
         for qa in self.versions:
-            prepare.assert_any_call(qa, True)
+            prepare.assert_any_call(qa)
             stop.assert_any_call(qa)
         self.assertEqual(overlaps, [])
         self.assertCountEqual(lanes.values(), [
             build + ["emulator-5554", "emulator-5556", "live " + first.url],
-            ["live " + second.url] + build + ["emulator-5554", "emulator-5556"],
         ])
         summaries = self.summaries()
         for qa in self.versions:
@@ -198,7 +159,6 @@ class VersionRunsTest(unittest.TestCase):
                 self.assertTrue(summaries[qa.version][lane]["ok"], (qa.version, lane))
                 self.assertGreaterEqual(summaries[qa.version][lane]["seconds"], 0)
             self.assertIn(f"Hermes {qa.version}: PASSED", self.output.getvalue())
-        self.assertIn("All versions: ", self.output.getvalue())
 
     def test_live_gradle_has_a_bounded_heap_and_stops_its_own_daemon(self):
         with patch.object(test_suite.subprocess, "run") as run:
@@ -255,7 +215,7 @@ class VersionRunsTest(unittest.TestCase):
             mocks.enter_context(patch.object(test_env.Qa, "stop"))
             mocks.enter_context(patch.object(test_suite, "staged_project", staged_project))
             mocks.enter_context(patch.object(test_suite.subprocess, "run", side_effect=run))
-            self.assertEqual(test_env.run_suites(options, self.versions[1:]), 0)
+            self.assertEqual(test_env.run_suites(options, self.versions), 0)
 
         summary = self.summaries()["1.0.0"]
         self.assertEqual(summary[name]["passed"], 1)
