@@ -116,6 +116,7 @@ import me.zerot2.talaria.ops.Matter
 import me.zerot2.talaria.ops.MatterState
 import me.zerot2.talaria.ops.RecentStep
 import me.zerot2.talaria.ops.StepKind
+import me.zerot2.talaria.ops.askText
 import me.zerot2.talaria.ops.dateOf
 import me.zerot2.talaria.ops.groupDays
 import me.zerot2.talaria.ops.isLong
@@ -151,6 +152,7 @@ internal fun RecentPage(
     profileInUse: String,
     openCard: (board: String, id: String) -> Unit,
     openChat: (ChatRef, title: String) -> Unit,
+    ask: (text: String) -> Unit,
     hinge: Rect? = currentWindowAdaptiveInfoV2().windowPosture.hingeList.firstOrNull {
         it.isVertical && (it.isSeparating || it.isOccluding || !it.isFlat)
     }?.bounds,
@@ -177,7 +179,7 @@ internal fun RecentPage(
         val pane = (maxWidth * .45f).coerceAtMost(440.dp)
         if (open != null && !book && maxWidth < ListWidth) {
             Scaffold(topBar = { AppTopBar(title = {}, navigationIcon = { AppBackButton(model::close) }) }) { padding ->
-                MatterDetail(model, open, openCard, openChat, Modifier.padding(padding))
+                MatterDetail(model, open, openCard, openChat, ask, Modifier.padding(padding))
             }
         } else Scaffold(topBar = bar) { padding ->
             Row(Modifier.padding(padding).fillMaxSize()) {
@@ -187,7 +189,7 @@ internal fun RecentPage(
                 if (open != null) Surface(
                     (if (book) Modifier.padding(start = end - start).weight(1f) else Modifier.width(pane)).fillMaxHeight(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) { MatterDetail(model, open, openCard, openChat, onClose = model::close) }
+                ) { MatterDetail(model, open, openCard, openChat, ask, onClose = model::close) }
             }
         }
     }
@@ -369,6 +371,7 @@ private fun MatterDetail(
     matter: Matter,
     openCard: (board: String, id: String) -> Unit,
     openChat: (ChatRef, title: String) -> Unit,
+    ask: (text: String) -> Unit,
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
 ) {
@@ -377,7 +380,7 @@ private fun MatterDetail(
     val state = remember(matter.key) { LazyListState() }
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = ListWidth).fillMaxSize(), state, contentPadding = PaddingValues(Spacing.large)) {
-            item(key = "head") { MatterHead(matter, model.chat, openChat, onClose) }
+            item(key = "head") { MatterHead(matter, model.chat, openChat, ask, onClose) }
             model.courseError?.let { error ->
                 item(key = "error") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -406,7 +409,8 @@ private fun MatterDetail(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MatterHead(matter: Matter, chat: ChatRef?, openChat: (ChatRef, title: String) -> Unit, onClose: (() -> Unit)?) {
+private fun MatterHead(matter: Matter, chat: ChatRef?, openChat: (ChatRef, title: String) -> Unit,
+    ask: (text: String) -> Unit, onClose: (() -> Unit)?) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
             Mark(matter.state.icon, matter.state.color())
@@ -420,14 +424,19 @@ private fun MatterHead(matter: Matter, chat: ChatRef?, openChat: (ChatRef, title
             Modifier.padding(top = Spacing.extraSmall), horizontalArrangement = Arrangement.spacedBy(Spacing.small),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) { for (issue in matter.issues) IssueCode(issue) }
-        if (chat != null) OutlinedButton(
-            onClick = { openChat(chat, matter.title) },
-            modifier = Modifier.padding(top = Spacing.small),
-            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-        ) {
-            Icon(painterResource(R.drawable.ic_chat), null, Modifier.size(ButtonDefaults.IconSize))
-            Text(stringResource(R.string.recent_chat), Modifier.padding(start = ButtonDefaults.IconSpacing))
+        FlowRow(Modifier.padding(top = Spacing.small), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+            val words = stringResource(R.string.recent_ask_text)
+            HeadButton(R.drawable.ic_chat_plus, stringResource(R.string.recent_ask)) { ask(matter.askText(words)) }
+            if (chat != null) HeadButton(R.drawable.ic_chat, stringResource(R.string.recent_chat)) { openChat(chat, matter.title) }
         }
+    }
+}
+
+@Composable
+private fun HeadButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
+    OutlinedButton(onClick, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+        Icon(painterResource(icon), null, Modifier.size(ButtonDefaults.IconSize))
+        Text(label, Modifier.padding(start = ButtonDefaults.IconSpacing))
     }
 }
 

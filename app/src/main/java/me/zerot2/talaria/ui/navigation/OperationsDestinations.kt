@@ -72,6 +72,8 @@ import me.zerot2.talaria.ui.more.CronViewModel
 import me.zerot2.talaria.ui.more.MoreFeature
 import me.zerot2.talaria.ops.HostApi
 import me.zerot2.talaria.ui.HostStatusRoute
+import me.zerot2.talaria.ui.WorkspaceRoute
+import me.zerot2.talaria.integration.Incoming
 import me.zerot2.talaria.ui.UsageRoute
 import me.zerot2.talaria.ui.host.HostStatusScreen
 import me.zerot2.talaria.ui.host.HostStatusViewModel
@@ -304,6 +306,8 @@ internal fun NavGraphBuilder.operationsDestinations(
                 openChat = { chat, title ->
                     navController.navigate(TranscriptRoute(chat.id, title, chat.profile.takeIf { it != profileInUse.ifEmpty { "default" } }))
                 },
+                // As any new chat: with the profile in use, in the default project's folder.
+                ask = { text -> navController.navigate(WorkspaceRoute(profileInUse.ifEmpty { null }, incoming = container.inbox.put(Incoming(text)))) },
                 openTask = { board, id -> navController.navigate(BoardTaskRoute(board, id)) },
                 newTask = { board, lane -> navController.navigate(NewBoardTaskRoute(board, lane)) })
         } }

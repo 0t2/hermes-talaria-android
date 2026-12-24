@@ -655,3 +655,13 @@ internal suspend fun findChat(session: CardSession, inUse: String, holds: suspen
     listOf(session.by, inUse, "default").filter { it.isNotEmpty() }.distinct().firstOrNull { profile ->
         try { holds(profile, session.id) } catch (_: HermesException) { false }
     }?.let { ChatRef(it, session.id) }
+
+/**
+ * The message "Ask Hermes" puts in the message field: [words], then what the assistant needs to find the work.
+ * The number of an issue stands there twice, the second time in the command that looks it up: so Focus never takes the message for an answer to it.
+ */
+internal fun Matter.askText(words: String): String {
+    val where = issues.map { listOf("Multica", it.code, it.url, "(multica issue get ${it.code})").filter(String::isNotEmpty).joinToString(" ") } +
+        listOfNotNull(card?.let { "Kanban ${it.id} (hermes kanban --board ${it.board} show ${it.id})" })
+    return "$words\n\n${(listOf(title) + where).joinToString("\n")}\n"
+}

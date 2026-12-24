@@ -398,6 +398,8 @@
     <string name="recent_finished">%1$d finished</string>
     <string name="recent_issue">Open %1$s in Multica</string>
     <string name="recent_chat">Original chat</string>
+    <string name="recent_ask">Ask Hermes</string>
+    <string name="recent_ask_text">Please look up this work and its latest progress, and tell me briefly where it stands.</string>
     <string name="recent_timeline">Timeline</string>
     <string name="recent_partial">Some of this could not be read.</string>
     <string name="recent_dated">The Multica part is from %1$s.</string>

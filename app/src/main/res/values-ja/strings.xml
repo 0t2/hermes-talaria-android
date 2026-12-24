@@ -390,6 +390,8 @@
     <string name="recent_finished">完了 %1$d 件</string>
     <string name="recent_issue">%1$s を Multica で開く</string>
     <string name="recent_chat">元のチャット</string>
+    <string name="recent_ask">Hermes に聞く</string>
+    <string name="recent_ask_text">この作業の内容と最新の進み具合を確認して、今の状況を手短に教えてください。</string>
     <string name="recent_timeline">これまでの流れ</string>
     <string name="recent_partial">一部を読み込めませんでした。</string>
     <string name="recent_dated">Multica の内容は %1$s 時点のものです。</string>

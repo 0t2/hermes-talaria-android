@@ -8,6 +8,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Ask Hermes about a matter on the Recent page. The button starts a new chat with a short request and the matter’s title, numbers and addresses already in the message field. Send it as it is or add your question.
 - See what is stuck, under way and finished lately on one page: Recent, which the Boards tab now opens on until you pick a board. It has one row per matter by day, folds each day's finished ones into a line, and shows the course of the one you open as a timeline, with a way back to the chat it was ordered in when that is known. With the optional Focus plugin, Multica issues are in the same list. A small badge shows the number of a matter's Multica issue and opens the issue when its address is known.
 - Switch a plugin's own on/off settings under its row in Capabilities → Plugins, without restarting the gateway. Plugins installed from a repository now come first in that list, then the other installed ones, and those that come with Hermes last. A plugin whose switch takes effect only after a gateway restart now says so.
 - Expand a schedule card in chat to read its latest completed report without changing the inbox. Single wrapped schedule calls now show the same card as direct calls.

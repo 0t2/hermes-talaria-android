@@ -390,6 +390,8 @@
     <string name="recent_finished">Hecho: %1$d</string>
     <string name="recent_issue">Abrir %1$s en Multica</string>
     <string name="recent_chat">Chat original</string>
+    <string name="recent_ask">Preguntar a Hermes</string>
+    <string name="recent_ask_text">Consulta este trabajo y su último avance, y dime en pocas palabras cómo está.</string>
     <string name="recent_timeline">Cronología</string>
     <string name="recent_partial">No se pudo leer una parte.</string>
     <string name="recent_dated">La parte de Multica es de: %1$s.</string>
