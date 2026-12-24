@@ -393,6 +393,7 @@
     <string name="recent_done">Fatto</string>
     <string name="recent_finished">Fatto: %1$d</string>
     <string name="recent_issue">Apri %1$s in Multica</string>
+    <string name="recent_link">Apri %1$s</string>
     <string name="recent_chat">Chat originale</string>
     <string name="recent_ask">Chiedi a Hermes</string>
     <string name="recent_ask_text">Controlla questo lavoro e gli ultimi progressi, poi dimmi in breve a che punto è.</string>

@@ -8,6 +8,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Open a result straight from the Recent page. A row shows the newest page and the newest pull request that its steps name, and the open matter lists up to five.
 - See what changed on the Recent page since your last look: a dot marks those matters, and a button above the list shows only them. This phone remembers what you saw.
 - Sum up the Recent page with Hermes. The button starts a new chat with a short request and the list of what is stuck, under way and finished in the last day already in the message field.
 - Ask Hermes about a matter on the Recent page. The button starts a new chat with a short request and the matter’s title, numbers and addresses already in the message field. Send it as it is or add your question.

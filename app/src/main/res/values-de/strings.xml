@@ -389,6 +389,7 @@
     <string name="recent_done">Fertig</string>
     <string name="recent_finished">%1$d fertig</string>
     <string name="recent_issue">%1$s in Multica öffnen</string>
+    <string name="recent_link">%1$s öffnen</string>
     <string name="recent_chat">Ursprünglicher Chat</string>
     <string name="recent_ask">Hermes fragen</string>
     <string name="recent_ask_text">Bitte sieh dir diese Aufgabe und ihren neuesten Stand an und sag mir kurz, wie es steht.</string>

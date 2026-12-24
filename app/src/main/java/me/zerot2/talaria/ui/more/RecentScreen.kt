@@ -127,6 +127,7 @@ import me.zerot2.talaria.ops.dateOf
 import me.zerot2.talaria.ops.groupDays
 import me.zerot2.talaria.ops.isLong
 import me.zerot2.talaria.ops.isStale
+import me.zerot2.talaria.ops.rowLinks
 import me.zerot2.talaria.ops.safeLink
 import me.zerot2.talaria.ui.components.AppBackButton
 import me.zerot2.talaria.ui.components.AppTopBar
@@ -318,10 +319,17 @@ private fun MatterRow(matter: Matter, news: Boolean, open: Boolean, times: Times
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.small), verticalAlignment = Alignment.CenterVertically) {
                 val issues = matter.issues.filter { it.code.isNotEmpty() }
-                if (issues.isNotEmpty()) RowCode(issues.first(), open)
+                if (issues.isNotEmpty()) issues.first().let { RowChip(it.code, it.url, stringResource(R.string.recent_issue, it.code), open) }
                 if (issues.size > 1) Text("+${issues.size - 1}", style = MaterialTheme.typography.labelSmall.tabular(), color = quiet, maxLines = 1, softWrap = false)
                 Text(lineText(matter.line), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall, color = quiet,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            val links = remember(matter.links) { rowLinks(matter.links) }
+            // The pull request keeps its number; the page's address gives way.
+            if (links.isNotEmpty()) Row(Modifier.padding(top = Spacing.extraSmall), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+                for (link in links) Box(if (link.pull) Modifier else Modifier.weight(1f, fill = false)) {
+                    RowChip(link.label, link.url, stringResource(R.string.recent_link, link.label), open, Modifier.heightIn(min = 26.dp), R.drawable.ic_open_external)
+                }
             }
         }
     }
@@ -334,26 +342,27 @@ private fun NewDot(described: Boolean = true) {
     Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape).semantics { if (described) contentDescription = label })
 }
 
-/** The number of a row's issue, small and never shortened; it opens the issue when its address is known. */
+/** The number of a row's issue, or one of its results, small; it opens the address when there is one. */
 @Composable
-private fun RowCode(issue: IssueBadge, open: Boolean) {
+private fun RowChip(text: String, url: String, label: String, open: Boolean, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null) {
     val colors = MaterialTheme.colorScheme
-    val link = remember(issue.url) { safeLink(issue.url) }
+    val link = remember(url) { safeLink(url) }
     val ink = if (open) colors.onSecondaryContainer else if (link != null) colors.primary else colors.onSurfaceVariant
     val touches = remember { MutableInteractionSource() }
     Box {
-        Text(
-            issue.code,
-            Modifier
+        Row(
+            modifier
                 .clip(CodeShape)
                 .indication(touches, ripple())
                 .border(1.dp, if (open) ink.copy(alpha = .35f) else colors.outlineVariant, CodeShape)
                 .padding(horizontal = 6.dp, vertical = 1.dp),
-            style = MaterialTheme.typography.labelSmall.tabular(), color = ink, maxLines = 1, softWrap = false,
-        )
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall),
+        ) {
+            if (icon != null) Icon(painterResource(icon), null, Modifier.size(12.dp), tint = ink)
+            Text(text, style = MaterialTheme.typography.labelSmall.tabular(), color = ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        }
         if (link == null) return@Box
         val uris = LocalUriHandler.current
-        val label = stringResource(R.string.recent_issue, issue.code)
         // Room for a finger: 48 dp wide, from under the title down to the row's edge, and no further.
         // Compose would widen it to 48 dp each way by itself, over the title.
         val around = LocalViewConfiguration.current
@@ -460,6 +469,9 @@ private fun MatterHead(matter: Matter, chat: ChatRef?, openChat: (ChatRef, title
             Modifier.padding(top = Spacing.extraSmall), horizontalArrangement = Arrangement.spacedBy(Spacing.small),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) { for (issue in matter.issues) IssueCode(issue) }
+        if (matter.links.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+            for (link in matter.links) LinkChip(if (link.pull) link.label else link.url.removePrefix("https://").removeSuffix("/"), link.url, stringResource(R.string.recent_link, link.label))
+        }
         FlowRow(Modifier.padding(top = Spacing.small), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
             val words = stringResource(R.string.recent_ask_text)
             HeadButton(R.drawable.ic_chat_plus, stringResource(R.string.recent_ask)) { ask(matter.askText(words)) }
@@ -479,14 +491,19 @@ private fun HeadButton(@DrawableRes icon: Int, label: String, onClick: () -> Uni
 /** The number of an issue of the open matter; one whose address is known opens the issue. */
 @Composable
 private fun IssueCode(issue: IssueBadge) {
-    val link = remember(issue.url) { safeLink(issue.url) }
-    val text = issue.code.ifEmpty { link?.host ?: return }
+    val text = issue.code.ifEmpty { safeLink(issue.url)?.host ?: return }
+    LinkChip(text, issue.url, stringResource(R.string.recent_issue, text))
+}
+
+@Composable
+private fun LinkChip(text: String, url: String, label: String) {
+    val link = remember(url) { safeLink(url) }
     val shape = RoundedCornerShape(8.dp)
     val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     val content: @Composable () -> Unit = {
         Row(Modifier.heightIn(min = 32.dp).padding(horizontal = Gap), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.extraSmall)) {
-            Text(text, style = MaterialTheme.typography.labelMedium.tabular())
+            Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium.tabular(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (link != null) Icon(painterResource(R.drawable.ic_open_external), null, Modifier.size(16.dp))
         }
     }
@@ -495,7 +512,6 @@ private fun IssueCode(issue: IssueBadge) {
         return
     }
     val uris = LocalUriHandler.current
-    val label = stringResource(R.string.recent_issue, text)
     // Material keeps 48 dp free for the finger around it.
     Surface(onClick = { uris.open(link) }, Modifier.semantics { contentDescription = label }, shape = shape, color = Color.Transparent, border = border) {
         Box(Modifier.clearAndSetSemantics {}) { content() }

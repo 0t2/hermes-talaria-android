@@ -473,4 +473,18 @@ class RecentTest {
         assertEquals(15, many.lines().count { it.startsWith("- Work") })
         assertTrue(many.endsWith("\n- and 3 more\n"))
     }
+
+    @Test fun aRowOffersTheNewestPageAndPullRequestThatItsStepsName() = runBlocking {
+        val text = "Look at https://preview.example/shop. Code: https://git.example/a/b/pulls/12/files, order https://multica.example/w/issues/LAB-1"
+        val steps = """[{"at":${NOW - 60},"kind":"said","by":"A","text":"Old https://old.example/x"},{"at":${NOW - 30},"kind":"stuck","by":"A","text":"$text"}]"""
+        fun links(item: String) = readIssues(listOf(page(0, item))).issues.let { buildMatters(emptyList(), emptyMap(), it, NOW) }.single().links
+        val found = links(issue("1", "stuck", NOW - 30, steps = steps))
+        assertEquals(listOf("https://preview.example/shop", "https://git.example/a/b/pulls/12", "https://old.example/x"), found.map { it.url })
+        assertEquals(listOf("preview.example", "PR #12"), rowLinks(found).map { it.label })
+        // What Focus tells counts instead of the shortened steps, also when it is nothing.
+        val told = issue("1", "stuck", NOW - 30, steps = steps).dropLast(1)
+        assertEquals(listOf("https://end.example/"), links("""$told,"links":[{"at":$NOW,"url":"https://end.example"},{"at":1,"url":"javascript:x"},{"url":"https://no.example"}]}""").map { it.url })
+        assertEquals(emptyList<ResultLink>(), links("""$told,"links":[]}"""))
+        assertEquals(emptyList<ResultLink>(), resultLinks(listOf(FoundLink(1, "http://localhost:3000"), FoundLink(1, "https://u:p@x.example")), emptyList()))
+    }
 }
