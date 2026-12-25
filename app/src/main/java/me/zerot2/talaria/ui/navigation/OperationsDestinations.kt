@@ -6,7 +6,9 @@ import me.zerot2.talaria.ui.notifications.INBOX_TAB
 import me.zerot2.talaria.ui.management.ScheduledInboxPanel
 import me.zerot2.talaria.management.Documents
 import me.zerot2.talaria.ui.management.DocumentTransfer
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
+import me.zerot2.talaria.integration.widget.RecentWidget
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -293,14 +295,26 @@ internal fun NavGraphBuilder.operationsDestinations(
     }
     composable<BoardRoute> {
         HomeFrame(HomeTab.Board, openTab) { DashboardContent(container) { dash ->
+            val app = LocalContext.current.applicationContext
+            val boards = viewModel(key = "board:${dash.id}") {
+                BoardViewModel(dash.ops, container.preferences.shownBoard(dash.id)) { container.preferences.chooseShownBoard(dash.id, it) }
+            }
+            val recent = viewModel(key = "recent:${dash.id}") {
+                val scope = dash.session.accountScope
+                RecentViewModel(OpsRecentApi(dash.ops), stored = container.preferences.recentSeen(dash.id),
+                    keep = { container.preferences.keepRecentSeen(dash.id, it) },
+                    told = { RecentWidget.keep(app, dash, scope, it) }) { profile, id -> ChatApi(dash.dashboard) { profile }.row(id) != null }
+            }
+            // The widget on the home screen, or a link.
+            LaunchedEffect(container.recentAsked, dash.id) {
+                val asked = container.recentAsked ?: return@LaunchedEffect
+                container.recentAsked = null
+                boards.showRecent(keep = false)
+                if (asked.key == null) recent.close() else recent.openByKey(asked.key, profileInUse.ifEmpty { "default" })
+            }
             BoardScreen(
-                viewModel = viewModel(key = "board:${dash.id}") {
-                    BoardViewModel(dash.ops, container.preferences.shownBoard(dash.id)) { container.preferences.chooseShownBoard(dash.id, it) }
-                },
-                recent = viewModel(key = "recent:${dash.id}") {
-                    RecentViewModel(OpsRecentApi(dash.ops), stored = container.preferences.recentSeen(dash.id),
-                        keep = { container.preferences.keepRecentSeen(dash.id, it) }) { profile, id -> ChatApi(dash.dashboard) { profile }.row(id) != null }
-                },
+                viewModel = boards,
+                recent = recent,
                 events = remember(dash) { me.zerot2.talaria.ops.BoardEvents(dash.session, dash.socketHttp) },
                 profileInUse = profileInUse.ifEmpty { "default" },
                 // The profile in use has its chat in the ordinary way, not as another bot's.

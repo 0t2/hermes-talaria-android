@@ -849,6 +849,10 @@
     <string name="widget_sample_one">規劃這一週</string>
     <string name="widget_sample_two">修好建置</string>
     <string name="widget_sample_three">論文筆記</string>
+    <string name="widget_recent_name">最近的工作</string>
+    <string name="widget_recent_description">卡住、在做和今天完成的件數，加上還沒完成的標題。</string>
+    <string name="widget_recent_today">今天完成</string>
+    <string name="widget_recent_read">重新讀取</string>
     <string name="chat_new_window">在新視窗開啟</string>
     <string name="error_local_network">Talaria 未獲准連線到區域網路上的裝置，而這台伺服器就在區域網路上。請到 Android 的應用程式設定「權限」中允許，再試一次。</string>
     <string name="dashboards_title">Dashboard 清單</string>

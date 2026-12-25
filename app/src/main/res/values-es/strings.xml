@@ -839,6 +839,10 @@
     <string name="widget_sample_one">Planificar la semana</string>
     <string name="widget_sample_two">Corregir la compilación</string>
     <string name="widget_sample_three">Notas sobre el artículo</string>
+    <string name="widget_recent_name">Trabajo reciente</string>
+    <string name="widget_recent_description">Cuánto está atascado, en curso y terminado hoy, con los títulos de lo que falta por terminar.</string>
+    <string name="widget_recent_today">Hecho hoy</string>
+    <string name="widget_recent_read">Volver a leer</string>
     <string name="chat_new_window">Abrir en una ventana nueva</string>
     <string name="error_local_network">Talaria no tiene permiso para acceder a los dispositivos de tu red local, donde está este servidor. En los ajustes de Android, abre los permisos de la aplicación, concede el acceso y vuelve a intentarlo.</string>
     <string name="dashboards_title">Paneles</string>

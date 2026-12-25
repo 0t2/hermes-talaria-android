@@ -522,6 +522,11 @@ private fun DashboardScreens(
             is Launch.Summary -> NotificationsRoute()
             Launch.Notifications -> NotificationsRoute()
             is Launch.PrivateInbox -> NotificationsRoute(privateInbox = true)
+            is Launch.Recent -> {
+                container.recentAsked = launch
+                openTab(HomeTab.Board)
+                null
+            }
             // A bot's chat is looked up, never made, for a request from outside; without one, the bots are shown.
             is Launch.Bot -> try {
                 val socket = dash.session.withTicket { server, ticket -> GatewaySocket.open(dash.socketHttp, server, ticket) }
