@@ -97,7 +97,8 @@ What each surface needs:
 | Links | `state` (signed in?) | none | none until the chat opens |
 | Share picker | `state`, `dataScope` | chat list | refreshes the list when reachable |
 | Launcher shortcuts | `state`, `dataScope` | chat list | none |
-| Widget | `state`, `dataScope` | chat list | none of its own |
+| Chats widget | `state`, `dataScope` | chat list | none of its own |
+| Recent work widget | `state`, `accountScope` | counts and titles from the Recent page | the boards, by the background check while it is placed and by its button |
 | Tile | none | none | none |
 | Notification actions | `authorized`, `withTicket` | `seen` | REST, or the chat WebSocket |
 

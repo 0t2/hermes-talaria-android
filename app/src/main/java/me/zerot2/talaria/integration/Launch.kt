@@ -4,6 +4,7 @@ import java.net.URI
 import me.zerot2.talaria.auth.ConnectLink
 import java.net.URISyntaxException
 import java.net.URLDecoder
+import java.net.URLEncoder
 import java.security.MessageDigest
 
 /**
@@ -57,6 +58,9 @@ sealed interface Launch {
     /** A bot's own chat, by the bot's profile. Opened if there is one; never created from outside. */
     data class Bot(val profile: String) : Launch
 
+    /** The Recent page, with the matter [key] names open if it is still there. */
+    data class Recent(val key: String? = null) : Launch
+
     /** The notification list, also opened by a summary with multiple items. */
     data object Notifications : Launch
     data class Summary(val dashboard: String) : Launch
@@ -100,7 +104,7 @@ object LaunchExtras {
     const val SHORTCUT = "me.zerot2.talaria.shortcut"
 }
 
-/** The scheme of links into the app: `talaria://new`, `talaria://chat/<id>`, `talaria://bot/<profile>`. */
+/** The scheme of links into the app: `talaria://new`, `talaria://chat/<id>`, `talaria://bot/<profile>`, `talaria://recent`. */
 const val LINK_SCHEME = "talaria"
 
 /** Longer words than this are not offered for sending in a dialog: they wait in the field, where all of them can be read. */
@@ -141,6 +145,7 @@ fun parseLaunch(action: String?, data: String?, extras: Map<String, String?>): L
             "chat" -> rest.takeIf { ID.matches(it) }?.let { id ->
                 if (chat == id) Launch.Chat(id, title, profile, extras[LaunchExtras.ROOM] == "true", incoming, dashboard, shortcut) else Launch.Chat(id)
             }
+            "recent" -> if (rest.isNotEmpty()) null else Launch.Recent(query(link.rawQuery)["matter"]?.takeIf { it.isNotBlank() && it.length <= 200 })
             "bot" -> rest.takeIf { PROFILE.matches(it) }?.let { Launch.Bot(it) }
             // Another app, a web page or the camera app handed this over: whatever password it has is left behind here.
             "connect" -> ConnectLink.parse(data)?.let { Launch.Connect(it.withoutPassword(), passwordDropped = it.password != null) }
@@ -171,6 +176,9 @@ private fun query(raw: String?): Map<String, String> = raw.orEmpty().split('&').
 
 /** The link that opens chat [id]. */
 fun chatLink(id: String): String = "$LINK_SCHEME://chat/$id"
+
+/** The link that opens the Recent page, and there the matter with [key]. */
+fun recentLink(key: String? = null): String = "$LINK_SCHEME://recent" + key?.let { "?matter=" + URLEncoder.encode(it, "UTF-8") }.orEmpty()
 
 /** The link that opens the chat of the bot with [profile]. */
 fun botLink(profile: String): String = "$LINK_SCHEME://bot/$profile"
