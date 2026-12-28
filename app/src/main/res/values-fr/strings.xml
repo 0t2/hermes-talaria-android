@@ -447,6 +447,7 @@
     <string name="files_folder">Dossier</string>
     <string name="files_file">Fichier</string>
     <string name="notify_channel_replies">Réponses</string>
+    <string name="notify_message">Message</string>
     <string name="notify_channel_watching">En attente d’une réponse</string>
     <string name="notify_channel_requests">Réponse requise</string>
     <string name="notify_channel_requests_about">Quand l’agent vous attend : autoriser une commande ou répondre à une question.</string>

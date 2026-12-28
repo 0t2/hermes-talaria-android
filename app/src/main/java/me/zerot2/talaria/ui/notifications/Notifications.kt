@@ -72,6 +72,7 @@ import me.zerot2.talaria.notify.Attention
 import me.zerot2.talaria.notify.AttentionItem
 import me.zerot2.talaria.notify.ChatNotifications
 import me.zerot2.talaria.notify.Note
+import me.zerot2.talaria.notify.NO_CHAT
 import me.zerot2.talaria.notify.NoteKind
 import me.zerot2.talaria.notify.isAttentionFailure
 import me.zerot2.talaria.notify.withCredentials
@@ -263,7 +264,7 @@ internal fun recentNotes(notes: List<Note>, dashboard: String, attention: Attent
 private fun NoteKind.icon(): Int = when (this) {
     NoteKind.Request -> R.drawable.ic_bell
     NoteKind.Report -> R.drawable.ic_schedule
-    NoteKind.Reply -> R.drawable.ic_chat
+    NoteKind.Reply, NoteKind.Message -> R.drawable.ic_chat
     NoteKind.Room -> R.drawable.ic_group
 }
 
@@ -274,6 +275,7 @@ private fun NoteKind.label(): String = stringResource(
         NoteKind.Report -> R.string.notify_channel_reports
         NoteKind.Reply -> R.string.notify_channel_replies
         NoteKind.Room -> R.string.groups_title
+        NoteKind.Message -> R.string.notify_message
     },
 )
 
@@ -626,8 +628,9 @@ internal fun attentionViewModel(
  */
 internal fun noteProfile(note: Note): String? = if (note.kind == NoteKind.Report) note.profile.ifEmpty { null } else note.profile
 
-/** Where a notification leads: a report to its inbox, a room to the group chat, anything else to its chat. */
-internal fun attentionRoute(kind: NoteKind, profile: String?, target: String, title: String, room: Boolean): Any = when {
+/** Where a notification leads: a report to its inbox, a room to the group chat, anything else to its chat. Null for a message that is in no chat. */
+internal fun attentionRoute(kind: NoteKind, profile: String?, target: String, title: String, room: Boolean): Any? = when {
+    kind == NoteKind.Message && target.startsWith(NO_CHAT) -> null
     kind == NoteKind.Report -> me.zerot2.talaria.ui.InboxRoute(profile, target)
     room -> me.zerot2.talaria.ui.GroupRoute(target, title)
     else -> me.zerot2.talaria.ui.TranscriptRoute(target, title, profile)

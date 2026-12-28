@@ -32,6 +32,9 @@ enum class NoteKind {
 
     /** Somebody spoke in a group chat. */
     Room,
+
+    /** Words were sent to this phone, by `hermes send`, a webhook or the agent. */
+    Message,
 }
 
 /**
@@ -39,7 +42,8 @@ enum class NoteKind {
  *
  * @param dashboard the id of the saved dashboard it is about
  * @param profile the Hermes profile its chat or inbox belongs to; empty for the one the dashboard is used as, and for a room
- * @param target the chat, the room, or for a [NoteKind.Report] the run filed in the inbox
+ * @param target the chat, the room, or for a [NoteKind.Report] the run filed in the inbox; for a
+ *   [NoteKind.Message] the chat Hermes keeps it in, or a name of its own ([NO_CHAT]) when there is none
  * @param room [target] names a group chat's room
  * @param text the words the notification showed; empty when they were hidden behind the app lock
  * @param at when it was shown, in this device's time, in milliseconds
@@ -62,6 +66,9 @@ data class Note(
     // The words of a reply are not for a log.
     override fun toString(): String = "Note(kind=$kind, at=$at)"
 }
+
+/** Starts the [Note.target] of a message that Hermes keeps in no chat: there is nothing to open. */
+const val NO_CHAT = "message:"
 
 /** The [Note.subject] of a chat, a room or a report on [dashboard]. */
 fun noteSubject(dashboard: String, report: Boolean, room: Boolean, target: String, profile: String? = null): String =

@@ -455,6 +455,7 @@
     <string name="files_folder">Folder</string>
     <string name="files_file">File</string>
     <string name="notify_channel_replies">Replies</string>
+    <string name="notify_message">Message</string>
     <string name="notify_channel_watching">Waiting for a reply</string>
     <string name="notify_channel_requests">Needs your answer</string>
     <string name="notify_channel_requests_about">When the agent waits for you: a command to allow or a question to answer.</string>

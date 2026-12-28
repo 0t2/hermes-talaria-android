@@ -447,6 +447,7 @@
     <string name="files_folder">Carpeta</string>
     <string name="files_file">Archivo</string>
     <string name="notify_channel_replies">Respuestas</string>
+    <string name="notify_message">Mensaje</string>
     <string name="notify_channel_watching">Esperando una respuesta</string>
     <string name="notify_channel_requests">Requiere tu respuesta</string>
     <string name="notify_channel_requests_about">Cuando el agente te espera: permitir un comando o responder una pregunta.</string>

@@ -451,6 +451,7 @@
     <string name="files_folder">Cartella</string>
     <string name="files_file">File</string>
     <string name="notify_channel_replies">Risposte</string>
+    <string name="notify_message">Messaggio</string>
     <string name="notify_channel_watching">In attesa di risposta</string>
     <string name="notify_channel_requests">Serve la tua risposta</string>
     <string name="notify_channel_requests_about">Quando l’agente ti aspetta: consentire un comando o rispondere a una domanda.</string>
