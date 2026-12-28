@@ -8,6 +8,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- See your work on the home screen. The Recent work widget shows how much is stuck, under way and finished today, and lists what is not finished; tap a line to open it in Talaria. It follows “Show chat titles outside the app”, and is read again with the background check or by its button.
 - Open a result straight from the Recent page. A row shows the newest page and the newest pull request that its steps name, and the open matter lists up to five.
 - See what changed on the Recent page since your last look: a dot marks those matters, and a button above the list shows only them. This phone remembers what you saw.
 - Sum up the Recent page with Hermes. The button starts a new chat with a short request and the list of what is stuck, under way and finished in the last day already in the message field.

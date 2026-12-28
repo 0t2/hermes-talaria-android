@@ -79,6 +79,27 @@ class RecentViewModelTest {
         assertNull(model.courseError)
     }
 
+    @Test fun aMatterAskedForBeforeAnythingWasReadOpensWhenItIs() = runBlocking {
+        val api = Api(emptyList())
+        val told = CopyOnWriteArrayList<Int?>()
+        val model = models.track(RecentViewModel(api, told = { told += it?.matters?.size }) { _, _ -> false })
+        onMain { model.openByKey("main/t_1", "main") }
+        assertNull(model.open)
+        api.tasks = listOf(done)
+        onMain { model.refresh().join() }
+        assertEquals("main/t_1", model.open?.key)
+        onMain { model.close() }
+        onMain { model.openByKey("main/t_1", "main") }
+        assertEquals("at once, now that it is known", "main/t_1", model.open?.key)
+
+        // One that is gone leaves the list, and does not open later.
+        onMain { model.openByKey("main/gone", "main"); model.refresh().join() }
+        api.tasks = listOf(done, done.copy(id = "gone"))
+        onMain { model.refresh().join() }
+        assertNull(model.open)
+        assertEquals(listOf<Int?>(1, 1, 2), told)
+    }
+
     @Test fun withoutTheKanbanPluginThereIsNothingToShow() = runBlocking {
         val model = models.track(RecentViewModel(Api(null)) { _, _ -> false })
         onMain { model.refresh().join() }

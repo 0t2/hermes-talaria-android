@@ -117,10 +117,11 @@ class BoardViewModel(private val api: OpsApi, start: String?, private val rememb
         }
     }
 
-    fun showRecent() {
+    /** @param keep the user picked it, so the tab opens on it from now on; false for a request from outside */
+    fun showRecent(keep: Boolean = true) {
         recent = true
         selection = null
-        remember(null)
+        if (keep) remember(null)
     }
 
     fun showBoard(slug: String) {

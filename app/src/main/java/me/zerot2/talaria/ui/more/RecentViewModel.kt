@@ -29,6 +29,7 @@ private const val EVERY = 30_000L
  * The Recent page: the matters of every board, and the one that is open.
  *
  * @param stored what the reader saw last time, as [keep] got it
+ * @param told gets every look, null when the Kanban plugin is off
  * @param holds whether a profile has a stored chat; may throw [HermesException]
  */
 internal class RecentViewModel(
@@ -36,6 +37,7 @@ internal class RecentViewModel(
     work: CoroutineDispatcher = Dispatchers.Default,
     stored: String? = null,
     private val keep: (String) -> Unit = {},
+    private val told: suspend (RecentSnapshot?) -> Unit = {},
     private val holds: suspend (profile: String, id: String) -> Boolean,
 ) : LoadingViewModel() {
     private val reader = RecentReader(api, work)
@@ -98,6 +100,9 @@ internal class RecentViewModel(
             readAt = System.currentTimeMillis() / 1000
             if (next != null) seen = look(seen, next, readAt)?.also { keep(it.write()) }
             show(next)
+            told(next)
+            wanted?.let { (key, inUse) -> openWanted(key, inUse) }
+            wanted = null
             // The open card has changed since its course was read.
             if (open?.full == false && courseError == null && next?.matters.orEmpty().any { it.key == open?.key }) readCourse()
             null
@@ -126,7 +131,23 @@ internal class RecentViewModel(
         if (matter.chat == null && session != null) search = viewModelScope.launch { found = findChat(session, inUse, holds) }
     }
 
+    /** Opens the matter with [key] now, or after the look that is under way; one that is gone leaves the list. */
+    fun openByKey(key: String, inUse: String) {
+        close()
+        filter = null
+        onlyNews = false
+        if (!openWanted(key, inUse)) wanted = key to inUse
+    }
+
+    private var wanted: Pair<String, String>? = null
+
+    private fun openWanted(key: String, inUse: String): Boolean {
+        open(snapshot?.matters?.firstOrNull { it.key == key } ?: return false, inUse)
+        return true
+    }
+
     fun close() {
+        wanted = null
         course?.cancel()
         search?.cancel()
         open = null

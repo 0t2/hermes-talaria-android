@@ -18,6 +18,7 @@ import me.zerot2.talaria.R
 import me.zerot2.talaria.integration.RecentChats
 import me.zerot2.talaria.integration.arranged
 import me.zerot2.talaria.integration.widget.ChatsWidget
+import me.zerot2.talaria.integration.widget.RecentWidget
 import me.zerot2.talaria.TalariaApplication
 import me.zerot2.talaria.auth.HermesException
 import me.zerot2.talaria.auth.SessionState
@@ -97,6 +98,8 @@ class ActivityCheckJob : JobService() {
             withTimeoutOrNull(10_000) { container.dashboards.state.first { it !is DashboardsState.Loading } }
             val ready = container.dashboards.state.value as? DashboardsState.Ready ?: return
             coroutineScope {
+                // Costs nothing unless that widget is on a home screen. Muting a dashboard is about its notifications.
+                ready.active?.let { launch { RecentWidget.read(context, it) } }
                 for (dashboard in ready.list) {
                     if (ready.records[dashboard.id]?.notify == false) continue
                     val shown = dashboard.id == ready.activeId

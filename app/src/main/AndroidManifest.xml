@@ -58,7 +58,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Links into the app: talaria://new, talaria://chat/<id>, talaria://bot/<profile>, and talaria://connect?url=…, which only
+            <!-- Links into the app: talaria://new, talaria://chat/<id>, talaria://bot/<profile>, talaria://recent, and talaria://connect?url=…, which only
                  fills in a sheet to confirm. See integration/Launch.kt and auth/ConnectLink.kt. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -165,6 +165,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_chats_info" />
+        </receiver>
+        <!-- "Recent work" on the home screen. -->
+        <receiver
+            android:name=".integration.widget.RecentWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_recent_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_recent_info" />
         </receiver>
         <!-- The notification buttons that need no chat connection. -->
         <receiver

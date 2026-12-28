@@ -834,6 +834,10 @@
     <string name="widget_sample_one">Woche planen</string>
     <string name="widget_sample_two">Build reparieren</string>
     <string name="widget_sample_three">Notizen zum Artikel</string>
+    <string name="widget_recent_name">Aktuelle Arbeit</string>
+    <string name="widget_recent_description">Wie viel festhängt, in Arbeit ist und heute fertig wurde, mit den Titeln des Unfertigen.</string>
+    <string name="widget_recent_today">Heute fertig</string>
+    <string name="widget_recent_read">Neu laden</string>
     <string name="chat_new_window">In neuem Fenster öffnen</string>
     <string name="error_local_network">Talaria darf Geräte im lokalen Netzwerk, in dem sich dieser Server befindet, nicht erreichen. Erteilen Sie in den Android-App-Einstellungen unter „Berechtigungen“ Zugriff und versuchen Sie es erneut.</string>
     <string name="dashboards_title">Dashboards</string>

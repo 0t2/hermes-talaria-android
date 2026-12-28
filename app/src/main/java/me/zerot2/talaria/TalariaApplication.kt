@@ -36,6 +36,7 @@ import me.zerot2.talaria.auth.SessionState
 import me.zerot2.talaria.notify.ReplyWatchService
 import me.zerot2.talaria.integration.ChatShortcuts
 import me.zerot2.talaria.integration.Inbox
+import me.zerot2.talaria.integration.Launch
 import me.zerot2.talaria.integration.RecentChats
 import me.zerot2.talaria.integration.widget.ChatsWidget
 import me.zerot2.talaria.net.networkAvailable
@@ -586,6 +587,9 @@ class AppContainer(context: Context) {
 
     /** Content from other apps and from links, waiting for the chat it is meant for. */
     val inbox = Inbox()
+
+    /** The Recent page was asked for from outside, until the Boards tab has opened it. */
+    internal var recentAsked by mutableStateOf<Launch.Recent?>(null)
 
     /**
      * Before there could be several dashboards, what the app kept was not filed by dashboard.

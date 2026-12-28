@@ -79,7 +79,7 @@ class ChatsWidget : GlanceAppWidget() {
         private val changes = MutableStateFlow(0)
 
         /**
-         * Gives the widget picker a picture of the widget (Android 15 and later; before that it
+         * Gives the widget picker a picture of each widget (Android 15 and later; before that it
          * shows the app's icon). Android allows this only a few times an hour, and the picture
          * changes only with the app or its language: done once for each.
          */
@@ -93,9 +93,9 @@ class ChatsWidget : GlanceAppWidget() {
             if (stored.getString("preview", null) == made) return
             app.container.appScope.launch {
                 try {
-                    val result = GlanceAppWidgetManager(app).setWidgetPreviews(ChatsWidgetReceiver::class)
+                    val results = listOf(ChatsWidgetReceiver::class, RecentWidgetReceiver::class).map { GlanceAppWidgetManager(app).setWidgetPreviews(it) }
                     // Refused for having asked too often: the next start of the app asks again.
-                    if (result == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS) stored.edit { putString("preview", made) }
+                    if (results.all { it == GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS }) stored.edit { putString("preview", made) }
                 } catch (_: IllegalStateException) {
                 } catch (_: IllegalArgumentException) {
                 }
@@ -117,6 +117,8 @@ class ChatsWidget : GlanceAppWidget() {
         fun refresh(context: Context) {
             val app = context.applicationContext as? TalariaApplication ?: return
             changes.update { it + 1 }
+            // The account, the colours and whether titles may show are the other widget's too.
+            RecentWidget.refresh(context)
             app.container.appScope.launch {
                 try {
                     ChatsWidget().updateAll(app)
