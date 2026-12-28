@@ -20,6 +20,7 @@ Talaria has no servers of its own. The developer receives nothing from the app: 
 | Extra headers, such as a proxy's access token | To reach a dashboard behind a proxy | Stored on your device, encrypted. Sent only to that dashboard's host, over HTTPS. |
 | Notification and display settings | To remember your preferences | Stored on your device. |
 | Real-time notifications, if you turn them on | To tell you about a reply or a scheduled report as it happens | Your Hermes host sends each notification, encrypted for your device, through the Talaria Notify plugin you installed there to the server of the distributor app you chose (ntfy, for example). That server and that app see when a notification arrives and how large it is, not what it says. The address notifications are sent to and the keys that open them are stored on your device, encrypted. The address and the public key a notification is encrypted with are given to your dashboard and kept by the plugin on your Hermes host until you turn the feature off. Off unless you turn it on; no Google service is involved. |
+| Notification record | To let you find out why a notification did or did not come | Stored on your device for up to 7 days: times, steps and Hermes profile names, no message text. It leaves the device only if you copy it. |
 
 Your Hermes host, and any AI or speech provider you set up there, handle your data under their own terms. Talaria does not choose or control them.
 

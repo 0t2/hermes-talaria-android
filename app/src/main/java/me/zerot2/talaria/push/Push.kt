@@ -59,6 +59,8 @@ class Push internal constructor(
     private val inForeground: () -> Boolean,
     private val io: CoroutineDispatcher,
     private val distributorClient: PushDistributor,
+    /** Keeps a step for the record of notifications: fixed words, no word of a push. */
+    private val trace: (String) -> Unit = {},
 ) {
     constructor(
         context: Context,
@@ -66,9 +68,10 @@ class Push internal constructor(
         store: PushStore,
         scope: CoroutineScope,
         inForeground: () -> Boolean,
+        trace: (String) -> Unit,
         io: CoroutineDispatcher = Dispatchers.IO,
     ) : this({ context.applicationContext }, dashboards, store, scope, inForeground, io,
-        UnifiedPushDistributor(context.applicationContext))
+        UnifiedPushDistributor(context.applicationContext), trace)
 
     private val app by lazy(appContext)
 
@@ -231,6 +234,7 @@ class Push internal constructor(
             val host = try {
                 api.host()
             } catch (_: HermesException) {
+                trace("pair: Hermes not reachable")
                 change(id) { it?.copy(problem = PushProblem.Unreachable) }
                 return@working
             }
@@ -241,6 +245,7 @@ class Push internal constructor(
                 is PushHost.Ready -> null
             }
             if (host !is PushHost.Ready) {
+                trace("pair: not possible, $absent")
                 change(id) { it?.copy(problem = absent) }
                 return@working
             }
@@ -262,13 +267,16 @@ class Push internal constructor(
                     }
                     if (profile in elsewhere || pairings[profile]?.registration == mark) continue
                     pairings = pairings + (profile to api.pair(profile, destination))
-                } catch (_: HermesException) {
+                } catch (e: HermesException) {
+                    trace("pair: $profile refused, ${e.javaClass.simpleName}")
                     problem = problem ?: PushProblem.PairingFailed
                 } catch (refused: PushRefused) {
+                    trace("pair: $profile refused, ${refused.problem}")
                     problem = refused.problem
                 }
             }
             if (problem == null && !host.listening) problem = PushProblem.RelayDown
+            trace("pair: checked, paired ${pairings.keys.sorted()}, elsewhere ${elsewhere.sorted()}, problem ${problem ?: "none"}")
             change(id) { now ->
                 // Turned off, or given another endpoint, while Hermes was asked: that turn's own sync has the last word.
                 if (now?.enabled != true || now.device != setup.device || now.endpoint != setup.endpoint ||
@@ -289,6 +297,7 @@ class Push internal constructor(
 
     /** The distributor gave dashboard [instance] an endpoint: new, or the one it had. */
     internal fun onEndpoint(instance: String, url: String, p256dh: String?, auth: String?) = scope.launch {
+        trace("push: distributor gave an endpoint" + if (p256dh == null || auth == null) " without keys" else "")
         val setup = change(instance) { known ->
             if (known?.enabled != true) return@change known
             val keyless = p256dh == null || auth == null
@@ -308,7 +317,7 @@ class Push internal constructor(
     }
 
     internal fun onFailed(instance: String, reason: FailedReason) = scope.launch {
-        Log.i(TAG, "Registration failed: $reason")
+        say("registration failed, $reason")
         change(instance) {
             it?.copy(problem = if (reason == FailedReason.ACTION_REQUIRED) PushProblem.DistributorNeedsUser else PushProblem.RegistrationFailed)
         }
@@ -316,6 +325,7 @@ class Push internal constructor(
 
     /** The distributor dropped dashboard [instance]'s registration: its app was removed, or the user took it away there. */
     internal fun onUnregistered(instance: String) = scope.launch {
+        trace("push: distributor dropped the registration")
         change(instance) {
             it?.takeIf { known -> known.enabled }?.copy(endpoint = null, p256dh = null, auth = null,
                 problem = if (distributor() == null) PushProblem.NoDistributor else PushProblem.RegistrationFailed) ?: it
@@ -325,10 +335,14 @@ class Push internal constructor(
     /** A message for dashboard [instance], with the Web Push layer already off. */
     internal fun onMessage(instance: String, content: ByteArray, decrypted: Boolean) = scope.launch {
         if (!decrypted) {
-            Log.i(TAG, "Ignored a push that was not encrypted for this registration")
+            say("ignored, not encrypted for this registration")
             return@launch
         }
-        val setup = kept().dashboards[instance]?.takeIf { it.enabled } ?: return@launch
+        val setup = kept().dashboards[instance]?.takeIf { it.enabled }
+        if (setup == null) {
+            say("ignored, real-time notifications are off")
+            return@launch
+        }
         if (ReplyProgress.isSnapshot(content)) {
             if (!setup.activity || setup.pairings.isEmpty()) return@launch
             withTimeoutOrNull(LOAD_MILLIS) { dashboards.state.first { it !is DashboardsState.Loading } }
@@ -343,13 +357,16 @@ class Push internal constructor(
         val recipient = privateReminder(content)
         val preview = if (recipient == null) openPush(content, setup.pairings.values) else null
         if (preview == null && recipient == null) {
-            Log.i(TAG, "Ignored a push that no pairing opens")
+            say("ignored, no pairing opens it")
             return@launch
         }
         withTimeoutOrNull(LOAD_MILLIS) { dashboards.state.first { it !is DashboardsState.Loading } }
         // Looked up by id: the dashboard on screen may be another one.
-        val on = dashboards.byId(instance)?.takeIf { it.session.state.value is SessionState.SignedIn } ?: return@launch
-        if (dashboards.record(instance)?.notify == false) return@launch
+        val on = dashboards.byId(instance)?.takeIf { it.session.state.value is SessionState.SignedIn }
+        if (on == null || dashboards.record(instance)?.notify == false) {
+            say(if (on == null) "ignored, signed out" else "ignored, the dashboard is muted")
+            return@launch
+        }
         if (recipient != null) {
             val account = on.session.accountScope
             if (account.isEmpty() || setup.pairings.isEmpty()) return@launch
@@ -363,19 +380,33 @@ class Push internal constructor(
             return@launch
         }
         when (val route = routePush(checkNotNull(preview))) {
-            is PushRoute.Report -> ScheduledReports.pushed(app, on, route.profile, route.sessionId, route.title, route.text)
-            is PushRoute.Reply -> reply(on, PushRoute.Reply(route.profile, route.sessionId, route.title, route.text), needsAnswer = false)
+            is PushRoute.Report -> {
+                val told = ScheduledReports.pushed(app, on, route.profile, route.sessionId, route.title, route.text)
+                say("report of ${route.profile}, " + if (told) "handed to Android" else "not shown: told before, or its inbox is open")
+            }
+            is PushRoute.Reply -> reply(on, route, needsAnswer = false)
             is PushRoute.Request -> reply(on, PushRoute.Reply(route.profile, route.sessionId, route.title, route.text), needsAnswer = true)
-            is PushRoute.Ignored -> Log.i(TAG, "Ignored a push: ${route.why}")
+            is PushRoute.Message -> {
+                say("message of ${route.profile.ifBlank { "Hermes" }}, handed to Android")
+                ChatNotifications.postMessage(app, on.id, route.title, ChatNotifications.plain(route.text) ?: route.text)
+            }
+            is PushRoute.Ignored -> say("ignored, ${route.why}")
         }
         // Something moved on Hermes, and no periodic check may be coming to read the boards.
         if (dashboards.active?.id == on.id) RecentWidget.read(app, on)
     }
 
+    /** What became of a push, for the log and for the record the user can read. No word of the push goes in. */
+    private fun say(what: String) {
+        Log.i(TAG, what)
+        trace("push: $what")
+    }
+
     /** A reply, announced as the periodic check announces one, and marked so that the check does not announce it again. */
     private suspend fun reply(on: Dashboard, route: PushRoute.Reply, needsAnswer: Boolean) {
+        val what = (if (needsAnswer) "request" else "reply") + " of ${route.profile}"
         // On screen, the chat list and the chat itself show what is new on the dashboard in use.
-        if (inForeground() && dashboards.active?.id == on.id) return
+        if (inForeground() && dashboards.active?.id == on.id) return say("$what, not shown: the app is on screen")
         val session = on.session
         val own = isProfileInUse(session.profile, route.profile)
         val scope = if (own) session.dataScope else session.dataScope(route.profile)
@@ -383,7 +414,8 @@ class Push internal constructor(
         // A chat of the profile in use is told as the check tells it; another profile's as a bot's own chat is.
         val shownFor = if (own) session.profile.orEmpty() else route.profile
         // Not when the chat's notification says the same already; a request over a reply, or a reply over a request, is news.
-        if (!showsPush(needsAnswer, ChatNotifications.shown(app, on.id, route.sessionId, shownFor), TWICE_MILLIS)) return
+        if (!showsPush(needsAnswer, ChatNotifications.shown(app, on.id, route.sessionId, shownFor), TWICE_MILLIS)) return say("$what, not shown: already told")
+        say("$what, handed to Android")
         on.seen.sawChat(scope, route.sessionId)
         val title = RecentChats.read(on.cache, scope)?.firstOrNull { it.id == route.sessionId }?.label()?.ifBlank { null } ?: route.title
         val words = ChatNotifications.plain(route.text)

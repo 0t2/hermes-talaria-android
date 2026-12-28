@@ -1547,6 +1547,11 @@
     <string name="push_state_pairing">正在配對…</string>
     <string name="push_state_on">開啟 · 已配對的設定檔：%1$d</string>
     <string name="push_state_partly">已配對的設定檔：%1$d · 其餘被 Hermes 拒絕</string>
+    <string name="notify_trace_title">通知記錄</string>
+    <string name="notify_trace_row">查看通知為什麼有來或沒來</string>
+    <string name="notify_trace_about">這支手機最近 7 天的通知過程：收到的推送、有沒有顯示、配對和定期檢查的結果。記錄含有設定檔名稱，不含訊息內容和金鑰。除非你複製出去，否則只留在這支手機。</string>
+    <string name="notify_trace_empty">目前沒有記錄。</string>
+    <string name="notify_trace_clear">清除</string>
     <string name="push_confirm_title">要配對這支手機嗎？</string>
     <string name="push_confirm_text">開啟後，這支手機會登記到這個 dashboard 的所有 Hermes 設定檔。透過 Talaria 登記的其他裝置照常收到通知。已與 Hermes Mobile App 配對的設定檔會改由這裡送出：一個設定檔只能走其中一邊。</string>
     <string name="push_confirm_action">開啟</string>

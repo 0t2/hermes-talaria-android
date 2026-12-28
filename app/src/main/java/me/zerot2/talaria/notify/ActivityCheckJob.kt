@@ -52,10 +52,14 @@ class ActivityCheckJob : JobService() {
         val application = application as TalariaApplication
         work = application.container.appScope.launch {
             running = true
+            trace(application, "check: started")
+            var done = false
             try {
                 checkAll(application, application.container, application.inForeground)
+                done = true
             } finally {
                 running = false
+                trace(application, if (done) "check: done" else "check: stopped by Android")
                 jobFinished(params, false)
                 // What this very check found out may have changed how often to look.
                 schedule(application, application.container.preferences.checkPace)
@@ -143,10 +147,13 @@ class ActivityCheckJob : JobService() {
                 checkChats(context, on, shown, reports)
                 checkBots(context, on, reports.roster)
                 checkRooms(context, on)
-            } catch (_: HermesException) {
+            } catch (e: HermesException) {
                 // Not reachable just now (no Tailscale, server down, signed out elsewhere).
+                trace(context, "check: failed, ${e.javaClass.simpleName}")
             } catch (_: ChatStoreUnavailable) {
+                trace(context, "check: failed, no chat store")
             } catch (_: RpcException) {
+                trace(context, "check: failed, gateway refused")
             }
         }
 

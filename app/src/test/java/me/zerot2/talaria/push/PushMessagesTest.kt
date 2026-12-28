@@ -135,6 +135,13 @@ class PushMessagesTest {
     }
 
     @Test
+    fun whatWasSentToThePhoneOnPurposeIsShownWithOrWithoutAChat() {
+        assertEquals(PushRoute.Message("default", "Hermes", "test"), routePush(preview(source = "", body = "test", session = "")))
+        assertEquals(PushRoute.Message("default", "Hermes", "Deployed."), routePush(preview(source = "webhook", body = "Deployed.")))
+        for (body in listOf("", " ", "[SILENT]")) assertTrue(routePush(preview(source = "", body = body)) is PushRoute.Ignored)
+    }
+
+    @Test
     fun aRunThatHadNothingToSayIsDropped() {
         for (body in listOf("[SILENT]", " [silent] nothing new today", "NO_REPLY", "no reply", "SILENT")) {
             assertTrue(body, routePush(preview(body = body)) is PushRoute.Ignored)
@@ -155,7 +162,6 @@ class PushMessagesTest {
             assertTrue(kind, route is PushRoute.Ignored)
             assertFalse((route as PushRoute.Ignored).why.contains("secret-project"))
         }
-        assertTrue("a delivery no scheduled task made", routePush(preview(source = "webhook")) is PushRoute.Ignored)
         assertTrue("no session to open", routePush(preview(session = "")) is PushRoute.Ignored)
         assertTrue("no profile named", routePush(preview(profile = "")) is PushRoute.Ignored)
     }

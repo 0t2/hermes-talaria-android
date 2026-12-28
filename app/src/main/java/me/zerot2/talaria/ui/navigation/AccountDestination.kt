@@ -38,6 +38,7 @@ import me.zerot2.talaria.ui.EnvironmentSettingsRoute
 import me.zerot2.talaria.ui.OpenSourceLicenceRoute
 import me.zerot2.talaria.ui.OpenSourceLicencesRoute
 import me.zerot2.talaria.ui.account.OpenSourceLicenceScreen
+import me.zerot2.talaria.ui.account.NotifyTraceRows
 import me.zerot2.talaria.ui.account.PushRows
 import me.zerot2.talaria.ui.account.OpenSourceLicencesScreen
 import me.zerot2.talaria.ui.account.EnvironmentSettings
@@ -163,6 +164,7 @@ internal fun NavGraphBuilder.accountDestination(
                 hostUploads = hostUploads,
                 pushSetup = container.push.state.collectAsStateWithLifecycle().value?.dashboards?.get(dash.id),
                 push = { PushRows(container.push, dash) },
+                trace = { NotifyTraceRows(container.notifyTrace) },
                 defaultProject = { DefaultProjectSetting(chatListProjects(dash, whose)) },
                 actions = SettingsPageActions(
                     onProviders = { navController.navigate(ProvidersRoute(whose)) },

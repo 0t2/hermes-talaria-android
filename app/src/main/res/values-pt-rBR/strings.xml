@@ -1555,6 +1555,11 @@
     <string name="push_state_pairing">Pareando…</string>
     <string name="push_state_on">Ativado · perfis pareados: %1$d</string>
     <string name="push_state_partly">Perfis pareados: %1$d · o Hermes recusou os demais</string>
+    <string name="notify_trace_title">Registro de notificações</string>
+    <string name="notify_trace_row">Veja por que uma notificação chegou ou não</string>
+    <string name="notify_trace_about">O que aconteceu com cada notificação neste celular nos últimos 7 dias: os avisos recebidos, se foram exibidos, o pareamento e as verificações periódicas. Inclui nomes de perfis, mas não o texto das mensagens nem chaves. Fica neste celular, a menos que você o copie.</string>
+    <string name="notify_trace_empty">Nada registrado ainda.</string>
+    <string name="notify_trace_clear">Limpar</string>
     <string name="push_confirm_title">Parear este telefone?</string>
     <string name="push_confirm_text">Ao ativar, este telefone é registrado em todos os perfis do Hermes deste painel. Os outros dispositivos registrados pelo Talaria continuam recebendo. Um perfil pareado com o app Hermes Mobile deixa de enviar por ele: um perfil envia por um dos dois.</string>
     <string name="push_confirm_action">Ativar</string>

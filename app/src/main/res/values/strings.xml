@@ -1554,6 +1554,11 @@
     <string name="push_state_pairing">Pairing…</string>
     <string name="push_state_on">On · profiles paired: %1$d</string>
     <string name="push_state_partly">Profiles paired: %1$d · the others were refused by Hermes</string>
+    <string name="notify_trace_title">Notification record</string>
+    <string name="notify_trace_row">See why a notification did or did not come</string>
+    <string name="notify_trace_about">What became of each notification on this phone in the last 7 days: pushes that arrived, whether they were shown, pairing and periodic checks. It holds profile names, but no message text or keys. It stays on this phone unless you copy it.</string>
+    <string name="notify_trace_empty">Nothing recorded yet.</string>
+    <string name="notify_trace_clear">Clear</string>
     <string name="push_confirm_title">Pair this phone?</string>
     <string name="push_confirm_text">Turning this on registers this phone with every Hermes profile of this dashboard. Other devices registered through Talaria keep receiving. A profile paired with the Hermes Mobile app is taken over from it: a profile sends through one of the two.</string>
     <string name="push_confirm_action">Turn on</string>

@@ -66,6 +66,7 @@ internal val settingsSearchRows = listOf(
     SettingsSearchRow(SettingsPage.Notifications, R.string.account_background_checks, R.string.account_background_checks_help),
     SettingsSearchRow(SettingsPage.Notifications, R.string.account_battery_unrestricted),
     SettingsSearchRow(SettingsPage.Notifications, R.string.account_battery_restricted),
+    SettingsSearchRow(SettingsPage.Notifications, R.string.notify_trace_title, R.string.notify_trace_row),
     SettingsSearchRow(SettingsPage.Push, R.string.push_distributor),
     SettingsSearchRow(SettingsPage.Push, R.string.push_plugin),
     SettingsSearchRow(SettingsPage.Privacy, R.string.lock_setting, R.string.lock_setting_help),
