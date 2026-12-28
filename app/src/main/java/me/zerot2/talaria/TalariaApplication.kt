@@ -22,6 +22,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -42,6 +45,10 @@ import me.zerot2.talaria.integration.widget.ChatsWidget
 import me.zerot2.talaria.net.networkAvailable
 import me.zerot2.talaria.net.newHttpClient
 import me.zerot2.talaria.notify.ActivityCheckJob
+import me.zerot2.talaria.notify.CheckPace
+import me.zerot2.talaria.notify.checkPace
+import me.zerot2.talaria.notify.chosenChecks
+import me.zerot2.talaria.notify.pushCovers
 import me.zerot2.talaria.notify.ReportAlarms
 import me.zerot2.talaria.notify.ChatNotifications
 import me.zerot2.talaria.notify.ReportWatch
@@ -108,9 +115,16 @@ class TalariaApplication : Application(), Configuration.Provider {
                     ChatsWidget.followAccount(this@TalariaApplication, shown?.session?.dataScope?.takeIf { state is SessionState.SignedIn })
                 }
         }
-        ActivityCheckJob.schedule(this, container.preferences.backgroundChecks)
+        ActivityCheckJob.schedule(this, container.preferences.checkPace)
         // Where real-time notifications are on, the distributor is asked for the endpoint as it is now.
         container.push.start()
+        container.appScope.launch {
+            combine(container.dashboards.state, container.push.state) { all, push ->
+                if (all is DashboardsState.Ready && push != null) pushCovers(all, push) else null
+            }.filterNotNull().distinctUntilChanged().collect { covers ->
+                withContext(Dispatchers.Main.immediate) { container.preferences.followPush(this@TalariaApplication, covers) }
+            }
+        }
         // Between two of those checks: a wake-up shortly after each scheduled task is due.
         ReportAlarms.follow(this, container)
         // Scheduled reports are in no list on screen: while the app is, it listens for them.
@@ -408,15 +422,48 @@ class Preferences(context: Context) {
         notificationOfferSeen = true
     }
 
-    /** Look for new replies while the app is closed. */
-    var backgroundChecks: Boolean by mutableStateOf(stored.getBoolean(BACKGROUND_CHECKS, true))
+    /**
+     * What the user set the background checks to; null leaves it to the app. Versions before this
+     * one kept "on" too when the switch was set back to where it started: only "off" was a choice.
+     */
+    private var checksChosen: Boolean? by mutableStateOf(
+        if (stored.contains(CHECKS_CHOSEN)) stored.getBoolean(CHECKS_CHOSEN, true)
+        else false.takeIf { !stored.getBoolean(BACKGROUND_CHECKS, true) },
+    )
+
+    /** Real-time notifications bring the news of every dashboard ([pushCovers]). Kept, so that a start need not wait to know. */
+    var pushCovers: Boolean by mutableStateOf(stored.getBoolean(PUSH_COVERS, false))
         private set
 
-    fun setBackgroundChecks(context: Context, enabled: Boolean) {
-        stored.edit { putBoolean(BACKGROUND_CHECKS, enabled) }
-        backgroundChecks = enabled
-        ActivityCheckJob.schedule(context, enabled)
-        ReportAlarms.switched(context, enabled)
+    /** How often to look for new replies while the app is closed. */
+    val checkPace: CheckPace get() = checkPace(checksChosen, pushCovers)
+
+    /** Look for new replies while the app is closed, about every quarter of an hour. */
+    val backgroundChecks: Boolean get() = checkPace == CheckPace.Regular
+
+    fun setBackgroundChecks(context: Context, enabled: Boolean) = changeChecks(context) {
+        val chosen = chosenChecks(enabled, pushCovers)
+        stored.edit {
+            remove(BACKGROUND_CHECKS)
+            if (chosen == null) remove(CHECKS_CHOSEN) else putBoolean(CHECKS_CHOSEN, chosen)
+        }
+        checksChosen = chosen
+    }
+
+    /** Real-time notifications came to cover every dashboard, or no longer do: the checks follow, unless the user chose. */
+    fun followPush(context: Context, covers: Boolean) {
+        if (covers == pushCovers) return
+        changeChecks(context) {
+            stored.edit { putBoolean(PUSH_COVERS, covers) }
+            pushCovers = covers
+        }
+    }
+
+    private fun changeChecks(context: Context, change: () -> Unit) {
+        val before = backgroundChecks
+        change()
+        ActivityCheckJob.schedule(context, checkPace)
+        if (backgroundChecks != before) ReportAlarms.switched(context, backgroundChecks)
     }
 
     /**
@@ -502,6 +549,8 @@ class Preferences(context: Context) {
         const val HIDE_NOTIFICATIONS = "hide_notification_text"
         const val NOTIFICATION_OFFER_SEEN = "notification_offer_seen"
         const val BACKGROUND_CHECKS = "background_checks"
+        const val CHECKS_CHOSEN = "background_checks_chosen"
+        const val PUSH_COVERS = "push_covers"
         const val TITLES_OUTSIDE = "titles_outside"
         const val TRANSCRIPT_SCALE = "transcript_scale"
         const val MIN_SCALE = 0.85f

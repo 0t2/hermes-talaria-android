@@ -1373,6 +1373,10 @@
     <string name="home_opens_on">Opens on</string>
     <string name="board_tab_help_minimal">Shown in the side menu.</string>
     <string name="account_background_checks_help">Checks for replies and task results about every 15 minutes.</string>
+    <string name="account_background_checks_push">Off because real-time notifications are paired. Still looks once a day. Failed tasks and the Recent work widget may update later.</string>
+    <string name="background_checks_off_title">Turn off the checks?</string>
+    <string name="background_checks_off_text">Real-time notifications do not cover everything. With the checks off, you may not hear of new replies and task results while Talaria is closed.</string>
+    <string name="background_checks_off_action">Turn off</string>
     <string name="account_battery_restricted_help">Android may hold notifications while the phone is idle. Tap to change.</string>
     <string name="appearance_night_switch_help">Uses the night appearance from 7 pm to 7 am.</string>
     <string name="read_aloud_auto_help">In the open chat. Recording or a call stops it.</string>
@@ -1532,8 +1536,7 @@
     <string name="start_in_hint">New chats start in the default project, or in the default folder when there is none. Set the default project in the project menu or in Settings.</string>
     <string name="push_title">Real-time notifications</string>
     <string name="push_about">Talaria works without this. It looks for news by itself, and notifications then arrive a few minutes late. To get them as they happen you need three things: a distributor app on this phone, such as ntfy; Hermes 1.0.0 or newer; and the Talaria Notify plugin installed on that Hermes. No Google service is involved.</string>
-    <string name="push_summary_off">Off · notifications may arrive a few minutes late</string>
-    <string name="push_summary_on">On</string>
+    <string name="push_summary_off">Not paired · notifications may arrive a few minutes late</string>
     <string name="push_summary_problem">Needs attention</string>
     <string name="push_plugin">Talaria Notify plugin</string>
     <string name="push_plugin_ready">Ready · version %1$s</string>
@@ -1550,6 +1553,7 @@
     <string name="push_state_connecting">Waiting for the distributor app…</string>
     <string name="push_state_pairing">Pairing…</string>
     <string name="push_state_on">On · profiles paired: %1$d</string>
+    <string name="push_state_partly">Profiles paired: %1$d · the others were refused by Hermes</string>
     <string name="push_confirm_title">Pair this phone?</string>
     <string name="push_confirm_text">Turning this on registers this phone with every Hermes profile of this dashboard. Other devices registered through Talaria keep receiving. A profile paired with the Hermes Mobile app is taken over from it: a profile sends through one of the two.</string>
     <string name="push_confirm_action">Turn on</string>

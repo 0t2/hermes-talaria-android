@@ -1351,6 +1351,10 @@
     <string name="home_opens_on">起動時に表示</string>
     <string name="board_tab_help_minimal">サイドメニューに表示されます。</string>
     <string name="account_background_checks_help">約15分ごとに返信とタスクの結果を確認します。</string>
+    <string name="account_background_checks_push">リアルタイム通知がペアリング済みのため自動でオフになっています。1日1回は確認します。失敗したタスクの通知と「最近の作業」ウィジェットの更新は遅れることがあります。</string>
+    <string name="background_checks_off_title">定期的な確認をオフにしますか？</string>
+    <string name="background_checks_off_text">リアルタイム通知はまだすべてをカバーしていません。オフにすると、Talaria を閉じている間、新しい返信やタスクの結果が通知されないことがあります。</string>
+    <string name="background_checks_off_action">オフにする</string>
     <string name="account_battery_restricted_help">待機中は Android が通知を遅らせることがあります。タップして変更。</string>
     <string name="appearance_night_switch_help">午後7時から午前7時まで夜間の外観を使います。</string>
     <string name="read_aloud_auto_help">開いているチャットで。録音や通話で停止します。</string>
@@ -1503,8 +1507,7 @@
     <string name="start_in_hint">新しいチャットはデフォルトのプロジェクトで始まります。ない場合はデフォルトのフォルダを使います。デフォルトのプロジェクトはプロジェクトのメニューか設定で変更できます。</string>
     <string name="push_title">リアルタイム通知</string>
     <string name="push_about">これがなくても Talaria は使えます。アプリが自分で新着を確認するので、通知は数分遅れて届きます。すぐに受け取るには 3 つ必要です。このスマートフォンに ntfy などの配信アプリ、Hermes 1.0.0 以降、そしてその Hermes にインストールした Talaria Notify プラグインです。Google のサービスは使いません。</string>
-    <string name="push_summary_off">オフ · 通知が数分遅れることがあります</string>
-    <string name="push_summary_on">オン</string>
+    <string name="push_summary_off">未ペアリング · 通知が数分遅れることがあります</string>
     <string name="push_summary_problem">確認が必要</string>
     <string name="push_plugin">Talaria Notify プラグイン</string>
     <string name="push_plugin_ready">利用可能 · バージョン %1$s</string>
@@ -1521,6 +1524,7 @@
     <string name="push_state_connecting">配信アプリの応答を待っています…</string>
     <string name="push_state_pairing">ペアリング中…</string>
     <string name="push_state_on">オン · ペアリング済みのプロファイル: %1$d</string>
+    <string name="push_state_partly">ペアリング済みのプロファイル: %1$d · 残りは Hermes に拒否されました</string>
     <string name="push_confirm_title">このスマートフォンをペアリングしますか？</string>
     <string name="push_confirm_text">オンにすると、このスマートフォンがこのダッシュボードのすべての Hermes プロファイルに登録されます。Talaria で登録したほかのデバイスも引き続き受け取ります。Hermes Mobile アプリとペアリングされているプロファイルは、こちらに切り替わります。1 つのプロファイルが送れるのはどちらか一方だけです。</string>
     <string name="push_confirm_action">オンにする</string>

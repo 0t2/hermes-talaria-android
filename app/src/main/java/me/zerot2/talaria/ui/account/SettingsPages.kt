@@ -35,6 +35,7 @@ import me.zerot2.talaria.Preferences
 import me.zerot2.talaria.R
 import me.zerot2.talaria.auth.SessionState
 import me.zerot2.talaria.chat.SettingsApi
+import me.zerot2.talaria.notify.CheckPace
 import me.zerot2.talaria.push.PushSetup
 import me.zerot2.talaria.ui.ModelSheet
 import me.zerot2.talaria.ui.components.AppListItem
@@ -310,11 +311,31 @@ private fun NotificationRows(preferences: Preferences, pushSetup: PushSetup?, on
         summary = stringResource(if (notificationsEnabled) R.string.settings_notifications_on else R.string.settings_off),
         onClick = { openReplyNotificationSettings(context) },
     )
+    var leaving by rememberSaveable { mutableStateOf(false) }
     SettingsSwitchRow(
         title = stringResource(R.string.account_background_checks),
-        summary = stringResource(R.string.account_background_checks_help),
+        summary = stringResource(
+            if (preferences.checkPace == CheckPace.Daily) R.string.account_background_checks_push else R.string.account_background_checks_help,
+        ),
         checked = preferences.backgroundChecks,
-    ) { preferences.setBackgroundChecks(context.applicationContext, it) }
+    ) { on ->
+        // Without real-time notifications on every dashboard, the checks are all that brings news.
+        if (!on && !preferences.pushCovers) leaving = true else preferences.setBackgroundChecks(context.applicationContext, on)
+    }
+    if (leaving) {
+        AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text(stringResource(R.string.background_checks_off_title)) },
+            text = { Text(stringResource(R.string.background_checks_off_text)) },
+            dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.action_cancel)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    leaving = false
+                    preferences.setBackgroundChecks(context.applicationContext, false)
+                }) { Text(stringResource(R.string.background_checks_off_action)) }
+            },
+        )
+    }
     SettingsRow(stringResource(R.string.push_title), summary = pushSummary(pushSetup), onClick = onPush)
     SettingsRow(
         title = stringResource(if (unrestricted) R.string.account_battery_unrestricted else R.string.account_battery_restricted),

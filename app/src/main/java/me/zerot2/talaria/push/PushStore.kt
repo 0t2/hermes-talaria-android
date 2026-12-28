@@ -81,6 +81,14 @@ internal fun PushSetup.pairingsAreCurrent(mark: String, now: Long, profiles: Set
         pairings.values.all { it.registration == mark }
 }
 
+/**
+ * Every profile of this dashboard sends here, as far as is known. A Hermes this phone cannot reach
+ * just now (no Tailscale) still sends through the distributor, so that alone changes nothing.
+ */
+internal fun PushSetup.covers(): Boolean =
+    enabled && endpoint != null && checkedAtMillis > 0 && pairings.isNotEmpty() && elsewhere.isEmpty() &&
+        (problem == null || problem == PushProblem.Unreachable)
+
 /** The file the app keeps: [PushSetup] by dashboard id. */
 @Serializable
 data class PushFile(val dashboards: Map<String, PushSetup> = emptyMap())
