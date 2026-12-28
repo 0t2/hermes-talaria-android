@@ -130,8 +130,10 @@ Talaria requires Hermes 1.0.0 or later. The server announces which chat protocol
   settings from the follow-up or choose **Later**. Both settings are available under Settings →
   Notifications. When a reply is still running as you leave its chat, the app keeps listening and
   tells you when it is done or needs an answer. Talaria schedules checks for new replies and scheduled
-  task results about every 15 minutes, and Android may run the checks later. You can turn off periodic
-  checks under Settings → Notifications. A notification is drawn as a message of its chat, says only "Hermes has
+  task results about every 15 minutes, and Android may run the checks later. Once real-time
+  notifications are paired for every profile of every dashboard that notifies, the checks turn
+  themselves off, except for one a day, and come back when the pairing stops working. A choice made
+  under Settings → Notifications is kept over that. A notification is drawn as a message of its chat, says only "Hermes has
   replied" on a locked screen, and has buttons: **Mark as read**; **Stop the reply** on the notice shown
   while a reply is being waited for; and, when Hermes waits for you, the answer itself. A command to
   approve offers "Allow once" (after unlocking) and "Deny", and only when the whole command fits in the

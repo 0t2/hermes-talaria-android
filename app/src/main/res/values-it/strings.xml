@@ -1379,6 +1379,10 @@
     <string name="home_opens_on">Si apre su</string>
     <string name="board_tab_help_minimal">Mostrato nel menu laterale.</string>
     <string name="account_background_checks_help">Controlla risposte e risultati delle attività ogni 15 minuti circa.</string>
+    <string name="account_background_checks_push">Disattivato perché le notifiche in tempo reale sono abbinate. Controlla comunque una volta al giorno. Gli avvisi di attività non riuscite e il widget Lavoro recente possono aggiornarsi più tardi.</string>
+    <string name="background_checks_off_title">Disattivare i controlli?</string>
+    <string name="background_checks_off_text">Le notifiche in tempo reale non coprono ancora tutto. Senza i controlli potresti non essere avvisato di nuove risposte e risultati delle attività mentre Talaria è chiusa.</string>
+    <string name="background_checks_off_action">Disattiva</string>
     <string name="account_battery_restricted_help">Android può ritardare le notifiche in standby. Tocca per cambiare.</string>
     <string name="appearance_night_switch_help">Usa l’aspetto notturno dalle 19 alle 7.</string>
     <string name="read_aloud_auto_help">Nella chat aperta. Registrare o chiamare lo interrompe.</string>
@@ -1539,8 +1543,7 @@
     <string name="start_in_hint">Le nuove chat iniziano nel progetto predefinito o, se non c’è, nella cartella predefinita. Il progetto predefinito si sceglie dal menu del progetto o nelle Impostazioni.</string>
     <string name="push_title">Notifiche in tempo reale</string>
     <string name="push_about">Talaria funziona anche senza. Cerca le novità da sola, e le notifiche arrivano allora con qualche minuto di ritardo. Per riceverle subito servono tre cose: un’app distributrice su questo telefono, come ntfy; Hermes 1.0.0 o successivo; e il plugin Talaria Notify installato su quell’Hermes. Nessun servizio Google è coinvolto.</string>
-    <string name="push_summary_off">Disattivato · le notifiche possono arrivare con qualche minuto di ritardo</string>
-    <string name="push_summary_on">Attivato</string>
+    <string name="push_summary_off">Non abbinato · le notifiche possono arrivare con qualche minuto di ritardo</string>
     <string name="push_summary_problem">Richiede attenzione</string>
     <string name="push_plugin">Plugin Talaria Notify</string>
     <string name="push_plugin_ready">Pronto · versione %1$s</string>
@@ -1557,6 +1560,7 @@
     <string name="push_state_connecting">In attesa dell’app distributrice…</string>
     <string name="push_state_pairing">Abbinamento…</string>
     <string name="push_state_on">Attivato · profili abbinati: %1$d</string>
+    <string name="push_state_partly">Profili abbinati: %1$d · Hermes ha rifiutato gli altri</string>
     <string name="push_confirm_title">Abbinare questo telefono?</string>
     <string name="push_confirm_text">Attivando questa opzione, questo telefono viene registrato presso tutti i profili Hermes di questa dashboard. Gli altri dispositivi registrati con Talaria continuano a ricevere. Un profilo abbinato all’app Hermes Mobile le viene tolto: un profilo invia tramite una delle due.</string>
     <string name="push_confirm_action">Attiva</string>

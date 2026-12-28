@@ -40,7 +40,8 @@ import me.zerot2.talaria.groups.parseRoom
 /**
  * Looks, about every quarter of an hour, whether any chat has activity the user has not seen:
  * a reply that came in while the app was closed, the result of a scheduled task, a message from
- * another device. A stock Hermes dashboard cannot push, so the app asks.
+ * another device. A stock Hermes dashboard cannot push, so the app asks. Where real-time
+ * notifications are paired it looks once a day instead ([CheckPace]).
  *
  * Android decides when exactly the job runs, and only runs it with a network.
  */
@@ -50,10 +51,14 @@ class ActivityCheckJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val application = application as TalariaApplication
         work = application.container.appScope.launch {
+            running = true
             try {
                 checkAll(application, application.container, application.inForeground)
             } finally {
+                running = false
                 jobFinished(params, false)
+                // What this very check found out may have changed how often to look.
+                schedule(application, application.container.preferences.checkPace)
             }
         }
         return true
@@ -66,20 +71,26 @@ class ActivityCheckJob : JobService() {
 
     companion object {
         private const val JOB_ID = 1
-        private const val PERIOD_MILLIS = 15 * 60 * 1000L
+
+        /** A check is at work. To schedule the job anew would stop it, perhaps between noting news and telling it. */
+        @Volatile
+        internal var running = false
+            private set
 
         /** Most chats announced by one check; the rest are counted as seen without a notification. */
         private const val MAX_NOTIFICATIONS = 5
 
-        /** Turns the periodic check on or off. Safe to call at every app start. */
-        fun schedule(context: Context, enabled: Boolean) {
+        /** Sets how often the periodic check runs. Safe to call at every app start. */
+        fun schedule(context: Context, pace: CheckPace) {
+            if (running) return
             val scheduler = context.getSystemService(JobScheduler::class.java)
-            if (!enabled) {
+            val period = pace.periodMillis
+            if (period == null) {
                 scheduler.cancel(JOB_ID)
-            } else if (scheduler.getPendingJob(JOB_ID) == null) {
+            } else if (scheduler.getPendingJob(JOB_ID)?.intervalMillis != period) {
                 scheduler.schedule(
                     JobInfo.Builder(JOB_ID, ComponentName(context, ActivityCheckJob::class.java))
-                        .setPeriodic(PERIOD_MILLIS)
+                        .setPeriodic(period)
                         .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                         .setPersisted(true)
                         .build(),
@@ -122,8 +133,11 @@ class ActivityCheckJob : JobService() {
             val reports = ScheduledReports.check(context, on)
             // The tasks are read too: when the next one is due, the app wakes to look for its report.
             ReportAlarms.learn(context, on, reports)
-            // With real-time notifications on: a profile made since is paired too.
-            (context.applicationContext as? TalariaApplication)?.container?.push?.sync(on.id, profiles = reports.roster?.mapTo(HashSet()) { it.profile })
+            // With real-time notifications on: a profile made since is paired too. Where they stand in
+            // for this check, it also asks whether every profile still sends here.
+            (context.applicationContext as? TalariaApplication)?.container?.let {
+                it.push.sync(on.id, verify = it.preferences.checkPace == CheckPace.Daily, profiles = reports.roster?.mapTo(HashSet()) { bot -> bot.profile })
+            }
             if (reportsOnly) return
             try {
                 checkChats(context, on, shown, reports)

@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import me.zerot2.talaria.integration.widget.RecentWidget
 import me.zerot2.talaria.R
 import me.zerot2.talaria.auth.Dashboard
 import me.zerot2.talaria.auth.Dashboards
@@ -367,6 +368,8 @@ class Push internal constructor(
             is PushRoute.Request -> reply(on, PushRoute.Reply(route.profile, route.sessionId, route.title, route.text), needsAnswer = true)
             is PushRoute.Ignored -> Log.i(TAG, "Ignored a push: ${route.why}")
         }
+        // Something moved on Hermes, and no periodic check may be coming to read the boards.
+        if (dashboards.active?.id == on.id) RecentWidget.read(app, on)
     }
 
     /** A reply, announced as the periodic check announces one, and marked so that the check does not announce it again. */

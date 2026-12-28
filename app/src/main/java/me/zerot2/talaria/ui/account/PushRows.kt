@@ -48,15 +48,19 @@ private sealed interface PluginState {
     data class Known(val host: PushHost) : PluginState
 }
 
-/** One line for the row that leads to [PushRows]: on, off, or wanting a look. */
+/** One line for the row that leads to [PushRows]: not paired, how many profiles are, or wanting a look. */
 @Composable
-internal fun pushSummary(setup: PushSetup?): String = stringResource(
-    when {
-        setup?.enabled != true -> R.string.push_summary_off
-        setup.problem != null || setup.elsewhere.isNotEmpty() -> R.string.push_summary_problem
-        else -> R.string.push_summary_on
-    },
-)
+internal fun pushSummary(setup: PushSetup?): String = when {
+    setup?.enabled != true -> stringResource(R.string.push_summary_off)
+    setup.partlyPaired -> stringResource(R.string.push_state_partly, setup.pairings.size)
+    setup.problem != null || setup.elsewhere.isNotEmpty() -> stringResource(R.string.push_summary_problem)
+    setup.endpoint == null -> stringResource(R.string.push_state_connecting)
+    setup.pairings.isEmpty() -> stringResource(R.string.push_state_pairing)
+    else -> stringResource(R.string.push_state_on, setup.pairings.size)
+}
+
+/** Some profiles send here, and Hermes refused the others. */
+private val PushSetup.partlyPaired: Boolean get() = problem == PushProblem.PairingFailed && pairings.isNotEmpty()
 
 /**
  * Real-time notifications for [dash]: what they need, whether its Hermes has the plugin that
@@ -137,6 +141,7 @@ internal fun PushRows(push: Push, dash: Dashboard) {
         title = stringResource(R.string.push_title),
         summary = when {
             !setup.enabled -> stringResource(R.string.settings_off)
+            setup.partlyPaired -> stringResource(R.string.push_state_partly, setup.pairings.size)
             setup.problem != null -> problemText(setup.problem)
             setup.endpoint == null -> stringResource(R.string.push_state_connecting)
             busy && setup.pairings.isEmpty() -> stringResource(R.string.push_state_pairing)

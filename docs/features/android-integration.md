@@ -31,6 +31,20 @@ Nothing was compiled or run for the original spec.
 
 The app registers with the push distributor at every process start. When the endpoint and keys still match, it reuses a current dashboard pairing for up to 24 hours. A new endpoint or keys trigger pairing immediately, and a newly reported profile is paired at the next background check. Opening push settings explicitly verifies the pairing. Cold background starts reuse unchanged launcher shortcuts and widget account state. A background check still refreshes the widget when the stored list changes.
 
+How often the background check runs is `CheckPace` (`notify/CheckPace.kt`), worked out by `checkPace` from the user's choice and from whether push covers everything:
+
+| Choice | Push covers every dashboard | Pace |
+|---|---|---|
+| none | no | about every 15 minutes, and the wake-ups after scheduled runs |
+| none | yes | once a day, no wake-ups |
+| on | either | about every 15 minutes, and the wake-ups |
+| off | either | never |
+
+- *Covered* means that every dashboard signed in and not muted is registered, was checked at least once, has no profile refused or sending elsewhere, and has no other problem. `Unreachable` does not count as one: a Hermes the phone cannot reach (no Tailscale) still pushes.
+- The daily check verifies the pairings. Nothing else would notice a stopped relay or a removed distributor while the app stays closed. A problem brings the regular checks back, and they end again once a sync succeeds.
+- Setting the switch to what the app would choose clears the choice, so the app decides again. "On" stored by earlier versions was the default and is not taken as a choice.
+- Hermes does not push the notice of a failed scheduled run, so it waits for the daily check. The Recent work widget is also read when a push arrives.
+
 ## 0. Groundwork shared by every item
 
 Five small pieces. Items 1 to 4 and 7 all land through them, so they come first.

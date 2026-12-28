@@ -1362,6 +1362,10 @@
     <string name="home_opens_on">Startet mit</string>
     <string name="board_tab_help_minimal">Im Seitenmenü.</string>
     <string name="account_background_checks_help">Prüft etwa alle 15 Minuten auf Antworten und Aufgabenergebnisse.</string>
+    <string name="account_background_checks_push">Aus, weil Echtzeit-Benachrichtigungen gekoppelt sind. Einmal am Tag wird trotzdem geprüft. Fehlgeschlagene Aufgaben und das Widget „Aktuelle Arbeit“ werden eventuell später aktualisiert.</string>
+    <string name="background_checks_off_title">Prüfungen ausschalten?</string>
+    <string name="background_checks_off_text">Echtzeit-Benachrichtigungen decken noch nicht alles ab. Ohne die Prüfungen erfährst du von neuen Antworten und Aufgabenergebnissen eventuell nichts, solange Talaria geschlossen ist.</string>
+    <string name="background_checks_off_action">Ausschalten</string>
     <string name="account_battery_restricted_help">Android kann Benachrichtigungen im Ruhezustand zurückhalten. Zum Ändern tippen.</string>
     <string name="appearance_night_switch_help">Nutzt von 19 bis 7 Uhr das Nachtaussehen.</string>
     <string name="read_aloud_auto_help">Im offenen Chat. Aufnahme oder Anruf stoppt es.</string>
@@ -1521,8 +1525,7 @@
     <string name="start_in_hint">Neue Chats beginnen im Standardprojekt oder, wenn es keins gibt, im Standardordner. Das Standardprojekt legen Sie im Projektmenü oder in den Einstellungen fest.</string>
     <string name="push_title">Echtzeit-Benachrichtigungen</string>
     <string name="push_about">Talaria funktioniert auch ohne. Die App sieht selbst nach Neuem, und Benachrichtigungen kommen dann einige Minuten später. Damit sie sofort ankommen, brauchst du drei Dinge: eine Verteiler-App auf diesem Telefon, zum Beispiel ntfy; Hermes 1.0.0 oder neuer; und das Plugin Talaria Notify, auf diesem Hermes installiert. Kein Google-Dienst ist beteiligt.</string>
-    <string name="push_summary_off">Aus · Benachrichtigungen können einige Minuten später kommen</string>
-    <string name="push_summary_on">An</string>
+    <string name="push_summary_off">Nicht gekoppelt · Benachrichtigungen können einige Minuten später kommen</string>
     <string name="push_summary_problem">Braucht Aufmerksamkeit</string>
     <string name="push_plugin">Plugin Talaria Notify</string>
     <string name="push_plugin_ready">Bereit · Version %1$s</string>
@@ -1539,6 +1542,7 @@
     <string name="push_state_connecting">Warten auf die Verteiler-App …</string>
     <string name="push_state_pairing">Wird gekoppelt …</string>
     <string name="push_state_on">An · gekoppelte Profile: %1$d</string>
+    <string name="push_state_partly">Gekoppelte Profile: %1$d · die übrigen hat Hermes abgelehnt</string>
     <string name="push_confirm_title">Dieses Telefon koppeln?</string>
     <string name="push_confirm_text">Beim Einschalten wird dieses Telefon bei jedem Hermes-Profil dieses Dashboards registriert. Andere über Talaria registrierte Geräte empfangen weiter. Ein Profil, das mit der App Hermes Mobile gekoppelt ist, wird von ihr übernommen: Ein Profil sendet nur über eines von beiden.</string>
     <string name="push_confirm_action">Einschalten</string>

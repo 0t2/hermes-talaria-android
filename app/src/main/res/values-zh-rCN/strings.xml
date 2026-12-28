@@ -1356,6 +1356,10 @@
     <string name="home_opens_on">打开时显示</string>
     <string name="board_tab_help_minimal">显示在侧边菜单里。</string>
     <string name="account_background_checks_help">约每 15 分钟检查新回复和定时任务结果。</string>
+    <string name="account_background_checks_push">实时通知已配对，因此自动关闭，每天仍会检查一次。定时任务执行失败的通知和“最近的工作”小组件可能较晚更新。</string>
+    <string name="background_checks_off_title">要关闭定期检查吗？</string>
+    <string name="background_checks_off_text">实时通知尚未覆盖所有配置文件。关闭后，Talaria 未打开时，你可能收不到新回复和定时任务结果的通知。</string>
+    <string name="background_checks_off_action">关闭</string>
     <string name="account_battery_restricted_help">手机待机时 Android 可能延后通知，点一下调整。</string>
     <string name="appearance_night_switch_help">晚上 7 点到早上 7 点改用夜间外观。</string>
     <string name="read_aloud_auto_help">当前的对话。录音或通话时会停止。</string>
@@ -1508,8 +1512,7 @@
     <string name="start_in_hint">新对话会从默认项目开始；没有默认项目就用默认文件夹。默认项目可在项目菜单或设置中调整。</string>
     <string name="push_title">实时通知</string>
     <string name="push_about">不开启也能使用 Talaria。应用会自己检查新消息，通知会晚几分钟送达。要即时收到通知，需要三样东西：这部手机上的分发应用（例如 ntfy）、Hermes 1.0.0 或更高版本，以及安装在这个 Hermes 上的 Talaria Notify 插件。全程不使用 Google 服务。</string>
-    <string name="push_summary_off">关闭 · 通知可能会晚几分钟</string>
-    <string name="push_summary_on">开启</string>
+    <string name="push_summary_off">未配对 · 通知可能会晚几分钟</string>
     <string name="push_summary_problem">需要处理</string>
     <string name="push_plugin">Talaria Notify 插件</string>
     <string name="push_plugin_ready">可用 · 版本 %1$s</string>
@@ -1526,6 +1529,7 @@
     <string name="push_state_connecting">正在等待分发应用…</string>
     <string name="push_state_pairing">正在配对…</string>
     <string name="push_state_on">开启 · 已配对的配置文件：%1$d</string>
+    <string name="push_state_partly">已配对的配置文件：%1$d · 其余被 Hermes 拒绝</string>
     <string name="push_confirm_title">要配对这部手机吗？</string>
     <string name="push_confirm_text">开启后，这部手机会登记到这个控制台的所有 Hermes 配置文件。通过 Talaria 登记的其他设备照常接收。已与 Hermes Mobile 应用配对的配置文件会改由这里发送：一个配置文件只能走其中一边。</string>
     <string name="push_confirm_action">开启</string>

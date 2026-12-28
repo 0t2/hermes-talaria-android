@@ -24,6 +24,8 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Changed
 
+- Real-time notifications and the periodic check now work together. Once every profile is paired, the 15-minute check turns itself off and looks once a day instead, and it comes back by itself when the pairing stops working. Switch it on or off in Settings → Notifications and it stays that way. Turning it off without real-time notifications asks first.
+- Settings → Notifications shows whether real-time notifications are paired, for how many profiles, and whether Hermes refused some of them.
 - Require Hermes 1.0.0 or later.
 - Switch boards by tapping the title of the Boards tab. The list of boards moved there from the menu.
 - Chat message times now include “Yesterday” or the date for older messages, even when the day divider is off screen.
