@@ -450,6 +450,7 @@
     <string name="files_folder">文件夹</string>
     <string name="files_file">文件</string>
     <string name="notify_channel_replies">回复</string>
+    <string name="notify_message">消息</string>
     <string name="notify_channel_watching">等待回复中</string>
     <string name="notify_channel_requests">需要你处理</string>
     <string name="notify_channel_requests_about">agent 在等你：需要你允许命令，或回答问题。</string>

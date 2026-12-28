@@ -40,7 +40,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
-- Show messages sent to the phone with `hermes send -t push`, by a webhook or by an agent. They reached Talaria and were dropped.
+- Show messages sent to the phone with `hermes send -t push`, by a webhook or by an agent. They reached Talaria and were dropped. Each is also listed under Recent in the inbox, and opens in full.
 - Close a long chat notice from its top corner without scrolling to the end.
 - Fix a startup crash when an optimized build loads the Inbox navigation route.
 

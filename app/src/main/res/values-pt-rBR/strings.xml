@@ -447,6 +447,7 @@
     <string name="files_folder">Pasta</string>
     <string name="files_file">Arquivo</string>
     <string name="notify_channel_replies">Respostas</string>
+    <string name="notify_message">Mensagem</string>
     <string name="notify_channel_watching">Aguardando uma resposta</string>
     <string name="notify_channel_requests">Precisa da sua resposta</string>
     <string name="notify_channel_requests_about">Quando o agente espera por você: permitir um comando ou responder a uma pergunta.</string>

@@ -447,6 +447,7 @@
     <string name="files_folder">フォルダ</string>
     <string name="files_file">ファイル</string>
     <string name="notify_channel_replies">返信</string>
+    <string name="notify_message">メッセージ</string>
     <string name="notify_channel_watching">返信待ち</string>
     <string name="notify_channel_requests">対応が必要</string>
     <string name="notify_channel_requests_about">エージェントがあなたを待っているとき：コマンドの許可や質問への回答。</string>

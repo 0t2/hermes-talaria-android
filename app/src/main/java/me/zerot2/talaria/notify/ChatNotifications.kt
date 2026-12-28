@@ -365,35 +365,22 @@ object ChatNotifications {
             .setAutoCancel(true)
     }
 
-    /** Words sent to this phone, about no chat or report: each is a notification of its own, and tapping it opens the app. */
-    fun postMessage(context: Context, dashboard: String, title: String, text: String) {
-        if (!mayNotify(context)) return
-        val container = (context.applicationContext as? TalariaApplication)?.container
-        val saved = container?.dashboards?.record(dashboard)?.name
-        val (name, words) = notificationWords(
-            hide = container?.preferences?.let { it.appLock && it.hideNotificationText } == true,
-            title = title.ifBlank { context.getString(R.string.app_name) },
-            text = text,
-            dashboardName = saved?.ifBlank { null } ?: context.getString(R.string.app_name),
-            generic = context.getString(R.string.notify_hidden_reply),
-        )
-        // Under the dashboard's own prefix, so that [cancelAll] takes these away too.
-        val tag = Uri.Builder().scheme("talaria-notification").authority("conversation").appendPath(dashboard)
-            .appendPath("message").appendPath(System.currentTimeMillis().toString()).build().toString()
-        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    /**
+     * Words sent to this phone. Each is a notification of its own.
+     *
+     * @param chatId the chat Hermes keeps the words in, which tapping opens; null for none: tapping then opens the app
+     * @param profile the profile of that chat, empty for the dashboard's own
+     */
+    fun postMessage(context: Context, dashboard: String, chatId: String?, title: String, text: String, profile: String) {
+        val target = chatId ?: (NO_CHAT + System.currentTimeMillis())
+        val builder = base(context, dashboard, target, title, text, profile, room = false) ?: return
+        if (chatId == null) {
+            builder.setContentIntent(context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            })
         }
-        context.getSystemService(NotificationManager::class.java).notify(tag, 0,
-            NotificationCompat.Builder(context, CHANNEL_REPLIES)
-                .apply { if (container?.dashboards?.several == true) setSubText(saved) }
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(name)
-                .setContentText(words)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(words))
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                .build())
+        show(context, dashboard, notificationTag(dashboard, target, profile, false), builder)
+        note(context, Note(NoteKind.Message, dashboard, profile, target, false, title.ifBlank { context.getString(R.string.app_name) }, text))
     }
 
     /** A single content-free reminder per dashboard. Never add it to the chat history or summary. */

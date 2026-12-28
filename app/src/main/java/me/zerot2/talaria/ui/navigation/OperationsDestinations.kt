@@ -219,7 +219,7 @@ internal fun NavGraphBuilder.operationsDestinations(
                     )
                 },
                 onOpen = { kind, profile, target, title, room ->
-                    navController.navigate(me.zerot2.talaria.ui.notifications.attentionRoute(kind, profile, target, title, room))
+                    me.zerot2.talaria.ui.notifications.attentionRoute(kind, profile, target, title, room)?.let { navController.navigate(it) }
                 },
                 onBack = { navController.popBackStack() },
             )

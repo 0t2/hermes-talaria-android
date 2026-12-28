@@ -447,6 +447,7 @@
     <string name="files_folder">폴더</string>
     <string name="files_file">파일</string>
     <string name="notify_channel_replies">답변</string>
+    <string name="notify_message">메시지</string>
     <string name="notify_channel_watching">답변 대기 중</string>
     <string name="notify_channel_requests">응답 필요</string>
     <string name="notify_channel_requests_about">에이전트가 기다리고 있을 때: 명령 허용이나 질문에 대한 답변.</string>

@@ -447,6 +447,7 @@
     <string name="files_folder">Ordner</string>
     <string name="files_file">Datei</string>
     <string name="notify_channel_replies">Antworten</string>
+    <string name="notify_message">Nachricht</string>
     <string name="notify_channel_watching">Warten auf Antwort</string>
     <string name="notify_channel_requests">Antwort nötig</string>
     <string name="notify_channel_requests_about">Wenn der Agent auf Sie wartet: einen Befehl erlauben oder eine Frage beantworten.</string>

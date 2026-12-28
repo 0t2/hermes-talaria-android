@@ -136,8 +136,8 @@ class PushMessagesTest {
 
     @Test
     fun whatWasSentToThePhoneOnPurposeIsShownWithOrWithoutAChat() {
-        assertEquals(PushRoute.Message("default", "Hermes", "test"), routePush(preview(source = "", body = "test", session = "")))
-        assertEquals(PushRoute.Message("default", "Hermes", "Deployed."), routePush(preview(source = "webhook", body = "Deployed.")))
+        assertEquals(PushRoute.Message("default", "", "Hermes", "test"), routePush(preview(source = "", body = "test", session = "")))
+        assertEquals(PushRoute.Message("default", "cron_1", "Hermes", "Deployed."), routePush(preview(source = "webhook", body = "Deployed.")))
         for (body in listOf("", " ", "[SILENT]")) assertTrue(routePush(preview(source = "", body = body)) is PushRoute.Ignored)
     }
 

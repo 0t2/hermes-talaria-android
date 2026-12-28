@@ -388,7 +388,7 @@ class Push internal constructor(
             is PushRoute.Request -> reply(on, PushRoute.Reply(route.profile, route.sessionId, route.title, route.text), needsAnswer = true)
             is PushRoute.Message -> {
                 say("message of ${route.profile.ifBlank { "Hermes" }}, handed to Android")
-                ChatNotifications.postMessage(app, on.id, route.title, ChatNotifications.plain(route.text) ?: route.text)
+                message(on, route)
             }
             is PushRoute.Ignored -> say("ignored, ${route.why}")
         }
@@ -427,6 +427,17 @@ class Push internal constructor(
         } else {
             ChatNotifications.post(app, on.id, route.sessionId, title, text, profile = route.profile, needsAnswer = needsAnswer)
         }
+    }
+
+    /** Words sent to this phone. Where Hermes keeps them in a chat, that chat is marked as told: the periodic check would announce it again. */
+    private suspend fun message(on: Dashboard, route: PushRoute.Message) {
+        val session = on.session
+        val own = route.profile.isBlank() || isProfileInUse(session.profile, route.profile)
+        val scope = if (own) session.dataScope else session.dataScope(route.profile)
+        val chat = route.sessionId.ifBlank { null }
+        if (chat != null && scope.isNotEmpty()) on.seen.sawChat(scope, chat)
+        ChatNotifications.postMessage(app, on.id, chat, route.title, ChatNotifications.plain(route.text) ?: route.text,
+            if (own) session.profile.orEmpty() else route.profile)
     }
 
     /** A name for this installation on one Hermes: 22 characters of base64url, as the plugin takes them. */

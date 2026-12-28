@@ -1,5 +1,6 @@
 package me.zerot2.talaria.ui.notifications
 
+import me.zerot2.talaria.notify.NO_CHAT
 import me.zerot2.talaria.notify.Note
 import me.zerot2.talaria.notify.NoteKind
 import me.zerot2.talaria.ui.GroupRoute
@@ -30,6 +31,13 @@ class NoteRouteTest {
         // Filed for the profile in use: its notification names no profile either.
         assertEquals(InboxRoute(null, "run-1"), route(Note(NoteKind.Report, "d-1", profile = "", target = "run-1", title = "Brief")))
         assertEquals(InboxRoute("alice", "run-2"), route(Note(NoteKind.Report, "d-1", profile = "alice", target = "run-2", title = "Brief")))
+    }
+
+    @Test
+    fun aMessageOpensTheChatHermesKeepsItInWhereThereIsOne() {
+        val note = Note(NoteKind.Message, "d-1", profile = "alice", target = "push_1", title = "Hermes")
+        assertEquals(TranscriptRoute("push_1", "Hermes", "alice"), route(note))
+        assertEquals(null, route(note.copy(target = NO_CHAT + 12)))
     }
 
     @Test

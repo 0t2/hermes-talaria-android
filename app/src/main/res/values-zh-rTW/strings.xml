@@ -467,6 +467,7 @@
     <string name="files_folder">資料夾</string>
     <string name="files_file">檔案</string>
     <string name="notify_channel_replies">回覆</string>
+    <string name="notify_message">訊息</string>
     <string name="notify_channel_watching">等待回覆中</string>
     <string name="notify_channel_requests">需要你處理</string>
     <string name="notify_channel_requests_about">agent 在等你：要你允許指令，或回答問題。</string>

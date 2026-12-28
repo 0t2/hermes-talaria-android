@@ -120,8 +120,8 @@ sealed interface PushRoute {
     /** The agent waits for the user in chat [sessionId] of [profile]: a command to allow, a question to answer. */
     data class Request(val profile: String, val sessionId: String, val title: String, val text: String) : PushRoute
 
-    /** Words sent to this phone by `hermes send`, a webhook or the agent: they belong to no report or chat of their own. */
-    data class Message(val profile: String, val title: String, val text: String) : PushRoute
+    /** Words sent to this phone by `hermes send`, a webhook or the agent: [sessionId] is the chat Hermes keeps them in, empty for none. */
+    data class Message(val profile: String, val sessionId: String, val title: String, val text: String) : PushRoute
 
     /** Nothing: [why] is for the log, and holds no word of the notification. */
     data class Ignored(val why: String) : PushRoute
@@ -138,7 +138,7 @@ fun routePush(preview: PushPreview): PushRoute {
     val asks = preview.kind in REQUEST_KINDS
     if (preview.kind == "delivery" && preview.source != "cron") {
         if (preview.body.isBlank() || isSilence(preview.body)) return PushRoute.Ignored("a delivery with nothing to say")
-        return PushRoute.Message(preview.profile, preview.title, preview.body)
+        return PushRoute.Message(preview.profile, preview.sessionId, preview.title, preview.body)
     }
     val known = asks || preview.kind == "reply" || preview.kind == "delivery"
     if (!known) return PushRoute.Ignored("kind ${preview.kind.take(24)}")
