@@ -8,6 +8,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Added
 
+- Find out why a notification did or did not come: Settings → Notifications → Notification record lists the last 7 days of pushes, checks and pairings on this phone, without message text, and can be copied for a bug report.
 - See your work on the home screen. The Recent work widget shows how much is stuck, under way and finished today, and lists what is not finished; tap a line to open it in Talaria. It follows “Show chat titles outside the app”, and is read again with the background check or by its button.
 - Open a result straight from the Recent page. A row shows the newest page and the newest pull request that its steps name, and the open matter lists up to five.
 - See what changed on the Recent page since your last look: a dot marks those matters, and a button above the list shows only them. This phone remembers what you saw.
@@ -39,6 +40,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- Show messages sent to the phone with `hermes send -t push`, by a webhook or by an agent. They reached Talaria and were dropped.
 - Close a long chat notice from its top corner without scrolling to the end.
 - Fix a startup crash when an optimized build loads the Inbox navigation route.
 

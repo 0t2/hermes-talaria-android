@@ -176,6 +176,7 @@ internal object ReportAlarms {
         if (isTwin(now, stored(context).getLong(LAST_WAKE, 0))) return
 
         stored(context).edit { putLong(LAST_WAKE, now) }
+        trace(context, "check: woken for a scheduled report")
         ReportWakeJob.start(context)
     }
 

@@ -59,6 +59,9 @@ internal enum class SettingsPage(@StringRes val title: Int, val ofProfile: Boole
 
     /** Real-time notifications for the dashboard in use; opened from Notifications. */
     Push(R.string.push_title),
+
+    /** What became of each notification on this phone; opened from Notifications. */
+    NotifyTrace(R.string.notify_trace_title),
     Privacy(R.string.settings_privacy),
     Display(R.string.settings_display),
     MainMenu(R.string.main_menu),
@@ -105,6 +108,7 @@ internal fun SettingsPageScreen(
     /** Real-time notifications for the dashboard in use: how they stand, and the page that sets them up. */
     pushSetup: PushSetup? = null,
     push: (@Composable () -> Unit)? = null,
+    trace: (@Composable () -> Unit)? = null,
 ) {
     if (page == SettingsPage.Appearance || page == SettingsPage.NightAppearance) {
         AppearancePage(preferences, night = page == SettingsPage.NightAppearance, onBack = actions.onBack)
@@ -147,8 +151,11 @@ internal fun SettingsPageScreen(
                                 onHelperModels = actions.onHelperModels,
                             )
                         }
-                        SettingsPage.Notifications -> NotificationRows(preferences, pushSetup.takeIf { push != null }) { actions.onPage(SettingsPage.Push) }
+                        SettingsPage.Notifications -> NotificationRows(preferences, pushSetup.takeIf { push != null }, onPush = { actions.onPage(SettingsPage.Push) }) {
+                            actions.onPage(SettingsPage.NotifyTrace)
+                        }
                         SettingsPage.Push -> push?.invoke()
+                        SettingsPage.NotifyTrace -> trace?.invoke()
                         SettingsPage.Privacy -> {
                             LockRows(preferences, actions.onLockChanged)
                             TitlesOutsideRow(preferences, actions.onTitlesOutside)
@@ -302,7 +309,7 @@ private fun ProfileRows(account: SessionState.SignedIn, viewModel: AccountViewMo
 
 /** Whether new replies are announced while the app is closed, how reliably, and how much a notification says. */
 @Composable
-private fun NotificationRows(preferences: Preferences, pushSetup: PushSetup?, onPush: () -> Unit) {
+private fun NotificationRows(preferences: Preferences, pushSetup: PushSetup?, onPush: () -> Unit, onTrace: () -> Unit) {
     val context = LocalContext.current
     val notificationsEnabled = rememberReplyNotificationsEnabled()
     val unrestricted = rememberBatteryUnrestricted()
@@ -342,6 +349,7 @@ private fun NotificationRows(preferences: Preferences, pushSetup: PushSetup?, on
         summary = stringResource(if (unrestricted) R.string.account_battery_unrestricted_help else R.string.account_battery_restricted_help),
         onClick = { openBatterySettings(context) },
     )
+    SettingsRow(stringResource(R.string.notify_trace_title), summary = stringResource(R.string.notify_trace_row), onClick = onTrace)
 }
 
 /**

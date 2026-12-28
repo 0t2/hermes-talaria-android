@@ -120,6 +120,9 @@ sealed interface PushRoute {
     /** The agent waits for the user in chat [sessionId] of [profile]: a command to allow, a question to answer. */
     data class Request(val profile: String, val sessionId: String, val title: String, val text: String) : PushRoute
 
+    /** Words sent to this phone by `hermes send`, a webhook or the agent: they belong to no report or chat of their own. */
+    data class Message(val profile: String, val title: String, val text: String) : PushRoute
+
     /** Nothing: [why] is for the log, and holds no word of the notification. */
     data class Ignored(val why: String) : PushRoute
 }
@@ -127,13 +130,18 @@ sealed interface PushRoute {
 /**
  * Decides what a pushed notification becomes. A scheduled run goes where the app's own checks
  * put its report; a reply goes to its chat. A run that ended on a mark of silence had nothing to
- * say. What waits for an answer (`approval`, `clarify`) is told and opens its chat: it is answered
- * there, where all of the request can be read, never from the push itself.
+ * say. Any other delivery was sent to this phone on purpose and is shown as it is. What waits
+ * for an answer (`approval`, `clarify`) is told and opens its chat: it is answered there, where
+ * all of the request can be read, never from the push itself.
  */
 fun routePush(preview: PushPreview): PushRoute {
     val asks = preview.kind in REQUEST_KINDS
-    val known = asks || preview.kind == "reply" || (preview.kind == "delivery" && preview.source == "cron")
-    if (!known) return PushRoute.Ignored(if (preview.kind == "delivery") "a delivery that no scheduled task made" else "kind ${preview.kind.take(24)}")
+    if (preview.kind == "delivery" && preview.source != "cron") {
+        if (preview.body.isBlank() || isSilence(preview.body)) return PushRoute.Ignored("a delivery with nothing to say")
+        return PushRoute.Message(preview.profile, preview.title, preview.body)
+    }
+    val known = asks || preview.kind == "reply" || preview.kind == "delivery"
+    if (!known) return PushRoute.Ignored("kind ${preview.kind.take(24)}")
     if (preview.sessionId.isBlank() || preview.profile.isBlank()) return PushRoute.Ignored("no chat or profile named")
     if (asks) return PushRoute.Request(preview.profile, preview.sessionId, preview.title, preview.body)
     if (isSilence(preview.body)) return PushRoute.Ignored("a silent run")

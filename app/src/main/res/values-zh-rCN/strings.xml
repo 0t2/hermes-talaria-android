@@ -1530,6 +1530,11 @@
     <string name="push_state_pairing">正在配对…</string>
     <string name="push_state_on">开启 · 已配对的配置文件：%1$d</string>
     <string name="push_state_partly">已配对的配置文件：%1$d · 其余被 Hermes 拒绝</string>
+    <string name="notify_trace_title">通知记录</string>
+    <string name="notify_trace_row">查看通知为什么有来或没来</string>
+    <string name="notify_trace_about">这部手机最近 7 天的通知过程：收到的推送、是否显示、配对和定期检查的结果。记录包含配置文件名称，不含消息内容和密钥。除非你复制出去，否则只留在这部手机。</string>
+    <string name="notify_trace_empty">目前没有记录。</string>
+    <string name="notify_trace_clear">清除</string>
     <string name="push_confirm_title">要配对这部手机吗？</string>
     <string name="push_confirm_text">开启后，这部手机会登记到这个控制台的所有 Hermes 配置文件。通过 Talaria 登记的其他设备照常接收。已与 Hermes Mobile 应用配对的配置文件会改由这里发送：一个配置文件只能走其中一边。</string>
     <string name="push_confirm_action">开启</string>

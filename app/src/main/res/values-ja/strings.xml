@@ -1525,6 +1525,11 @@
     <string name="push_state_pairing">ペアリング中…</string>
     <string name="push_state_on">オン · ペアリング済みのプロファイル: %1$d</string>
     <string name="push_state_partly">ペアリング済みのプロファイル: %1$d · 残りは Hermes に拒否されました</string>
+    <string name="notify_trace_title">通知の記録</string>
+    <string name="notify_trace_row">通知が届いた、または届かなかった理由を確認</string>
+    <string name="notify_trace_about">この端末での直近7日間の通知の経過です。届いたプッシュ、表示の有無、ペアリングと定期確認の結果を記録します。プロファイル名は含みますが、メッセージの内容や鍵は含みません。コピーしない限り、この端末にのみ保存されます。</string>
+    <string name="notify_trace_empty">まだ記録はありません。</string>
+    <string name="notify_trace_clear">消去</string>
     <string name="push_confirm_title">このスマートフォンをペアリングしますか？</string>
     <string name="push_confirm_text">オンにすると、このスマートフォンがこのダッシュボードのすべての Hermes プロファイルに登録されます。Talaria で登録したほかのデバイスも引き続き受け取ります。Hermes Mobile アプリとペアリングされているプロファイルは、こちらに切り替わります。1 つのプロファイルが送れるのはどちらか一方だけです。</string>
     <string name="push_confirm_action">オンにする</string>

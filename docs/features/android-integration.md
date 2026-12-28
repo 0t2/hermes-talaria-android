@@ -45,6 +45,8 @@ How often the background check runs is `CheckPace` (`notify/CheckPace.kt`), work
 - Setting the switch to what the app would choose clears the choice, so the app decides again. "On" stored by earlier versions was the default and is not taken as a choice.
 - Hermes does not push the notice of a failed scheduled run, so it waits for the daily check. The Recent work widget is also read when a push arrives.
 
+`NotifyTrace` (`notify/NotifyTrace.kt`) records what became of each notification: up to 400 lines and 7 days, in `noBackupFilesDir`, shown under Settings → Notifications → Notification record. Callers pass fixed English words and profile names only, never text, titles, session ids, addresses or keys. Signing out of a dashboard clears it.
+
 ## 0. Groundwork shared by every item
 
 Five small pieces. Items 1 to 4 and 7 all land through them, so they come first.

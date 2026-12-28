@@ -49,6 +49,7 @@ import me.zerot2.talaria.notify.CheckPace
 import me.zerot2.talaria.notify.checkPace
 import me.zerot2.talaria.notify.chosenChecks
 import me.zerot2.talaria.notify.pushCovers
+import me.zerot2.talaria.notify.trace
 import me.zerot2.talaria.notify.ReportAlarms
 import me.zerot2.talaria.notify.ChatNotifications
 import me.zerot2.talaria.notify.ReportWatch
@@ -463,6 +464,7 @@ class Preferences(context: Context) {
         val before = backgroundChecks
         change()
         ActivityCheckJob.schedule(context, checkPace)
+        trace(context, "check: pace ${checkPace.name.lowercase()}, push covers all: $pushCovers")
         if (backgroundChecks != before) ReportAlarms.switched(context, backgroundChecks)
     }
 
@@ -600,6 +602,8 @@ class AppContainer(context: Context) {
             ReportAlarms.forget(context, id)
             ChatNotifications.cancelAll(context, id)
             notificationLog.forget(id)
+            // It names that dashboard's profiles.
+            notifyTrace.clear()
         },
         // While its session still stands: Hermes is told to stop pushing to this phone.
         onLeaving = { push.leaving(it) },
@@ -611,6 +615,9 @@ class AppContainer(context: Context) {
         appScope,
     )
 
+    /** What became of each notification, for finding out why one did not come. */
+    val notifyTrace = me.zerot2.talaria.notify.NotifyTrace(File(context.noBackupFilesDir, "notify-trace.txt"), appScope)
+
     /** Real-time notifications through a distributor app, for the dashboards that have them on. */
     val push: Push = Push(
         context = context,
@@ -618,6 +625,7 @@ class AppContainer(context: Context) {
         store = PushStore(File(context.noBackupFilesDir, "push.bin"), KeystoreSealer()),
         scope = appScope,
         inForeground = { (context.applicationContext as? TalariaApplication)?.inForeground == true },
+        trace = notifyTrace::add,
     )
 
     /** The gate in front of the app's screens. One for the whole app and every dashboard. */

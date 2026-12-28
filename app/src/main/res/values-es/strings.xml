@@ -1555,6 +1555,11 @@
     <string name="push_state_pairing">Vinculando…</string>
     <string name="push_state_on">Activado · perfiles vinculados: %1$d</string>
     <string name="push_state_partly">Perfiles vinculados: %1$d · Hermes rechazó los demás</string>
+    <string name="notify_trace_title">Registro de notificaciones</string>
+    <string name="notify_trace_row">Consulta por qué llegó o no una notificación</string>
+    <string name="notify_trace_about">Qué pasó con cada notificación en este teléfono en los últimos 7 días: los avisos recibidos, si se mostraron, la vinculación y las comprobaciones periódicas. Incluye nombres de perfiles, pero no el texto de los mensajes ni claves. Permanece en este teléfono salvo que lo copies.</string>
+    <string name="notify_trace_empty">Aún no hay nada registrado.</string>
+    <string name="notify_trace_clear">Borrar</string>
     <string name="push_confirm_title">¿Vincular este teléfono?</string>
     <string name="push_confirm_text">Al activarlo, este teléfono se registra en todos los perfiles de Hermes de este panel. Los demás dispositivos registrados con Talaria siguen recibiendo. Un perfil vinculado con la app Hermes Mobile deja de enviar por ella: un perfil envía por una de las dos.</string>
     <string name="push_confirm_action">Activar</string>

@@ -1543,6 +1543,11 @@
     <string name="push_state_pairing">Wird gekoppelt …</string>
     <string name="push_state_on">An · gekoppelte Profile: %1$d</string>
     <string name="push_state_partly">Gekoppelte Profile: %1$d · die übrigen hat Hermes abgelehnt</string>
+    <string name="notify_trace_title">Benachrichtigungsprotokoll</string>
+    <string name="notify_trace_row">Nachsehen, warum eine Benachrichtigung kam oder nicht</string>
+    <string name="notify_trace_about">Was in den letzten 7 Tagen mit jeder Benachrichtigung auf diesem Telefon geschah: angekommene Push-Nachrichten, ob sie gezeigt wurden, Kopplung und regelmäßige Prüfungen. Es enthält Profilnamen, aber keinen Nachrichtentext und keine Schlüssel. Es bleibt auf diesem Telefon, außer du kopierst es.</string>
+    <string name="notify_trace_empty">Noch nichts aufgezeichnet.</string>
+    <string name="notify_trace_clear">Löschen</string>
     <string name="push_confirm_title">Dieses Telefon koppeln?</string>
     <string name="push_confirm_text">Beim Einschalten wird dieses Telefon bei jedem Hermes-Profil dieses Dashboards registriert. Andere über Talaria registrierte Geräte empfangen weiter. Ein Profil, das mit der App Hermes Mobile gekoppelt ist, wird von ihr übernommen: Ein Profil sendet nur über eines von beiden.</string>
     <string name="push_confirm_action">Einschalten</string>

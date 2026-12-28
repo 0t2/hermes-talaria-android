@@ -1561,6 +1561,11 @@
     <string name="push_state_pairing">Abbinamento…</string>
     <string name="push_state_on">Attivato · profili abbinati: %1$d</string>
     <string name="push_state_partly">Profili abbinati: %1$d · Hermes ha rifiutato gli altri</string>
+    <string name="notify_trace_title">Registro delle notifiche</string>
+    <string name="notify_trace_row">Scopri perché una notifica è arrivata o no</string>
+    <string name="notify_trace_about">Che cosa è successo a ogni notifica su questo telefono negli ultimi 7 giorni: le notifiche push arrivate, se sono state mostrate, l’abbinamento e i controlli periodici. Contiene i nomi dei profili, ma non il testo dei messaggi né le chiavi. Resta su questo telefono, a meno che tu non lo copi.</string>
+    <string name="notify_trace_empty">Ancora nulla di registrato.</string>
+    <string name="notify_trace_clear">Cancella</string>
     <string name="push_confirm_title">Abbinare questo telefono?</string>
     <string name="push_confirm_text">Attivando questa opzione, questo telefono viene registrato presso tutti i profili Hermes di questa dashboard. Gli altri dispositivi registrati con Talaria continuano a ricevere. Un profilo abbinato all’app Hermes Mobile le viene tolto: un profilo invia tramite una delle due.</string>
     <string name="push_confirm_action">Attiva</string>
