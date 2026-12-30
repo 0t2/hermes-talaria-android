@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
@@ -16,6 +18,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Column
@@ -72,53 +75,36 @@ fun ApprovalCard(request: ApprovalRequest, onAnswer: (String) -> Unit, modifier:
     var overflows by remember(request.id) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     RequestSurface(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
-            Icon(
-                painterResource(if (request.kind == "access") R.drawable.ic_folder else if (request.kind == "network") R.drawable.ic_lock else R.drawable.ic_terminal),
-                contentDescription = null,
-                modifier = Modifier.size(36.dp).background(colors.onTertiaryContainer.copy(alpha = .10f), CircleShape).padding(8.dp),
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    // A group chat says which member is asking.
-                    text = title ?: stringResource(
-                        when (request.kind) {
-                            "access" -> R.string.approval_title_access
-                            "network" -> R.string.approval_title_network
-                            else -> R.string.approval_title_command
-                        },
-                    ),
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+        RequestBody {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.medium)) {
+                Icon(
+                    painterResource(if (request.kind == "access") R.drawable.ic_folder else if (request.kind == "network") R.drawable.ic_lock else R.drawable.ic_terminal),
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp).background(colors.onTertiaryContainer.copy(alpha = .10f), CircleShape).padding(8.dp),
                 )
-                if (request.description.isNotEmpty()) {
-                    Text(request.description, style = MaterialTheme.typography.bodySmall,
-                        color = colors.onTertiaryContainer.copy(alpha = .78f),
-                        maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
-                        onTextLayout = { if (it.hasVisualOverflow) overflows = true })
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        // A group chat says which member is asking.
+                        text = title ?: stringResource(
+                            when (request.kind) {
+                                "access" -> R.string.approval_title_access
+                                "network" -> R.string.approval_title_network
+                                else -> R.string.approval_title_command
+                            },
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (request.description.isNotEmpty()) {
+                        Text(request.description, style = MaterialTheme.typography.bodySmall,
+                            color = colors.onTertiaryContainer.copy(alpha = .78f),
+                            maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { if (it.hasVisualOverflow) overflows = true })
+                    }
                 }
             }
-        }
-        if (request.subject.isNotEmpty()) {
-            Text(
-                text = request.subject,
-                modifier = Modifier.fillMaxWidth()
-                    .background(colors.surface.copy(alpha = .55f), MaterialTheme.shapes.small)
-                    .then(if (expanded) Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(horizontal = Spacing.medium, vertical = Spacing.small),
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = AppStyle.codeFont,
-                maxLines = if (expanded) Int.MAX_VALUE else 3,
-                overflow = TextOverflow.Ellipsis,
-                onTextLayout = { if (it.hasVisualOverflow) overflows = true },
-            )
-        }
-        if (overflows || expanded) {
-            TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(horizontal = Spacing.small),
-                modifier = Modifier.heightIn(min = 32.dp)) {
-                Text(stringResource(if (expanded) R.string.approval_show_less else R.string.approval_show_all),
-                    style = MaterialTheme.typography.labelLarge)
-            }
+            if (request.subject.isNotEmpty()) RequestSubject(request.subject, expanded) { overflows = true }
+            if (overflows || expanded) ExpandToggle(expanded) { expanded = !expanded }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
             if ("deny" in request.choices) {
@@ -230,11 +216,7 @@ fun ClarifyCard(request: ClarifyRequest, onAnswer: (Map<String, String?>) -> Uni
         return QuestionDraft(saved, present, values.filterNot { it == typed }.toSet(), typed)
     }
     RequestSurface(modifier) {
-        Column(
-            modifier = Modifier.weight(1f, fill = false).heightIn(max = 420.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(Spacing.small),
-        ) {
+        RequestBody(Spacing.small) {
             if (request.owner != null) Text(stringResource(R.string.gateway_plugin_question), style = MaterialTheme.typography.labelMedium)
             for (question in request.questions) key(request.id, question.qid) {
                 Text(question.question, style = MaterialTheme.typography.titleSmall)
@@ -316,9 +298,11 @@ fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Mod
         var open by remember(request, dashboard, profile) { mutableStateOf(false) }
         val owner = profile.ifBlank { me.zerot2.talaria.ui.components.LocalChatProfile.current }
         RequestSurface(modifier) {
-            Text(stringResource(R.string.secret_title_key), style = MaterialTheme.typography.titleSmall)
-            Text(request.subject, fontFamily = AppStyle.codeFont)
-            if (request.prompt.isNotEmpty()) Text(request.prompt)
+            RequestBody {
+                Text(stringResource(R.string.secret_title_key), style = MaterialTheme.typography.titleSmall)
+                Text(request.subject, fontFamily = AppStyle.codeFont)
+                if (request.prompt.isNotEmpty()) Text(request.prompt)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 Button(onClick = { open = true }) { Text(stringResource(R.string.web_open)) }
                 TextButton(onClick = { onAnswer("") }) { Text(stringResource(R.string.clarify_skip)) }
@@ -337,24 +321,15 @@ fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Mod
         return
     }
     var value by remember(request, dashboard, profile) { mutableStateOf("") }
+    var expanded by remember(request.id) { mutableStateOf(false) }
+    var overflows by remember(request.id) { mutableStateOf(false) }
     val verification = remember(request, dashboard, profile) { me.zerot2.talaria.ui.providers.CredentialVerification() }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (!verification.asking) value = "" }
-    RequestSurface(modifier) {
-        if (profile.isNotBlank()) Text(profile, style = MaterialTheme.typography.labelLarge)
-        Text(
-            text = stringResource(if (request.kind == "sudo") R.string.secret_title_sudo else R.string.secret_title_key),
-            style = MaterialTheme.typography.titleSmall,
-        )
-        if (request.subject.isNotEmpty()) {
-            Text(request.subject, style = MaterialTheme.typography.bodyMedium, fontFamily = AppStyle.codeFont)
-        }
-        if (request.prompt.isNotEmpty()) {
-            Text(request.prompt, style = MaterialTheme.typography.bodySmall)
-        }
+    val field = @Composable { width: Modifier ->
         OutlinedTextField(
             value = value,
             onValueChange = { value = it },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = width,
             placeholder = {
                 Text(stringResource(if (request.kind == "sudo") R.string.secret_hint_sudo else R.string.secret_hint_key))
             },
@@ -362,18 +337,88 @@ fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Mod
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
         )
-        Text(stringResource(R.string.secret_note), style = MaterialTheme.typography.bodySmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-            androidx.compose.runtime.key(request.id) {
-                me.zerot2.talaria.ui.providers.CredentialSubmit(stringResource(R.string.secret_submit), value.isNotEmpty(), verification) {
-                    onAnswer(value)
-                    value = ""
-                }
-            }
-            // An empty value is how the request is declined.
-            TextButton(onClick = { onAnswer("") }) { Text(stringResource(R.string.clarify_skip)) }
-        }
     }
+    val buttons = @Composable {
+        androidx.compose.runtime.key(request.id) {
+            me.zerot2.talaria.ui.providers.CredentialSubmit(stringResource(R.string.secret_submit), value.isNotEmpty(), verification) {
+                onAnswer(value)
+                value = ""
+            }
+        }
+        // An empty value is how the request is declined.
+        TextButton(onClick = { onAnswer("") }) { Text(stringResource(R.string.clarify_skip)) }
+    }
+    // On a short screen the field shares a row with the buttons, and an open keyboard leaves room for
+    // that row alone. The row is there before the keyboard is, so that the field keeps its focus.
+    val short = shortScreen()
+    RequestSurface(modifier) {
+        if (!short || !WindowInsets.isImeVisible) RequestBody {
+            if (profile.isNotBlank()) Text(profile, style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = stringResource(if (request.kind == "sudo") R.string.secret_title_sudo else R.string.secret_title_key),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            if (request.subject.isNotEmpty()) {
+                RequestSubject(request.subject, expanded) { overflows = true }
+                if (overflows || expanded) ExpandToggle(expanded) { expanded = !expanded }
+            }
+            if (request.prompt.isNotEmpty()) {
+                Text(request.prompt, style = MaterialTheme.typography.bodySmall)
+            }
+            if (!short) field(Modifier.fillMaxWidth())
+            Text(stringResource(R.string.secret_note), style = MaterialTheme.typography.bodySmall)
+        }
+        if (short) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+            field(Modifier.weight(1f))
+            buttons()
+        } else FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) { buttons() }
+    }
+}
+
+/** A phone on its side, or a small window. */
+@Composable
+private fun shortScreen() = LocalConfiguration.current.screenHeightDp < 480
+
+/** What the request is about, often a command: three lines of it, or all of it in a box that scrolls. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RequestSubject(text: String, expanded: Boolean, onOverflow: () -> Unit) {
+    // Lower while typing and on a short screen, so that the rest of the card and the message field fit too.
+    val height = if (shortScreen() || WindowInsets.isImeVisible) 96.dp else 200.dp
+    Text(
+        text = text,
+        modifier = Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = .55f), MaterialTheme.shapes.small)
+            .then(if (expanded) Modifier.heightIn(max = height).verticalScroll(rememberScrollState()) else Modifier)
+            .padding(horizontal = Spacing.medium, vertical = Spacing.small),
+        style = MaterialTheme.typography.bodySmall,
+        fontFamily = AppStyle.codeFont,
+        maxLines = if (expanded) Int.MAX_VALUE else 3,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (it.hasVisualOverflow) onOverflow() },
+    )
+}
+
+@Composable
+private fun ExpandToggle(expanded: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = Spacing.small),
+        modifier = Modifier.heightIn(min = 32.dp)) {
+        Text(stringResource(if (expanded) R.string.approval_show_less else R.string.approval_show_all),
+            style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/**
+ * The part of a request above its buttons. It gives way and scrolls when the screen is short or the
+ * keyboard is open, so that however long the request is, the buttons under it stay on screen.
+ */
+@Composable
+private fun ColumnScope.RequestBody(spacing: androidx.compose.ui.unit.Dp = 10.dp, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier.weight(1f, fill = false).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(spacing),
+        content = content,
+    )
 }
 
 @Composable

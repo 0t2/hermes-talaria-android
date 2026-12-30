@@ -40,6 +40,7 @@ Every change a user would notice is listed here, newest first. The format follow
 
 ### Fixed
 
+- Keep the password field and buttons on screen when a long command asks for the sudo password. The command shows three lines, and “Show all” opens the rest in a box that scrolls. The buttons under approvals and requests for a key also stay in view.
 - Show messages sent to the phone with `hermes send -t push`, by a webhook or by an agent. They reached Talaria and were dropped. Each is also listed under Recent in the inbox, and opens in full.
 - Close a long chat notice from its top corner without scrolling to the end.
 - Fix a startup crash when an optimized build loads the Inbox navigation route.
