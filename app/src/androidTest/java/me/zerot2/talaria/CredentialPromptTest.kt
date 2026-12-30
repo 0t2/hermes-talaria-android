@@ -45,6 +45,30 @@ class CredentialPromptTest {
         } finally { test.runOnMainSync { activity.finish() } }
     }
 
+    @Test fun longSudoCommandLeavesThePasswordAndButtonsOnScreen() {
+        val context = test.targetContext
+        val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val answers = CopyOnWriteArrayList<String>()
+        val command = (1..120).joinToString(" && ") { "sudo install -m 0644 file$it.conf /etc/example/file$it.conf" }
+        try {
+            test.runOnMainSync { activity.setContent {
+                TalariaTheme { SecretCard(SecretRequest("qa", "sudo", command, ""), onAnswer = { answers.add(it) }) }
+            } }
+            val skip = context.getString(R.string.clarify_skip)
+            fun fits() = findClickable(skip) != null &&
+                findNode(context.getString(R.string.secret_hint_sudo), clickable = false) != null
+            waitFor { fits() }
+            waitFor { findClickable(context.getString(R.string.approval_show_all))
+                ?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true }
+            waitFor { findClickable(context.getString(R.string.approval_show_less)) != null }
+            assertTrue(fits())
+            assertTrue(findClickable(skip)!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitFor { answers.isNotEmpty() }
+            assertEquals(listOf(""), answers.toList())
+        } finally { test.runOnMainSync { activity.finish() } }
+    }
+
     @Test fun pickedCredentialStaysOutsideTheEditableFieldAndCanBeRemoved() {
         val context = test.targetContext
         val activity = test.startActivitySync(Intent(context, MainActivity::class.java)
