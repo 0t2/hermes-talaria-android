@@ -325,8 +325,34 @@ fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Mod
     var overflows by remember(request.id) { mutableStateOf(false) }
     val verification = remember(request, dashboard, profile) { me.zerot2.talaria.ui.providers.CredentialVerification() }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (!verification.asking) value = "" }
+    val field = @Composable { width: Modifier ->
+        OutlinedTextField(
+            value = value,
+            onValueChange = { value = it },
+            modifier = width,
+            placeholder = {
+                Text(stringResource(if (request.kind == "sudo") R.string.secret_hint_sudo else R.string.secret_hint_key))
+            },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        )
+    }
+    val buttons = @Composable {
+        androidx.compose.runtime.key(request.id) {
+            me.zerot2.talaria.ui.providers.CredentialSubmit(stringResource(R.string.secret_submit), value.isNotEmpty(), verification) {
+                onAnswer(value)
+                value = ""
+            }
+        }
+        // An empty value is how the request is declined.
+        TextButton(onClick = { onAnswer("") }) { Text(stringResource(R.string.clarify_skip)) }
+    }
+    // On a short screen the field shares a row with the buttons, and an open keyboard leaves room for
+    // that row alone. The row is there before the keyboard is, so that the field keeps its focus.
+    val short = shortScreen()
     RequestSurface(modifier) {
-        RequestBody {
+        if (!short || !WindowInsets.isImeVisible) RequestBody {
             if (profile.isNotBlank()) Text(profile, style = MaterialTheme.typography.labelLarge)
             Text(
                 text = stringResource(if (request.kind == "sudo") R.string.secret_title_sudo else R.string.secret_title_key),
@@ -339,39 +365,26 @@ fun SecretCard(request: SecretRequest, onAnswer: (String) -> Unit, modifier: Mod
             if (request.prompt.isNotEmpty()) {
                 Text(request.prompt, style = MaterialTheme.typography.bodySmall)
             }
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = {
-                    Text(stringResource(if (request.kind == "sudo") R.string.secret_hint_sudo else R.string.secret_hint_key))
-                },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-            )
+            if (!short) field(Modifier.fillMaxWidth())
             Text(stringResource(R.string.secret_note), style = MaterialTheme.typography.bodySmall)
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-            androidx.compose.runtime.key(request.id) {
-                me.zerot2.talaria.ui.providers.CredentialSubmit(stringResource(R.string.secret_submit), value.isNotEmpty(), verification) {
-                    onAnswer(value)
-                    value = ""
-                }
-            }
-            // An empty value is how the request is declined.
-            TextButton(onClick = { onAnswer("") }) { Text(stringResource(R.string.clarify_skip)) }
-        }
+        if (short) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+            field(Modifier.weight(1f))
+            buttons()
+        } else FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.small)) { buttons() }
     }
 }
+
+/** A phone on its side, or a small window. */
+@Composable
+private fun shortScreen() = LocalConfiguration.current.screenHeightDp < 480
 
 /** What the request is about, often a command: three lines of it, or all of it in a box that scrolls. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RequestSubject(text: String, expanded: Boolean, onOverflow: () -> Unit) {
     // Lower while typing and on a short screen, so that the rest of the card and the message field fit too.
-    val short = LocalConfiguration.current.screenHeightDp < 480
-    val height = if (short || WindowInsets.isImeVisible) 96.dp else 200.dp
+    val height = if (shortScreen() || WindowInsets.isImeVisible) 96.dp else 200.dp
     Text(
         text = text,
         modifier = Modifier.fillMaxWidth()
